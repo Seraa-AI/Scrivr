@@ -18,6 +18,7 @@ import type { ReplacementView, TrackingResult } from "../types";
 import { reportedTracking, trFromHistory } from "./transactionProcessing";
 import { closeDependentCreations, composeGestureRecords } from "./composition";
 import { fixAndSetSelectionAfterTracking, type ReplayedSelection } from "./fixAndSetSelectionAfterTracking";
+import { mirrorWriteBacks } from "./replayBridge";
 import { normalizeMoveShadows } from "./moveIdentity";
 import { updateChangesStatus } from "./updateChangesStatus";
 import { cutOf, lastCutKey, markCutMoved, moveIdForPaste, rememberCut } from "../lib/cutAndPaste";
@@ -170,6 +171,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         normalizeMoveShadows(createdTr);
         composeGestureRecords(createdTr, oldState.doc);
         closeDependentCreations(createdTr);
+        mirrorWriteBacks(createdTr, replayedSelection.restamps);
         fixAndSetSelectionAfterTracking(createdTr, newState.selection, replayedSelection);
       }
       // Read from the document this round produced, not the change set from
