@@ -94,6 +94,53 @@ describe("undo/redo — text insertion", () => {
   });
 });
 
+describe("undo/redo — a word typed one key at a time", () => {
+  /**
+   * Types `word` at `at`, one transaction per key, `apart` ms between keys. The
+   * clock starts now because the transaction tracking appends is stamped now,
+   * and history reads the time of the last transaction it saw.
+   */
+  const typeKeys = (editor: TestEditor, at: number, word: string, apart: number) => {
+    let time = Date.now();
+    [...word].forEach((key, i) => editor.dispatch(editor.state.tr.insertText(key, at + i).setTime((time += apart))));
+  };
+
+  it("undoes keys typed within the group delay as one step, as Word and Google Docs do", () => {
+    const editor = new TestEditor(doc(p("Hello")));
+    typeKeys(editor, 6, " world", 10);
+    expect(editor.pendingChanges).toHaveLength(1);
+
+    editor.undo();
+
+    expect(editor.text).toBe("Hello");
+    expect(editor.pendingChanges).toHaveLength(0);
+  });
+
+  it("undoes a word typed inside another author's proposed paragraph as one step", () => {
+    const editor = new TestEditor(doc(p("Hello")), "alice");
+    // Alice's paragraph is already in the document, as loaded, not in this user's undo history.
+    editor.dispatch(editor.state.tr.insert(7, p("Her clause")).setMeta("addToHistory", false));
+    editor.setUserID("user1");
+    const alicesChange = editor.pendingChanges.map(change => change.id);
+    typeKeys(editor, 11, " big", 10);
+    expect(editor.text).toBe("HelloHer big clause");
+
+    editor.undo();
+
+    expect(editor.text).toBe("HelloHer clause");
+    expect(editor.pendingChanges.map(change => change.id)).toEqual(alicesChange);
+  });
+
+  it("guards against grouping keys typed further apart than the group delay", () => {
+    const editor = new TestEditor(doc(p("Hello")));
+    typeKeys(editor, 6, " world", 600);
+
+    editor.undo();
+
+    expect(editor.text).toBe("Hello worl");
+  });
+});
+
 describe("undo/redo — sequence of mixed edits", () => {
   it("undo/redo through insert then delete", () => {
     const editor = new TestEditor(doc(p("hello")));
