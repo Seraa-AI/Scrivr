@@ -23,3 +23,26 @@ export function advanceBridge(
   }
   return bridge;
 }
+
+/**
+ * `Mapping.setMirror`, which `appendMap(map, mirrors)` calls. prosemirror-transform
+ * leaves it out of its typings, and nothing public adds a mirror to a map a step
+ * already wrote.
+ */
+type MirrorableMapping = Mapping & { setMirror(n: number, m: number): void };
+
+const canSetMirror = (mapping: Mapping): mapping is MirrorableMapping =>
+  "setMirror" in mapping && typeof mapping.setMirror === "function";
+
+/**
+ * Declares each write-back the mirror of the undo it follows, on the
+ * transaction's own mapping. Mapped through the undo alone, typed text comes out
+ * empty; with its mirror it comes out where it was written back. History maps
+ * the range it groups keys by through this mapping, so without mirrors each
+ * tracked key starts a new undo step.
+ */
+export function mirrorWriteBacks(tr: Transaction, restamps: ReadonlyMap<number, number>) {
+  const mapping = tr.mapping;
+  if (!canSetMirror(mapping)) return;
+  for (const [writeBack, undo] of restamps) mapping.setMirror(writeBack, undo);
+}
