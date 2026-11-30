@@ -1,6 +1,6 @@
 import type { IEditor } from "@scrivr/core";
 import { subscribeViewUpdates, subscribeEditorFocusOutside, isAnchorInsideContainer } from "@scrivr/core";
-import type { Mark, Node as PMNode } from "@scrivr/core/pm";
+import type { Node as PMNode } from "@scrivr/core/pm";
 
 import { trackChangesPluginKey } from "./engine/trackChangesPlugin";
 import { describeAttrChanges } from "./attrChanges";
@@ -184,32 +184,37 @@ export function changeAtCaret(
  * insertion. A move reads from where it went, whichever half is given. Blocks,
  * such as the cells of a row, are joined by " · ".
  *
- * A block added reads only what accepting it adds: someone else's typing inside
- * it is a change of its own, with its own card.
+ * A block added reads only what accepting it adds: typing inside it that is a
+ * change of its own, with its own card, is left out.
  */
 export function changePreviewText(doc: PMNode, change: TrackedChange, pending: readonly TrackedChange[]): string {
-  const { moveNodeId } = change.dataTracked;
+  const { moveNodeId, operation } = change.dataTracked;
   const copy = moveNodeId
     ? pending.find((o) => o.dataTracked.moveNodeId === moveNodeId && o.dataTracked.operation === CHANGE_OPERATION.move)
     : undefined;
-  return copy
-    ? blockPreviewText(doc, copy.from, copy.to, false)
-    : blockPreviewText(doc, change.from, change.to, change.dataTracked.operation === CHANGE_OPERATION.delete,
-      change.dataTracked.operation === CHANGE_OPERATION.insert ? change.dataTracked.creationId ?? change.id : undefined);
+  if (copy) return blockPreviewText(doc, copy.from, copy.to, false);
+  const creationId = operation === CHANGE_OPERATION.insert ? change.dataTracked.creationId ?? change.id : undefined;
+  return blockPreviewText(doc, change.from, change.to, operation === CHANGE_OPERATION.delete, creationId);
 }
 
-/** Whether `mark` is an insertion that is not part of the creation `act`. */
-const insertedByAnotherAct = (mark: Mark, act: string) =>
-  mark.type.name === "trackedInsert" &&
-  !markRecords(mark).some((record) => record.id === act || record.creationId === act);
+/**
+ * Whether `node` was typed inside the creation `creationId` as a change of its
+ * own: an insertion linked to some act, none of whose records is part of this
+ * one. Text recorded before those links existed carries none, and is kept.
+ */
+function separateInsertion(node: PMNode, creationId: string): boolean {
+  const records = node.marks.filter((mark) => mark.type.name === "trackedInsert").flatMap(markRecords);
+  return records.some((record) => record.creationId || record.dependsOn?.length) &&
+    !records.some((record) => record.id === creationId || record.creationId === creationId);
+}
 
-function blockPreviewText(doc: PMNode, from: number, to: number, removed: boolean, act?: string): string {
+function blockPreviewText(doc: PMNode, from: number, to: number, removed: boolean, creationId?: string): string {
   const left = removed ? "trackedInsert" : "trackedDelete";
   const blocks: string[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.isTextblock) blocks.push("");
     if (!node.isText || node.marks.some((mark) => mark.type.name === left)) return true;
-    if (act && node.marks.some((mark) => insertedByAnotherAct(mark, act))) return true;
+    if (creationId && separateInsertion(node, creationId)) return true;
     const text = node.text ?? "";
     const start = Math.max(from, pos) - pos;
     const end = Math.min(to, pos + text.length) - pos;
