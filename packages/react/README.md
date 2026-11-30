@@ -92,6 +92,33 @@ The package ships unstyled, headless menu components you can wire up to your own
 | `TrackChangesPopover` | Popover for accepting/rejecting tracked changes (`@scrivr/react/track-changes`) |
 | `TrackChangesPanel` | Sidebar panel listing all tracked changes (`@scrivr/react/track-changes`) |
 
+## Theming
+
+Import `@scrivr/react/styles.css` for the components' default look. Every colour and stacking order it uses is a CSS variable with a light default, so a host themes the components by setting the variables on an ancestor, such as `:root` or a `.dark` class.
+
+A dark theme needs at least the surface and text colours. Text and backgrounds then come from the same theme, and the review notice tints the surface rather than keeping its light default.
+
+| Variable | Default | Used for |
+|---|---|---|
+| `--scrivr-react-surface` | `#ffffff` | Menu, popover and panel backgrounds |
+| `--scrivr-react-surface-translucent` | `rgba(255, 255, 255, 0.95)` | The header and footer ribbon |
+| `--scrivr-react-surface-2` | `#f9fafb` | Menu item icons |
+| `--scrivr-react-surface-hover` | `#f3f4f6` | Hovered and active menu items |
+| `--scrivr-react-border` | `#e2e8f0` | Borders and dividers |
+| `--scrivr-react-text` | `#111827` | Text |
+| `--scrivr-react-text-muted` | `#4b5563` | Secondary text |
+| `--scrivr-react-text-faint` | `#9ca3af` | Descriptions and empty states |
+| `--scrivr-react-accent` | `#6366f1` | The selected menu item, and the active AI card's border |
+| `--scrivr-react-accent-fg` | `#ffffff` | Text on the selected menu item |
+| `--scrivr-react-danger` | `#dc2626` | Destructive menu items |
+| `--scrivr-react-notice-surface` | A 10% amber tint of `--scrivr-react-surface` | Background of the notice that explains a refused review |
+| `--scrivr-react-notice-border` | A 45% amber tint of `--scrivr-react-border` | Border of that notice |
+| `--scrivr-react-floating-z` | `50` | Bubble and floating menus |
+| `--scrivr-react-dropdown-z` | `50` | The header and footer dropdown |
+| `--scrivr-react-popover-z` | `60` | Popovers |
+| `--scrivr-react-menu-z` | `200` | The slash menu |
+| `--scrivr-react-ribbon-z` | `10` | The header and footer ribbon |
+
 ## Re-exports from `@scrivr/core`
 
 For convenience the following are re-exported so you don't need to import `@scrivr/core` directly in most cases:
