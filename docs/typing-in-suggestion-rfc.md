@@ -109,8 +109,9 @@ In phase 3 (`__tests__/changePreview.test.ts`):
   card text has no ` details`. It fails on main.
 - Guard: "guards against leaving the creator's own later typing out of the
   preview".
-- Guard: "guards against leaving text recorded before creationId out of the
-  preview".
+- "keeps text recorded before creationId in its block's preview": a block whose
+  text carries no `creationId` or `dependsOn` still reads that text. It fails
+  when every unlinked insertion counts as another act's.
 
 Each test named for a fix must fail with its fix reverted. One named for a fix
 that doesn't is renamed a guard.
