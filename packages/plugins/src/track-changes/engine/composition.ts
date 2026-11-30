@@ -1,6 +1,7 @@
 import { EditorState, type Node, type Transaction } from "@scrivr/core/pm";
 import { findChanges } from "../findChanges";
 import { getBlockInlineTrackedData, markRecords, replaceMarkRecords, sameOwner } from "../helpers";
+import { mergeTrackedMarks } from "../lib/mergeTrackedMarks";
 import type { TrackedAttrs } from "../types";
 
 type TrackedRecord = Partial<TrackedAttrs>;
@@ -43,6 +44,10 @@ function enclosingActs(doc: Node, pos: number, writtenNow: (record: TrackedRecor
  * deletion inside a node the same author deleted in this gesture is part of
  * that deletion. A record its writer already folded into a creation it built is
  * left alone.
+ *
+ * Each key was merged with its neighbours before it was stamped here, when the
+ * key before already carried the stamp, so it is merged again once stamped:
+ * otherwise a word typed inside a suggested block is one change per key.
  */
 export function composeGestureRecords(tr: Transaction, before: Node): void {
   const existing = recordIds(before);
@@ -69,6 +74,7 @@ export function composeGestureRecords(tr: Transaction, before: Node): void {
     return next.some((record, i) => record !== records[i]) ? next : records;
   };
 
+  const stamped: Array<{ from: number; to: number; authorID: string; operationId?: string }> = [];
   tr.doc.descendants((node, pos) => {
     const records = getBlockInlineTrackedData(node) ?? [];
     const marked = node.marks.filter(mark => markRecords(mark).length);
@@ -85,8 +91,15 @@ export function composeGestureRecords(tr: Transaction, before: Node): void {
       const next = composeAll(entries, acts);
       if (next === entries) continue;
       replaceMarkRecords(tr, pos, node, mark, next);
+      const { authorID, operationId } = next.find(writtenNow) ?? {};
+      if (authorID) stamped.push({ from: pos, to: pos + node.nodeSize, authorID, ...(operationId ? { operationId } : {}) });
     }
   });
+  // Restamping changes marks only, so these positions still hold.
+  for (const { from, to, ...owner } of stamped) {
+    mergeTrackedMarks(to, tr.doc, tr, tr.doc.type.schema, owner);
+    mergeTrackedMarks(from, tr.doc, tr, tr.doc.type.schema, owner);
+  }
 }
 
 /**
