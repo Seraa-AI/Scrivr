@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { doc, p, h, TestEditor } from "./helpers";
 import { CHANGE_OPERATION } from "../types";
 
@@ -95,14 +95,19 @@ describe("undo/redo — text insertion", () => {
 });
 
 describe("undo/redo — a word typed one key at a time", () => {
+  afterEach(() => vi.useRealTimers());
+
   /**
    * Types `word` at `at`, one transaction per key, `apart` ms between keys. The
-   * clock starts now because the transaction tracking appends is stamped now,
-   * and history reads the time of the last transaction it saw.
+   * system clock moves with each key: history takes the previous key's time from
+   * the transaction tracking appends to it, which is stamped from the clock.
    */
   const typeKeys = (editor: TestEditor, at: number, word: string, apart: number) => {
     let time = Date.now();
-    [...word].forEach((key, i) => editor.dispatch(editor.state.tr.insertText(key, at + i).setTime((time += apart))));
+    [...word].forEach((key, i) => {
+      vi.setSystemTime((time += apart));
+      editor.dispatch(editor.state.tr.insertText(key, at + i));
+    });
   };
 
   it("undoes keys typed within the group delay as one step, as Word and Google Docs do", () => {
