@@ -289,6 +289,38 @@ describe("the shipped panel explains its document-wide decisions", () => {
   });
 });
 
+describe("the notice in the host's theme", () => {
+  /** Shows the notice: Bob's typing depends on the paragraph the card rejects. */
+  const refused = () => {
+    const editor = build();
+    const creation = creationId(editor);
+    editor.commands.setTrackChangesUserID("bob");
+    editor.applyTransaction(editor.getState().tr.insertText("!", 4));
+    render(<Card editor={editor} ids={[creation]} />);
+    click("Reject");
+    const notice = container.querySelector<HTMLElement>('[data-part="notice"]');
+    expect(notice).not.toBeNull();
+    return notice!.style;
+  };
+
+  // The notice's text is the host's text colour, so a background of its own goes
+  // unreadable as soon as the host's text is light.
+  it("tints the host's surface when no notice surface is set", () => {
+    const style = refused();
+
+    expect(style.background).toContain("var(--scrivr-react-surface");
+    expect(style.borderColor || style.border).toContain("var(--scrivr-react-border");
+  });
+
+  // A host that chose its notice colours keeps them; the tint is only the fallback.
+  it("guards against overriding a host's own notice surface", () => {
+    const style = refused();
+
+    expect(style.background).toMatch(/^var\(--scrivr-react-notice-surface,/);
+    expect(style.borderColor || style.border).toContain("var(--scrivr-react-notice-border,");
+  });
+});
+
 describe("one card per act", () => {
   const cards = () => [...container.querySelectorAll("button")].filter(b => b.textContent === "✗").length;
 
