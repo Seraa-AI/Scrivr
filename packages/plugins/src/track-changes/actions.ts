@@ -1,7 +1,7 @@
-import type { ReviewDecisions, ReviewOutcome } from "./reviewPlan";
+import type { ReviewDecisions } from "./reviewPlan";
 import { Transaction, type Step } from "@scrivr/core/pm";
 
-import { ReplacementView, StructureAttrs, TrackChangesStatus, TrackingResult } from "./types";
+import { ReplacementView, StructureAttrs, TrackChangesStatus } from "./types";
 
 export enum TrackChangesAction {
   suggest = "track-changes-suggest",
@@ -10,8 +10,6 @@ export enum TrackChangesAction {
   setPluginStatus = "track-changes-set-track-status",
   setReplacementView = "track-changes-set-replacement-view",
   setChangeStatuses = "track-changes-set-change-statuses",
-  reviewResult = "track-changes-review-result",
-  trackingResult = "track-changes-tracking-result",
   refreshChanges = "track-changes-refresh-changes",
   updateMetaNode = "track-changes-update-meta-node",
   structuralChangeAction = "track-changes-structural-change-action",
@@ -27,8 +25,6 @@ export type TrackChangesActionParams = {
   [TrackChangesAction.setPluginStatus]: TrackChangesStatus;
   [TrackChangesAction.setReplacementView]: ReplacementView;
   [TrackChangesAction.setChangeStatuses]: ReviewDecisions;
-  [TrackChangesAction.reviewResult]: ReviewOutcome;
-  [TrackChangesAction.trackingResult]: TrackingResult;
   [TrackChangesAction.refreshChanges]: boolean;
   [TrackChangesAction.updateMetaNode]: boolean;
   [TrackChangesAction.structuralChangeAction]: StructureAttrs["action"];
