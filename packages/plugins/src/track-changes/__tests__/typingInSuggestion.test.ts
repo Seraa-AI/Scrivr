@@ -90,4 +90,19 @@ describe("typing inside a suggested block", () => {
 
     expect(findChanges(editor.getState()).pending.filter(c => c.dataTracked.moveId)).toHaveLength(2);
   });
+
+  it("keeps a formatted paste into the creator's own block part of the block", () => {
+    const editor = aliceSuggestsParagraph();
+    const id = creation(editor).id;
+    const { schema } = editor.state;
+    const bold = schema.marks.bold!.create();
+    editor.dispatch(editor.state.tr
+      .replaceWith(4, 4, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
+      .setMeta("uiEvent", "paste"));
+
+    const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
+    expect(planChangeReview(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
+    editor.rejectChanges([id]);
+    expect(editor.text).toBe("tail");
+  });
 });
