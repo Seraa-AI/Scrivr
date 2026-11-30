@@ -1,6 +1,6 @@
 # Track Changes Follow-ups RFC — closing what #228's review left open
 
-Status: proposed (2026-11-24); phases 2 and 3 are done, as *What shipped*
+Status: proposed (2026-11-24); phases 2 to 4 are done, as *What shipped*
 records. Answers parts 1, 3, 4 and 5 of #232. Part 2 was answered by the
 [overlapping steps RFC](./overlapping-steps-rfc.md) (#257).
 
@@ -396,3 +396,27 @@ would, so each is renamed "guards against …":
 
 Of `selectionContract`'s 12 tests, 10 now prove their fix and 2 are guards. The
 issue estimated that about 7 didn't prove theirs.
+
+### Phase 4: moving a move shadow is refused (2026-11-30)
+
+- `movesMoveShadow` (`engine/transactionProcessing.ts`) finds a gesture that
+  deletes a pending move shadow whole and inserts the same block. It checks
+  every block of each deletion, so a shadow moved second of two is caught.
+- It is part of `refusalOf`, so `filterTransaction`, `suggestionBlocked` and the
+  check during replay all refuse it with `{ reason: "moved-move-shadow" }`.
+  `describeSuggestionRefusal` gives it words.
+- **Deviation:** the check doesn't reuse `groupMoveSteps`' pairing. That pairing
+  compares only a slice's first block and needs the author, to leave out a
+  withdrawal of their own text. This check compares each deleted shadow with
+  every inserted block, and a whole-block deletion is never such a withdrawal,
+  so it needs no author and `gestureRefusal` keeps its signature.
+- **Tests** (`__tests__/moveShadow.test.ts`): the refusal for one block and for
+  two, and before dispatch through `suggestionBlocked`. These fail on main.
+  Guards: the moved block itself stays movable, so the refusal goes no further
+  than the shadow; a proposed deletion moved,
+  then the move accepted or rejected; a shadow deleted, then everything
+  decided; a shadow cut and pasted in two transactions, then everything
+  decided. The last one settles the RFC's open question: cut and paste reviews
+  correctly, so it needs nothing.
+- `reviewProperty.test.ts` now moves struck blocks too, and checks nothing is
+  stopped but a move of a move shadow. All its cases pass at 600 seeds.
