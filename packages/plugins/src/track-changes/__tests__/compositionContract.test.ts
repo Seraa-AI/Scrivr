@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { doc, p, TestEditor } from "./helpers";
-import { planChangeReview } from "../index";
+import { planReviewOfChangeSet } from "../index";
 import type { ReviewDependency, ReviewPlan } from "../index";
-import { updateChangesStatus } from "../engine/updateChangesStatus";
+import { executeReviewPlan } from "../engine/executeReviewPlan";
 
 /** The dependencies a blocked plan reports, or none when it blocked for another reason. */
 const dependenciesOf = (plan: ReviewPlan): ReviewDependency[] =>
@@ -34,7 +34,7 @@ describe("semantic composition", () => {
     const outside = deletionOfTail(editor);
 
     expect(outside.dataTracked.creationId).toBeUndefined();
-    expect(planChangeReview(set(editor), { accepted: [id], rejected: [] }).accepted).not.toContain(outside.id);
+    expect(planReviewOfChangeSet(set(editor), { accepted: [id], rejected: [] }).accepted).not.toContain(outside.id);
     editor.acceptChanges([id]);
     expect(editor.pendingChanges.map(c => c.id)).toEqual([outside.id]);
     expect(editor.text).toBe("ntail");
@@ -48,7 +48,7 @@ describe("semantic composition", () => {
     const outside = deletionOfTail(editor);
 
     expect(outside.dataTracked.dependsOn).toBeUndefined();
-    const plan = planChangeReview(set(editor), { accepted: [], rejected: [id] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [], rejected: [id] });
     expect(dependenciesOf(plan).flatMap(d => d.dependentIds)).not.toContain(outside.id);
   });
 
@@ -56,7 +56,7 @@ describe("semantic composition", () => {
     const editor = insertParagraph();
     const id = creation(editor).id;
     editor.insertAt(4, "!");
-    const plan = planChangeReview(set(editor), decision === "accepted" ? { accepted: [id], rejected: [] } : { accepted: [], rejected: [id] });
+    const plan = planReviewOfChangeSet(set(editor), decision === "accepted" ? { accepted: [id], rejected: [] } : { accepted: [], rejected: [id] });
     expect(plan.status).toBe("ready");
     if (decision === "accepted") editor.acceptChanges([id]);
     else editor.rejectChanges([id]);
@@ -82,7 +82,7 @@ describe("semantic composition", () => {
     editor.setUserID("bob").insertAt(4, "!");
     const before = editor.state.doc;
     const snapshot = set(editor).changes.map(c => ({ ...c.dataTracked }));
-    const plan = planChangeReview(set(editor), { accepted: [], rejected: [id] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [], rejected: [id] });
     expect(plan.status).toBe("blocked");
     expect(dependenciesOf(plan)[0]!.relationship).toBe("existence");
     editor.rejectChanges([id]);
@@ -101,7 +101,7 @@ describe("semantic composition", () => {
     editor.rejectChanges(editor.pendingChanges.filter(c => c.dataTracked.authorID === "bob").map(c => c.id));
     expect(creation(editor).dataTracked.foldingClosed).toBe(true);
     editor.setUserID("alice").insertAt(4, "?");
-    const plan = planChangeReview(set(editor), { accepted: [], rejected: [id] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [], rejected: [id] });
     expect(plan.status).toBe("blocked");
     expect(dependenciesOf(plan).flatMap(d => d.dependentIds)).toEqual(
       editor.pendingChanges.filter(c => c.dataTracked.dependsOn?.includes(id)).map(c => c.id),
@@ -139,7 +139,7 @@ describe("one deletion recorded in several places", () => {
     const { editor, creationId, deletion } = deleteTheirParagraph();
     const bob = editor.pendingChanges.filter(c => c.dataTracked.authorID === "bob").map(c => c.id);
 
-    const plan = planChangeReview(set(editor), { accepted: [deletion], rejected: [] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [deletion], rejected: [] });
 
     const dependents = dependenciesOf(plan).flatMap(d => d.dependentIds);
     expect(dependents).toContain(creationId);
@@ -149,7 +149,7 @@ describe("one deletion recorded in several places", () => {
   it("resolves the conflict by keeping the deletion", () => {
     const { editor, creationId, deletion } = deleteTheirParagraph();
 
-    expect(planChangeReview(set(editor), { accepted: [deletion], rejected: [creationId] }).status).toBe("ready");
+    expect(planReviewOfChangeSet(set(editor), { accepted: [deletion], rejected: [creationId] }).status).toBe("ready");
   });
 });
 
@@ -161,7 +161,7 @@ describe("placement is transport, not a content snapshot", () => {
     move(editor, "new", "c", "after");
     expect(moves(editor)[0]!.dataTracked.dependsOn).toContain(id);
     expect(creation(editor).dataTracked.foldingClosed).toBe(true);
-    expect(planChangeReview(set(editor), { accepted: [], rejected: [id] }).status).toBe("blocked");
+    expect(planReviewOfChangeSet(set(editor), { accepted: [], rejected: [id] }).status).toBe("blocked");
     editor.rejectChanges([id, ...moves(editor).map(change => change.id)]);
     expect(editor.text).toBe("onetwothree");
     expect(editor.pendingChanges).toEqual([]);
@@ -211,7 +211,7 @@ describe("placement is transport, not a content snapshot", () => {
     const placement = moves(editor)[0]!.id;
     const bob = editor.pendingChanges.filter(c => c.dataTracked.authorID === "bob").map(c => c.id);
 
-    const plan = planChangeReview(set(editor), { accepted: [placement], rejected: [] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [placement], rejected: [] });
     expect(plan.status).toBe("blocked");
     expect(dependenciesOf(plan).flatMap(d => d.dependentIds)).toEqual(bob);
     editor.acceptChanges([placement]);
@@ -233,7 +233,7 @@ describe("placement is transport, not a content snapshot", () => {
     const bob = editor.pendingChanges.filter(c => c.dataTracked.authorID === "bob").map(c => c.id);
     const before = editor.state.doc;
 
-    const plan = planChangeReview(set(editor), { accepted: [], rejected: [placement.id] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [], rejected: [placement.id] });
     expect(plan.status).toBe("blocked");
     expect(dependenciesOf(plan).flatMap(d => d.dependentIds)).toEqual(bob);
     editor.rejectChanges([placement.id]);
@@ -251,7 +251,7 @@ describe("placement is transport, not a content snapshot", () => {
     move(editor, "a", "c", "after");
     const placement = moves(editor)[0]!;
     editor.setUserID("bob").insertAt(2, "X");
-    const plan = planChangeReview(set(editor), { accepted: [], rejected: [placement.id] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [], rejected: [placement.id] });
     expect(plan.status).toBe("blocked");
     const tr = editor.state.tr;
     const before = tr.doc;
@@ -260,7 +260,7 @@ describe("placement is transport, not a content snapshot", () => {
     try {
       // Exercise the publication boundary independently of the planner: an
       // executor must not publish an unauthorized loss even with a bad plan.
-      const outcome = updateChangesStatus(tr, set(editor), {
+      const outcome = executeReviewPlan(tr, set(editor), {
         status: "ready", accepted: plan.accepted, rejected: plan.rejected,
       }, "alice");
       expect(outcome).toMatchObject({ status: "blocked", reason: "invalid-result" });
@@ -281,7 +281,7 @@ describe("placement is transport, not a content snapshot", () => {
     expect(moves(editor)).toHaveLength(2);
     const second = moves(editor).find(c => c.id !== first)!;
     expect(second.dataTracked.placementDependsOn).toEqual([first]);
-    const plan = planChangeReview(set(editor), { accepted: [], rejected: [first] });
+    const plan = planReviewOfChangeSet(set(editor), { accepted: [], rejected: [first] });
     expect(plan.status).toBe("blocked");
     expect(dependenciesOf(plan)).toContainEqual({ changeId: first, dependentIds: [second.id], relationship: "placement" });
     const before = editor.state.doc;
