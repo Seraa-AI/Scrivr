@@ -11,6 +11,7 @@ import { TrackChangesStatus } from "../types";
 import { findChanges } from "../findChanges";
 import { applyRichDiffAsSuggestion } from "../lib/applyRichDiffAsSuggestion";
 import { changeAtCaret, changePreviewText, conflictAt } from "../createChangePopover";
+import { doc, p, TestEditor } from "./helpers";
 
 function movedAndRewritten() {
   const editor = new ServerEditor({
@@ -136,5 +137,26 @@ describe("the parties to a conflict, in each replacement view", () => {
 
     expect(parties("paired")).toEqual(["u1:insert", "u2:delete"]);
     expect(parties("split")).toEqual(["u1:delete", "u1:insert", "u2:delete"]);
+  });
+});
+
+describe("the preview of a suggested block others typed in", () => {
+  /** Alice suggests "new" before "tail"; `typist` then types " details" at its end, one key at a time. */
+  const typedIn = (typist: string) => {
+    const editor = new TestEditor(doc(p("tail")), "alice");
+    editor.dispatch(editor.state.tr.insert(0, p("new")));
+    editor.setUserID(typist);
+    [..." details"].forEach((key, i) => editor.insertAt(4 + i, key));
+    const pending = editor.pendingChanges;
+    const creation = pending.find((c) => c.type === "node-change" && c.dataTracked.operation === "insert")!;
+    return changePreviewText(editor.state.doc, creation, pending);
+  };
+
+  it("leaves another author's typing out of a suggested block's preview", () => {
+    expect(typedIn("bob")).toBe("new");
+  });
+
+  it("guards against leaving the creator's own later typing out of the preview", () => {
+    expect(typedIn("alice")).toBe("new details");
   });
 });
