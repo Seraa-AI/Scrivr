@@ -400,23 +400,36 @@ issue estimated that about 7 didn't prove theirs.
 ### Phase 4: moving a move shadow is refused (2026-11-30)
 
 - `movesMoveShadow` (`engine/transactionProcessing.ts`) finds a gesture that
-  deletes a pending move shadow whole and inserts the same block. It checks
-  every block of each deletion, so a shadow moved second of two is caught.
+  deletes a block whose own records make it a pending move shadow, and inserts
+  a block carrying that same shadow record. It checks every block a step
+  carries, so a shadow moved second of two is caught. What those blocks
+  contain is not checked, as Part 3 decided.
+- **The copy is known by its record, not its content.** A drag across pages
+  writes the shadow back with new placement, so comparing content let that
+  third copy through. The moved block itself carries a move record instead, so
+  moving it, or deleting the shadow while moving it, is not refused.
 - It is part of `refusalOf`, so `filterTransaction`, `suggestionBlocked` and the
   check during replay all refuse it with `{ reason: "moved-move-shadow" }`.
-  `describeSuggestionRefusal` gives it words.
-- **Deviation:** the check doesn't reuse `groupMoveSteps`' pairing. That pairing
-  compares only a slice's first block and needs the author, to leave out a
-  withdrawal of their own text. This check compares each deleted shadow with
-  every inserted block, and a whole-block deletion is never such a withdrawal,
-  so it needs no author and `gestureRefusal` keeps its signature.
-- **Tests** (`__tests__/moveShadow.test.ts`): the refusal for one block and for
-  two, and before dispatch through `suggestionBlocked`. These fail on main.
-  Guards: the moved block itself stays movable, so the refusal goes no further
-  than the shadow; a proposed deletion moved,
-  then the move accepted or rejected; a shadow deleted, then everything
-  decided; a shadow cut and pasted in two transactions, then everything
-  decided. The last one settles the RFC's open question: cut and paste reviews
-  correctly, so it needs nothing.
-- `reviewProperty.test.ts` now moves struck blocks too, and checks nothing is
-  stopped but a move of a move shadow. All its cases pass at 600 seeds.
+- **Deviation:** the check doesn't reuse `groupMoveSteps`' pairing, which
+  compares content and only a slice's first block. Matching the shadow's record
+  needs no author either, so `gestureRefusal` keeps its signature. The pending
+  shadow test is now one helper, `pendingMoveShadowOf`, which `moveIdentity`
+  uses too.
+- **Tests** (`__tests__/moveShadow.test.ts`). These fail on main: the refusal
+  for one block, for two, and for one written back with new attributes; and
+  before dispatch through `suggestionBlocked`. Deleting a shadow while moving
+  the block it shadows, in one transaction, is not refused; that failed with
+  the first, content-matching version of the check.
+- **Guards:**
+  - The moved block itself stays movable.
+  - A proposed deletion moved, then the move accepted or rejected.
+  - A shadow deleted, then everything decided.
+  - A shadow cut and pasted in two transactions, then everything decided. This
+    settles the open question: cut and paste reviews correctly, so it needs
+    nothing.
+- **No React test** for the wording, as planned: `describeSuggestionRefusal`'s
+  table is typed by every `TrackingRefusal` reason, so a reason without words
+  doesn't compile.
+- `reviewProperty.test.ts` now moves struck blocks too. A guard checks nothing
+  is stopped but a move of a move shadow. All its cases pass at 600 seeds.
+
