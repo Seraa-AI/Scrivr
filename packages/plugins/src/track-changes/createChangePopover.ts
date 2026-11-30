@@ -1,6 +1,6 @@
 import type { IEditor } from "@scrivr/core";
 import { subscribeViewUpdates, subscribeEditorFocusOutside, isAnchorInsideContainer } from "@scrivr/core";
-import type { Node as PMNode } from "@scrivr/core/pm";
+import type { Mark, Node as PMNode } from "@scrivr/core/pm";
 
 import { trackChangesPluginKey } from "./engine/trackChangesPlugin";
 import { describeAttrChanges } from "./attrChanges";
@@ -11,6 +11,7 @@ import {
   CHANGE_STATUS,
 } from "./types";
 import type { ReplacedMark, ReplacementView, TrackedChange } from "./types";
+import { markRecords } from "./helpers";
 
 export interface ChangePopoverInfo {
   id: string;
@@ -182,6 +183,9 @@ export function changeAtCaret(
  * proposed for deletion inside it, one removed without the words proposed for
  * insertion. A move reads from where it went, whichever half is given. Blocks,
  * such as the cells of a row, are joined by " · ".
+ *
+ * A block added reads only what accepting it adds: someone else's typing inside
+ * it is a change of its own, with its own card.
  */
 export function changePreviewText(doc: PMNode, change: TrackedChange, pending: readonly TrackedChange[]): string {
   const { moveNodeId } = change.dataTracked;
@@ -190,15 +194,22 @@ export function changePreviewText(doc: PMNode, change: TrackedChange, pending: r
     : undefined;
   return copy
     ? blockPreviewText(doc, copy.from, copy.to, false)
-    : blockPreviewText(doc, change.from, change.to, change.dataTracked.operation === CHANGE_OPERATION.delete);
+    : blockPreviewText(doc, change.from, change.to, change.dataTracked.operation === CHANGE_OPERATION.delete,
+      change.dataTracked.operation === CHANGE_OPERATION.insert ? change.dataTracked.creationId ?? change.id : undefined);
 }
 
-function blockPreviewText(doc: PMNode, from: number, to: number, removed: boolean): string {
+/** Whether `mark` is an insertion that is not part of the creation `act`. */
+const insertedByAnotherAct = (mark: Mark, act: string) =>
+  mark.type.name === "trackedInsert" &&
+  !markRecords(mark).some((record) => record.id === act || record.creationId === act);
+
+function blockPreviewText(doc: PMNode, from: number, to: number, removed: boolean, act?: string): string {
   const left = removed ? "trackedInsert" : "trackedDelete";
   const blocks: string[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.isTextblock) blocks.push("");
     if (!node.isText || node.marks.some((mark) => mark.type.name === left)) return true;
+    if (act && node.marks.some((mark) => insertedByAnotherAct(mark, act))) return true;
     const text = node.text ?? "";
     const start = Math.max(from, pos) - pos;
     const end = Math.min(to, pos + text.length) - pos;
