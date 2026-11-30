@@ -336,8 +336,10 @@ const placementDependents = (
  * on either side authorizes deciding it, so it is never reported as a
  * dependent of another change in the same decision.
  *
- * It plans from the change set alone, so it cannot see which formatting
- * suggestions a decision displaces; `planReview` and `planReviewOfState` add them.
+ * The narrower check: it plans from the change set alone, so it doesn't ask
+ * whether the reviewer may decide (`canAcceptReject`) and cannot see which
+ * formatting suggestions a decision displaces. `planReview` and
+ * `planReviewOfState` add both.
  */
 export function planReviewOfChangeSet(
   changeSet: ChangeSet,
