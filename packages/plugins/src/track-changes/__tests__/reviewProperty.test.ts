@@ -152,8 +152,9 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
     return () => { error.mockRestore(); warn.mockRestore(); };
   };
 
-  // Whether a seed moves a shadow at all is chance; moveShadow.test.ts pins that it is stopped.
-  it("stops nothing but a move of a move's shadow", () => {
+  // A guard: whether a seed moves a shadow at all is chance, so this only pins
+  // that nothing else is stopped; moveShadow.test.ts pins that a shadow's move is.
+  it("guards against stopping anything but a move of a move's shadow", () => {
     const stopped = Array.from({ length: SEEDS }, (_, i) => scenario(i + 1).stopped).flat();
     expect(stopped.filter(refusal => refusal.reason !== "moved-move-shadow")).toEqual([]);
   });
