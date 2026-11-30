@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
-import { changeActs, findChanges, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey } from "../index";
+import { changeActs, findChanges, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey, type TrackingRefusal } from "../index";
 
 /**
  * The promise review makes, against many documents no one wrote by hand: a
@@ -40,9 +40,12 @@ const START = [
   paragraph("f", "epsilon zeta"),
 ];
 
-const editorFor = (userID: string, content: unknown) =>
+/** Gestures stopped before they applied are reported through `onRefused`, never `lastTracking`. */
+const editorFor = (userID: string, content: unknown, stopped: TrackingRefusal[] = []) =>
   new ServerEditor({
-    extensions: [StarterKit, TrackChanges.configure({ userID, initialStatus: TrackChangesStatus.enabled, canAcceptReject: true })],
+    extensions: [StarterKit, TrackChanges.configure({
+      userID, initialStatus: TrackChangesStatus.enabled, canAcceptReject: true, onRefused: refusal => stopped.push(refusal),
+    })],
     content: { type: "doc", content },
   });
 
@@ -115,8 +118,9 @@ function gesture(editor: ServerEditor, random: () => number): Transaction | null
   let from = 0;
   for (let i = 0; i < index; i++) from += state.doc.child(i).nodeSize;
   const node = state.doc.child(index);
-  // A block already proposed for deletion is not something a person can pick up.
-  if (node.type.name !== "paragraph" || blockDeleted(node)) return null;
+  // A struck block is picked up too: a proposed deletion moves, and a move's
+  // shadow is stopped.
+  if (node.type.name !== "paragraph") return null;
   const tr = state.tr.delete(from, from + node.nodeSize);
   return tr.insert(0, node);
 }
@@ -124,17 +128,18 @@ function gesture(editor: ServerEditor, random: () => number): Transaction | null
 /** Replays one seed, so each decision can be tried from the same starting point. */
 function scenario(seed: number) {
   const random = seeded(seed);
-  let editor = editorFor("alice", START);
+  const stopped: TrackingRefusal[] = [];
+  let editor = editorFor("alice", START, stopped);
   const steps = 2 + Math.floor(random() * 5);
   let refused = false;
   for (let i = 0; i < steps; i++) {
-    if (random() < 0.3) editor = editorFor(random() < 0.5 ? "alice" : "bob", editor.getState().doc.toJSON().content);
+    if (random() < 0.3) editor = editorFor(random() < 0.5 ? "alice" : "bob", editor.getState().doc.toJSON().content, stopped);
     const tr = gesture(editor, random);
     if (!tr) continue;
     editor.applyTransaction(tr);
     if (trackChangesPluginKey.getState(editor.getState())?.lastTracking?.status === "refused") refused = true;
   }
-  return { editor, refused };
+  return { editor, refused, stopped };
 }
 
 const ORIGINAL = blockTexts(editorFor("alice", START).getState().doc, false);
@@ -146,6 +151,12 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     return () => { error.mockRestore(); warn.mockRestore(); };
   };
+
+  // Whether a seed moves a shadow at all is chance; moveShadow.test.ts pins that it is stopped.
+  it("stops nothing but a move of a move's shadow", () => {
+    const stopped = Array.from({ length: SEEDS }, (_, i) => scenario(i + 1).stopped).flat();
+    expect(stopped.filter(refusal => refusal.reason !== "moved-move-shadow")).toEqual([]);
+  });
 
   it("rejecting everything finishes and restores the original", () => {
     const restore = silenced();
