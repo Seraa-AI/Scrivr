@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { doc, p, TestEditor } from "./helpers";
-import { planReviewOfChangeSet } from "../index";
+import { planChangeReview } from "../index";
 import { trackChangesPluginKey } from "../engine/trackChangesPlugin";
 
 /** Types `text` one key per transaction, as a keyboard does. */
@@ -31,7 +31,7 @@ describe("typing inside a suggested block", () => {
     expect(bob).toHaveLength(1);
     expect(bob[0]!.dataTracked.dependsOn).toEqual([id]);
     const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
-    const plan = planReviewOfChangeSet(changeSet, { accepted: [], rejected: [id] });
+    const plan = planChangeReview(changeSet, { accepted: [], rejected: [id] });
     expect(plan.status === "blocked" && plan.reason === "dependent-changes"
       ? plan.dependencies.flatMap(d => d.dependentIds)
       : []).toEqual([bob[0]!.id]);
