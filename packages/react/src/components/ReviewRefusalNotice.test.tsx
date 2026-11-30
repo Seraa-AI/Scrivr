@@ -309,7 +309,7 @@ describe("the notice in the host's theme", () => {
     const style = refused();
 
     expect(style.background).toContain("var(--scrivr-react-surface");
-    expect(style.borderColor || style.border).toContain("var(--scrivr-react-border");
+    expect(style.borderColor).toContain("var(--scrivr-react-border");
   });
 
   // A host that chose its notice colours keeps them; the tint is only the fallback.
@@ -317,7 +317,7 @@ describe("the notice in the host's theme", () => {
     const style = refused();
 
     expect(style.background).toMatch(/^var\(--scrivr-react-notice-surface,/);
-    expect(style.borderColor || style.border).toContain("var(--scrivr-react-notice-border,");
+    expect(style.borderColor).toContain("var(--scrivr-react-notice-border,");
   });
 });
 
