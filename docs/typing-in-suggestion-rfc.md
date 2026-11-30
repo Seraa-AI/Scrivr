@@ -4,7 +4,7 @@ Status: proposed, 2026-11-30; ships in three stacked phases (see Phases).
 Fixes #297, found in the #232 playground checks.
 
 **Answer:** Each typed key is merged with the key before it as soon as it is
-written, but `dependsOn` and `creationId` are only stamped afterwards, when the
+written, if it can be, but `dependsOn` and `creationId` are only stamped afterwards, when the
 gesture is composed. Inside a block someone suggested, the earlier keys already
 carry the stamp and the new key does not yet, so the merge is refused, and
 nothing merges after the stamp. The fix merges again once the gesture is
@@ -37,7 +37,7 @@ Expected: one dependent change, and Alice's card reads only Alice's text.
   - Once Bob's work has closed her creation, Alice's keys each depend on it
     instead, which gives 8 separate dependent changes.
 - **Where the merge happens.** `engine/processReplaceStep.ts:58-119` calls
-  `mergeTrackedMarks` right after each insert. The merge requires equal
+  `mergeTrackedMarks` after each step it records. The merge requires equal
   `creationId` and `dependsOn` (`shouldMergeTrackedAttributes`, `helpers.ts:231-260`).
 - **Where the stamp happens.** `composeGestureRecords` (`engine/composition.ts:47`),
   called from `engine/trackChangesPlugin.ts:171`, stamps `creationId` or
@@ -62,13 +62,23 @@ Expected: one dependent change, and Alice's card reads only Alice's text.
      requires.
 
    This fixes all three cases above, because each is a key written before its
-   stamp.
+   stamp. Two records are left out of the merge, or kept from losing their
+   names to it:
+   - **The first piece of a paste.** A paste of several runs (a bold word,
+     a link) is one act, named by its first piece, which its other pieces fold
+     into. Merging that piece would rename it and leave the others pointing at
+     nothing, so it is not merged.
+   - **A cut's deletion.** A cut is remembered by the ids of the deletions it
+     wrote, to record its paste as a move. The cut is read after composition,
+     so it holds the names the merge left.
 2. **A block's card shows what accepting it adds.** `blockPreviewText` skips
    inserted text that belongs to another act. That is a pending insertion whose
    record is neither the block's own creation nor folded into it by
-   `creationId`. Alice's card then reads only Alice's text, and demo-user's
-   ` details` has its own card. Alice's
-   own later typing in the block still folds into it, so it still shows.
+   `creationId`, but carries one of those links. Alice's card then reads only
+   Alice's text, and demo-user's ` details` has its own card. Alice's own later
+   typing in the block folds into it, and shows, until someone else's work
+   closes the block; after that her typing is a change of its own too. Text
+   recorded before `creationId` existed carries neither link, and still shows.
 
 ## Tests
 
@@ -85,12 +95,21 @@ transaction:
   change": one record that depends on the creation. It fails on main.
 - Guard: "guards against merging two authors' typing in the same block": Bob
   types, then Carol types right after, and they stay two records.
+- "keeps a cut a move when its deletion merges with the cutter's earlier one":
+  Bob deletes a letter in Alice's block, cuts the text next to it, and pastes
+  it; the paste is recorded as a move. It fails with the cut read before
+  composition.
+- "keeps a formatted paste into the creator's own block part of the block":
+  Alice pastes `x`, bold `y`, `z` into her block, and rejecting the block is not
+  blocked. It fails with the first piece merged.
 
 In phase 3 (`__tests__/changePreview.test.ts`):
 
 - "leaves another author's typing out of a suggested block's preview": Alice's
   card text has no ` details`. It fails on main.
 - Guard: "guards against leaving the creator's own later typing out of the
+  preview".
+- Guard: "guards against leaving text recorded before creationId out of the
   preview".
 
 Each test named for a fix must fail with its fix reverted. One named for a fix
@@ -139,7 +158,8 @@ that doesn't is renamed a guard.
 
 | File | Change |
 |---|---|
-| `packages/plugins/src/track-changes/engine/composition.ts` | Merge each stamped record with its neighbours |
+| `packages/plugins/src/track-changes/engine/composition.ts` | Merge each stamped record with its neighbours, except a paste's first piece |
+| `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Remember a cut once composition is done |
 | `packages/plugins/src/track-changes/__tests__/typingInSuggestion.test.ts` | Phase 2 tests |
 | `packages/plugins/src/track-changes/createChangePopover.ts` | The preview skips another act's insertion |
 | `packages/plugins/src/track-changes/__tests__/changePreview.test.ts` | Phase 3 tests |
