@@ -1,4 +1,4 @@
-# Undo Grouping RFC — tracking declares its write-backs mirrors, so a typed word undoes as one step
+# Undo a Whole Word in Suggesting RFC — tracking declares its write-backs mirrors, so a typed word undoes as one step
 
 Status: decided, 2026-11-27; ships in two stacked phases (see Phases). Fixes
 #298, found in the #232 playground checks.
@@ -107,8 +107,8 @@ included, and `@scrivr/plugins` typechecks.
 
 | Phase | Branch | Into | Work | Release |
 |---|---|---|---|---|
-| 1 | `undo-grouping-298-phase-1` | `main` | This RFC | `no-release` |
-| 2 | `undo-grouping-298-phase-2` | phase-1 | The two tests, then the fix | `patch` (plugins) |
+| 1 | `undo-whole-word-in-suggesting-298-phase-1` | `main` | This RFC | `no-release` |
+| 2 | `undo-whole-word-in-suggesting-298-phase-2` | phase-1 | The two tests, then the fix | `patch` (plugins) |
 
 ## Release
 
@@ -122,4 +122,4 @@ included, and `@scrivr/plugins` typechecks.
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Calls `mirrorWriteBacks` once per round |
 | `packages/plugins/src/track-changes/engine/fixAndSetSelectionAfterTracking.ts` | Maps the selection through the transaction's mapping |
 | `packages/plugins/src/track-changes/__tests__/undo-redo.test.ts` | Two tests and a guard |
-| `.changeset/undo-grouping.md` | Patch for `@scrivr/plugins` |
+| `.changeset/undo-whole-word-in-suggesting.md` | Patch for `@scrivr/plugins` |
