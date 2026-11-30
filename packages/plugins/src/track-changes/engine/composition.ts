@@ -1,6 +1,6 @@
 import { EditorState, type Node, type Transaction } from "@scrivr/core/pm";
 import { findChanges } from "../findChanges";
-import { getBlockInlineTrackedData, markRecords, replaceMarkRecords, sameOwner } from "../helpers";
+import { getBlockInlineTrackedData, markRecords, replaceMarkRecords, sameOwner, type Owner } from "../helpers";
 import { mergeTrackedMarks } from "../lib/mergeTrackedMarks";
 import type { TrackedAttrs } from "../types";
 
@@ -45,9 +45,9 @@ function enclosingActs(doc: Node, pos: number, writtenNow: (record: TrackedRecor
  * that deletion. A record its writer already folded into a creation it built is
  * left alone.
  *
- * Each key was merged with its neighbours before it was stamped here, when the
- * key before already carried the stamp, so it is merged again once stamped:
- * otherwise a word typed inside a suggested block is one change per key.
+ * Then merges what it stamped with its neighbours. Typing tries that merge
+ * before the stamp, and it fails against a neighbour already stamped: without
+ * this, a word typed inside a suggested block is one change per key.
  */
 export function composeGestureRecords(tr: Transaction, before: Node): void {
   const existing = recordIds(before);
@@ -74,7 +74,7 @@ export function composeGestureRecords(tr: Transaction, before: Node): void {
     return next.some((record, i) => record !== records[i]) ? next : records;
   };
 
-  const stamped: Array<{ from: number; to: number; authorID: string; operationId?: string }> = [];
+  const stamped: Array<{ from: number; to: number; owner: Owner }> = [];
   tr.doc.descendants((node, pos) => {
     const records = getBlockInlineTrackedData(node) ?? [];
     const marked = node.marks.filter(mark => markRecords(mark).length);
@@ -91,14 +91,17 @@ export function composeGestureRecords(tr: Transaction, before: Node): void {
       const next = composeAll(entries, acts);
       if (next === entries) continue;
       replaceMarkRecords(tr, pos, node, mark, next);
+      // The first piece of a paste names the act its other pieces fold into:
+      // merging would rename it and leave them pointing at nothing.
+      if (entries.some(record => writtenNow(record) && record.creationId === record.id)) continue;
       const { authorID, operationId } = next.find(writtenNow) ?? {};
-      if (authorID) stamped.push({ from: pos, to: pos + node.nodeSize, authorID, ...(operationId ? { operationId } : {}) });
+      if (authorID) stamped.push({ from: pos, to: pos + node.nodeSize, owner: { authorID, ...(operationId ? { operationId } : {}) } });
     }
   });
   // Restamping changes marks only, so these positions still hold.
-  for (const { from, to, ...owner } of stamped) {
-    mergeTrackedMarks(to, tr.doc, tr, tr.doc.type.schema, owner);
+  for (const { from, to, owner } of stamped) {
     mergeTrackedMarks(from, tr.doc, tr, tr.doc.type.schema, owner);
+    mergeTrackedMarks(to, tr.doc, tr, tr.doc.type.schema, owner);
   }
 }
 
