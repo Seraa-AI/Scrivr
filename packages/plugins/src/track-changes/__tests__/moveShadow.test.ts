@@ -73,13 +73,39 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
+  it("is refused when the shadow is written back with its attributes changed, as a drag across pages does", () => {
+    const refused: TrackingRefusal[] = [];
+    const editor = movedOnce(refused);
+    const before = editor.getState().doc;
+    const from = startOf(editor, 3);
+    const shadow = editor.getState().doc.child(3);
+    const restyled = shadow.type.create({ ...shadow.attrs, align: "center" }, shadow.content, shadow.marks);
+
+    editor.applyTransaction(editor.getState().tr.delete(from, from + shadow.nodeSize).insert(0, restyled));
+
+    expect(editor.getState().doc).toBe(before);
+    expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
+  it("lets one transaction delete a shadow and move the block it shadows", () => {
+    const refused: TrackingRefusal[] = [];
+    const editor = movedOnce(refused);
+    const live = editor.getState().doc.child(0);
+    const tr = editor.getState().tr.delete(startOf(editor, 3), startOf(editor, 4));
+    tr.insert(tr.doc.content.size, live).delete(0, live.nodeSize);
+
+    editor.applyTransaction(tr);
+
+    expect(refused).toEqual([]);
+  });
+
   it("is reported before it is dispatched, so a writer can ask first", () => {
     const editor = movedOnce();
     expect(suggestionBlocked(editor.getState(), moveToTopTr(editor, 3))).toEqual({ reason: "moved-move-shadow" });
   });
 
   // A guard: the refusal goes no further than the shadow.
-  it("leaves the moved block itself movable again", () => {
+  it("guards against refusing a move of the moved block itself", () => {
     const refused: TrackingRefusal[] = [];
     const editor = movedOnce(refused);
     const end = editor.getState().doc.content.size;
@@ -87,6 +113,7 @@ describe("moving a move's shadow", () => {
     editor.applyTransaction(editor.getState().tr.insert(end, block).delete(0, block.nodeSize));
 
     expect(refused).toEqual([]);
+    expect(editor.getState().doc.lastChild?.textContent).toBe("gamma");
   });
 });
 
