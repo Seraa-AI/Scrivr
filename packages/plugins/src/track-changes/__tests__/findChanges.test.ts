@@ -146,7 +146,7 @@ describe("findChanges — conflict detection", () => {
     editor.insertAt(1, "hello"); // trackedInsert on "hello" from author1
 
     // Switch to author2 and delete the same range that author1 just inserted.
-    // deleteTextIfInserted sees a different-author insert → adds trackedDelete on top
+    // deleteOrStrikeText sees a different-author insert → adds trackedDelete on top
     // rather than removing the text. The same text node now has both marks.
     editor.setUserID("author2");
     editor.deleteRange(1, 6); // covers "hello" (still in doc with trackedInsert)
