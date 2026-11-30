@@ -14,11 +14,9 @@ import {
 } from "@scrivr/core/pm";
 
 import { isIndentationAction, TrackChangesAction } from "../actions";
-import { genId, getBlockInlineTrackedData, type Owner } from "../helpers";
+import { genId, pendingMoveShadowOf, type Owner } from "../helpers";
 import { canCancelInsertion, inlineNodesIn } from "../lib/deletionPolicy";
 import {
-  CHANGE_OPERATION,
-  CHANGE_STATUS,
   TrackingRefusal,
   TrackingResult,
   TrTrackingContext,
@@ -306,39 +304,39 @@ export const groupMoveSteps = (
   }
 };
 
-/** The old place a pending move left behind, which the move's review still needs. */
-const isPendingMoveShadow = (node: Node) =>
-  !!getBlockInlineTrackedData(node)?.some(record =>
-    record.operation === CHANGE_OPERATION.delete && record.status === CHANGE_STATUS.pending && !!record.moveNodeId);
+/** The moves whose old places a whole slice holds, among the blocks it carries. */
+function shadowedMoves(slice: Slice): Set<string> {
+  const moves = new Set<string>();
+  if (!whole(slice)) return moves;
+  slice.content.forEach(node => {
+    const moveNodeId = pendingMoveShadowOf(node)?.moveNodeId;
+    if (moveNodeId) moves.add(moveNodeId);
+  });
+  return moves;
+}
 
 /**
- * Does `tr` take a move's shadow away whole and write it back somewhere? The
- * block already lives at the move's destination, so this would make a third
- * copy, and the move's review could no longer tell which copy is the block.
- * Every block of a deletion is checked, not only the first.
+ * Does `tr` take a move's shadow away and write it back somewhere? The block
+ * already lives at the move's destination, so this would make a third copy, and
+ * the move's review could no longer tell which copy is the block.
+ *
+ * The copy is known by the shadow's own record, which it carries with it, not
+ * by its content: a drag across pages writes it back with new placement. The
+ * moved block itself carries a move record instead, so moving it is not this.
+ * Every block a step carries is checked, unlike `groupMoveSteps`, which pairs on
+ * the first; what those blocks contain is not.
  */
 export function movesMoveShadow(tr: Transaction): boolean {
-  const inserted: Node[] = [];
-  for (const step of tr.steps) {
-    const insertion = contentStep(step);
-    if (insertion && insertion.slice.size > 0 && whole(insertion.slice)) {
-      insertion.slice.content.forEach(node => inserted.push(node));
-    }
-  }
-  if (inserted.length === 0) return false;
-
-  return tr.steps.some((step, i) => {
-    const deletion = contentStep(step);
+  const deleted = new Set<string>();
+  const inserted = new Set<string>();
+  tr.steps.forEach((step, i) => {
+    const replace = contentStep(step);
     const doc = tr.docs[i];
-    if (!deletion || !doc || deletion.from === deletion.to || deletion.slice.size !== 0) return false;
-    const deleted = doc.slice(deletion.from, deletion.to);
-    if (!whole(deleted)) return false;
-    let moved = false;
-    deleted.content.forEach(node => {
-      if (isPendingMoveShadow(node) && inserted.some(copy => movedContent(copy, node))) moved = true;
-    });
-    return moved;
+    if (!replace || !doc) return;
+    if (replace.slice.size > 0) shadowedMoves(replace.slice).forEach(id => inserted.add(id));
+    else if (replace.from < replace.to) shadowedMoves(doc.slice(replace.from, replace.to)).forEach(id => deleted.add(id));
   });
+  return [...deleted].some(id => inserted.has(id));
 }
 
 export const trFromHistory = (tr: Transaction): boolean => isHistoryTransaction(tr);
