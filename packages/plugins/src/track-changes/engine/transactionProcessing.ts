@@ -14,9 +14,11 @@ import {
 } from "@scrivr/core/pm";
 
 import { isIndentationAction, TrackChangesAction } from "../actions";
-import { genId, type Owner } from "../helpers";
+import { genId, getBlockInlineTrackedData, type Owner } from "../helpers";
 import { canCancelInsertion, inlineNodesIn } from "../lib/deletionPolicy";
 import {
+  CHANGE_OPERATION,
+  CHANGE_STATUS,
   TrackingRefusal,
   TrackingResult,
   TrTrackingContext,
@@ -303,5 +305,40 @@ export const groupMoveSteps = (
     }
   }
 };
+
+/** The old place a pending move left behind, which the move's review still needs. */
+const isPendingMoveShadow = (node: Node) =>
+  !!getBlockInlineTrackedData(node)?.some(record =>
+    record.operation === CHANGE_OPERATION.delete && record.status === CHANGE_STATUS.pending && !!record.moveNodeId);
+
+/**
+ * Does `tr` take a move's shadow away whole and write it back somewhere? The
+ * block already lives at the move's destination, so this would make a third
+ * copy, and the move's review could no longer tell which copy is the block.
+ * Every block of a deletion is checked, not only the first.
+ */
+export function movesMoveShadow(tr: Transaction): boolean {
+  const inserted: Node[] = [];
+  for (const step of tr.steps) {
+    const insertion = contentStep(step);
+    if (insertion && insertion.slice.size > 0 && whole(insertion.slice)) {
+      insertion.slice.content.forEach(node => inserted.push(node));
+    }
+  }
+  if (inserted.length === 0) return false;
+
+  return tr.steps.some((step, i) => {
+    const deletion = contentStep(step);
+    const doc = tr.docs[i];
+    if (!deletion || !doc || deletion.from === deletion.to || deletion.slice.size !== 0) return false;
+    const deleted = doc.slice(deletion.from, deletion.to);
+    if (!whole(deleted)) return false;
+    let moved = false;
+    deleted.content.forEach(node => {
+      if (isPendingMoveShadow(node) && inserted.some(copy => movedContent(copy, node))) moved = true;
+    });
+    return moved;
+  });
+}
 
 export const trFromHistory = (tr: Transaction): boolean => isHistoryTransaction(tr);
