@@ -346,7 +346,7 @@ asks for exists (see check 3).
   and writes it back marked. Mapped through those two steps, the range history
   keeps for the last key comes out empty and is dropped, so the next key is
   never adjacent to it and starts a new undo step. Demonstrated on
-  `undo-grouping-298-phase-2`: declaring the write-back the mirror of its undo
+  `undo-whole-word-in-suggesting-298-phase-2`: declaring the write-back the mirror of its undo
   makes the word undo as one step, and its two tests fail without that.
 - **#299: unreadable notice.** The notice's text uses `--scrivr-react-text`,
   which the dark theme makes light. Its background `--scrivr-react-notice-surface`
