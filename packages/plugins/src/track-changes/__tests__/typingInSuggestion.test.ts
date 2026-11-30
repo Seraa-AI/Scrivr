@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { ServerEditor, StarterKit } from "@scrivr/core";
+import { Fragment, Slice, type Transaction } from "@scrivr/core/pm";
 import { doc, p, TestEditor } from "./helpers";
-import { planChangeReview } from "../index";
+import { findChanges, planChangeReview, TrackChanges, TrackChangesStatus } from "../index";
+import { setAction, TrackChangesAction } from "../actions";
 import { trackChangesPluginKey } from "../engine/trackChangesPlugin";
 
 /** Types `text` one key per transaction, as a keyboard does. */
@@ -68,5 +71,23 @@ describe("typing inside a suggested block", () => {
       textBy(editor, authorID).map(c => editor.state.doc.textBetween(c.from, c.to)).join("");
     expect(read("bob")).toBe(" ab");
     expect(read("carol")).toBe("cd");
+  });
+
+  it("keeps a cut a move when its deletion merges with the cutter's earlier one", () => {
+    // The cut is remembered by its deletion's id, which merging renames.
+    const editor = new ServerEditor({
+      extensions: [StarterKit, TrackChanges.configure({ userID: "alice", initialStatus: TrackChangesStatus.enabled })],
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "tail" }] }] },
+    });
+    const apply = (change: (tr: Transaction) => Transaction) => editor.applyTransaction(change(editor.getState().tr));
+    const { schema } = editor.getState();
+    apply(tr => tr.insert(0, schema.nodes.paragraph!.create(null, schema.text("new words"))));
+    apply(tr => setAction(tr, TrackChangesAction.setUserID, "bob"));
+    apply(tr => tr.delete(9, 10));
+    apply(tr => tr.delete(5, 9).setMeta("uiEvent", "cut"));
+    const end = editor.getState().doc.content.size - 1;
+    apply(tr => tr.replace(end, end, new Slice(Fragment.from(schema.text("word")), 0, 0)).setMeta("uiEvent", "paste"));
+
+    expect(findChanges(editor.getState()).pending.filter(c => c.dataTracked.moveId)).toHaveLength(2);
   });
 });
