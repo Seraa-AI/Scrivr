@@ -11,7 +11,8 @@ import { TrackChangesStatus } from "../types";
 import { findChanges } from "../findChanges";
 import { applyRichDiffAsSuggestion } from "../lib/applyRichDiffAsSuggestion";
 import { changeAtCaret, changePreviewText, conflictAt } from "../createChangePopover";
-import { doc, p, TestEditor } from "./helpers";
+import { EditorState } from "@scrivr/core/pm";
+import { doc, p, schema, TestEditor } from "./helpers";
 
 function movedAndRewritten() {
   const editor = new ServerEditor({
@@ -158,5 +159,15 @@ describe("the preview of a suggested block others typed in", () => {
 
   it("guards against leaving the creator's own later typing out of the preview", () => {
     expect(typedIn("alice")).toBe("new details");
+  });
+
+  it("keeps text recorded before creationId in its block's preview", () => {
+    const record = (id: string) => ({ id, authorID: "alice", status: "pending", operation: "insert", createdAt: 1 });
+    const legacy = schema.nodes.paragraph!.create({ dataTracked: [record("block")] },
+      schema.text("legacy", [schema.marks.trackedInsert!.create({ dataTracked: record("text") })]));
+    const state = EditorState.create({ doc: doc(legacy, p("tail")) });
+    const { pending } = findChanges(state);
+    const block = pending.find((c) => c.type === "node-change")!;
+    expect(changePreviewText(state.doc, block, pending)).toBe("legacy");
   });
 });
