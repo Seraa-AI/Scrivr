@@ -337,9 +337,9 @@ const placementDependents = (
  * dependent of another change in the same decision.
  *
  * It plans from the change set alone, so it cannot see which formatting
- * suggestions a decision displaces; `planReview` and `planReviewIn` add them.
+ * suggestions a decision displaces; `planReview` and `planReviewOfState` add them.
  */
-export function planChangeReview(
+export function planReviewOfChangeSet(
   changeSet: ChangeSet,
   decisions: ReviewDecisions,
   view: ReplacementView = "paired",
