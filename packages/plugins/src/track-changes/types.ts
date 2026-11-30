@@ -1,5 +1,5 @@
 import type { GestureComposition } from "./engine/composeGesture";
-import type { ReplayedSelection } from "./engine/fixAndSetSelectionAfterTracking";
+import type { ReplayedSelection } from "./engine/carrySelectionThroughReplay";
 import type { PastedMove } from "./lib/cutAndPaste";
 import { Fragment, Mark, Node, NodeType, Slice } from "@scrivr/core/pm";
 import { PluginKey } from "@scrivr/core/pm";
