@@ -208,7 +208,10 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           : previous;
         if (trFromHistory(tr)) pluginState = { ...pluginState, lastTracking: null, trackingInDispatch: null };
         const verdicts = verdictsOf(tr);
-        // A refused decision changes nothing in the document, and still has an outcome to publish.
+        // A refused decision changes nothing in the document and still has an
+        // outcome to publish. The transaction carrying it also carries
+        // refreshChanges, but its verdicts are checked here directly, so they
+        // are never lost to a change in what else it carries.
         if (!tr.docChanged && !hasAction(tr) && !verdicts) {
           return pluginState;
         }
