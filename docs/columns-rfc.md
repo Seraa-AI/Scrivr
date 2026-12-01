@@ -130,7 +130,7 @@ width = (W - g*(N-1)) / N
 box[i] = { x: i * (width + g), width }
 ```
 
-That is all a section says to the engine: an ordered list of boxes, and how the run ends (`model/sectionFlow.ts`). Core never sees `columns`. Pages, tops, bottoms, progression, closing and balancing are the resumable layout RFC's §5. One box per run is today's layout.
+That is all a section says to the engine: an ordered list of boxes, and how the run ends (`model/sectionFlow.ts`, a new module beside `model/sections.ts`). Core never sees `columns`. Pages, tops, bottoms, progression, closing and balancing are the resumable layout RFC's §5. One box per run is today's layout.
 
 ## What each part needs
 
