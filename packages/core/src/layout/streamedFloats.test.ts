@@ -4,7 +4,9 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
-import { cell, differencesFromWhole, doc, image, p, row, SHORT_PAGE as PAGE, streamed, table, text, words } from "../test/layoutOracle";
+import {
+  cell, differencesFromWhole, doc, image, must, p, row, SHORT_PAGE as PAGE, SHORT_PAGE_TOP as PAGE_TOP, streamed, table, text, whole, words,
+} from "../test/layoutOracle";
 
 const square = (height: number, yOffset = 0, margin?: number): Node =>
   image({ wrapMode: "square", xAlign: "right", width: 300, height, yOffset, ...(margin !== undefined ? { margin } : {}) });
@@ -26,5 +28,29 @@ describe("a float that crosses the streaming cutoff", () => {
     ["which the table moves below and back", doc(...fillers(9), p([text(`anchor ${words(6)}`), image({ wrapMode: "top-bottom", width: 150, height: 150, yOffset: -20 })]), rows(2), p("end"))],
   ])("is wrapped on both sides of it: %s", (_name, node) => {
     expectStreamedAsWhole(node);
+  });
+});
+
+describe("a float whose own wrap pushes its anchor to the next page", () => {
+  // Word places it from where the paragraph lands, not from where it would
+  // have started on the page before; above the page top it stops at the margin.
+  const topBottom = (yOffset: number): Node =>
+    image({ wrapMode: "top-bottom", xAlign: "right", width: 135, height: 80, yOffset });
+  const pushed = (yOffset: number): Node =>
+    doc(p([image({ wrapMode: "inline", width: 100, height: 200 })]), p([text(`F4 ${words(6)}`), topBottom(yOffset)]), p(`P12 ${words(10)}`));
+
+  it.each([-60, -100])("is placed from the top of that page, at offset %i", (yOffset) => {
+    const layout = whole(pushed(yOffset), PAGE);
+    const float = must(layout.anchoredObjects?.[0], "the float");
+    const anchor = must(layout.pages[1]?.blocks[0], "the anchor on page 2");
+
+    expect(float.page).toBe(2);
+    expect(float.y).toBe(PAGE_TOP);
+    expect(anchor.y).toBe(PAGE_TOP);
+    expect(anchor.y + anchor.height).toBeGreaterThanOrEqual(float.y + float.height);
+  });
+
+  it.each([-60, -100])("is laid out the same streamed, at offset %i", (yOffset) => {
+    expectStreamedAsWhole(pushed(yOffset));
   });
 });
