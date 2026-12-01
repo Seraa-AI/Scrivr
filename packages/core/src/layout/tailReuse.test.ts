@@ -7,7 +7,8 @@ import type { Node } from "prosemirror-model";
 import { Extension } from "../extensions/Extension";
 import { ExtensionManager } from "../extensions/ExtensionManager";
 import { StarterKit } from "../extensions/StarterKit";
-import { createMeasurer, createTestEditor } from "../test-utils";
+import { createTestEditor } from "../test-utils";
+import { fixedWidths } from "../test/layoutOracle";
 import { defaultPageConfig, defaultPagelessConfig, runPipeline, type DocumentLayout, type MeasureCacheEntry, type PageConfig } from "./PageLayout";
 
 /** Lays its blocks out in place, in the style its attr names. */
@@ -35,7 +36,8 @@ const extensions = [StarterKit.configure({ table: true }), Restyled];
 const manager = new ExtensionManager(extensions);
 const { schema } = manager;
 const fontConfig = manager.buildBlockStyles();
-const measurer = createMeasurer();
+/** Fixed glyph widths, so a paragraph breaks at the same line on every machine. */
+const measurer = fixedWidths;
 
 const doc = (...blocks: Node[]): Node => schema.node("doc", null, blocks);
 const p = (text: string, ...more: Node[]): Node => schema.node("paragraph", null, [schema.text(text), ...more]);
