@@ -735,9 +735,9 @@ bottom against the page's whole manager — and scenarios 20–22 and 27 cover i
 - **A table that a locked image reaches back over is overlapped**, not moved
   (Decision 3).
 - **Streaming.** Was: each chunk started with no floats, so a float in one
-  chunk moved no table and wrapped no text in the next. Now a chunk that shares
-  its first page with a float lays that page out again (resumable layout RFC,
-  §1.5). Scenario 36.
+  chunk moved no table and wrapped no text in the next. Now a chunk whose cutoff a
+  float crosses starts over from the last page that starts a block of its own
+  (resumable layout RFC, §17). Scenario 36.
 - **A drop on a page no paragraph starts on** (one paragraph longer than the
   page) is measured from that paragraph's real start, on an earlier page, so
   the image is clamped onto that page (Decision 4).

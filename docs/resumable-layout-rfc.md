@@ -641,9 +641,10 @@ an earlier continuation is all a group keep needs.
   there are two authorities.
 - The block budget may stop between items, as now, or inside a child once its
   continuation exists. Runs are derived whole, up front, and travel with it.
-- A slice starts by replaying from the frontier (§6). `replaying` already does this
-  from the document's start when chrome moves the geometry.
-- The open group's page is never in `completedPages` or `prevPageCount`. A
+- A slice starts by replaying from the frontier (§6). A chunk already lays out
+  again from an earlier page when a float crosses its cutoff, and from the
+  document's start when chrome moves the geometry (§17).
+- The open group's page is never in `completedPages`. A
   partial layout shows an unfinished run unbalanced; balancing happens when its
   ending is reached, on a page not yet declared final.
 - **Tail reuse needs equal dependencies, not an equal cursor.** Two layouts at the
@@ -653,7 +654,7 @@ an earlier continuation is all a group keep needs.
 
   | Dependency | Shown equal by |
   |---|---|
-  | Remaining source | Same items to the end, by node identity. **Missing today** |
+  | Remaining source | Same items to the end, by node identity (`findReusableTail`) |
   | Remaining runs | Same boxes and endings |
   | Cursor | Region, y, `spaceSpent` |
   | Page geometry | `samePageMetrics`, as now |
