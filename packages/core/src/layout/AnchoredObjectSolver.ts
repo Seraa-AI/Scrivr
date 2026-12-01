@@ -410,8 +410,12 @@ export function resolveAnchoredObjects(
       const fresh = placeFresh(anchorFlowStart);
       if (!self.locked || fresh.placement.page > self.placement.page) return fresh;
       const page = self.placement.page;
-      const held = barriers.pageForGlobalY(anchorFlowStart) < page ? barriers.pageStartGlobal(page) : anchorFlowStart;
-      return { placement: self.placement, anchorStart: held };
+      const pageStart = barriers.pageStartGlobal(page);
+      const held = barriers.pageForGlobalY(anchorFlowStart) < page ? pageStart : anchorFlowStart;
+      // An anchor the lock carries onto the float's page starts at its top, and
+      // Word places the float from there, not from where the anchor started before.
+      const placement = held === pageStart ? placeFresh(held).placement : self.placement;
+      return { placement, anchorStart: held };
     };
 
     // The zone may not reach above the anchor on the strength of its margin

@@ -137,7 +137,7 @@ export function lineFitsAt(pageBottom: number, y: number, lineHeight: number): b
  * before it is `gap` — where `paginateFlow` paints it. As in Word, the gap
  * is never given up to fit a line: a first line that does not fit after it
  * starts the next page, where the gap is dropped.
- * The first line is the flow's own, so a flow laid out again is landed again.
+ * It is landed by its measured first line, never one laid out around a float.
  */
 export function landingAfter(
   flow: FlowBlock,

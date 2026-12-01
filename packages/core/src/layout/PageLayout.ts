@@ -649,8 +649,10 @@ interface FlowStart {
   /** Pages finished before it. */
   pages: LayoutPage[];
   page: LayoutPage;
+  /** The paginated cursor `paginateFlow` goes on from; at a page top `prevSpaceAfter` is 0. */
   y: number;
   prevSpaceAfter: number;
+  /** The flow cursor. */
   flowCursor: FlowCursor;
 }
 
@@ -747,7 +749,6 @@ export function runFlowPipeline(
     ? afterSnapshot(snapshot, snapshot.flowCursor)
     : undefined;
 
-  // Stage 1: measure.
   const flowConfig: FlowConfig = { margins, contentWidth };
   const measureCtx: MeasureContext = {
     measurer,
@@ -757,8 +758,8 @@ export function runFlowPipeline(
     ...(options.inlineRegistry ? { inlineRegistry: options.inlineRegistry } : {}),
     ...(options.fonts ? { fonts: options.fonts } : {}),
   };
-  // Stage 2: assign continuous flow coordinates and resolve anchored objects.
-  // The flow cursor and the paginated cursor are distinct: pagination may
+  // Stages 1-3: measure the blocks, give them continuous flow coordinates, and
+  // place the anchored objects. The flow cursor and the paginated cursor are distinct: pagination may
   // suppress margins at page boundaries. Reconstructing one from the other
   // makes a chunk boundary change subsequent positions.
   const layFrom = (from: FlowStart) => {
@@ -766,15 +767,19 @@ export function runFlowPipeline(
     const placed = assignGlobalY(measured.flows, from.flowCursor, pageConfig, geometry);
     return { flowResult: measured, anchoredFlow: resolveAnchoredObjects(placed, pageConfig, geometry, measureCtx) };
   };
+  // A chunk appends to what is laid out, unless a float crosses its cutoff: then
+  // it lays out again from an earlier page. Without pages every restart would be
+  // from the start of the document.
   let start = resumed ?? startOfPage(1, 0, [], geometry);
   let laid = layFrom(start);
-  // Without pages every restart would be from the start of the document.
+  let restarted = false;
   if (resumed && snapshot && !pageConfig.pageless && floatCrossesCutoff(snapshot, resumed.flowCursor.y, laid.anchoredFlow.placements)) {
     start = lastPageStartingABlock(snapshot, geometry);
     laid = layFrom(start);
+    restarted = true;
   }
   const { flowResult, anchoredFlow } = laid;
-  const appends = start === resumed;
+  const appends = resumed !== undefined && !restarted;
   // Tiles skip repainting while the version stands. A chunk goes on from a page
   // that may be painted, if only blank, so it takes a version of its own:
   // otherwise the charmap moves to the new geometry over old pixels, and the
