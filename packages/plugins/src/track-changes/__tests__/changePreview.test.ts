@@ -12,7 +12,7 @@ import { findChanges } from "../findChanges";
 import { applyRichDiffAsSuggestion } from "../lib/applyRichDiffAsSuggestion";
 import { changeAtCaret, changePreviewText, conflictAt } from "../createChangePopover";
 import { EditorState } from "@scrivr/core/pm";
-import { doc, p, schema, TestEditor } from "./helpers";
+import { aliceSuggestsParagraph, doc, p, schema, TestEditor, typeKeys } from "./helpers";
 
 function movedAndRewritten() {
   const editor = new ServerEditor({
@@ -141,17 +141,14 @@ describe("the parties to a conflict, in each replacement view", () => {
   });
 });
 
-describe("the preview of a suggested block others typed in", () => {
-  /** Alice suggests "new" before "tail"; `typist` then types " details" at its end, one key at a time. */
-  const typedIn = (typist: string) => {
-    const editor = new TestEditor(doc(p("tail")), "alice");
-    editor.dispatch(editor.state.tr.insert(0, p("new")));
-    editor.setUserID(typist);
-    [..." details"].forEach((key, i) => editor.insertAt(4 + i, key));
+describe("the preview of a suggested block with typing inside it", () => {
+  const preview = (editor: TestEditor) => {
     const pending = editor.pendingChanges;
     const creation = pending.find((c) => c.type === "node-change" && c.dataTracked.operation === "insert")!;
     return changePreviewText(editor.state.doc, creation, pending);
   };
+  /** Alice suggests "new"; `typist` then types " details" at its end. */
+  const typedIn = (typist: string) => preview(typeKeys(aliceSuggestsParagraph().setUserID(typist), 4, " details"));
 
   it("leaves another author's typing out of a suggested block's preview", () => {
     expect(typedIn("bob")).toBe("new");
@@ -159,6 +156,15 @@ describe("the preview of a suggested block others typed in", () => {
 
   it("guards against leaving the creator's own later typing out of the preview", () => {
     expect(typedIn("alice")).toBe("new details");
+  });
+
+  it("shows every piece of a formatted paste into the creator's own block", () => {
+    const editor = aliceSuggestsParagraph();
+    const bold = schema.marks.bold!.create();
+    editor.dispatch(editor.state.tr
+      .replaceWith(4, 4, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
+      .setMeta("uiEvent", "paste"));
+    expect(preview(editor)).toBe("newxyz");
   });
 
   it("keeps text recorded before creationId in its block's preview", () => {
