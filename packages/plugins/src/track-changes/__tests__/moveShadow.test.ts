@@ -144,6 +144,30 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([]);
   });
 
+  it("lets a block command restyle a shadow where it is", () => {
+    const refused: TrackingRefusal[] = [];
+    const editor = movedOnce(refused);
+    const shadow = editor.getState().doc.child(3);
+    editor.applyTransaction(editor.getState().tr.setNodeMarkup(startOf(editor, 3), undefined, { ...shadow.attrs, align: "center" }));
+
+    expect(refused).toEqual([]);
+    expect(editor.getState().doc.child(3).attrs.align).toBe("center");
+  });
+
+  it("lets a leaf shadow be rewritten where it is", () => {
+    const refused: TrackingRefusal[] = [];
+    const rule = { type: "horizontalRule", attrs: { nodeId: "r" } };
+    const editor = editorFor(refused, [paragraph("a", "alpha"), rule]);
+    moveToTop(editor, 1);
+    const before = editor.getState().doc;
+    const shadow = before.child(2);
+    // A leaf has no content to keep, so this is one replace writing it back at the same place.
+    editor.applyTransaction(editor.getState().tr.setNodeMarkup(startOf(editor, 2), undefined, { ...shadow.attrs }));
+
+    expect(refused).toEqual([]);
+    expect(editor.getState().doc).not.toBe(before);
+  });
+
   it("is reported before it is dispatched, so a writer can ask first", () => {
     const editor = movedOnce();
     expect(suggestionBlocked(editor.getState(), moveToTopTr(editor, 3))).toEqual({ reason: "moved-move-shadow" });
