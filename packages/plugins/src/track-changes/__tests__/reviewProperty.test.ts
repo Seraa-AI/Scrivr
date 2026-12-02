@@ -159,8 +159,8 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
     expect(scenario(SHADOW_MOVING_SEED).stopped).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
-  // A guard: whether a seed moves a shadow at all is chance, so this only pins
-  // that nothing else is stopped; moveShadow.test.ts pins that a shadow's move is.
+  // A guard: every other generated gesture goes through; the test above pins
+  // the one refusal the seeds make.
   it("guards against stopping anything but a move of a move's shadow", () => {
     const stopped = SEED_LIST.flatMap(seed => scenario(seed).stopped);
     expect(stopped.filter(refusal => refusal.reason !== "moved-move-shadow")).toEqual([]);
