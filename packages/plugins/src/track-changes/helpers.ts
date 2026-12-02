@@ -26,7 +26,7 @@ export function isValidTrackableMark(mark: Mark) {
 export const isMoveShadow = ({ dataTracked }: { dataTracked: Partial<TrackedAttrs> }) =>
   dataTracked.operation === CHANGE_OPERATION.delete && !!dataTracked.moveNodeId;
 
-/** The pending move whose old place `node` is, read from its own records. */
+/** `node`'s pending move-shadow record, if it is the old place of a move still pending. */
 export function pendingMoveShadowOf(node: PMNode): Partial<TrackedAttrs> | undefined {
   return getBlockInlineTrackedData(node)?.find(record =>
     record.status === CHANGE_STATUS.pending && isMoveShadow({ dataTracked: record }));
