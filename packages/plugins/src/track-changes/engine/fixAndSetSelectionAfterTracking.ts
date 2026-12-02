@@ -1,8 +1,8 @@
 import { NodeSelection, Selection, Transaction, type Node } from "@scrivr/core/pm";
 
 /**
- * What one round of replay learned about the selection and the write-backs it
- * mirrors. History groups undo steps through the same mirrors.
+ * What one round of replay learned about the selection, and which write-backs
+ * mirror their undo. History groups undo steps through the same mirrors.
  */
 export type ReplayedSelection = {
   /** Replay map index of each restamp, to the index of the undo it mirrors. */
@@ -24,9 +24,10 @@ const writtenBack = (copy: Node | null, node: Node) => {
 
 /**
  * Carries the selection through a round of replay. The replay undoes a step and
- * writes the same content back, and `mirrorWriteBacks` has declared the two
- * mirrors: a position inside that content comes out inside it, which keeps a
- * range a range and a selected node selected.
+ * writes it back; where the write-back puts back exactly what was undone,
+ * `mirrorWriteBacks` has declared the two mirrors: a position inside that
+ * content comes out inside it, which keeps a range a range and a selected node
+ * selected.
  *
  * A caret that trailed a step is the case mapping cannot answer: at the edge of
  * undone content it maps past what the undo put back, so it goes where the
@@ -38,9 +39,9 @@ export function fixAndSetSelectionAfterTracking(
   selection: Selection,
   { restamps, caretAfterStep: caret }: ReplayedSelection,
 ) {
-  // Only a round that wrote something back maps the selection: mapping it
-  // otherwise drops the marks stored for the next key, which typing after
-  // Enter in a list relies on.
+  // Only a round with a write-back that mirrors its undo maps the selection:
+  // mapping it otherwise drops the marks stored for the next key, which typing
+  // after Enter in a list relies on.
   if (restamps.size) newTr.setSelection(selection.map(newTr.doc, newTr.mapping));
   if (selection instanceof NodeSelection && !(newTr.selection instanceof NodeSelection)) {
     // Either edge can sit inside what the undo spanned; the other then still
