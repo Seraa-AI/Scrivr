@@ -12,7 +12,7 @@ import { findChanges } from "../findChanges";
 import { applyRichDiffAsSuggestion } from "../lib/applyRichDiffAsSuggestion";
 import { changeAtCaret, changePreviewText, conflictAt } from "../createChangePopover";
 import { EditorState } from "@scrivr/core/pm";
-import { aliceSuggestsParagraph, doc, p, schema, TestEditor, typeKeys } from "./helpers";
+import { aliceSuggestsParagraph, doc, p, pasteFormatted, schema, suggestedBlock, TestEditor, typeKeys } from "./helpers";
 
 function movedAndRewritten() {
   const editor = new ServerEditor({
@@ -142,11 +142,7 @@ describe("the parties to a conflict, in each replacement view", () => {
 });
 
 describe("the preview of a suggested block with typing inside it", () => {
-  const preview = (editor: TestEditor) => {
-    const pending = editor.pendingChanges;
-    const creation = pending.find((c) => c.type === "node-change" && c.dataTracked.operation === "insert")!;
-    return changePreviewText(editor.state.doc, creation, pending);
-  };
+  const preview = (editor: TestEditor) => changePreviewText(editor.state.doc, suggestedBlock(editor), editor.pendingChanges);
   /** Alice suggests "new"; `typist` then types " details" at its end. */
   const typedIn = (typist: string) => preview(typeKeys(aliceSuggestsParagraph().setUserID(typist), 4, " details"));
 
@@ -159,18 +155,13 @@ describe("the preview of a suggested block with typing inside it", () => {
   });
 
   it("shows every piece of a formatted paste into the creator's own block", () => {
-    const editor = aliceSuggestsParagraph();
-    const bold = schema.marks.bold!.create();
-    editor.dispatch(editor.state.tr
-      .replaceWith(4, 4, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
-      .setMeta("uiEvent", "paste"));
-    expect(preview(editor)).toBe("newxyz");
+    expect(preview(pasteFormatted(aliceSuggestsParagraph(), 4))).toBe("newxyz");
   });
 
   it("reads a block's own text when the host passes only that block", () => {
     const editor = typeKeys(aliceSuggestsParagraph(), 4, " more");
-    const creation = editor.pendingChanges.find((c) => c.type === "node-change" && c.dataTracked.operation === "insert")!;
-    expect(changePreviewText(editor.state.doc, creation, [creation])).toBe("new more");
+    const block = suggestedBlock(editor);
+    expect(changePreviewText(editor.state.doc, block, [block])).toBe("new more");
   });
 
   it("keeps text recorded before creationId in its block's preview", () => {
