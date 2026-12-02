@@ -10,7 +10,7 @@ key back as a suggestion, it will declare that write-back the mirror of the undo
 before it, on the transaction's own mapping. History maps the range it groups
 keys by through that mapping, so the range survives and the next key joins the
 same undo step. With Suggesting on, a word typed quickly then undoes in one
-Ctrl+Z, as it does with Suggesting off and in Word and Google Docs.
+step, as it does with Suggesting off and in Word and Google Docs.
 
 ## Question
 
@@ -38,11 +38,13 @@ the playground's "A change something depends on" section.
   undo step.
 - **The mirrors were already known.** `processChangeSteps` records a
   write-back against the index of the undo it follows
-  (`ReplayedSelection.restamps`). It did so whenever the step's content was
-  the same size, which isn't always a mirror: `diffChangeSteps` can trim or
-  open the write-back afterwards, and *What shipped* records what that cost. Only `fixAndSetSelectionAfterTracking` used
-  them, by building a second `Mapping` with mirrors for the selection. The
-  transaction's own mapping, which history reads, had none.
+  (`ReplayedSelection.restamps`), whenever `trackReplaceStep` had named that
+  undo, which it did when the step's content was the same size. That isn't
+  always a mirror: `diffChangeSteps` can trim or open the write-back
+  afterwards, and *What shipped* records what that cost. Only
+  `fixAndSetSelectionAfterTracking` used them, by building a second `Mapping`
+  with mirrors for the selection. The transaction's own mapping, which history
+  reads, had none.
 
 Measured on main (`undo-redo.test.ts`, keys 10 ms apart; text is the document's
 paragraphs joined):
@@ -72,7 +74,8 @@ paragraphs joined):
    checks it is a function before use. What happens if it goes is under
    "Questions a reviewer will ask".
 
-**Tests**, in `undo-redo.test.ts`. Both fail on main, which is what
+**Tests**, in `undo-redo.test.ts`, as planned; *What shipped* lists the two
+review added. Both fail on main, which is what
 demonstrates the cause above, and pass with the fix:
 
 - "undoes keys typed within the group delay as one step, as Word and Google Docs do"
@@ -130,7 +133,7 @@ and `@scrivr/plugins` typechecks.
 | Phase | Branch | Into | Work | Release |
 |---|---|---|---|---|
 | 1 | `undo-whole-word-in-suggesting-298-phase-1` | `main` | This RFC | `no-release` |
-| 2 | `undo-whole-word-in-suggesting-298-phase-2` | phase-1 | The two tests and the guard, then the fix, the selection refactor and the changeset | `patch` (plugins) |
+| 2 | `undo-whole-word-in-suggesting-298-phase-2` | phase-1 | The tests, then the fix, the selection refactor and the changeset; after review, `mirrorsUndo` and two more tests | `patch` (plugins) |
 
 ## Release
 
@@ -144,7 +147,8 @@ and `@scrivr/plugins` typechecks.
 | `packages/plugins/src/track-changes/engine/processReplaceStep.ts` | Records a restamp only for a write-back that mirrors its undo |
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Calls `mirrorWriteBacks` once per round |
 | `packages/plugins/src/track-changes/engine/fixAndSetSelectionAfterTracking.ts` | Maps the selection through the transaction's mapping |
-| `packages/plugins/src/track-changes/__tests__/undo-redo.test.ts` | Two tests and a guard |
+| `packages/plugins/src/track-changes/__tests__/undo-redo.test.ts` | Four tests and a check that passes either way |
+| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts`, `types.ts` | Every write-back names the undo it follows; `mirrorsUndo` decides the pair |
 | `.changeset/undo-whole-word-in-suggesting.md` | Patch for `@scrivr/plugins` |
 
 ## What shipped
@@ -160,20 +164,32 @@ and `@scrivr/plugins` typechecks.
   different sizes (5 against 3, 10 against 8). Through those mirrors, history
   grouped a pasted paragraph with a key typed soon after in the next paragraph,
   and one undo took back both. `processChangeSteps` now pairs a write-back
-  only when `mirrorsUndo` (`engine/replayBridge.ts`) finds it puts back
-  exactly what the undo took, at the same place.
-- **The selection** is still mapped only in a round that wrote something back.
+  only when `mirrorsUndo` (`engine/replayBridge.ts`) finds it starts where
+  the undo took text away and inserts as much as it took. What the undo put
+  back in its place doesn't count: a mirror only carries positions inside the
+  text the undo took. The first version of the check also required that, and
+  so split a word retyped over the author's own suggestion into two undo
+  steps. `trackReplaceStep` now names the undo for every write-back, and
+  `mirrorsUndo` alone decides.
+- **The selection** is still mapped only in a round with a write-back that
+  mirrors its undo.
   Mapping it every round drops the marks stored for the next key, which typing
   after Enter in a list relies on; a comment there says so.
 - **Tests** (`undo-redo.test.ts`). These fail on main: a word typed within the
   group delay undoes as one step, and so does one typed inside another
-  author's proposed paragraph. This fails with `mirrorsUndo` left out: a key
-  typed soon after a paste, in the next paragraph, undoes without the paste.
+  author's proposed paragraph, and so does a word retyped over the author's
+  own suggestion (which also failed with the first version of `mirrorsUndo`).
+  This fails with `mirrorsUndo` left out: a key typed soon after a paste, in
+  the next paragraph, undoes without the paste.
   Keys typed further apart than the group delay still undo one at a time, with
   or without the fix.
 - **Older than this fix, and left for its own issue:** three quick tracked
   Backspaces still take three undos. And "a", Enter, "b" takes two undos in
   Suggesting mode, against one with it off: the Enter round records no
-  restamp. Word also ends a typing step at Enter, so that may be fine.
+  restamp. Word also ends a typing step at Enter, so that may be fine. Typing
+  over selected table cells and then on takes two undos, against one with
+  Suggesting off: the first key's write-backs land in other places than their
+  undos, so they aren't mirrors. Before `mirrorsUndo` it took one, through a
+  mirror that was wrong.
 - **The changeset** no longer says "again": the new tests also fail before
   #228, so this never worked.
