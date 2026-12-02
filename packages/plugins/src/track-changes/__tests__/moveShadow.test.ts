@@ -92,8 +92,7 @@ describe("moving a move's shadow", () => {
     const editor = editorFor(refused, [...START, paragraph("d", "delta")]);
     moveToTop(editor, 2);
     const before = editor.getState().doc;
-    const doc = editor.getState().doc;
-    const blocks = [doc.child(3), doc.child(0), doc.child(1), doc.child(2)];
+    const blocks = [before.child(3), before.child(0), before.child(1), before.child(2)];
 
     editor.applyTransaction(editor.getState().tr.replaceWith(0, startOf(editor, 4), blocks));
 
@@ -110,7 +109,7 @@ describe("moving a move's shadow", () => {
     ]);
     const doc = () => editor.getState().doc;
     const endOfSecondList = () => doc().child(0).nodeSize + doc().child(1).nodeSize - 1;
-    const dragFirstListItem = (index: number) => {
+    const dragIntoSecondList = (index: number) => {
       const list = doc().child(0);
       let from = 1;
       for (let i = 0; i < index; i++) from += list.child(i).nodeSize;
@@ -118,20 +117,21 @@ describe("moving a move's shadow", () => {
       editor.applyTransaction(editor.getState().tr.insert(endOfSecondList(), moved).delete(from, from + moved.nodeSize));
     };
     // Move beta, then accept a deletion of alpha, so beta's shadow is all its list holds.
-    dragFirstListItem(1);
+    dragIntoSecondList(1);
     const known = new Set(pendingIds(editor));
     editor.applyTransaction(editor.getState().tr.delete(1, 1 + doc().child(0).child(0).nodeSize));
     reviewChanges(editor, { accepted: pendingIds(editor).filter(id => !known.has(id)), rejected: [] });
     const before = doc();
 
     // Removing the list's only item makes ProseMirror write an empty one in its place.
-    dragFirstListItem(0);
+    dragIntoSecondList(0);
 
     expect(doc()).toBe(before);
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
-  // A guard: it never failed against the record-based check.
+  // A guard: deleting a shadow takes no copy anywhere, so moving its block in the
+  // same transaction is an ordinary move.
   it("guards against refusing a shadow deleted while its block moves", () => {
     const refused: TrackingRefusal[] = [];
     const editor = movedOnce(refused);
