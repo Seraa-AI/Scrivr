@@ -167,6 +167,12 @@ describe("the preview of a suggested block with typing inside it", () => {
     expect(preview(editor)).toBe("newxyz");
   });
 
+  it("reads a block's own text when the host passes only that block", () => {
+    const editor = typeKeys(aliceSuggestsParagraph(), 4, " more");
+    const creation = editor.pendingChanges.find((c) => c.type === "node-change" && c.dataTracked.operation === "insert")!;
+    expect(changePreviewText(editor.state.doc, creation, [creation])).toBe("new more");
+  });
+
   it("keeps text recorded before creationId in its block's preview", () => {
     const record = (id: string) => ({ id, authorID: "alice", status: "pending", operation: "insert", createdAt: 1 });
     const legacy = schema.nodes.paragraph!.create({ dataTracked: [record("block")] },
