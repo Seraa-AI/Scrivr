@@ -169,7 +169,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         // Order matters: composition reads which creation encloses a record,
         // which only holds once a shadow's duplicated records are gone.
         normalizeMoveShadows(createdTr);
-        composeGestureRecords(createdTr, oldState.doc);
+        composeGestureRecords(createdTr, oldState.doc, lastCutKey.getState(newState)?.deletionIds);
         closeDependentCreations(createdTr);
         fixAndSetSelectionAfterTracking(createdTr, newState.selection, replayedSelection);
       }
