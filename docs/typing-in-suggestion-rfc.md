@@ -230,15 +230,21 @@ that doesn't is renamed a guard.
   whose records is in it. Struck text is left out as before. One predicate,
   `leftOut`, now says what a card leaves out, for an added, removed or moved
   block alike.
+- **A partial list:** a host that passes `pending` without the block, or
+  without the act's other pieces, still gets the block's own text: the block is
+  added to the grouping, and text naming one of the act's ids as its creation
+  counts. The doc comment and changeset say to pass every pending change.
 - **Older text:** text recorded before `creationId` carries no link and is
   kept, as Decision 2 says. Review reads it as its own act, so reading the act
   alone would have left that card empty.
 - **Tests** (`__tests__/changePreview.test.ts`). These fail with their fix
   reverted: another author's typing is left out of the card; every piece of a
-  formatted paste into the creator's own block shows; text recorded before
-  `creationId` shows.
+  formatted paste into the creator's own block shows; a block's own text shows
+  when the host passes only that block; text recorded before `creationId`
+  shows.
 - **Guard:** the creator's own later typing stays on the card.
-- `typeKeys` and `aliceSuggestsParagraph` are shared test helpers now.
+- `typeKeys`, `aliceSuggestsParagraph`, `suggestedBlock` and `pasteFormatted`
+  are shared test helpers now.
 - **Found in review:** the first version matched records one link deep, so a
   formatted paste's later pieces, which name its first piece, were left off
   the card although rejecting the block removes them.
