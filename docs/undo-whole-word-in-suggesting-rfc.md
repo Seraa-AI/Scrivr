@@ -78,8 +78,8 @@ demonstrates the cause above, and pass with the fix:
 - "undoes keys typed within the group delay as one step, as Word and Google Docs do"
 - "undoes a word typed inside another author's proposed paragraph as one step"
 
-And one guard, which passes either way: "guards against grouping keys typed
-further apart than the group delay". Keys 600 ms apart still undo one at a
+And one check that passes either way: "undoes keys typed further apart than
+the group delay one at a time". Keys 600 ms apart still undo one at a
 time, as they do with Suggesting off. The system clock moves with each key,
 because history takes the previous key's time from the transaction tracking
 appends, which is stamped from the clock. Keys 400 ms apart group and fail it.
