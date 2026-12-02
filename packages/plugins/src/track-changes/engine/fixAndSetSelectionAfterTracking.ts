@@ -1,6 +1,9 @@
 import { NodeSelection, Selection, Transaction, type Node } from "@scrivr/core/pm";
 
-/** What one round of replay learned about where the selection belongs. */
+/**
+ * What one round of replay learned about the selection and the write-backs it
+ * mirrors. History groups undo steps through the same mirrors.
+ */
 export type ReplayedSelection = {
   /** Replay map index of each restamp, to the index of the undo it mirrors. */
   restamps: Map<number, number>;
@@ -35,6 +38,9 @@ export function fixAndSetSelectionAfterTracking(
   selection: Selection,
   { restamps, caretAfterStep: caret }: ReplayedSelection,
 ) {
+  // Only a round that wrote something back maps the selection: mapping it
+  // otherwise drops the marks stored for the next key, which typing after
+  // Enter in a list relies on.
   if (restamps.size) newTr.setSelection(selection.map(newTr.doc, newTr.mapping));
   if (selection instanceof NodeSelection && !(newTr.selection instanceof NodeSelection)) {
     // Either edge can sit inside what the undo spanned; the other then still
