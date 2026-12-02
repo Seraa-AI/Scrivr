@@ -65,17 +65,22 @@ Expected: one dependent change, and Alice's card reads only Alice's text.
    This fixes all three cases above, because each is a key written before its
    stamp.
 
-   Merging renames the records it fuses, so **a record something still names
-   is never merged**, in this gesture or any later one:
+   Merging renames the records it fuses, so **the merge composition adds never
+   renames a record something still names**, in this gesture or a later one:
    - **A multi-piece insertion's first piece.** A paste of formatted runs, AI
      rich text or text with a hard break is one act, named by its first piece,
      which the other pieces name as their `creationId`.
-   - **A deletion another record continues or belongs to**, by `continuesId`
-     or `deletionId`.
+   - **The first piece of a split change**, which the later pieces name as
+     their `continuesId`.
    - **A pending cut's deletions.** A cut is remembered by their ids, outside
      the document, to record its paste as a move. They are passed in. In the
      cut's own round, the cut is read after composition, so it holds the names
      the merge left.
+
+   The merges typing makes as each step is recorded are not covered: they run
+   before composition, and in an ordinary paragraph they can still rename a
+   pending cut's deletion or a split change's first piece. That is older than
+   this RFC and is left for its own issue.
 2. **A block's card shows what accepting it adds.** The preview reads the
    block's act as review does (`changeActs`), and shows only inserted text
    whose records belong to that act. Review follows `creationId` links all the
@@ -87,6 +92,9 @@ Expected: one dependent change, and Alice's card reads only Alice's text.
    its own too.
 
 ## Tests
+
+This is the plan written first. *What shipped* lists every test as it landed,
+including those review added.
 
 In phase 2 (`__tests__/typingInSuggestion.test.ts`), each typed one key per
 transaction:
@@ -145,7 +153,7 @@ that doesn't is renamed a guard.
 
 - **Does merging rename a record a review is holding?** It renames only the
   writer's own records next to what they just typed, as typing in an ordinary
-  paragraph already does.
+  paragraph already does, and never one something still names.
 - **Does `closeDependentCreations` still see the dependency?** Yes. It runs
   after the merge, and the merged record keeps its `dependsOn`.
 
@@ -165,8 +173,10 @@ that doesn't is renamed a guard.
 
 | File | Change |
 |---|---|
-| `packages/plugins/src/track-changes/engine/composition.ts` | Merge each stamped record with its neighbours, except a paste's first piece |
-| `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Remember a cut once composition is done |
+| `packages/plugins/src/track-changes/engine/composition.ts` | Merge each stamped record with its neighbours, except a record something still names |
+| `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Pass the pending cut's deletions to composition, and remember a cut once composition is done |
+| `packages/plugins/src/track-changes/helpers.ts` | `ownerOf`, moved beside `Owner` |
+| `packages/plugins/src/track-changes/lib/applyDiffAsSuggestion.ts`, `lib/applyRichDiffAsSuggestion.ts`, `engine/trackChanges.ts` | Use `ownerOf` from `helpers.ts` |
 | `packages/plugins/src/track-changes/__tests__/typingInSuggestion.test.ts` | Phase 2 tests |
 | `packages/plugins/src/track-changes/createChangePopover.ts` | The preview skips another act's insertion |
 | `packages/plugins/src/track-changes/__tests__/changePreview.test.ts` | Phase 3 tests |
@@ -180,11 +190,13 @@ that doesn't is renamed a guard.
 - `composeGestureRecords` (`engine/composition.ts`) merges each text record
   it stamps with its neighbours, at both ends, as Decision 1 says. A merge is
   skipped where either side is a record something still names: another
-  record's `creationId`, `deletionId` or `continuesId`, or a pending cut's
-  deletion, which `trackChangesPlugin` passes in from `lastCutKey`.
+  record's `creationId` or `continuesId`, or a pending cut's deletion, which
+  `trackChangesPlugin` passes in from `lastCutKey`. A `deletionId` names a
+  block's record, which this merge never renames, so it isn't read.
 - **The cut** is remembered once composition is done, so a merge in its own
   round can't rename it.
-- **`ownerOf`** moved to `helpers.ts`, beside `Owner`, and composition uses it.
+- **`ownerOf`** moved to `helpers.ts`, beside `Owner`; composition and
+  `trackChanges` use it.
 - **Tests** (`__tests__/typingInSuggestion.test.ts`). These fail on main:
   another author's word, the creator's word, and the creator's word after the
   block was closed, each as one change. These fail with their fix reverted:
@@ -193,8 +205,18 @@ that doesn't is renamed a guard.
   - a formatted paste into the creator's block stays part of it, and still does
     after she types next to it;
   - a word typed backwards is one change, which needs the merge at a stamped
-    record's end.
+    record's end;
+  - a split change's first piece keeps its name when its author types next to
+    it.
 - **Guard:** two authors' typing in one block stays two records.
 - **Found in review:** the first rule left a paste's first piece unmerged only
   in its own round, so a later key renamed it; and the cut was protected only
   in its own round. Both became the "still named" rule.
+- **Not done here:**
+  - The merges typing makes as each step is recorded don't apply the rule, so
+    in an ordinary paragraph a cut followed by a backspace next to it still
+    loses its move. That is older than this RFC.
+  - Deleting a paste's first piece, rather than merging it, still leaves the
+    other pieces naming a record that is gone. That is older too.
+  - Moving the first test onto `ServerEditor` and `StarterKit`, which review
+    offered as optional.
