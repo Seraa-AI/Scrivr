@@ -145,11 +145,12 @@ describe("undo/redo — a word typed one key at a time", () => {
       return found;
     };
     // A copied paragraph pasted on an empty line replaces that line, as PasteTransformer does.
-    const line = editor.state.doc.child(0).nodeSize;
-    editor.dispatch(editor.state.tr.replaceWith(line, line + empty.nodeSize, p("one")).setMeta("uiEvent", "paste"));
+    const emptyLineAt = editor.state.doc.child(0).nodeSize;
+    editor.dispatch(editor.state.tr.replaceWith(emptyLineAt, emptyLineAt + empty.nodeSize, p("one")).setMeta("uiEvent", "paste"));
+    const startOfTwo = emptyLineAt + editor.state.doc.child(1).nodeSize + 1;
     // The key goes into the next paragraph: not next to the paste, so the two are separate undo steps.
     vi.setSystemTime(Date.now() + 10);
-    editor.dispatch(editor.state.tr.insertText("x", line + 6));
+    editor.dispatch(editor.state.tr.insertText("x", startOfTwo));
     expect(blocks()).toEqual(["one", "one", "xtwo"]);
 
     editor.undo();
