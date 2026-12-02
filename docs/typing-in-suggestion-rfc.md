@@ -1,6 +1,7 @@
 # Typing in a Suggestion RFC — a word typed inside a suggested block is one change, and the block's card shows only its own text
 
 Status: proposed, 2026-11-30; ships in three stacked phases (see Phases).
+Phase 2 is done, as *What shipped*.
 Fixes #297, found in the #232 playground checks.
 
 **Answer:** Each typed key is merged with the key before it as soon as it is
@@ -62,23 +63,28 @@ Expected: one dependent change, and Alice's card reads only Alice's text.
      requires.
 
    This fixes all three cases above, because each is a key written before its
-   stamp. Two records are left out of the merge, or kept from losing their
-   names to it:
-   - **The first piece of a paste.** A paste of several runs (a bold word,
-     a link) is one act, named by its first piece, which its other pieces fold
-     into. Merging that piece would rename it and leave the others pointing at
-     nothing, so it is not merged.
-   - **A cut's deletion.** A cut is remembered by the ids of the deletions it
-     wrote, to record its paste as a move. The cut is read after composition,
-     so it holds the names the merge left.
-2. **A block's card shows what accepting it adds.** `blockPreviewText` skips
-   inserted text that belongs to another act. That is a pending insertion whose
-   record is neither the block's own creation nor folded into it by
-   `creationId`, but carries one of those links. Alice's card then reads only
-   Alice's text, and demo-user's ` details` has its own card. Alice's own later
-   typing in the block folds into it, and shows, until someone else's work
-   closes the block; after that her typing is a change of its own too. Text
-   recorded before `creationId` existed carries neither link, and still shows.
+   stamp.
+
+   Merging renames the records it fuses, so **a record something still names
+   is never merged**, in this gesture or any later one:
+   - **A multi-piece insertion's first piece.** A paste of formatted runs, AI
+     rich text or text with a hard break is one act, named by its first piece,
+     which the other pieces name as their `creationId`.
+   - **A deletion another record continues or belongs to**, by `continuesId`
+     or `deletionId`.
+   - **A pending cut's deletions.** A cut is remembered by their ids, outside
+     the document, to record its paste as a move. They are passed in. In the
+     cut's own round, the cut is read after composition, so it holds the names
+     the merge left.
+2. **A block's card shows what accepting it adds.** The preview reads the
+   block's act as review does (`changeActs`), and shows only inserted text
+   whose records belong to that act. Review follows `creationId` links all the
+   way, so a formatted paste's later pieces, which name its first piece, count
+   as the block's too, and the card and review can't disagree. Alice's card
+   then reads only Alice's text, and demo-user's ` details` has its own card.
+   Alice's own later typing in the block folds into it, and shows, until
+   someone else's work closes the block; after that her typing is a change of
+   its own too.
 
 ## Tests
 
@@ -166,3 +172,29 @@ that doesn't is renamed a guard.
 | `packages/plugins/src/track-changes/__tests__/changePreview.test.ts` | Phase 3 tests |
 | `.changeset/typing-in-suggestion-is-one-change.md` | Phase 2 patch |
 | `.changeset/suggested-block-card-shows-its-own-text.md` | Phase 3 patch |
+
+## What shipped
+
+### Phase 2: a typed word is one change (2026-12-02)
+
+- `composeGestureRecords` (`engine/composition.ts`) merges each text record
+  it stamps with its neighbours, at both ends, as Decision 1 says. A merge is
+  skipped where either side is a record something still names: another
+  record's `creationId`, `deletionId` or `continuesId`, or a pending cut's
+  deletion, which `trackChangesPlugin` passes in from `lastCutKey`.
+- **The cut** is remembered once composition is done, so a merge in its own
+  round can't rename it.
+- **`ownerOf`** moved to `helpers.ts`, beside `Owner`, and composition uses it.
+- **Tests** (`__tests__/typingInSuggestion.test.ts`). These fail on main:
+  another author's word, the creator's word, and the creator's word after the
+  block was closed, each as one change. These fail with their fix reverted:
+  - a cut stays a move when its deletion merges with the cutter's earlier one,
+    and when the cutter deletes next to it before pasting;
+  - a formatted paste into the creator's block stays part of it, and still does
+    after she types next to it;
+  - a word typed backwards is one change, which needs the merge at a stamped
+    record's end.
+- **Guard:** two authors' typing in one block stays two records.
+- **Found in review:** the first rule left a paste's first piece unmerged only
+  in its own round, so a later key renamed it; and the cut was protected only
+  in its own round. Both became the "still named" rule.
