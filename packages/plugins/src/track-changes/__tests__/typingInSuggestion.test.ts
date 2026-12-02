@@ -148,4 +148,16 @@ describe("typing inside a suggested block", () => {
     expect(bob).toHaveLength(1);
     expect(editor.state.doc.textBetween(bob[0]!.from, bob[0]!.to)).toBe("abc");
   });
+
+  it("keeps the piece a split change continues when its author types next to it", () => {
+    const editor = typeKeys(aliceSuggestsParagraph().setUserID("bob"), 4, "hello");
+    // Carol's key splits Bob's word: "llo" continues "he" by naming it.
+    editor.setUserID("carol").insertAt(6, "C");
+    typeKeys(editor.setUserID("bob"), 6, "ab");
+
+    const ids = new Set(editor.pendingChanges.map(c => c.id));
+    const continued = editor.pendingChanges.map(c => c.dataTracked.continuesId).filter(id => id !== undefined);
+    expect(continued.length).toBeGreaterThan(0);
+    expect(continued.filter(id => !ids.has(id))).toEqual([]);
+  });
 });
