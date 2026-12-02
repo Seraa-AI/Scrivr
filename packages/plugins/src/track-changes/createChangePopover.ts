@@ -184,37 +184,42 @@ export function changeAtCaret(
  * insertion. A move reads from where it went, whichever half is given. Blocks,
  * such as the cells of a row, are joined by " · ".
  *
- * A block added reads only what accepting it adds: typing inside it that is a
- * change of its own, with its own card, is left out.
+ * A block added reads only what accepting it adds: inserted text whose records
+ * belong to the block's act, as review groups it (`changeActs`). Typing inside
+ * it that is a change of its own, with its own card, is left out.
  */
 export function changePreviewText(doc: PMNode, change: TrackedChange, pending: readonly TrackedChange[]): string {
   const { moveNodeId, operation } = change.dataTracked;
   const copy = moveNodeId
     ? pending.find((o) => o.dataTracked.moveNodeId === moveNodeId && o.dataTracked.operation === CHANGE_OPERATION.move)
     : undefined;
-  if (copy) return blockPreviewText(doc, copy.from, copy.to, false);
-  const creationId = operation === CHANGE_OPERATION.insert ? change.dataTracked.creationId ?? change.id : undefined;
-  return blockPreviewText(doc, change.from, change.to, operation === CHANGE_OPERATION.delete, creationId);
+  if (copy) return blockPreviewText(doc, copy.from, copy.to, isStruck);
+  if (operation === CHANGE_OPERATION.delete) return blockPreviewText(doc, change.from, change.to, isInserted);
+  if (operation !== CHANGE_OPERATION.insert) return blockPreviewText(doc, change.from, change.to, isStruck);
+  const act = new Set(changeActs(pending).find((a) => a.records.some((r) => r.id === change.id))?.records.map((r) => r.id));
+  return blockPreviewText(doc, change.from, change.to, (node) => isStruck(node) || isInsertedByAnotherAct(node, act));
 }
+
+const isStruck = (node: PMNode) => node.marks.some((mark) => mark.type.name === "trackedDelete");
+const isInserted = (node: PMNode) => node.marks.some((mark) => mark.type.name === "trackedInsert");
 
 /**
- * Whether `node` was typed inside the creation `creationId` as a change of its
- * own: an insertion linked to some act, none of whose records is part of this
- * one. Text recorded before those links existed carries none, and is kept.
+ * Whether `node` is inserted text none of whose records is part of `act`. Text
+ * recorded before records were linked to their act carries no link, and review
+ * reads it as an act of its own; it is kept, so such a block's card isn't empty.
  */
-function separateInsertion(node: PMNode, creationId: string): boolean {
+function isInsertedByAnotherAct(node: PMNode, act: ReadonlySet<string>): boolean {
   const records = node.marks.filter((mark) => mark.type.name === "trackedInsert").flatMap(markRecords);
   return records.some((record) => record.creationId || record.dependsOn?.length) &&
-    !records.some((record) => record.id === creationId || record.creationId === creationId);
+    !records.some((record) => !!record.id && act.has(record.id));
 }
 
-function blockPreviewText(doc: PMNode, from: number, to: number, removed: boolean, creationId?: string): string {
-  const left = removed ? "trackedInsert" : "trackedDelete";
+/** The text of the blocks in `from`–`to`, without what `leftOut` says the reader won't see. */
+function blockPreviewText(doc: PMNode, from: number, to: number, leftOut: (text: PMNode) => boolean): string {
   const blocks: string[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.isTextblock) blocks.push("");
-    if (!node.isText || node.marks.some((mark) => mark.type.name === left)) return true;
-    if (creationId && separateInsertion(node, creationId)) return true;
+    if (!node.isText || leftOut(node)) return true;
     const text = node.text ?? "";
     const start = Math.max(from, pos) - pos;
     const end = Math.min(to, pos + text.length) - pos;
