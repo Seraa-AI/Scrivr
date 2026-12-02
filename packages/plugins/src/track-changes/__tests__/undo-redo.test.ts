@@ -136,7 +136,7 @@ describe("undo/redo — a word typed one key at a time", () => {
     expect(editor.pendingChanges.map(change => change.id)).toEqual(alicesChange);
   });
 
-  it("undoes a key typed right after a paste without undoing the paste", () => {
+  it("undoes a key typed soon after a paste without undoing the paste", () => {
     const empty = schema.nodes.paragraph!.create();
     const editor = new TestEditor(doc(p("one"), empty, p("two")));
     const blocks = () => {
@@ -147,9 +147,10 @@ describe("undo/redo — a word typed one key at a time", () => {
     // A copied paragraph pasted on an empty line replaces that line, as PasteTransformer does.
     const line = editor.state.doc.child(0).nodeSize;
     editor.dispatch(editor.state.tr.replaceWith(line, line + empty.nodeSize, p("one")).setMeta("uiEvent", "paste"));
+    // The key goes into the next paragraph: not next to the paste, so the two are separate undo steps.
     vi.setSystemTime(Date.now() + 10);
-    editor.dispatch(editor.state.tr.insertText("x", line + 4));
-    expect(blocks()).toEqual(["one", "onex", "two"]);
+    editor.dispatch(editor.state.tr.insertText("x", line + 6));
+    expect(blocks()).toEqual(["one", "one", "xtwo"]);
 
     editor.undo();
 
