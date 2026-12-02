@@ -157,7 +157,7 @@ describe("undo/redo — a word typed one key at a time", () => {
     expect(blocks()).toEqual(["one", "one", "two"]);
   });
 
-  it("guards against grouping keys typed further apart than the group delay", () => {
+  it("undoes keys typed further apart than the group delay one at a time", () => {
     const editor = new TestEditor(doc(p("Hello")));
     typeKeys(editor, 6, " world", 600);
 
