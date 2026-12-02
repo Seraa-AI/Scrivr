@@ -35,10 +35,13 @@ function rangesOf(map: StepMap): Range[] {
 
 /**
  * Does map `writeBack` put back exactly what map `undo` took away, at the same
- * place? Only then are the two mirrors. A write-back can be trimmed or opened
- * before it lands (`diffChangeSteps`), and pairing a map with an undo of
- * another size moves positions near it: history would then group a paste with
- * the key typed after it, and undo both at once.
+ * place? Only then are the two mirrors. A mirror carries a position inside what
+ * the undo took away across to the write-back, so the write-back must start
+ * where that was and insert as much of it; what the undo put back in its place,
+ * such as text the key replaced, doesn't enter into it. `diffChangeSteps` can
+ * trim or reopen a write-back after it was paired, and pairing a map with an
+ * undo of another size moves positions near it: history would then group a
+ * paste with the key typed after it, and undo both at once.
  */
 export function mirrorsUndo(mapping: Mapping, writeBack: number, undo: number): boolean {
   const written = rangesOf(mapping.maps[writeBack]!);
@@ -46,7 +49,8 @@ export function mirrorsUndo(mapping: Mapping, writeBack: number, undo: number): 
   if (written.length !== 1 || undone.length !== 1) return false;
   const [w, u] = [written[0]!, undone[0]!];
   const at = mapping.slice(undo + 1, writeBack).map(u.newFrom, -1);
-  return w.from === at && w.to - w.from === u.newTo - u.newFrom && w.newTo - w.newFrom === u.to - u.from;
+  const insertsOnly = w.to === w.from;
+  return w.from === at && insertsOnly && w.newTo - w.newFrom === u.to - u.from;
 }
 
 /**
