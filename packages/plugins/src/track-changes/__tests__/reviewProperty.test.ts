@@ -12,6 +12,9 @@ import { changeActs, findChanges, reviewChanges, TrackChanges, TrackChangesStatu
  */
 
 const SEEDS = Number(process.env.REVIEW_PROPERTY_SEEDS ?? 150);
+/** The first seed whose gestures move a move's shadow, run always so the default run reaches that refusal. */
+const SHADOW_MOVING_SEED = 203;
+const SEED_LIST = [...Array.from({ length: SEEDS }, (_, i) => i + 1), ...(SEEDS < SHADOW_MOVING_SEED ? [SHADOW_MOVING_SEED] : [])];
 
 const seeded = (start: number) => {
   let seed = start;
@@ -152,16 +155,20 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
     return () => { error.mockRestore(); warn.mockRestore(); };
   };
 
+  it("stops the move of a move's shadow that a generated gesture makes", () => {
+    expect(scenario(SHADOW_MOVING_SEED).stopped).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
   // A guard: whether a seed moves a shadow at all is chance, so this only pins
   // that nothing else is stopped; moveShadow.test.ts pins that a shadow's move is.
   it("guards against stopping anything but a move of a move's shadow", () => {
-    const stopped = Array.from({ length: SEEDS }, (_, i) => scenario(i + 1).stopped).flat();
+    const stopped = SEED_LIST.flatMap(seed => scenario(seed).stopped);
     expect(stopped.filter(refusal => refusal.reason !== "moved-move-shadow")).toEqual([]);
   });
 
   it("rejecting everything finishes and restores the original", () => {
     const restore = silenced();
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (const seed of SEED_LIST) {
       const { editor, refused } = scenario(seed);
       const ids = pending(editor).map(c => c.id);
       const outcome = reviewChanges(editor, { accepted: [], rejected: ids });
@@ -174,7 +181,7 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
 
   it("accepting everything finishes and leaves what the reader was shown", () => {
     const restore = silenced();
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (const seed of SEED_LIST) {
       const { editor } = scenario(seed);
       const shown = blockTexts(editor.getState().doc, true);
       const ids = pending(editor).map(c => c.id);
@@ -188,7 +195,7 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
 
   it.each(decisions)("every card can be %s", decision => {
     const restore = silenced();
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (const seed of SEED_LIST) {
       const cards = changeActs(pending(scenario(seed).editor)).length;
       for (let card = 0; card < cards; card++) {
         const { editor } = scenario(seed);
