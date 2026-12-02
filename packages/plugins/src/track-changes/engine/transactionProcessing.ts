@@ -304,13 +304,13 @@ export const groupMoveSteps = (
   }
 };
 
-/** The moves whose old places a whole slice holds, among the blocks it carries. */
-function shadowedMoves(slice: Slice): Set<string> {
-  const moves = new Set<string>();
+/** The moves whose old places a whole slice holds, among the blocks it carries, each at its offset in the slice. */
+function shadowedMoves(slice: Slice): Map<string, number> {
+  const moves = new Map<string, number>();
   if (!whole(slice)) return moves;
-  slice.content.forEach(node => {
+  slice.content.forEach((node, offset) => {
     const moveNodeId = pendingMoveShadowOf(node)?.moveNodeId;
-    if (moveNodeId) moves.add(moveNodeId);
+    if (moveNodeId) moves.set(moveNodeId, offset);
   });
   return moves;
 }
@@ -325,8 +325,12 @@ function shadowedMoves(slice: Slice): Set<string> {
  * moved block itself carries a move record instead, so moving it is not this.
  * Each step is read on both sides, since one step can remove the shadow and
  * write something in its place, as ProseMirror does when a list would be left
- * empty. Every top-level block a step carries is checked, unlike
- * `groupMoveSteps`, which pairs on the first; blocks nested inside them are not.
+ * empty. A shadow one step writes back where it took it from is rewritten in
+ * place, not moved, as a leaf's attributes are; a step that keeps a block's
+ * content and rewrites only the block around it (`setNodeMarkup`,
+ * `setBlockType`) removes nothing. Every top-level block a step carries is
+ * checked, unlike `groupMoveSteps`, which pairs on the first; blocks nested
+ * inside them are not.
  */
 export function movesMoveShadow(tr: Transaction): boolean {
   const deleted = new Set<string>();
@@ -335,8 +339,12 @@ export function movesMoveShadow(tr: Transaction): boolean {
     const replace = contentStep(step);
     const doc = tr.docs[i];
     if (!replace || !doc) return;
-    if (replace.slice.size > 0) shadowedMoves(replace.slice).forEach(id => inserted.add(id));
-    if (replace.from < replace.to) shadowedMoves(doc.slice(replace.from, replace.to)).forEach(id => deleted.add(id));
+    const written = shadowedMoves(replace.slice);
+    const removed = replace instanceof ReplaceAroundStep || replace.from === replace.to
+      ? new Map<string, number>()
+      : shadowedMoves(doc.slice(replace.from, replace.to));
+    written.forEach((offset, id) => { if (removed.get(id) !== offset) inserted.add(id); });
+    removed.forEach((offset, id) => { if (written.get(id) !== offset) deleted.add(id); });
   });
   return [...deleted].some(id => inserted.has(id));
 }
