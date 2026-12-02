@@ -186,7 +186,9 @@ export function changeAtCaret(
  *
  * A block added reads only what accepting it adds: inserted text whose records
  * belong to the block's act, as review groups it (`changeActs`). Typing inside
- * it that is a change of its own, with its own card, is left out.
+ * it that is a change of its own, with its own card, is left out. `pending`
+ * should be every pending change: a piece of the act that isn't in it can only
+ * be recognised by naming the block directly.
  */
 export function changePreviewText(doc: PMNode, change: TrackedChange, pending: readonly TrackedChange[]): string {
   const { moveNodeId, operation } = change.dataTracked;
@@ -194,24 +196,33 @@ export function changePreviewText(doc: PMNode, change: TrackedChange, pending: r
     ? pending.find((o) => o.dataTracked.moveNodeId === moveNodeId && o.dataTracked.operation === CHANGE_OPERATION.move)
     : undefined;
   if (copy) return blockPreviewText(doc, copy.from, copy.to, isStruck);
-  if (operation === CHANGE_OPERATION.delete) return blockPreviewText(doc, change.from, change.to, isInserted);
-  if (operation !== CHANGE_OPERATION.insert) return blockPreviewText(doc, change.from, change.to, isStruck);
-  const act = new Set(changeActs(pending).find((a) => a.records.some((r) => r.id === change.id))?.records.map((r) => r.id));
-  return blockPreviewText(doc, change.from, change.to, (node) => isStruck(node) || isInsertedByAnotherAct(node, act));
+  if (operation === CHANGE_OPERATION.insert) {
+    const act = actIds(change, pending);
+    return blockPreviewText(doc, change.from, change.to, (node) => isStruck(node) || isLinkedToAnotherAct(node, act));
+  }
+  return blockPreviewText(doc, change.from, change.to, operation === CHANGE_OPERATION.delete ? isInserted : isStruck);
+}
+
+/** The ids of the act `change` is part of, `change` among them even when `pending` leaves it out. */
+function actIds(change: TrackedChange, pending: readonly TrackedChange[]): Set<string> {
+  const all = pending.some((c) => c.id === change.id) ? pending : [change, ...pending];
+  return new Set(changeActs(all).find((a) => a.records.some((r) => r.id === change.id))?.records.map((r) => r.id));
 }
 
 const isStruck = (node: PMNode) => node.marks.some((mark) => mark.type.name === "trackedDelete");
 const isInserted = (node: PMNode) => node.marks.some((mark) => mark.type.name === "trackedInsert");
 
 /**
- * Whether `node` is inserted text none of whose records is part of `act`. Text
- * recorded before records were linked to their act carries no link, and review
- * reads it as an act of its own; it is kept, so such a block's card isn't empty.
+ * Whether `node` is inserted text linked to an act other than `act`. A record is
+ * in `act` by its own id, or by naming one of the act's ids as its creation.
+ * Text recorded before records were linked carries no link at all; review reads
+ * it as an act of its own, but it is kept, so such a block's card isn't empty.
  */
-function isInsertedByAnotherAct(node: PMNode, act: ReadonlySet<string>): boolean {
+function isLinkedToAnotherAct(node: PMNode, act: ReadonlySet<string>): boolean {
   const records = node.marks.filter((mark) => mark.type.name === "trackedInsert").flatMap(markRecords);
-  return records.some((record) => record.creationId || record.dependsOn?.length) &&
-    !records.some((record) => !!record.id && act.has(record.id));
+  const linked = records.some((record) => record.creationId || record.dependsOn?.length);
+  const inAct = records.some((record) => (!!record.id && act.has(record.id)) || (!!record.creationId && act.has(record.creationId)));
+  return linked && !inAct;
 }
 
 /** The text of the blocks in `from`–`to`, without what `leftOut` says the reader won't see. */
