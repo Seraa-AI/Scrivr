@@ -10,7 +10,7 @@ import {
   trackingRefusal,
   trFromHistory,
 } from "./transactionProcessing";
-import { createNewPendingAttrs } from "../helpers";
+import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
 import { composeGesture, splitAtInsertionEdges } from "./composeGesture";
 import type { ReplayedSelection } from "./fixAndSetSelectionAfterTracking";
@@ -122,7 +122,7 @@ export function trackChanges(
     replayedSelection,
   };
 
-  groupMoveSteps(gesture, trContext, { authorID: userID, ...(operationId ? { operationId } : {}) });
+  groupMoveSteps(gesture, trContext, ownerOf(userID, operationId));
   groupIndentationSteps(gesture, trContext);
 
   const steps = contentSteps(tx.steps).length;
