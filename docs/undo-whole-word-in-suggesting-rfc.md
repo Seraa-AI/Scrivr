@@ -1,7 +1,7 @@
 # Undo a Whole Word in Suggesting RFC — tracking declares its write-backs mirrors, so a typed word undoes as one step
 
-Status: decided, 2026-11-27; ships in two stacked phases (see Phases). Fixes
-#298, found in the #232 playground checks.
+Status: shipped, 2026-12-02, in two stacked phases (see Phases and *What
+shipped*). Fixes #298, found in the #232 playground checks.
 
 **Answer:** a ProseMirror `Mapping` can declare two of its maps *mirrors*: the
 second puts back what the first took out, so a position mapped through both
@@ -36,9 +36,11 @@ the playground's "A change something depends on" section.
   start moves past the new character and its end doesn't, so the ends cross and
   history drops the range. The next key then looks unrelated and opens a new
   undo step.
-- **The mirrors were already known.** `processChangeSteps` records each
-  write-back the same size as what it undid against the index of that undo
-  (`ReplayedSelection.restamps`). Only `fixAndSetSelectionAfterTracking` used
+- **The mirrors were already known.** `processChangeSteps` records a
+  write-back against the index of the undo it follows
+  (`ReplayedSelection.restamps`). It did so whenever the step's content was
+  the same size, which isn't always a mirror: `diffChangeSteps` can trim or
+  open the write-back afterwards, and *What shipped* records what that cost. Only `fixAndSetSelectionAfterTracking` used
   them, by building a second `Mapping` with mirrors for the selection. The
   transaction's own mapping, which history reads, had none.
 
@@ -138,8 +140,40 @@ and `@scrivr/plugins` typechecks.
 
 | File | Change |
 |---|---|
-| `packages/plugins/src/track-changes/engine/replayBridge.ts` | `mirrorWriteBacks`, `canSetMirror` |
+| `packages/plugins/src/track-changes/engine/replayBridge.ts` | `mirrorWriteBacks`, `canSetMirror`, `mirrorsUndo` |
+| `packages/plugins/src/track-changes/engine/processReplaceStep.ts` | Records a restamp only for a write-back that mirrors its undo |
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Calls `mirrorWriteBacks` once per round |
 | `packages/plugins/src/track-changes/engine/fixAndSetSelectionAfterTracking.ts` | Maps the selection through the transaction's mapping |
 | `packages/plugins/src/track-changes/__tests__/undo-redo.test.ts` | Two tests and a guard |
 | `.changeset/undo-whole-word-in-suggesting.md` | Patch for `@scrivr/plugins` |
+
+## What shipped
+
+### Phase 2: a typed word undoes in one step (2026-12-02)
+
+- `mirrorWriteBacks` declares each restamp a mirror on `createdTr.mapping`,
+  once per round, as Decision 1 says. A comment at the call says the mirrors go
+  before the selection is carried through them.
+- **Found in review: a restamp that isn't a mirror.** A write-back was paired
+  with its undo whenever the step's content was the same size, but
+  `diffChangeSteps` can then trim or open it, so the pair covered ranges of
+  different sizes (5 against 3, 10 against 8). Through those mirrors, history
+  grouped a pasted paragraph with a key typed soon after in the next paragraph,
+  and one undo took back both. `processChangeSteps` now pairs a write-back
+  only when `mirrorsUndo` (`engine/replayBridge.ts`) finds it puts back
+  exactly what the undo took, at the same place.
+- **The selection** is still mapped only in a round that wrote something back.
+  Mapping it every round drops the marks stored for the next key, which typing
+  after Enter in a list relies on; a comment there says so.
+- **Tests** (`undo-redo.test.ts`). These fail on main: a word typed within the
+  group delay undoes as one step, and so does one typed inside another
+  author's proposed paragraph. This fails with `mirrorsUndo` left out: a key
+  typed soon after a paste, in the next paragraph, undoes without the paste.
+  Keys typed further apart than the group delay still undo one at a time, with
+  or without the fix.
+- **Older than this fix, and left for its own issue:** three quick tracked
+  Backspaces still take three undos. And "a", Enter, "b" takes two undos in
+  Suggesting mode, against one with it off: the Enter round records no
+  restamp. Word also ends a typing step at Enter, so that may be fine.
+- **The changeset** no longer says "again": the new tests also fail before
+  #228, so this never worked.
