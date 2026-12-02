@@ -105,4 +105,47 @@ describe("typing inside a suggested block", () => {
     editor.rejectChanges([id]);
     expect(editor.text).toBe("tail");
   });
+
+  it("keeps a formatted paste part of the block after the creator types next to it", () => {
+    const editor = aliceSuggestsParagraph();
+    const id = creation(editor).id;
+    const { schema } = editor.state;
+    const bold = schema.marks.bold!.create();
+    editor.dispatch(editor.state.tr
+      .replaceWith(4, 4, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
+      .setMeta("uiEvent", "paste"));
+    editor.insertAt(5, "q");
+
+    const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
+    expect(planChangeReview(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
+    editor.rejectChanges([id]);
+    expect(editor.text).toBe("tail");
+  });
+
+  it("keeps a cut a move when the cutter deletes next to it before pasting", () => {
+    const editor = new ServerEditor({
+      extensions: [StarterKit, TrackChanges.configure({ userID: "alice", initialStatus: TrackChangesStatus.enabled })],
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "tail" }] }] },
+    });
+    const apply = (change: (tr: Transaction) => Transaction) => editor.applyTransaction(change(editor.getState().tr));
+    const { schema } = editor.getState();
+    apply(tr => tr.insert(0, schema.nodes.paragraph!.create(null, schema.text("new words"))));
+    apply(tr => setAction(tr, TrackChangesAction.setUserID, "bob"));
+    apply(tr => tr.delete(5, 9).setMeta("uiEvent", "cut"));
+    apply(tr => tr.delete(9, 10));
+    const end = editor.getState().doc.content.size - 1;
+    apply(tr => tr.replace(end, end, new Slice(Fragment.from(schema.text("word")), 0, 0)).setMeta("uiEvent", "paste"));
+
+    expect(findChanges(editor.getState()).pending.filter(c => c.dataTracked.moveId)).toHaveLength(2);
+  });
+
+  it("records a word typed backwards, each key before the last, as one change", () => {
+    const editor = aliceSuggestsParagraph();
+    editor.setUserID("bob");
+    for (const key of ["c", "b", "a"]) editor.insertAt(4, key);
+
+    const bob = textBy(editor, "bob");
+    expect(bob).toHaveLength(1);
+    expect(editor.state.doc.textBetween(bob[0]!.from, bob[0]!.to)).toBe("abc");
+  });
 });
