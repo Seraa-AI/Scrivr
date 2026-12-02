@@ -49,9 +49,10 @@ function enclosingActs(doc: Node, pos: number, writtenNow: (record: TrackedRecor
  * before the stamp, and it fails against a neighbour already stamped: without
  * this, a word typed inside a suggested block is one change per key. Merging
  * renames the records it fuses, so a record something still names is left
- * alone: `named` holds ids kept outside the document, such as a pending cut's.
+ * alone: `namedOutside` holds ids kept outside the document, such as a pending
+ * cut's.
  */
-export function composeGestureRecords(tr: Transaction, before: Node, named: Iterable<string> = []): void {
+export function composeGestureRecords(tr: Transaction, before: Node, namedOutside: Iterable<string> = []): void {
   const existing = recordIds(before);
   const writtenNow = (record: TrackedRecord) => !!record.id && !existing.has(record.id);
   type Acts = ReturnType<typeof enclosingActs>;
@@ -98,29 +99,29 @@ export function composeGestureRecords(tr: Transaction, before: Node, named: Iter
     }
   });
   if (!stamped.length) return;
-  const kept = namedIds(tr.doc, named);
-  const namesKept = (node: Node | null | undefined) =>
-    !!node?.marks.some(mark => markRecords(mark).some(record => !!record.id && kept.has(record.id)));
+  const named = namedIds(tr.doc, namedOutside);
+  const holdsNamedRecord = (node: Node | null) =>
+    !!node?.marks.some(mark => markRecords(mark).some(record => !!record.id && named.has(record.id)));
   // Restamping changes marks only, so these positions still hold.
   for (const { from, to, owner } of stamped) {
     for (const pos of [from, to]) {
       const $pos = tr.doc.resolve(pos);
-      if (namesKept($pos.nodeBefore) || namesKept($pos.nodeAfter)) continue;
+      if (holdsNamedRecord($pos.nodeBefore) || holdsNamedRecord($pos.nodeAfter)) continue;
       mergeTrackedMarks(pos, tr.doc, tr, tr.doc.type.schema, owner);
     }
   }
 }
 
 /**
- * The record ids something still names: another record, through
- * `creationId`, `deletionId` or `continuesId`, or `named` from outside.
+ * The record ids something still names: another record, through `creationId`
+ * or `continuesId`, or `namedOutside`. (A `deletionId` names a block's
+ * record, which this merge never renames.)
  */
-function namedIds(doc: Node, named: Iterable<string>): Set<string> {
-  const ids = new Set(named);
+function namedIds(doc: Node, namedOutside: Iterable<string>): Set<string> {
+  const ids = new Set(namedOutside);
   doc.descendants(node => {
     for (const record of [...(getBlockInlineTrackedData(node) ?? []), ...node.marks.flatMap(markRecords)]) {
       if (record.creationId && record.creationId !== record.id) ids.add(record.creationId);
-      if (record.deletionId && record.deletionId !== record.id) ids.add(record.deletionId);
       if (record.continuesId) ids.add(record.continuesId);
     }
   });
