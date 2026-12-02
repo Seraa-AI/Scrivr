@@ -87,6 +87,50 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
+  it("is refused when one step both removes the shadow and writes the moved blocks back", () => {
+    const refused: TrackingRefusal[] = [];
+    const editor = editorFor(refused, [...START, paragraph("d", "delta")]);
+    moveToTop(editor, 2);
+    const before = editor.getState().doc;
+    const doc = editor.getState().doc;
+    const blocks = [doc.child(3), doc.child(0), doc.child(1), doc.child(2)];
+
+    editor.applyTransaction(editor.getState().tr.replaceWith(0, startOf(editor, 4), blocks));
+
+    expect(editor.getState().doc).toBe(before);
+    expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
+  it("is refused when the shadow is dragged out of a list it is alone in", () => {
+    const refused: TrackingRefusal[] = [];
+    const item = (text: string) => ({ type: "listItem", attrs: { nodeId: `li-${text}` }, content: [paragraph(`p-${text}`, text)] });
+    const editor = editorFor(refused, [
+      { type: "bulletList", content: [item("alpha"), item("beta")] },
+      { type: "bulletList", content: [item("gamma")] },
+    ]);
+    const doc = () => editor.getState().doc;
+    const endOfSecondList = () => doc().child(0).nodeSize + doc().child(1).nodeSize - 1;
+    const dragFirstListItem = (index: number) => {
+      const list = doc().child(0);
+      let from = 1;
+      for (let i = 0; i < index; i++) from += list.child(i).nodeSize;
+      const moved = list.child(index);
+      editor.applyTransaction(editor.getState().tr.insert(endOfSecondList(), moved).delete(from, from + moved.nodeSize));
+    };
+    // Move beta, then accept a deletion of alpha, so beta's shadow is all its list holds.
+    dragFirstListItem(1);
+    const known = new Set(pendingIds(editor));
+    editor.applyTransaction(editor.getState().tr.delete(1, 1 + doc().child(0).child(0).nodeSize));
+    reviewChanges(editor, { accepted: pendingIds(editor).filter(id => !known.has(id)), rejected: [] });
+    const before = doc();
+
+    // Removing the list's only item makes ProseMirror write an empty one in its place.
+    dragFirstListItem(0);
+
+    expect(doc()).toBe(before);
+    expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
   it("lets one transaction delete a shadow and move the block it shadows", () => {
     const refused: TrackingRefusal[] = [];
     const editor = movedOnce(refused);
