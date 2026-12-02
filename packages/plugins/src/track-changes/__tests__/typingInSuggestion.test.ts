@@ -1,20 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { Fragment, Slice, type Transaction } from "@scrivr/core/pm";
-import { aliceSuggestsParagraph, TestEditor, typeKeys } from "./helpers";
+import { aliceSuggestsParagraph, pasteFormatted, suggestedBlock, TestEditor, typeKeys } from "./helpers";
 import { findChanges, planChangeReview, TrackChanges, TrackChangesStatus } from "../index";
 import { setAction, TrackChangesAction } from "../actions";
 import { trackChangesPluginKey } from "../engine/trackChangesPlugin";
 
-const creation = (editor: TestEditor) =>
-  editor.pendingChanges.find(c => c.type === "node-change" && c.dataTracked.operation === "insert")!;
 const textBy = (editor: TestEditor, authorID: string) =>
   editor.pendingChanges.filter(c => c.type === "text-change" && c.dataTracked.authorID === authorID);
 
 describe("typing inside a suggested block", () => {
   it("records a word typed in another author's suggested block as one change", () => {
     const editor = aliceSuggestsParagraph();
-    const id = creation(editor).id;
+    const id = suggestedBlock(editor).id;
     typeKeys(editor.setUserID("bob"), 4, " details");
 
     const bob = textBy(editor, "bob");
@@ -29,7 +27,7 @@ describe("typing inside a suggested block", () => {
 
   it("records a word the creator types in their own suggested block as one change", () => {
     const editor = aliceSuggestsParagraph();
-    const id = creation(editor).id;
+    const id = suggestedBlock(editor).id;
     typeKeys(editor, 4, " details");
 
     const typed = textBy(editor, "alice");
@@ -40,7 +38,7 @@ describe("typing inside a suggested block", () => {
 
   it("records a word the creator types after their block was closed as one change", () => {
     const editor = aliceSuggestsParagraph();
-    const id = creation(editor).id;
+    const id = suggestedBlock(editor).id;
     editor.setUserID("bob").insertAt(2, "x");
     typeKeys(editor.setUserID("alice"), 5, " details");
 
@@ -80,12 +78,8 @@ describe("typing inside a suggested block", () => {
 
   it("keeps a formatted paste into the creator's own block part of the block", () => {
     const editor = aliceSuggestsParagraph();
-    const id = creation(editor).id;
-    const { schema } = editor.state;
-    const bold = schema.marks.bold!.create();
-    editor.dispatch(editor.state.tr
-      .replaceWith(4, 4, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
-      .setMeta("uiEvent", "paste"));
+    const id = suggestedBlock(editor).id;
+    pasteFormatted(editor, 4);
 
     const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
     expect(planChangeReview(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
@@ -95,12 +89,8 @@ describe("typing inside a suggested block", () => {
 
   it("keeps a formatted paste part of the block after the creator types next to it", () => {
     const editor = aliceSuggestsParagraph();
-    const id = creation(editor).id;
-    const { schema } = editor.state;
-    const bold = schema.marks.bold!.create();
-    editor.dispatch(editor.state.tr
-      .replaceWith(4, 4, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
-      .setMeta("uiEvent", "paste"));
+    const id = suggestedBlock(editor).id;
+    pasteFormatted(editor, 4);
     editor.insertAt(5, "q");
 
     const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
