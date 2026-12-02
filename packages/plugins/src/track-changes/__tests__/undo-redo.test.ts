@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { doc, p, h, TestEditor } from "./helpers";
+import { doc, p, h, schema, TestEditor } from "./helpers";
 import { CHANGE_OPERATION } from "../types";
 
 // ── Undo / redo in suggestion mode ────────────────────────────────────────────
@@ -134,6 +134,26 @@ describe("undo/redo — a word typed one key at a time", () => {
 
     expect(editor.text).toBe("HelloHer clause");
     expect(editor.pendingChanges.map(change => change.id)).toEqual(alicesChange);
+  });
+
+  it("undoes a key typed right after a paste without undoing the paste", () => {
+    const empty = schema.nodes.paragraph!.create();
+    const editor = new TestEditor(doc(p("one"), empty, p("two")));
+    const blocks = () => {
+      const found: string[] = [];
+      editor.state.doc.forEach(block => found.push(block.textContent));
+      return found;
+    };
+    // A copied paragraph pasted on an empty line replaces that line, as PasteTransformer does.
+    const line = editor.state.doc.child(0).nodeSize;
+    editor.dispatch(editor.state.tr.replaceWith(line, line + empty.nodeSize, p("one")).setMeta("uiEvent", "paste"));
+    vi.setSystemTime(Date.now() + 10);
+    editor.dispatch(editor.state.tr.insertText("x", line + 4));
+    expect(blocks()).toEqual(["one", "onex", "two"]);
+
+    editor.undo();
+
+    expect(blocks()).toEqual(["one", "one", "two"]);
   });
 
   it("guards against grouping keys typed further apart than the group delay", () => {
