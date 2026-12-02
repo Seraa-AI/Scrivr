@@ -157,6 +157,20 @@ describe("undo/redo — a word typed one key at a time", () => {
     expect(blocks()).toEqual(["one", "one", "two"]);
   });
 
+  it("undoes a word retyped over the author's own suggested word as one step", () => {
+    const editor = new TestEditor(doc(p("Hello")));
+    typeKeys(editor, 6, "abc", 10);
+    // Typing over a selection replaces it; the first key does, the rest follow it.
+    vi.setSystemTime(Date.now() + 10);
+    editor.dispatch(editor.state.tr.insertText("t", 6, 9));
+    typeKeys(editor, 7, "he", 10);
+    expect(editor.text).toBe("Hellothe");
+
+    editor.undo();
+
+    expect(editor.text).toBe("Hello");
+  });
+
   it("undoes keys typed further apart than the group delay one at a time", () => {
     const editor = new TestEditor(doc(p("Hello")));
     typeKeys(editor, 6, " world", 600);
