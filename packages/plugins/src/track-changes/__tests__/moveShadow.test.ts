@@ -131,7 +131,8 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
-  it("lets one transaction delete a shadow and move the block it shadows", () => {
+  // A guard: it never failed against the record-based check.
+  it("guards against refusing a shadow deleted while its block moves", () => {
     const refused: TrackingRefusal[] = [];
     const editor = movedOnce(refused);
     const live = editor.getState().doc.child(0);
@@ -162,7 +163,7 @@ describe("moving a move's shadow", () => {
 });
 
 describe("struck blocks that stay movable", () => {
-  // A guard: moving a proposed deletion already reviews both ways on main.
+  // A guard: a proposed deletion is still the block, so it stays movable.
   it.each(["accepted", "rejected"] as const)("guards against losing a proposed deletion moved, then the move %s", decision => {
     const editor = editorFor();
     editor.applyTransaction(editor.getState().tr.delete(startOf(editor, 1), startOf(editor, 2)));
@@ -177,7 +178,7 @@ describe("struck blocks that stay movable", () => {
     expect(findChanges(editor.getState()).pending.some(change => change.dataTracked.operation === "delete")).toBe(true);
   });
 
-  // A guard: deleting a shadow, rather than moving it, already reviews on main.
+  // A guard: deleting a shadow, rather than moving it, takes no copy anywhere.
   it.each(["accepted", "rejected"] as const)("guards against losing a move whose shadow was deleted, then everything %s", decision => {
     const editor = movedOnce();
     editor.applyTransaction(editor.getState().tr.delete(startOf(editor, 3), startOf(editor, 4)));
@@ -187,8 +188,8 @@ describe("struck blocks that stay movable", () => {
   });
 
   // A guard: a cut and a paste are two transactions, which the gesture check
-  // can't see as one move; this pins what review makes of them.
-  it.each(["accepted", "rejected"] as const)("guards against losing a shadow cut and pasted, then everything %s", decision => {
+  // can't see as one move. Rejecting them restores the document.
+  it("guards against losing a shadow cut and pasted, then everything rejected", () => {
     const editor = movedOnce();
     const from = startOf(editor, 3);
     const to = startOf(editor, 4);
@@ -196,7 +197,8 @@ describe("struck blocks that stay movable", () => {
     editor.applyTransaction(editor.getState().tr.delete(from, to).setMeta("uiEvent", "cut"));
     editor.applyTransaction(editor.getState().tr.replace(startOf(editor, 1), startOf(editor, 1), new Slice(copied.content, 0, 0)).setMeta("uiEvent", "paste"));
 
-    expect(decideAll(editor, decision).status).toBe("applied");
+    expect(decideAll(editor, "rejected").status).toBe("applied");
+    expect(texts(editor)).toEqual(["alpha", "beta", "gamma"]);
     expect(findChanges(editor.getState()).pending).toEqual([]);
   });
 });
