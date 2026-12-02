@@ -323,8 +323,10 @@ function shadowedMoves(slice: Slice): Set<string> {
  * The copy is known by the shadow's own record, which it carries with it, not
  * by its content: a drag across pages writes it back with new placement. The
  * moved block itself carries a move record instead, so moving it is not this.
- * Every block a step carries is checked, unlike `groupMoveSteps`, which pairs on
- * the first; what those blocks contain is not.
+ * Each step is read on both sides, since one step can remove the shadow and
+ * write something in its place, as ProseMirror does when a list would be left
+ * empty. Every top-level block a step carries is checked, unlike
+ * `groupMoveSteps`, which pairs on the first; blocks nested inside them are not.
  */
 export function movesMoveShadow(tr: Transaction): boolean {
   const deleted = new Set<string>();
@@ -334,7 +336,7 @@ export function movesMoveShadow(tr: Transaction): boolean {
     const doc = tr.docs[i];
     if (!replace || !doc) return;
     if (replace.slice.size > 0) shadowedMoves(replace.slice).forEach(id => inserted.add(id));
-    else if (replace.from < replace.to) shadowedMoves(doc.slice(replace.from, replace.to)).forEach(id => deleted.add(id));
+    if (replace.from < replace.to) shadowedMoves(doc.slice(replace.from, replace.to)).forEach(id => deleted.add(id));
   });
   return [...deleted].some(id => inserted.has(id));
 }
