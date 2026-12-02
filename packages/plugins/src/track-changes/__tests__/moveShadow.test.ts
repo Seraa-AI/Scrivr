@@ -130,7 +130,7 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
-  // A guard: deleting a shadow takes no copy anywhere, so moving its block in the
+  // A guard: deleting a shadow leaves no third copy, so moving its block in the
   // same transaction is an ordinary move.
   it("guards against refusing a shadow deleted while its block moves", () => {
     const refused: TrackingRefusal[] = [];
@@ -202,7 +202,7 @@ describe("struck blocks that stay movable", () => {
     expect(findChanges(editor.getState()).pending.some(change => change.dataTracked.operation === "delete")).toBe(true);
   });
 
-  // A guard: deleting a shadow, rather than moving it, takes no copy anywhere.
+  // A guard: deleting a shadow, rather than moving it, leaves no third copy.
   it.each(["accepted", "rejected"] as const)("guards against losing a move whose shadow was deleted, then everything %s", decision => {
     const editor = movedOnce();
     editor.applyTransaction(editor.getState().tr.delete(startOf(editor, 3), startOf(editor, 4)));
@@ -212,7 +212,8 @@ describe("struck blocks that stay movable", () => {
   });
 
   // A guard: a cut and a paste are two transactions, which the gesture check
-  // can't see as one move. Rejecting them restores the document.
+  // can't see as one move. Accept all is not pinned: it keeps the pasted copy as
+  // a third block, an older gap not fixed here.
   it("guards against losing a shadow cut and pasted, then everything rejected", () => {
     const editor = movedOnce();
     const from = startOf(editor, 3);
