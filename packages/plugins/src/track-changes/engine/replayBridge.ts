@@ -1,4 +1,4 @@
-import { Mapping, type Step, type Transaction } from "@scrivr/core/pm";
+import { Mapping, type Step, type StepMap, type Transaction } from "@scrivr/core/pm";
 
 /**
  * Entering an iteration the bridge maps `docs[i+1]` into the replayed document;
@@ -22,6 +22,31 @@ export function advanceBridge(
     }
   }
   return bridge;
+}
+
+type Range = { from: number; to: number; newFrom: number; newTo: number };
+
+/** The ranges a map replaces, each with where it lands. */
+function rangesOf(map: StepMap): Range[] {
+  const ranges: Range[] = [];
+  map.forEach((from, to, newFrom, newTo) => ranges.push({ from, to, newFrom, newTo }));
+  return ranges;
+}
+
+/**
+ * Does map `writeBack` put back exactly what map `undo` took away, at the same
+ * place? Only then are the two mirrors. A write-back can be trimmed or opened
+ * before it lands (`diffChangeSteps`), and pairing a map with an undo of
+ * another size moves positions near it: history would then group a paste with
+ * the key typed after it, and undo both at once.
+ */
+export function mirrorsUndo(mapping: Mapping, writeBack: number, undo: number): boolean {
+  const written = rangesOf(mapping.maps[writeBack]!);
+  const undone = rangesOf(mapping.maps[undo]!);
+  if (written.length !== 1 || undone.length !== 1) return false;
+  const [w, u] = [written[0]!, undone[0]!];
+  const at = mapping.slice(undo + 1, writeBack).map(u.newFrom, -1);
+  return w.from === at && w.to - w.from === u.newTo - u.newFrom && w.newTo - w.newFrom === u.to - u.from;
 }
 
 /**
