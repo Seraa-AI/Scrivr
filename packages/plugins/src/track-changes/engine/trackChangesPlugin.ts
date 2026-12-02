@@ -171,6 +171,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         normalizeMoveShadows(createdTr);
         composeGestureRecords(createdTr, oldState.doc);
         closeDependentCreations(createdTr);
+        // The selection is carried through these mirrors, so they go first.
         mirrorWriteBacks(createdTr, replayedSelection.restamps);
         fixAndSetSelectionAfterTracking(createdTr, newState.selection, replayedSelection);
       }
