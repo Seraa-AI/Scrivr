@@ -1,28 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { Fragment, Slice, type Transaction } from "@scrivr/core/pm";
-import { doc, p, TestEditor } from "./helpers";
+import { aliceSuggestsParagraph, TestEditor, typeKeys } from "./helpers";
 import { findChanges, planChangeReview, TrackChanges, TrackChangesStatus } from "../index";
 import { setAction, TrackChangesAction } from "../actions";
 import { trackChangesPluginKey } from "../engine/trackChangesPlugin";
-
-/** Types `text` one key per transaction, as a keyboard does. */
-const typeKeys = (editor: TestEditor, at: number, text: string) => {
-  [...text].forEach((key, i) => editor.insertAt(at + i, key));
-  return editor;
-};
 
 const creation = (editor: TestEditor) =>
   editor.pendingChanges.find(c => c.type === "node-change" && c.dataTracked.operation === "insert")!;
 const textBy = (editor: TestEditor, authorID: string) =>
   editor.pendingChanges.filter(c => c.type === "text-change" && c.dataTracked.authorID === authorID);
-
-/** Alice's suggested paragraph "new" before an existing "tail"; its text ends at 4. */
-const aliceSuggestsParagraph = () => {
-  const editor = new TestEditor(doc(p("tail")), "alice");
-  editor.dispatch(editor.state.tr.insert(0, p("new")));
-  return editor;
-};
 
 describe("typing inside a suggested block", () => {
   it("records a word typed in another author's suggested block as one change", () => {
