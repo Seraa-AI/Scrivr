@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import { acceptedTextMapFor, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
 import type { AiSuggestion } from "../types";
@@ -35,6 +35,13 @@ const block = (editor: AiTestEditor): PmNode => {
 };
 
 const pending = (editor: AiTestEditor) => trackChangesPluginKey.getState(editor.getState())!.changeSet.pending;
+
+/** The block's words as they read with its pending changes accepted: a tracked deletion stays in the text, struck. */
+const readsAs = (editor: AiTestEditor): string => {
+  const found = findLiveNodeById(editor.getState().doc, "b");
+  if (!found) throw new Error("block b is gone");
+  return acceptedTextMapFor(found.node, found.pos, editor.getState().schema).acceptedText;
+};
 
 /** The styling group of the shown suggestion's only block. */
 const stylingGroup = (suggestion: AiSuggestion): string => {
@@ -127,7 +134,7 @@ describe("accepting proposed block styling", () => {
     editor.apply({ mode: "tracked", groupId: stylingGroup(suggestion) });
 
     expect(block(editor).type.name).toBe("heading");
-    expect(editor.text).toBe("Purpose");
+    expect(readsAs(editor)).toBe("Purpose");
     const left = editor.suggestionState?.suggestion?.blocks[0];
     expect(left?.attrsChange).toBeUndefined();
     expect(left?.ops.some((op) => op.type === "insert")).toBe(true);
@@ -139,7 +146,7 @@ describe("accepting proposed block styling", () => {
 
     editor.apply({ mode: "tracked", groupId: wordGroup(suggestion) });
 
-    expect(editor.text).toBe("Our purpose");
+    expect(readsAs(editor)).toBe("Our purpose");
     expect(block(editor).type.name).toBe("paragraph");
     expect(editor.suggestionState?.suggestion?.blocks[0]?.attrsChange?.proposed).toEqual({ level: 1 });
   });
@@ -150,7 +157,7 @@ describe("accepting proposed block styling", () => {
 
     editor.apply({ mode: "tracked", blockId: "b", range: { from: 0, to: 7, acceptedText: "Purpose" } });
 
-    expect(editor.text).toBe("Our purpose");
+    expect(readsAs(editor)).toBe("Our purpose");
     expect(block(editor).type.name).toBe("paragraph");
   });
 });
