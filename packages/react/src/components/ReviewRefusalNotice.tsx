@@ -11,12 +11,18 @@ export interface ReviewRefusalNoticeProps {
   itemClassName?: string | undefined;
 }
 
+// The text is the host's text colour, so the background has to come from the
+// host too: an amber tint of its own surface reads in a light theme and a dark one.
 const wrap: React.CSSProperties = {
   marginTop: 8,
   padding: "8px 10px",
   borderRadius: 6,
-  border: "1px solid var(--scrivr-react-notice-border, #e0c08a)",
-  background: "var(--scrivr-react-notice-surface, #fdf6e7)",
+  borderWidth: 1,
+  borderStyle: "solid",
+  borderColor:
+    "var(--scrivr-react-notice-border, color-mix(in srgb, #f59e0b 45%, var(--scrivr-react-border, #e2e8f0)))",
+  background:
+    "var(--scrivr-react-notice-surface, color-mix(in srgb, #f59e0b 10%, var(--scrivr-react-surface, #ffffff)))",
   color: "var(--scrivr-react-text, #111827)",
   fontSize: 12,
   lineHeight: 1.45,

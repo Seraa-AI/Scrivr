@@ -74,9 +74,9 @@ real editor:
 - "tints the host's surface when no notice surface is set": a blocked Reject
   all shows the notice, and its background reads `--scrivr-react-surface`. It
   fails on main, where the background is the fixed `#fdf6e7`.
-- Guard: "guards against overriding a host's own notice surface": the notice's
-  background still reads `--scrivr-react-notice-surface` first. It passes
-  either way.
+- Guard: "guards against overriding a host's own notice colours": the notice's
+  background and border still read `--scrivr-react-notice-surface` and
+  `--scrivr-react-notice-border` first. It passes either way.
 
 happy-dom does not compute `color-mix`, so the tests check which variables the
 notice reads, not the colour it ends up. The contrast is checked in the
