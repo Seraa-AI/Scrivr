@@ -290,8 +290,8 @@ describe("the shipped panel explains its document-wide decisions", () => {
 });
 
 describe("the notice in the host's theme", () => {
-  /** Shows the notice: Bob's typing depends on the paragraph the card rejects. */
-  const refused = () => {
+  /** Bob's typing depends on the paragraph the card rejects, so Reject is refused and the notice shows. */
+  const noticeStyle = () => {
     const editor = build();
     const creation = creationId(editor);
     editor.commands.setTrackChangesUserID("bob");
@@ -306,18 +306,18 @@ describe("the notice in the host's theme", () => {
   // The notice's text is the host's text colour, so a background of its own goes
   // unreadable as soon as the host's text is light.
   it("tints the host's surface when no notice surface is set", () => {
-    const style = refused();
+    const style = noticeStyle();
 
     expect(style.background).toContain("var(--scrivr-react-surface");
     expect(style.borderColor).toContain("var(--scrivr-react-border");
   });
 
   // A host that chose its notice colours keeps them; the tint is only the fallback.
-  it("guards against overriding a host's own notice surface", () => {
-    const style = refused();
+  it("guards against overriding a host's own notice colours", () => {
+    const style = noticeStyle();
 
     expect(style.background).toMatch(/^var\(--scrivr-react-notice-surface,/);
-    expect(style.borderColor).toContain("var(--scrivr-react-notice-border,");
+    expect(style.borderColor).toMatch(/^var\(--scrivr-react-notice-border,/);
   });
 });
 
