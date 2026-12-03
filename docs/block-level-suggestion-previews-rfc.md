@@ -1,6 +1,6 @@
 # Block-Level Suggestion Previews RFC — a suggestion carries the block styling it proposes, and shows it before anything changes
 
-Status: proposed, 2026-12-03. Part 2 of #252. Part 1 (suggestion lanes record
+Status: phase 2 built, 2026-12-03. Part 2 of #252. Part 1 (suggestion lanes record
 through the engine) shipped with #276; part 3 (structural previews on revision
 projection) waits on that RFC's open questions.
 
@@ -135,15 +135,20 @@ styling, so it is shown first and applied on Accept, like its words?
 - **Do the bar and the stripe collide?** On an unindented line they overlap:
   the stripe sits at `margins.left - 5`, the bar from 7px to 4px left of the
   line. The bar is drawn last, so the block shows amber there, which is what it
-  will show once applied. On an indented line both are visible. Phase 2 checks
-  this by eye in the playground and records it.
+  will show once applied. On an indented line both are visible. Checked against
+  the drawing code, not by eye: the playground's agent does not send
+  `proposedAttrs` yet, so no suggestion there proposes styling.
 - **Does a saved suggestion from before still load?** Yes. `attrsChange` is
   optional, and a block without it behaves as now.
 - **What if another author already has a pending styling change on the
   block?** `accepted` holds the live values, as `acceptedText` reads pending
   text as accepted. Applying then records over that change, as `applyRichEdit`
-  does today. How the engine settles the two is not yet demonstrated; phase 2
-  adds a test for it.
+  does today, and that is wrong today: measured on `main`, a second author's
+  attribute change over a pending one is folded into the first author's
+  record. Alice's "Alignment: Left → Center" becomes "Left → Right" under her
+  name, and the second author gets no record. A person editing by hand gets
+  the same result, so it is a track-changes bug, not one this work adds. It
+  needs its own issue; no test here pins the wrong behaviour.
 - **Does `applyRichEdit` change?** Only where its rule lives. Its tests, the
   heading-level ones included, run unchanged.
 
@@ -172,6 +177,17 @@ without it:
 | 1 | `block-level-suggestion-previews-252-phase-1` | `main` | This RFC | `no-release` |
 | 2 | `block-level-suggestion-previews-252-phase-2` | phase-1 | Tests, then `agentBlockMarkup`, `proposedAttrs` through compute, staleness, overlay, apply and settle | `patch` (core, plugins, ai) |
 | 3 | `block-level-suggestion-previews-252-phase-3` | phase-2 | Test, then the card line | `patch` (react) |
+
+## What shipped
+
+Phase 2, as decided above. The tests in
+`packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` were written
+first and failed without the code, except the one named "guards against
+proposing a value the block already has", which passes on `main` too. One
+addition beyond the plan: `styling.ts` turns a stored proposal back into the
+agent's terms (a paragraph's `level` is `null` in the node, 0 for the agent),
+which rebase needs to propose the styling again. ai 374 tests, plugins 1200,
+core's renderer 241, all passing.
 
 ## Release
 
