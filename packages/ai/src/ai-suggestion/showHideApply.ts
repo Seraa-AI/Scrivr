@@ -14,8 +14,9 @@ import type { IBaseEditor } from "@scrivr/core";
 import { resolveInlineMarks, describeInlineMark, sameMark, spansToFragment } from "@scrivr/core";
 import type { InlineMark, InlineSpan } from "@scrivr/core";
 import type { EditorState, Node as PmNode, Schema, Transaction } from "@scrivr/core/pm";
-import { findLiveNodeById } from "@scrivr/plugins";
+import { agentBlockMarkup, findLiveNodeById } from "@scrivr/plugins";
 import { rebaseAfterSettle } from "./rebase";
+import { agentAttrsOf } from "./styling";
 import { groupsWithin, withAcceptedOffsets, type AcceptedSpan } from "./groupSpans";
 import type { AiOp, AiSuggestion, AiSuggestionBlock, ApplyAiSuggestionOptions, RejectAiSuggestionOptions } from "./types";
 import {
@@ -26,6 +27,11 @@ import {
 import { buildAcceptedTextMap } from "@scrivr/plugins";
 import { isTrackedMark, skipTracking, suggestionBlocked, trackAsSuggestion, writeProposal } from "@scrivr/plugins";
 import { acceptedRangeToDocRange } from "@scrivr/plugins";
+
+/** Whether `groupId` names one of this block's groups: a word or formatting change, or its styling. */
+function holdsGroup(block: AiSuggestionBlock, groupId: string): boolean {
+  return block.attrsChange?.groupId === groupId || block.ops.some((op) => op.groupId === groupId);
+}
 
 /** The blocks still in the document, each with where it is. */
 function resolveBlocks(
@@ -248,9 +254,7 @@ function settleGroups(
   groupIds: ReadonlySet<string>,
   accepted: boolean,
 ): void {
-  const owner = suggestion.blocks.find((block) =>
-    block.ops.some((op) => op.groupId !== undefined && groupIds.has(op.groupId)),
-  );
+  const owner = suggestion.blocks.find((block) => [...groupIds].some((groupId) => holdsGroup(block, groupId)));
   const next = owner
     ? rebaseAfterSettle(editor, suggestion, owner.nodeId, groupIds, accepted)
     : suggestion;
@@ -271,8 +275,10 @@ function authorOf(suggestion: AiSuggestion): string {
  * Write the groups `scope` covers into the document, in one transaction, so an
  * apply is one undo step and lands whole or not at all.
  *
- * Formatting on kept runs goes first: a mark step moves nothing, so every range
- * still resolves against the document the suggestion was computed from.
+ * A block's styling goes first, then formatting on kept runs: neither moves
+ * text, so every range still resolves against the document the suggestion was
+ * computed from. The styling is its own group, so a scoped apply writes it only
+ * when that group is asked for — never for a span of the block's text.
  * Tracked mode lets the engine record it all, so a reviewer can reject the
  * formatting as they reject the words, and writes nothing it would not record.
  *
@@ -297,6 +303,15 @@ function applyProposal(
     map: buildAcceptedTextMap(found.node, found.pos, schema).map,
   }));
   const tr = state.tr;
+
+  // Styling first: setNodeMarkup keeps the block's size, so the maps still hold.
+  // A stored suggestion is untrusted, so its styling passes the agent rule again.
+  for (const { block, found } of resolved) {
+    const styling = block.attrsChange;
+    if (!styling || !inScope(scope, styling.groupId)) continue;
+    const markup = agentBlockMarkup(tr.doc, found.pos, found.node, agentAttrsOf(styling.proposed));
+    if (markup.kind === "changed") tr.setNodeMarkup(found.pos, markup.type, markup.attrs, found.node.marks);
+  }
 
   for (const { block, map } of resolved) {
     for (const { op, offset: acceptedOffset } of withAcceptedOffsets(block.ops)) {
@@ -383,7 +398,7 @@ export function rejectAiSuggestion(
   if (groupId) {
     // Both selectors constrain the pending proposal. A group outside the
     // requested block must not settle a different block through the rebase.
-    if (!affectedBlocks.some((block) => block.ops.some((op) => op.groupId === groupId))) return;
+    if (!affectedBlocks.some((block) => holdsGroup(block, groupId))) return;
     settleGroups(editor, ps.suggestion, new Set([groupId]), false);
     return;
   }
