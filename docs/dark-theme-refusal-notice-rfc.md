@@ -104,9 +104,10 @@ the notice and the inspector.
 ## Questions a reviewer will ask
 
 - **Can a browser read `color-mix` inside a `var()` fallback?** Yes, in
-  Chrome 111, Firefox 113 and Safari 16.2 and later, all from 2023. An older
-  browser drops the declaration and shows no background, so the notice still
-  reads in the host's text colour against the panel behind it.
+  Chrome 111, Firefox 113 and Safari 16.2 and later, released between December
+  2022 and May 2023. An older browser drops the declaration: the background is
+  transparent and the border takes the text colour, so the notice still reads in
+  the host's text colour against the panel behind it, but loses its amber.
 - **Does anything change for a host that already sets the notice variables?**
   No. They are read first, as now.
 
