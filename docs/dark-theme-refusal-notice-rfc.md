@@ -56,10 +56,10 @@ when a review is blocked, with the same light text.
 
    | Theme | Text | Background | Contrast |
    |---|---|---|---|
-   | Light | `#172033` | `#fef5e7` | 15.05:1 |
+   | Light | `#172033` | `#faf3e5` | 14.73:1 |
    | Dark | `#e7ebf2` | `#2d271e` | 12.36:1 |
 
-   The light background moves from `#fdf6e7` to `#fef5e7`, which looks the same.
+   The light background moves from `#fdf6e7` to `#faf3e5`, which looks the same.
 2. **The inspector uses the same fallback**, so it follows the theme too. It is
    playground code, so it copies the expression rather than importing it.
 3. **Document the variables.** A Theming section in `packages/react/README.md`
