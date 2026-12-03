@@ -20,6 +20,7 @@ import { buildAcceptedTextMap, acceptedMarksAt } from "@scrivr/plugins";
 
 import { findLiveNodeById } from "@scrivr/plugins";
 import { computeAiSuggestion } from "./computeAiSuggestion";
+import { agentAttrsOf } from "./styling";
 import type { AiSuggestion, AiSuggestionBlock } from "./types";
 import type { InlineSpan } from "../schema/edit";
 import { sameMarks } from "./marks";
@@ -177,6 +178,11 @@ export function rebaseAfterSettle(
       // proposal, not the absence of one. Said as text, because empty spans
       // read on the other side as "the agent said nothing".
       ...(spans.length > 0 ? { proposedSpans: spans } : { proposedText: "" }),
+      // Styling still pending is still proposed. Once it is settled it isn't:
+      // accepted, the block reads that way; rejected, it is turned down.
+      ...(block.attrsChange && !settledGroupIds.has(block.attrsChange.groupId)
+        ? { proposedAttrs: agentAttrsOf(block.attrsChange.proposed) }
+        : {}),
       ...(block.summary ? { summary: block.summary } : {}),
     }],
     authorID: suggestion.author ?? "AI Assistant",
