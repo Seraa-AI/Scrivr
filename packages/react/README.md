@@ -94,9 +94,9 @@ The package ships unstyled, headless menu components you can wire up to your own
 
 ## Theming
 
-Import `@scrivr/react/styles.css` for the components' default look. Every colour and stacking order it uses is a CSS variable with a light default, so a host themes the components by setting the variables on an ancestor, such as `:root` or a `.dark` class.
+Import `@scrivr/react/styles.css` for the components' default look. The components read the colours and stacking orders below as `--scrivr-react-*` variables, from the stylesheet or their own inline styles, so a host themes them by setting the variables on an ancestor, such as `:root` or a `.dark` class. Shadows keep their own fixed colours.
 
-A dark theme needs at least the surface and text colours. Text and backgrounds then come from the same theme, and the review notice tints the surface rather than keeping its light default.
+A dark theme sets every colour variable in the table. One left at its light default shows under the theme's light text: a menu row's hover colour, for one. The review notice tints the theme's surface and border, so it follows them.
 
 | Variable | Default | Used for |
 |---|---|---|
