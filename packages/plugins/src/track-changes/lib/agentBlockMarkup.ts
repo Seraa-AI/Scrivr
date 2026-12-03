@@ -1,0 +1,83 @@
+/**
+ * The block styling an agent may set, and what setting it makes of a block.
+ *
+ * One rule for every lane that takes an agent's block attrs: a rich edit
+ * writes through it, and a suggestion previews through it, so a preview never
+ * offers what applying would refuse.
+ */
+import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
+
+/** Block styling the agent may set. */
+const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indent", "textIndent"];
+const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
+
+/**
+ * What an agent's attrs make of a block: the type and attrs it would have, or
+ * why it would not change.
+ */
+export type AgentBlockMarkup =
+  | { kind: "changed"; type: NodeType; attrs: Record<string, unknown> }
+  | { kind: "unchanged" }
+  /** A key an agent may not set, a value the block can't take, or a type its parent refuses. */
+  | { kind: "refused" };
+
+/**
+ * The block attrs an agent is allowed to set, keeping only well-formed values.
+ *
+ * Agent output is untrusted and its `attrs` is an open record, so this is the
+ * one place that decides what may reach a node. Identity and review bookkeeping
+ * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
+ * `nodeId` collides with the ids the protocol addresses by, and forged
+ * `dataTracked` invents a review history.
+ */
+export function pickAgentAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
+  const picked: Record<string, unknown> = {};
+  for (const key of ALLOWED_ATTRS) {
+    if (!(key in attrs)) continue;
+    const value = attrs[key];
+    if (isValidAttr(key, value)) picked[key] = value;
+  }
+  return picked;
+}
+
+/**
+ * The markup `agentAttrs` gives the block `node` at `pos` in `doc`, taken
+ * whole or not at all. `level` sets a heading's level: 1–6 makes a paragraph
+ * or heading a heading, 0 makes it a paragraph, where its parent allows that
+ * type. Attrs the block's type doesn't have are kept from the block.
+ */
+export function agentBlockMarkup(
+  doc: PMNode,
+  pos: number,
+  node: PMNode,
+  agentAttrs: Record<string, unknown>,
+): AgentBlockMarkup {
+  const { level, ...styling } = agentAttrs;
+  if (!Object.entries(styling).every(([key, value]) => ALLOWED_ATTRS.includes(key) && isValidAttr(key, value))) {
+    return { kind: "refused" };
+  }
+  const type = level === undefined ? node.type : typeForLevel(node, level);
+  const $node = doc.resolve(pos);
+  if (!type || !$node.parent.canReplaceWith($node.index(), $node.index() + 1, type)) return { kind: "refused" };
+
+  const typeAttrs = Object.keys(type.spec.attrs ?? {});
+  const picked: Record<string, unknown> = { ...pickAgentAttrs(styling), ...(type.name === "heading" && level !== undefined ? { level } : {}) };
+  const attrs = Object.fromEntries(typeAttrs.flatMap((key) =>
+    key in picked ? [[key, picked[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
+  if (type === node.type && typeAttrs.every((key) => attrs[key] === node.attrs[key])) return { kind: "unchanged" };
+  return { kind: "changed", type, attrs };
+}
+
+/** The block a `level` asks for: a heading at 1–6, a paragraph at 0. Only those two change. */
+function typeForLevel(node: PMNode, level: unknown): NodeType | undefined {
+  const { heading, paragraph } = node.type.schema.nodes;
+  if (node.type !== heading && node.type !== paragraph) return undefined;
+  if (level === 0) return paragraph;
+  return Number.isInteger(level) && typeof level === "number" && level >= 1 && level <= 6 ? heading : undefined;
+}
+
+function isValidAttr(key: string, value: unknown): boolean {
+  if (key === "align") return typeof value === "string" && VALID_ALIGN.has(value);
+  // indent / textIndent — a finite, non-negative number.
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
