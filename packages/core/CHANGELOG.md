@@ -1,5 +1,42 @@
 # @scrivr/core
 
+## 1.0.27
+
+### Patch Changes
+
+- 74015db: Blocks in a table cell are spaced as Word spaces them. A heading in a cell keeps its space above it, not below; the first block in a cell keeps its space before and the last its space after; and between two blocks the larger of their spaces is kept, where both used to be added. Rows whose blocks keep space above them, such as headings, code and rules, can be a little shorter than before. Nested tables are spaced the same way.
+- f3d4186: Dependency updates, including the ones that fix known security advisories. `@scrivr/docx` moves to `fast-xml-parser` 5 and `@scrivr/html` to `happy-dom` 21. `@scrivr/core` no longer depends on `@floating-ui/dom`, which it did not use.
+
+  Importing a Word file keeps text that looks like a number as it was written: `007` came in as `7` and `1.50` as `1.5`. Numeric character references such as `&#8217;` are read as the character they stand for, and an error for a file that cannot be read no longer quotes the file's text. A file with elements after the end of its root element is refused instead of losing them. Exporting leaves out characters that XML does not allow, which made the file unreadable.
+
+  `@scrivr/core` pins two ProseMirror packages whose newest releases change behavior. With `prosemirror-history` 1.5.2, redoing an alignment or heading moved the selection to the next paragraph. With `prosemirror-markdown` 1.14, bold text that also has a color, font, link or underline and ends in a space was written as literal asterisks. A new install of an earlier Scrivr release could already pick these up. Import ProseMirror from `@scrivr/core/pm`: a second copy of `prosemirror-history` in your app does not see the editor's history.
+
+  Markdown export writes the space at the end of struck text outside the `~~`, so it is read back as struck text.
+
+- ddbd203: A block is no longer sent to the next page, leaving most of a page empty, because an image briefly reached it while the page was being laid out. It happened below a table that an image reaching back moved down and then left.
+- 18478ed: A table row, or another block that cannot split, that is taller than a page starts a page of its own, as Word starts it, instead of being drawn over the rest of the page it was met on. It still does not split, so what does not fit on its page is not shown. What follows such a block, or a line taller than a page, starts the next page: no blank pages are left after it.
+- cbadac7: An image after two page breaks in a row, or after a page break on a page holding only another image, is placed on its paragraph's page. It was placed one page early, over whatever is there.
+- 424e813: A layout that reuses the last one's unchanged tail now equals a fresh one:
+
+  - A deleted block no longer stays on the page. It did in a document with a table, or when one layout covered the deletion and an edit before it; deleted page breaks, section breaks that stop moving the flow, moved blocks, split lists and restyled wrappers had the same cause.
+  - Text below an edit keeps its document positions. After a letter and then Enter it mapped one position off, and the end of a Shift+Enter line fell one further behind with every letter typed above it, so a click there could land in another paragraph.
+  - Without pages, typing near the top no longer shrinks the document's height to just below the edit.
+  - A float's new margin re-wraps the text beside it.
+  - A paragraph split across pages has the right `sourceNodePos` on both parts.
+
+- dea14d6: A paragraph that wrapped an image and is then carried to another page by an image above it is laid out again for the page it lands on. It keeps its first-line indent, fills that page before it goes on to the next, wraps any image there, and the paragraph after it follows after one gap instead of up to several lines lower.
+- 867d7e2: Headings take their level as an argument: `editor.commands.setHeading({ level: 2 })`. The new `toggleHeading({ level })` sets the selected blocks to that heading, or turns them back into paragraphs when every one already is a heading of that level. Both return `false` for a level the editor was not configured with, when no level is passed, or when nothing would change. Changing a block between paragraph and heading, or a heading's level, now keeps its alignment, indent and id, through the commands and the `Mod-Alt-0…6` shortcuts alike. With Select All, the empty paragraph a document ends in is not turned into a heading, so pressing a heading button repeatedly no longer adds an empty heading each time. `HeadingLevel` is exported from `@scrivr/core` for a host that holds a level in a variable.
+
+  **Breaking:** `setHeading1()` … `setHeading6()` are removed. Replace each with `setHeading({ level: N })`.
+
+  - TypeScript reports every old call. In plain JavaScript, `editor.commands.setHeading1` is now undefined, and `runCommand("setHeading1")` or a saved spec naming it returns `false`.
+  - The toolbar and slash-menu heading entries now run `setHeading` with `args: [{ level }]`. A host that told them apart by `command` should use the slash entry's `id` (`heading.1` …) or the toolbar item's `args`.
+
+  `useSlashMenu` picks its glyphs by entry `id`, so H1, H2 and H3 keep their own. A host's own entry gets a glyph only under one of the built-in ids, even when it runs a built-in command.
+
+- cbadac7: A long paged document with images is laid out the same while it streams in as when it is laid out whole. Text and tables beside an image wrap it and move clear of it wherever the streaming cutoff falls, and an image that reaches back over text laid out earlier re-wraps that text; before, text could be drawn under an image until something else laid the document out again. An image whose own wrap pushes its paragraph onto the next page is placed from the top of that page, as Word places it, rather than at the height it had on the page before. The page the first 100 blocks end on is repainted when the rest of it arrives. Documents where images reach back over one another or carry a table to another page, and documents without pages, can still differ.
+- 54b21ca: The empty line added after a document's last heading, list, table or other block is taken away again after Select All, and after an undo or redo that brought it back. A caret placed in it, or text typed in it, still keeps it, and so does making it part of something else, such as a list. After an undo or redo, an empty last line someone made themselves is no longer taken away. The added line is removed only in response to an edit, never as a side effect of an undo or redo; removing it there could make a later undo throw "Position out of range". Adding or removing it no longer drops bold or other marks waiting for the next typing. With collaborative editing, or without `UniqueId`, a line an undo brings back is kept.
+
 ## 1.0.26
 
 ### Patch Changes
