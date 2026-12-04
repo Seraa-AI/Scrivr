@@ -1,5 +1,21 @@
 # @scrivr/export-markdown
 
+## 1.0.27
+
+### Patch Changes
+
+- Updated dependencies [74015db]
+- Updated dependencies [f3d4186]
+- Updated dependencies [ddbd203]
+- Updated dependencies [18478ed]
+- Updated dependencies [cbadac7]
+- Updated dependencies [424e813]
+- Updated dependencies [dea14d6]
+- Updated dependencies [867d7e2]
+- Updated dependencies [cbadac7]
+- Updated dependencies [54b21ca]
+  - @scrivr/core@1.0.27
+
 ## 1.0.26
 
 ### Patch Changes
