@@ -251,7 +251,7 @@ it is accepted.
    mechanism.
 
 Columns, also on plan 155's later list, is its own RFC
-([columns](./columns-rfc.md)) and is not part of this one.
+([columns](https://linear.app/seraa-ai/document/rfc-columns-newspaper-snaking-21ed71338a64)) and is not part of this one.
 
 ## What shipped
 
