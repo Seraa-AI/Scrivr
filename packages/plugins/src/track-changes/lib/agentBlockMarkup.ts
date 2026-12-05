@@ -24,8 +24,8 @@ export type AgentBlockMarkup =
 /**
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
- * Agent output is untrusted and its `attrs` is an open record, so this is the
- * one place that decides what may reach a node. Identity and review bookkeeping
+ * Agent output is untrusted and its `attrs` is an open record, so only what
+ * this keeps may reach a node. Identity and review bookkeeping
  * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
  * `nodeId` collides with the ids the protocol addresses by, and forged
  * `dataTracked` invents a review history.
@@ -44,7 +44,8 @@ export function pickAgentAttrs(attrs: Record<string, unknown>): Record<string, u
  * The markup `agentAttrs` gives the block `node` at `pos` in `doc`, taken
  * whole or not at all. `level` sets a heading's level: 1–6 makes a paragraph
  * or heading a heading, 0 makes it a paragraph, where its parent allows that
- * type. Attrs the block's type doesn't have are kept from the block.
+ * type. Attrs the agent doesn't set are kept from the block; ones the new type
+ * lacks are dropped.
  */
 export function agentBlockMarkup(
   doc: PMNode,
