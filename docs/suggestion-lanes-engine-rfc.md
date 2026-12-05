@@ -326,9 +326,9 @@ Delivery, each PR stacked on the one before:
 - **PR 2 (the engine):** a word typed over a selection is one replacement
   (Decision 2), pinned by `replacementPairing.test.ts`. The reader picks the
   replacement view (Decision 8): `TrackChanges.configure({ replacementView })`
-  and `setReplacementView`, read by `changeActs`, `planChangeReview`, the change
-  popover and `useTrackChangesPanel` in `@scrivr/react`. The default is
-  `"paired"`.
+  and `setReplacementView`, read by `changeActs`, `planReviewOfChangeSet`
+  (then `planChangeReview`), the change popover and `useTrackChangesPanel` in
+  `@scrivr/react`. The default is `"paired"`.
 - **PR 3 (the lanes):** every lane writes plain edits through `writeProposal`
   and asks `suggestionBlocked` before sending them: the plugin's lanes through
   `dispatchSuggestion`, and the AI lane asks it itself, since it also has a
