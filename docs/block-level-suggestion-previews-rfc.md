@@ -1,6 +1,6 @@
 # Block-Level Suggestion Previews RFC — a suggestion carries the block styling it proposes, and shows it before anything changes
 
-Status: phase 2 built, 2026-12-03. Part 2 of #252. Part 1 (suggestion lanes record
+Status: phases 2 and 3 built, 2026-12-05. Part 2 of #252. Part 1 (suggestion lanes record
 through the engine) shipped with #276; part 3 (structural previews on revision
 projection) waits on that RFC's open questions.
 
@@ -157,7 +157,7 @@ Line numbers are `main` at `cbadac7c`, before this work.
 ## Tests
 
 Phase 2 and 3 tests are written before the code they test, and each fails
-without it, except the two named as guards:
+without it, except those named as guards:
 
 - `computeAiSuggestion`: a styling-only proposal returns a block with
   `attrsChange`; restated values return `null`; a refused key leaves the block
@@ -171,7 +171,7 @@ without it, except the two named as guards:
   reader changed since leaves it unwritable.
 - Overlay: a styling-only block draws the change bar.
 - Card: a styling-only block is a formatting card labelled with the change.
-  Phase 3: the styling line above the diff.
+  Phase 3: the styling line above the diff, and none on a card for words alone.
 - Guard: `applyRichEdit`'s existing heading-level tests pass unchanged.
 
 ## Phases
@@ -200,6 +200,13 @@ on `main` too. Beyond the plan:
 
 ai 376 tests, plugins 1200, core's renderer 241, all passing.
 
+Phase 3, as decided above: an open card shows `describeAttrChanges(accepted,
+proposed)` above its inline diff, as a `data-change-kind="styling"`
+description line. The tests in
+`packages/react/src/components/AiSuggestionCards.test.tsx` were written first;
+the two for the line fail without it, and the guard (no line on a card for
+words alone) passes. react 62 tests, all passing.
+
 ## Release
 
 Patch for `@scrivr/core` (the shared colour), `@scrivr/plugins`
@@ -226,4 +233,5 @@ changes shape.
 | `packages/ai/src/ai-suggestion/index.ts` | Exports `AiAttrsChange` |
 | `packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` | New: the tests |
 | `packages/react/src/components/AiSuggestionCards.tsx` | The card line (phase 3) |
+| `packages/react/src/components/AiSuggestionCards.test.tsx` | New: the card tests (phase 3) |
 | `.changeset/block-level-suggestion-previews.md` | Phases 2 and 3 |
