@@ -209,6 +209,12 @@ export function renderTrackedDelete(
 }
 
 /**
+ * The amber a styling change is drawn in: a tracked one, and one a suggestion
+ * only proposes, so the two read alike.
+ */
+export const TRACKED_ATTR_CHANGE_COLOR = "#d97706";
+
+/**
  * Draws a colored left-margin bar for each line of a block whose node
  * attributes were changed (e.g. heading level, alignment).
  *

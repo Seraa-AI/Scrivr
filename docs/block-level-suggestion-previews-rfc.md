@@ -1,6 +1,6 @@
 # Block-Level Suggestion Previews RFC — a suggestion carries the block styling it proposes, and shows it before anything changes
 
-Status: proposed, 2026-12-03. Part 2 of #252. Part 1 (suggestion lanes record
+Status: phase 2 built, 2026-12-03. Part 2 of #252. Part 1 (suggestion lanes record
 through the engine) shipped with #276; part 3 (structural previews on revision
 projection) waits on that RFC's open questions.
 
@@ -8,9 +8,9 @@ projection) waits on that RFC's open questions.
 level, alignment, indent, first-line indent), checked by the same rule
 `applyRichEdit` uses. The suggestion keeps the attributes that would change,
 with their values now. The overlay draws the change bar TrackChanges draws for
-an attribute change, and the block's card reads the line TrackChanges' card
-will read once it is applied: "Alignment: Left → Center · Heading level:
-Paragraph → Heading 2". Nothing in the document changes until Accept, which
+an attribute change, and from phase 3 the block's card reads the line
+TrackChanges' card will read once it is applied: "Alignment: Left → Center ·
+Heading level: Paragraph → Heading 2". Nothing in the document changes until Accept, which
 writes the attributes as a tracked change, as it writes the words.
 
 ## Question
@@ -22,6 +22,8 @@ only route writes the change at once. How does a suggestion carry block
 styling, so it is shown first and applied on Accept, like its words?
 
 ## Current state
+
+Line numbers are `main` at `cbadac7c`, before this work.
 
 - **No way to propose styling.** `ComputeAiSuggestionOptions`
   (`packages/ai/src/ai-suggestion/computeAiSuggestion.ts:21`) takes
@@ -135,22 +137,27 @@ styling, so it is shown first and applied on Accept, like its words?
 - **Do the bar and the stripe collide?** On an unindented line they overlap:
   the stripe sits at `margins.left - 5`, the bar from 7px to 4px left of the
   line. The bar is drawn last, so the block shows amber there, which is what it
-  will show once applied. On an indented line both are visible. Phase 2 checks
-  this by eye in the playground and records it.
+  will show once applied. On an indented line both are visible. Checked against
+  the drawing code, not by eye: the playground's agent does not send
+  `proposedAttrs` yet, so no suggestion there proposes styling.
 - **Does a saved suggestion from before still load?** Yes. `attrsChange` is
   optional, and a block without it behaves as now.
 - **What if another author already has a pending styling change on the
   block?** `accepted` holds the live values, as `acceptedText` reads pending
   text as accepted. Applying then records over that change, as `applyRichEdit`
-  does today. How the engine settles the two is not yet demonstrated; phase 2
-  adds a test for it.
+  does today, and that is wrong today: measured on `main`, a second author's
+  attribute change over a pending one is folded into the first author's
+  record. Alice's "Alignment: Left → Center" becomes "Left → Right" under her
+  name, and the second author gets no record. A person editing by hand gets
+  the same result, so it is a track-changes bug, not one this work adds. It
+  needs its own issue; no test here pins the wrong behaviour.
 - **Does `applyRichEdit` change?** Only where its rule lives. Its tests, the
   heading-level ones included, run unchanged.
 
 ## Tests
 
 Phase 2 and 3 tests are written before the code they test, and each fails
-without it:
+without it, except the two named as guards:
 
 - `computeAiSuggestion`: a styling-only proposal returns a block with
   `attrsChange`; restated values return `null`; a refused key leaves the block
@@ -160,9 +167,11 @@ without it:
   card reading the line the suggestion's card read. Scoped by the styling
   group: styling only. Scoped by a text group or a range: no styling.
 - Settling: accepting a text group keeps the styling pending; rejecting the
-  styling keeps the text.
+  styling keeps the text. Rejecting the words of a block whose styling the
+  reader changed since leaves it unwritable.
 - Overlay: a styling-only block draws the change bar.
-- Card (phase 3): the styling line above the diff.
+- Card: a styling-only block is a formatting card labelled with the change.
+  Phase 3: the styling line above the diff.
 - Guard: `applyRichEdit`'s existing heading-level tests pass unchanged.
 
 ## Phases
@@ -172,6 +181,24 @@ without it:
 | 1 | `block-level-suggestion-previews-252-phase-1` | `main` | This RFC | `no-release` |
 | 2 | `block-level-suggestion-previews-252-phase-2` | phase-1 | Tests, then `agentBlockMarkup`, `proposedAttrs` through compute, staleness, overlay, apply and settle | `patch` (core, plugins, ai) |
 | 3 | `block-level-suggestion-previews-252-phase-3` | phase-2 | Test, then the card line | `patch` (react) |
+
+## What shipped
+
+Phase 2, as decided above. The tests in
+`packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` were written
+first and failed without the code, except the two named as guards, which pass
+on `main` too. Beyond the plan:
+
+- `styling.ts` turns a stored proposal back into the agent's terms (a
+  paragraph's `level` is `null` in the node, 0 for the agent), which rebase
+  needs to propose the styling again.
+- Settling a group checks the styling still holds, as it checks the words. A
+  reader's styling change since would otherwise become the new starting point,
+  and Accept would overwrite it.
+- The card of a block proposing only styling is a formatting card, labelled
+  with the change. It read as a removal of the block's text.
+
+ai 376 tests, plugins 1200, core's renderer 241, all passing.
 
 ## Release
 
@@ -194,5 +221,9 @@ changes shape.
 | `packages/ai/src/ai-suggestion/drift.ts` | Styling staleness |
 | `packages/ai/src/ai-suggestion/AiSuggestion.ts` | The change bar |
 | `packages/ai/src/ai-suggestion/showHideApply.ts`, `rebase.ts` | Apply, scope, settle |
+| `packages/ai/src/ai-suggestion/styling.ts` | New: proposed styling back in the agent's terms |
+| `packages/ai/src/ai-suggestion/subscribeToAiSuggestions.ts` | A styling-only card is a formatting card |
+| `packages/ai/src/ai-suggestion/index.ts` | Exports `AiAttrsChange` |
+| `packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` | New: the tests |
 | `packages/react/src/components/AiSuggestionCards.tsx` | The card line (phase 3) |
 | `.changeset/block-level-suggestion-previews.md` | Phases 2 and 3 |

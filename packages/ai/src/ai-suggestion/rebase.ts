@@ -20,6 +20,8 @@ import { buildAcceptedTextMap, acceptedMarksAt } from "@scrivr/plugins";
 
 import { findLiveNodeById } from "@scrivr/plugins";
 import { computeAiSuggestion } from "./computeAiSuggestion";
+import { agentAttrsOf } from "./styling";
+import { stylingHolds } from "./drift";
 import type { AiSuggestion, AiSuggestionBlock } from "./types";
 import type { InlineSpan } from "../schema/edit";
 import { sameMarks } from "./marks";
@@ -165,7 +167,13 @@ export function rebaseAfterSettle(
   // Nothing here can map the remaining intent through an edit it never saw, so
   // the honest answer is that this proposal is spent. The reader asks again.
   const { acceptedText: liveText } = buildAcceptedTextMap(found.node, found.pos, state.schema);
-  if (liveText !== expectedAfterSettle(block, settledGroupIds, accepted)) {
+  // The same holds for styling still proposed: rebuilt now, it would read the
+  // reader's new styling as the starting point and offer to overwrite it.
+  const styling = block.attrsChange && !settledGroupIds.has(block.attrsChange.groupId) ? block.attrsChange : null;
+  if (
+    liveText !== expectedAfterSettle(block, settledGroupIds, accepted) ||
+    (styling && !stylingHolds(found.node, styling.accepted))
+  ) {
     return others.length > 0 ? { ...suggestion, blocks: others } : null;
   }
 
@@ -177,6 +185,9 @@ export function rebaseAfterSettle(
       // proposal, not the absence of one. Said as text, because empty spans
       // read on the other side as "the agent said nothing".
       ...(spans.length > 0 ? { proposedSpans: spans } : { proposedText: "" }),
+      // Styling still pending is still proposed. Once it is settled it isn't:
+      // accepted, the block reads that way; rejected, it is turned down.
+      ...(styling ? { proposedAttrs: agentAttrsOf(styling.proposed) } : {}),
       ...(block.summary ? { summary: block.summary } : {}),
     }],
     authorID: suggestion.author ?? "AI Assistant",

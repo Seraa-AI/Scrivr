@@ -6,8 +6,9 @@
  * Three visual states:
  *   Idle    — nothing. Zero canvas noise. Card panel signals the suggestion.
  *   Active  — indigo left-border stripe in margin + very faint tint + red
- *             dashed underlines on deleted text. Triggered by cursor entering
- *             the block or hovering the sidebar card.
+ *             dashed underlines on deleted text, and the amber bar of a
+ *             styling change where the block's styling is proposed.
+ *             Triggered by cursor entering the block or hovering the sidebar card.
  *   Stale   — 0.35 opacity. Block changed since suggestion was set.
  *
  * renderMode option (configure at setup):
@@ -16,7 +17,7 @@
  *   "none"                  — no canvas rendering; app handles it entirely.
  */
 
-import { Extension } from "@scrivr/core";
+import { Extension, renderTrackedAttrChange, TRACKED_ATTR_CHANGE_COLOR } from "@scrivr/core";
 import type { IBaseEditor, IEditor, OverlayRenderHandler } from "@scrivr/core";
 
 import { findLiveNodeById } from "@scrivr/plugins";
@@ -128,6 +129,10 @@ export function createSuggestionOverlayHandler(
         );
 
         renderInstructions(ctx, instructions, charMap, isActive);
+
+        // ── Proposed styling: the bar a tracked styling change draws ───────
+        // Drawn over the stripe, so the block shows what it will once applied.
+        if (block.attrsChange) renderTrackedAttrChange(ctx, lines, TRACKED_ATTR_CHANGE_COLOR);
 
         ctx.restore();
       }
