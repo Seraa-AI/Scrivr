@@ -401,7 +401,11 @@ export interface InsertSliceStep {
   sliceWasSplit: boolean;
   type: "insert-slice";
   slice: Slice;
-  /** The replay map that undid this content, when this writes back the same size. */
+  /**
+   * The replay map that undid this content. The write-back is its mirror only
+   * if it lands as exactly that content (`mirrorsUndo`): it can be trimmed or
+   * reopened after this is set.
+   */
   undoMapIndex?: number;
   /** Where the step left the caret, when not at the end of what this writes. */
   caretAt?: number;
