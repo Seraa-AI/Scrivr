@@ -11,6 +11,7 @@ import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../compute
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
+import type { AiAttrsChange } from "../../index";
 import { AiTestEditor, doc, h, p } from "./helpers";
 
 type ProposedBlock = ComputeAiSuggestionOptions["blocks"][number];
@@ -69,10 +70,11 @@ describe("a suggestion that proposes block styling", () => {
       groupId: expect.any(String),
       accepted: { level: null, align: "left" },
       proposed: { level: 2, align: "center" },
-    });
+    } satisfies AiAttrsChange);
   });
 
-  // A guard: on main no styling is a proposal at all, so this passes there too.
+  // A guard: it passes without styling proposals too, since restating the
+  // block's own styling must never become one.
   it("guards against proposing a value the block already has", () => {
     const editor = new AiTestEditor(doc(h(2, "Purpose", "b")));
 
@@ -152,7 +154,9 @@ describe("accepting proposed block styling", () => {
     expect(editor.suggestionState?.suggestion?.blocks[0]?.attrsChange?.proposed).toEqual({ level: 1 });
   });
 
-  it("applies no styling for a span of the block's text", () => {
+  // A guard: it passes without styling proposals too, since a span of text
+  // must never carry the whole block's styling with it.
+  it("guards against writing the block's styling for a span of its text", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     shown(editor, { proposedText: "Our purpose", proposedAttrs: { level: 1 } });
 
