@@ -202,10 +202,14 @@ ai 376 tests, plugins 1200, core's renderer 241, all passing.
 
 Phase 3, as decided above: an open card shows `describeAttrChanges(accepted,
 proposed)` above its inline diff, as a `data-change-kind="styling"`
-description line. The tests in
-`packages/react/src/components/AiSuggestionCards.test.tsx` were written first;
-the two for the line fail without it, and the guard (no line on a card for
-words alone) passes. react 62 tests, all passing.
+description line. The ai layer works the line out once, as the card's
+`stylingDescription`, and React renders that field. Calling
+`describeAttrChanges` in React would have made `@scrivr/react/ai` load
+`@scrivr/plugins` at runtime, which its install docs don't ask for, and would
+have left every other host to repeat the call. The tests in
+`packages/react/src/components/AiSuggestionCards.test.tsx` and the
+`stylingDescription` ones in `blockStyling.test.ts` were written first; those
+named as guards pass without the code. react 62 tests, ai 379, all passing.
 
 ## Release
 
@@ -229,7 +233,7 @@ changes shape.
 | `packages/ai/src/ai-suggestion/AiSuggestion.ts` | The change bar |
 | `packages/ai/src/ai-suggestion/showHideApply.ts`, `rebase.ts` | Apply, scope, settle |
 | `packages/ai/src/ai-suggestion/styling.ts` | New: proposed styling back in the agent's terms |
-| `packages/ai/src/ai-suggestion/subscribeToAiSuggestions.ts` | A styling-only card is a formatting card |
+| `packages/ai/src/ai-suggestion/subscribeToAiSuggestions.ts` | A styling-only card is a formatting card; `stylingDescription` (phase 3) |
 | `packages/ai/src/ai-suggestion/index.ts` | Exports `AiAttrsChange` |
 | `packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` | New: the tests |
 | `packages/react/src/components/AiSuggestionCards.tsx` | The card line (phase 3) |
