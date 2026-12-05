@@ -9,6 +9,7 @@ import type { Node as PmNode } from "@scrivr/core/pm";
 import { acceptedTextMapFor, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
+import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
 import { AiTestEditor, doc, h, p } from "./helpers";
 
@@ -185,6 +186,31 @@ describe("proposed block styling the reader has since changed", () => {
     expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
     expect(editor.apply({ mode: "direct" })).toBe(false);
     expect(block(editor).attrs["align"]).toBe("right");
+  });
+
+  it("stays unwritable once its words are rejected", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")), "user1", { trackChanges: false });
+    const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { align: "center" } });
+    editor.applyTransaction(editor.getState().tr.setNodeAttribute(0, "align", "right"));
+
+    editor.reject({ groupId: wordGroup(suggestion) });
+    editor.apply({ mode: "direct" });
+
+    expect(block(editor).attrs["align"]).toBe("right");
+  });
+});
+
+describe("the card of a block whose styling alone is proposed", () => {
+  it("is a formatting card, labelled with the change the styling makes", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const suggestion = shown(editor, { proposedAttrs: { level: 2 } });
+    const { accepted, proposed } = suggestion.blocks[0]!.attrsChange!;
+    let cards: AiSuggestionCardData[] = [];
+
+    subscribeToAiSuggestions(editor, (next) => { cards = next; })();
+
+    expect(cards[0]?.kind).toBe("format");
+    expect(cards[0]?.label).toBe(describeAttrChanges(accepted, proposed));
   });
 });
 
