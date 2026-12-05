@@ -68,11 +68,18 @@ const openCard = (proposal: { proposedText?: string; proposedAttrs?: Record<stri
   if (!suggestion) throw new Error("expected a suggestion");
   showAiSuggestion(editor, suggestion);
   act(() => root.render(<AiSuggestionCardsPanel editor={editor} />));
-  const header = container.querySelector<HTMLElement>(".scrivr-ai-card-header");
-  if (!header) throw new Error("no card rendered");
-  act(() => header.click());
+  // The caret starts in the block, which opens its card already; a click then would close it.
+  if (!isOpen()) {
+    const header = container.querySelector<HTMLElement>(".scrivr-ai-card-header");
+    if (!header) throw new Error("no card rendered");
+    act(() => header.click());
+  }
+  if (!isOpen()) throw new Error("the card did not open");
   return suggestion;
 };
+
+/** An open card shows its actions. */
+const isOpen = () => [...container.querySelectorAll(".scrivr-ai-card button")].some((b) => b.textContent === "Reject");
 
 const stylingLine = () => container.querySelector('[data-change-kind="styling"]');
 
