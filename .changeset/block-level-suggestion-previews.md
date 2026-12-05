@@ -9,4 +9,4 @@ An AI suggestion can propose a block's styling: its heading level, alignment, in
 
 `@scrivr/plugins` exports `agentBlockMarkup` (returning `AgentBlockMarkup`), the rule both use for what an agent may set on a block. `@scrivr/core` exports `TRACKED_ATTR_CHANGE_COLOR`, the colour of that bar.
 
-In `@scrivr/react`, an open card in `AiSuggestionCardsPanel` shows the styling change above its diff ("Alignment: Left → Center · Heading level: Paragraph → Heading 2"), the line TrackChanges' card reads once it is applied. It is a description line with `data-change-kind="styling"`, styled by `descriptionClassName`.
+Each card from `subscribeToAiSuggestions` carries `stylingDescription`: the styling change as TrackChanges' card reads it once applied ("Alignment: Left → Center · Heading level: Paragraph → Heading 2"), whole where `label` may be cut short, and undefined when no styling is proposed. In `@scrivr/react`, an open card in `AiSuggestionCardsPanel` shows it above its diff, as a description line with `data-change-kind="styling"`, styled by `descriptionClassName`.
