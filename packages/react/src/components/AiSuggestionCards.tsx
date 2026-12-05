@@ -6,7 +6,8 @@
  *
  * Cards are one-per-AiSuggestionBlock (per changed paragraph).
  * Collapsed by default; expands when cursor is inside the block or card is hovered.
- * Expanded body shows an inline colour-coded diff (keep / delete / insert).
+ * Expanded body shows an inline colour-coded diff (keep / delete / insert),
+ * under the styling change the block proposes, if any.
  *
  * Built on top of `subscribeToAiSuggestions` — a vanilla JS API that works
  * in any framework. This file is the React reference implementation.
@@ -15,6 +16,7 @@
 import { useState } from "react";
 import type { Editor } from "@scrivr/core";
 import type { AiOp } from "@scrivr/ai";
+import { describeAttrChanges } from "@scrivr/plugins";
 import { cx } from "../utils/classNames";
 import { useAiSuggestionCards } from "../hooks/useAiSuggestionCards";
 
@@ -278,6 +280,16 @@ export function AiSuggestionCardsPanel({
                 }}
               >
                 <div className={cn.diff} style={sx.diff}>
+                  {/* The line TrackChanges' card reads once the styling is applied. */}
+                  {card.block.attrsChange && (
+                    <div
+                      className={cx("scrivr-menu-description", descriptionClassName)}
+                      data-part="description"
+                      data-change-kind="styling"
+                    >
+                      {describeAttrChanges(card.block.attrsChange.accepted, card.block.attrsChange.proposed)}
+                    </div>
+                  )}
                   <InlineDiff ops={card.block.ops} />
                 </div>
 
