@@ -218,7 +218,7 @@ is private to the engine, and no host can put an entry in it.
   with one typed function to write and one to read. There is no `getMeta` and no
   cast.
 - **The early return:** `apply` returns early when a transaction changes nothing
-  and carries no action (`engine/trackChangesPlugin.ts:217`). It must also check
+  and carries no action (`engine/trackChangesPlugin.ts`). It must also check
   the map, or a blocked review, which changes nothing, would never publish its
   outcome.
 - **Reading is unchanged:** a host reads `lastReview` and `lastTracking` from
