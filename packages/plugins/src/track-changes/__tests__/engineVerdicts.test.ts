@@ -33,8 +33,7 @@ describe("the engine's verdicts", () => {
     expect(pluginState(editor).lastTracking).toBe(before);
   });
 
-  // A guard: a refused decision changes nothing in the document, and its
-  // outcome must still be published.
+  // A guard: passes before this PR too, since the same transaction carries refreshChanges.
   it("guards against losing the outcome of a decision the engine refuses", () => {
     const editor = editorFor(false);
     editor.applyTransaction(editor.getState().tr.insertText("x", 1));
