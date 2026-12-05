@@ -44,6 +44,12 @@ export interface AiSuggestionCardData {
    */
   summary: string | undefined;
   /**
+   * The styling change the block proposes, as TrackChanges' card reads it once
+   * applied: "Alignment: Left → Center · Heading level: Paragraph → Heading 2".
+   * Whole, where `label` may be cut short. Undefined when no styling is proposed.
+   */
+  stylingDescription: string | undefined;
+  /**
    * What the proposal does: rewrites the wording, adds to it, removes from it,
    * or changes how it reads without touching a word.
    */
@@ -85,7 +91,7 @@ export interface AiSuggestionCardActions {
 /** Optional lifecycle callbacks for focus transitions. */
 export interface AiSuggestionSubscribeOptions {
   /**
-   * Called when a block becomes active (cursor entered the block or card hovered).
+   * Called when a block becomes active: the cursor entered the block.
    * Use this to scroll a custom sidebar card into view, animate a panel open, etc.
    */
   onFocus?: (blockId: string) => void;
@@ -125,6 +131,9 @@ function deriveCard(
   // A keep carrying marks proposes formatting on text that stays, so a block
   // can propose something while having neither an insert nor a delete.
   const formatted = ops.filter((o: AiOp) => o.type === "keep" && o.marks);
+  const stylingDescription = block.attrsChange
+    ? describeAttrChanges(block.attrsChange.accepted, block.attrsChange.proposed) || undefined
+    : undefined;
 
   let autoLabel: string;
   let kind: AiSuggestionCardData["kind"];
@@ -136,7 +145,7 @@ function deriveCard(
     // Styling is formatting too: a block that proposes only its heading level
     // or alignment removes nothing, and must not read as a removal.
     kind = "format";
-    autoLabel = truncate(describeAttrChanges(block.attrsChange.accepted, block.attrsChange.proposed), 36) || "Formatting";
+    autoLabel = stylingDescription ? truncate(stylingDescription, 36) : "Formatting";
   } else if (hasInsert && hasDelete) {
     kind = "rewrite";
     autoLabel = truncate(block.acceptedText.trim(), 36) || "Rewrite";
@@ -161,6 +170,7 @@ function deriveCard(
     block,
     label,
     summary: block.summary,
+    stylingDescription,
     kind,
     isStale,
     isActive,
