@@ -59,7 +59,6 @@ afterEach(() => {
   editor.destroy();
 });
 
-/** Shows a suggestion for block "b", renders the panel, and opens the block's card. */
 const openCard = (proposal: { proposedText?: string; proposedAttrs?: Record<string, unknown> }) => {
   const suggestion = computeAiSuggestion(editor.getState(), {
     blocks: [{ nodeId: "b", ...proposal }],
