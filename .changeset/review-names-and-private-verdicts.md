@@ -7,3 +7,4 @@ The review planners are named for what they take, and the engine's verdicts can 
 **Breaking:**
 - `planReviewIn` is renamed `planReviewOfState`, and `planChangeReview` is renamed `planReviewOfChangeSet`.
 - `TrackChangesAction.reviewResult` and `TrackChangesAction.trackingResult` are removed, and so are their entries in `TrackChangesActionParams`, which `getAction` and `setAction` take. `hasAction` no longer counts them. Read `lastReview` and `lastTracking` from `trackChangesPluginKey.getState(state)` instead.
+- The engine no longer sets the `track-changes-review-result` and `track-changes-tracking-result` metas at all. A host that read them with `tr.getMeta` gets no compile error, only `undefined`.
