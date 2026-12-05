@@ -14,7 +14,7 @@ import {
 } from "@scrivr/core/pm";
 
 import { isIndentationAction, TrackChangesAction } from "../actions";
-import { genId, type Owner } from "../helpers";
+import { genId, pendingMoveShadowOf, type Owner } from "../helpers";
 import { canCancelInsertion, inlineNodesIn } from "../lib/deletionPolicy";
 import {
   TrackingRefusal,
@@ -303,5 +303,50 @@ export const groupMoveSteps = (
     }
   }
 };
+
+/** The moves whose old places a whole slice holds, among the blocks it carries, each at its offset in the slice. */
+function shadowedMoves(slice: Slice): Map<string, number> {
+  const moves = new Map<string, number>();
+  if (!whole(slice)) return moves;
+  slice.content.forEach((node, offset) => {
+    const moveNodeId = pendingMoveShadowOf(node)?.moveNodeId;
+    if (moveNodeId) moves.set(moveNodeId, offset);
+  });
+  return moves;
+}
+
+/**
+ * Does `tr` take a move's shadow away and write it back somewhere? The block
+ * already lives at the move's destination, so this would make a third copy, and
+ * the move's review could no longer tell which copy is the block.
+ *
+ * The copy is known by the shadow's own record, which it carries with it, not
+ * by its content: a drag across pages writes it back with new placement. The
+ * moved block itself carries a move record instead, so moving it is not this.
+ * Each step is read on both sides, since one step can remove the shadow and
+ * write something in its place, as ProseMirror does when a list would be left
+ * empty. A shadow one step writes back where it took it from is rewritten in
+ * place, not moved, as a leaf's attributes are; a step that keeps a block's
+ * content and rewrites only the block around it (`setNodeMarkup`,
+ * `setBlockType`) removes nothing. Every top-level block a step carries is
+ * checked, unlike `groupMoveSteps`, which pairs on the first; blocks nested
+ * inside them are not.
+ */
+export function movesMoveShadow(tr: Transaction): boolean {
+  const deleted = new Set<string>();
+  const inserted = new Set<string>();
+  tr.steps.forEach((step, i) => {
+    const replace = contentStep(step);
+    const doc = tr.docs[i];
+    if (!replace || !doc) return;
+    const written = shadowedMoves(replace.slice);
+    const removed = replace instanceof ReplaceAroundStep || replace.from === replace.to
+      ? new Map<string, number>()
+      : shadowedMoves(doc.slice(replace.from, replace.to));
+    written.forEach((offset, id) => { if (removed.get(id) !== offset) inserted.add(id); });
+    removed.forEach((offset, id) => { if (written.get(id) !== offset) deleted.add(id); });
+  });
+  return [...deleted].some(id => inserted.has(id));
+}
 
 export const trFromHistory = (tr: Transaction): boolean => isHistoryTransaction(tr);

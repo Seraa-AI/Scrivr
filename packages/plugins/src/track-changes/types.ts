@@ -319,7 +319,9 @@ export type TrackingRefusal =
   | { reason: "unsupported-step"; stepType: string }
   | { reason: "duplicate-transform-package" }
   /** A later step writes across the edge of an earlier step's insertion where it can't be split. */
-  | { reason: "overlapping-steps" };
+  | { reason: "overlapping-steps" }
+  /** It moves the old place a pending move left behind, which would make a third copy of the block. */
+  | { reason: "moved-move-shadow" };
 
 /** Why a suggestion would not be recorded if dispatched. */
 export type SuggestionBlock =

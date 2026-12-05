@@ -1,6 +1,6 @@
 # Track Changes Follow-ups RFC — closing what #228's review left open
 
-Status: proposed (2026-11-24); phases 2 and 3 are done, as *What shipped*
+Status: proposed (2026-11-24); phases 2 to 4 are done, as *What shipped*
 records. Answers parts 1, 3, 4 and 5 of #232. Part 2 was answered by the
 [overlapping steps RFC](./overlapping-steps-rfc.md) (#257).
 
@@ -120,9 +120,10 @@ deletions for one move, so it can't tell which copy is the block
 **Decision: a block proposed for deletion stays movable. Moving a move shadow is
 refused when the gesture is made.**
 
-- **A proposed deletion is still the block.** Its text is there, and the move
-  reviews correctly both ways. Moving it is ordinary editing, so refusing it
-  would take away a gesture that works.
+- **A proposed deletion is still the block.** Its text is there, and deciding
+  its move reviews correctly both ways. (Accepting everything after such a move
+  keeps the block, an older bug not fixed here.) Moving it is ordinary
+  editing, so refusing it would take away a gesture that works.
 - **A move shadow holds nothing to move.** The block already lives at its new
   place, and the shadow only marks where it came from. Moving it makes a third
   copy, and review can no longer tell which copy is the block.
@@ -289,7 +290,7 @@ issue can be weighed before the code phases.
 ## Alternatives considered
 
 - **Refusing every struck block (part 3).** It's simpler, but it takes away
-  moving a proposed deletion, which reviews correctly today.
+  moving a proposed deletion, whose move reviews correctly today.
 - **Letting review resolve a move shadow's move (part 3).** That would mean
   inventing which of three copies is the block. The engine fails closed today
   rather than guess.
@@ -396,3 +397,61 @@ would, so each is renamed "guards against …":
 
 Of `selectionContract`'s 12 tests, 10 now prove their fix and 2 are guards. The
 issue estimated that about 7 didn't prove theirs.
+
+### Phase 4: moving a move shadow is refused (2026-11-30)
+
+- `movesMoveShadow` (`engine/transactionProcessing.ts`) finds a gesture that
+  deletes a block whose own records make it a pending move shadow, and inserts
+  a block carrying that same shadow record. It reads both sides of every step:
+  one step can remove the shadow and write something in its place, as
+  ProseMirror does when a drag would leave a list empty. A shadow a step writes
+  back where it took it from is rewritten in place, not moved, and a step that
+  keeps a block's content and rewrites only the block around it
+  (`setNodeMarkup`, `setBlockType`) removes nothing, so aligning, indenting or
+  retyping a shadow still applies. It checks every top-level block a step
+  carries, so a shadow moved second of two is caught. Blocks nested inside them
+  are not checked, as Part 3 decided.
+- **The copy is known by its record, not its content.** A drag across pages
+  writes the shadow back with new placement, so comparing content let that
+  third copy through. The moved block itself carries a move record instead, so
+  moving it, or deleting the shadow while moving it, is not refused.
+- It is part of `refusalOf`, so `filterTransaction`, `suggestionBlocked` and the
+  check during replay all refuse it with `{ reason: "moved-move-shadow" }`.
+- **Deviation:** the check doesn't reuse `groupMoveSteps`' pairing, which
+  compares content and only a slice's first block. Matching the shadow's record
+  needs no author either, so `gestureRefusal` keeps its signature. The pending
+  shadow test is now one helper, `pendingMoveShadowOf`, which `moveIdentity`
+  uses too.
+- **Tests** (`__tests__/moveShadow.test.ts`). These fail on main: the refusal
+  for one block, for two, and for one written back with new attributes; for
+  one `replaceWith` that removes the shadow and writes the blocks back; for a
+  shadow dragged out of a list it is alone in; and before dispatch through
+  `suggestionBlocked`. The `replaceWith` and list cases also fail with the
+  version first reviewed, which read only one side of a step. A shadow
+  restyled where it is, and a leaf shadow rewritten in place, are not refused;
+  both failed with the first fix after review, which read both sides of every
+  step without asking where the shadow went.
+- **Guards:**
+  - Deleting a shadow while moving the block it shadows, in one transaction, is
+    not refused. It failed only against the first, content-matching draft.
+  - The moved block itself stays movable.
+  - A proposed deletion moved, then the move accepted or rejected.
+  - A shadow deleted, then everything decided.
+  - A shadow cut and pasted in two transactions, then everything rejected,
+    gives back the original text.
+- **Cut and paste, the open question:** Reject all restores the text, but
+  Accept all keeps the pasted copy as a plain insertion, a third copy of the
+  block. As Part 3 planned, that is left for its own issue.
+- **Found in review, older than this RFC:** a proposed deletion moved, then
+  Accept all, keeps the block although its deletion was accepted. It happens on
+  main too, and is not fixed here. The guards above decide only the move.
+- **Nested shadows, as Part 3 scoped them:** dragging an item out of a moved
+  list's old place is not refused, since the record is on the list, not its
+  items. Accept all then keeps the item twice. This is not new with phase 4.
+- **React test**, as planned: `suggestionRefusal.test.ts` checks the words for
+  `moved-move-shadow`.
+- `reviewProperty.test.ts` now moves struck blocks too. Seed 203 is the first
+  whose gestures move a shadow, so every run includes it, and a test checks
+  that it is stopped: the default run is what proves the refusal. A guard
+  checks nothing else is stopped. All its cases pass at 600 seeds.
+
