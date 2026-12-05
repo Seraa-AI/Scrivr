@@ -19,7 +19,7 @@ import { reportedTracking, trFromHistory } from "./transactionProcessing";
 import { closeDependentCreations, composeGestureRecords } from "./composition";
 import { carrySelectionThroughReplay, type ReplayedSelection } from "./carrySelectionThroughReplay";
 import { normalizeMoveShadows } from "./moveIdentity";
-import { recordVerdicts, verdictsOf } from "./verdicts";
+import { recordVerdicts, verdictsOf, type Verdicts } from "./verdicts";
 import { executeReviewPlan } from "./executeReviewPlan";
 import { cutOf, lastCutKey, markCutMoved, moveIdForPaste, rememberCut } from "../lib/cutAndPaste";
 
@@ -88,8 +88,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       const { userID, changeSet } = pluginState;
       let createdTr: Transaction = newState.tr,
         docChanged = false;
-      let review: ReviewOutcome | undefined;
-      let tracking: TrackingResult | undefined;
+      const verdicts: Verdicts = {};
       const replayedSelection: ReplayedSelection = { restamps: new Map() };
 
       trs.forEach((tx, i) => {
@@ -124,7 +123,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // not this gate's — and a refusal is still an outcome, so it is
           // reported rather than dropped.
           const plan = planReviewOfState(oldState, setsChangeStatus);
-          review = plan.status === "blocked" ? plan : executeReviewPlan(createdTr, changeSet, plan, userID);
+          verdicts.review = plan.status === "blocked" ? plan : executeReviewPlan(createdTr, changeSet, plan, userID);
           // A decision is its own undo step. History never opens a group for an
           // appended transaction by itself, so it would join the preceding edit.
           closeHistory(createdTr);
@@ -152,7 +151,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // A refusal is the outcome a host has to act on, so it outranks a
           // sibling success in the same round: one dispatch can carry several
           // transactions, and the last of them must not speak for all.
-          if (outcome.kind !== "skipped") tracking = reportedTracking(tracking, outcome.result);
+          if (outcome.kind !== "skipped") verdicts.tracking = reportedTracking(verdicts.tracking, outcome.result);
         }
         docChanged = docChanged || tx.docChanged;
       });
@@ -179,7 +178,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         // move leaves behind shares the moved block's id by design, and must
         // not be re-keyed as though someone had pasted it.
         createdTr.setMeta(NORMALIZATION_META, true);
-        recordVerdicts(createdTr, { ...(review ? { review } : {}), ...(tracking ? { tracking } : {}) });
+        recordVerdicts(createdTr, verdicts);
         return setAction(createdTr, TrackChangesAction.refreshChanges, true);
       }
       return null;
@@ -208,10 +207,8 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           : previous;
         if (trFromHistory(tr)) pluginState = { ...pluginState, lastTracking: null, trackingInDispatch: null };
         const verdicts = verdictsOf(tr);
-        // A refused decision changes nothing in the document and still has an
-        // outcome to publish. The transaction carrying it also carries
-        // refreshChanges, but its verdicts are checked here directly, so they
-        // are never lost to a change in what else it carries.
+        // A refused decision changes nothing but still has an outcome to
+        // publish; don't rely on refreshChanges to let it through.
         if (!tr.docChanged && !hasAction(tr) && !verdicts) {
           return pluginState;
         }
