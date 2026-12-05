@@ -14,7 +14,7 @@
  */
 import type { EditorState, Node as PmNode } from "@scrivr/core/pm";
 import { findLiveNodeById } from "@scrivr/plugins";
-import { acceptedTextMapFor } from "@scrivr/plugins";
+import { acceptedTextMapFor, changedAttrKeys } from "@scrivr/plugins";
 
 import type { AiSuggestion } from "./types";
 
@@ -49,8 +49,10 @@ export function driftedBlocks(
 /**
  * The block still has the styling its proposal was computed against. Applying
  * over a value the reader set since would undo their change without asking.
+ * Compared as a reviewer compares attrs, so staleness and the proposal agree
+ * on what counts as a change.
  */
-function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
-  return Object.entries(accepted).every(([key, value]) =>
-    JSON.stringify(node.attrs[key] ?? null) === JSON.stringify(value));
+export function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
+  const live = Object.fromEntries(Object.keys(accepted).map((key) => [key, node.attrs[key]]));
+  return changedAttrKeys(accepted, live).length === 0;
 }
