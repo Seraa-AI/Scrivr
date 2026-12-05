@@ -56,7 +56,7 @@ export interface AiOp {
 export interface AiAttrsChange {
   /** Names this styling for `applyAiSuggestion` and `rejectAiSuggestion`. */
   groupId: string;
-  /** The values the block had when the proposal was computed. Others since make it stale. */
+  /** The values the block had when the proposal was computed. A live value that differs makes the block stale. */
   accepted: Record<string, unknown>;
   /** The values proposed for those same attributes. */
   proposed: Record<string, unknown>;
