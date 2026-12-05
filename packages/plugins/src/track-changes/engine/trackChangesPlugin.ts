@@ -13,13 +13,14 @@ import { findChanges } from "../findChanges";
 import { fromCollaborator, gestureRefusal, trackChanges, untracked } from "./trackChanges";
 import { fixInconsistentChanges } from "../lib/fixInconsistentChanges";
 import { TrackChangesOptions, TrackChangesStatus } from "../types";
-import { planReviewIn } from "../reviewChanges";
+import { planReviewOfState } from "../reviewChanges";
 import type { ReplacementView, TrackingResult } from "../types";
 import { reportedTracking, trFromHistory } from "./transactionProcessing";
 import { closeDependentCreations, composeGestureRecords } from "./composition";
-import { fixAndSetSelectionAfterTracking, type ReplayedSelection } from "./fixAndSetSelectionAfterTracking";
+import { carrySelectionThroughReplay, type ReplayedSelection } from "./carrySelectionThroughReplay";
 import { normalizeMoveShadows } from "./moveIdentity";
-import { updateChangesStatus } from "./updateChangesStatus";
+import { recordVerdicts, verdictsOf, type Verdicts } from "./verdicts";
+import { executeReviewPlan } from "./executeReviewPlan";
 import { cutOf, lastCutKey, markCutMoved, moveIdForPaste, rememberCut } from "../lib/cutAndPaste";
 
 import type { ReviewOutcome } from "../reviewPlan";
@@ -87,6 +88,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       const { userID, changeSet } = pluginState;
       let createdTr: Transaction = newState.tr,
         docChanged = false;
+      const verdicts: Verdicts = {};
       const replayedSelection: ReplayedSelection = { restamps: new Map() };
 
       trs.forEach((tx, i) => {
@@ -120,10 +122,8 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // Whether the decision may go ahead is the shared rule's to answer,
           // not this gate's — and a refusal is still an outcome, so it is
           // reported rather than dropped.
-          const plan = planReviewIn(oldState, setsChangeStatus);
-          const review =
-            plan.status === "blocked" ? plan : updateChangesStatus(createdTr, changeSet, plan, userID);
-          setAction(createdTr, TrackChangesAction.reviewResult, review);
+          const plan = planReviewOfState(oldState, setsChangeStatus);
+          verdicts.review = plan.status === "blocked" ? plan : executeReviewPlan(createdTr, changeSet, plan, userID);
           // A decision is its own undo step. History never opens a group for an
           // appended transaction by itself, so it would join the preceding edit.
           closeHistory(createdTr);
@@ -151,16 +151,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // A refusal is the outcome a host has to act on, so it outranks a
           // sibling success in the same round: one dispatch can carry several
           // transactions, and the last of them must not speak for all.
-          if (outcome.kind !== "skipped") {
-            setAction(
-              createdTr,
-              TrackChangesAction.trackingResult,
-              reportedTracking(
-                getAction(createdTr, TrackChangesAction.trackingResult),
-                outcome.result,
-              ),
-            );
-          }
+          if (outcome.kind !== "skipped") verdicts.tracking = reportedTracking(verdicts.tracking, outcome.result);
         }
         docChanged = docChanged || tx.docChanged;
       });
@@ -170,7 +161,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         normalizeMoveShadows(createdTr);
         composeGestureRecords(createdTr, oldState.doc);
         closeDependentCreations(createdTr);
-        fixAndSetSelectionAfterTracking(createdTr, newState.selection, replayedSelection);
+        carrySelectionThroughReplay(createdTr, newState.selection, replayedSelection);
       }
       // Read from the document this round produced, not the change set from
       // before it: a split made now has to be repaired now, or its second
@@ -187,6 +178,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         // move leaves behind shares the moved block's id by design, and must
         // not be re-keyed as though someone had pasted it.
         createdTr.setMeta(NORMALIZATION_META, true);
+        recordVerdicts(createdTr, verdicts);
         return setAction(createdTr, TrackChangesAction.refreshChanges, true);
       }
       return null;
@@ -214,11 +206,14 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           ? { ...previous, trackingInDispatch: null }
           : previous;
         if (trFromHistory(tr)) pluginState = { ...pluginState, lastTracking: null, trackingInDispatch: null };
-        if (!tr.docChanged && !hasAction(tr)) {
+        const verdicts = verdictsOf(tr);
+        // A refused decision changes nothing but still has an outcome to
+        // publish; don't rely on refreshChanges to let it through.
+        if (!tr.docChanged && !hasAction(tr) && !verdicts) {
           return pluginState;
         }
-        const review = getAction(tr, TrackChangesAction.reviewResult);
-        const tracking = getAction(tr, TrackChangesAction.trackingResult);
+        const review = verdicts?.review;
+        const tracking = verdicts?.tracking;
         if (tracking) {
           const result = reportedTracking(pluginState.trackingInDispatch ?? undefined, tracking);
           pluginState = { ...pluginState, lastTracking: result, trackingInDispatch: result };

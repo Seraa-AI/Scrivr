@@ -30,7 +30,7 @@ const writtenBack = (copy: Node | null, node: Node) => {
  * tracker reports. A selected node taken out and written back is re-selected.
  * Runs once per round, since a round can replay several transactions.
  */
-export function fixAndSetSelectionAfterTracking(
+export function carrySelectionThroughReplay(
   newTr: Transaction,
   selection: Selection,
   { restamps, caretAfterStep: caret }: ReplayedSelection,

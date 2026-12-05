@@ -25,7 +25,7 @@ import { lastCutPlugin } from "./lib/cutAndPaste";
 import { proposedForDeletion } from "./helpers";
 import { dispatchSuggestion } from "./suggestionBlocked";
 import { CHANGE_OPERATION, CHANGE_STATUS, TrackChangesOptions, TrackChangesStatus, type ReplacementView, type TrackedChange } from "./types";
-import { planReviewIn } from "./reviewChanges";
+import { planReviewOfState } from "./reviewChanges";
 import { changeActs } from "./reviewPlan";
 import type { ChangeSet } from "./ChangeSet";
 import { cloneTrackedChanges } from "./cloneTrackedChanges";
@@ -325,7 +325,7 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
           // Asks the shared rule rather than re-deriving it. A caller needing to
           // know *why* a decision was refused reads `reviewChanges` instead; a
           // command can only say whether it dispatched.
-          if (planReviewIn(state, decisions).status === "blocked") return false;
+          if (planReviewOfState(state, decisions).status === "blocked") return false;
 
           dispatch?.(setAction(state.tr, TrackChangesAction.setChangeStatuses, decisions));
           return true;
