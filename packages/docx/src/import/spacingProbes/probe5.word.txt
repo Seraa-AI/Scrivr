@@ -1,0 +1,20 @@
+72.0	72.3	K0x
+72.0	84.8	K1ax
+72.0	97.5	K1bx
+72.0	110.2	K2ax
+72.0	135.0	K2bx
+72.0	147.4	K3ax
+72.0	160.2	K3bx
+72.0	172.9	K4ax
+72.0	197.6	K4bx
+72.0	222.1	E0x
+72.0	231.0	E1x lorem ipsum d
+72.0	255.0	ipsum dolor sit a
+72.0	275.6	E2x lorem ipsum d
+72.0	299.6	ipsum dolor sit a
+72.0	323.6	amet lorem ipsum 
+72.0	347.6	ipsum dolor sit a
+72.0	362.7	E3x
+72.5	375.4	T1x
+72.5	402.1	T2x
+72.0	414.8	T3x
