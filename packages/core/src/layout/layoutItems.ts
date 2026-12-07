@@ -7,7 +7,7 @@
 import type { Node } from "prosemirror-model";
 import { coerceSectionSettings, isSectionBreak, type SectionBreakType } from "../model/sections";
 import { layoutBlock, ownFirstLineIndent, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
-import { breakOf, nodeLayout, type CompositeLayout, type CompositeUnit, type WrapperLayout, type WrapScope } from "./BlockRegistry";
+import { breakOf, nodeLayout, type UnitItem, type WrapperLayout, type WrapScope } from "./BlockRegistry";
 import { getBlockStyle, type BlockStyle, type FontConfig } from "./FontConfig";
 import type { LayoutLine, LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
@@ -42,7 +42,7 @@ export interface LayoutItem {
   /** Overrides the FontConfig key the block's style is looked up by: a wrapper's restyle. */
   styleKey?: string;
   /** The composite unit this item is, laid out as its regions. */
-  unit?: { composite: CompositeLayout; unit: CompositeUnit };
+  unit?: UnitItem;
   /** True for the last unit of its composite. */
   lastUnit?: true;
 }
@@ -76,7 +76,7 @@ interface WrapFrame {
  *
  * A composite node is expanded into its units, what pagination places.
  */
-export function collectChildItems(parent: Node, base: number): LayoutItem[] {
+export function collectChildItems(parent: Node, base: number, documentScope: WrapScope): LayoutItem[] {
   const items: LayoutItem[] = [];
   const frames: WrapFrame[] = [];
 
@@ -127,7 +127,7 @@ export function collectChildItems(parent: Node, base: number): LayoutItem[] {
           node: unit.node,
           nodePos: unit.pos,
           indentLeft: placeInWrappers(unit.node).indentLeft,
-          unit: { composite: layout.composite, unit },
+          unit: { composite: layout.composite, unit, documentScope },
           ...(index === units.length - 1 ? { lastUnit: true } : {}),
         });
       });
@@ -141,7 +141,7 @@ export function collectChildItems(parent: Node, base: number): LayoutItem[] {
         walk(node, offset + 1, scope);
         return;
       }
-      const inner = layout.wrap.enter(node, scope);
+      const inner = layout.wrap.enter(node, scope, offset);
       frames.push({ wrap: layout.wrap, scope: inner, placed: 0 });
       walk(node, offset + 1, inner);
       frames.pop();
@@ -152,13 +152,23 @@ export function collectChildItems(parent: Node, base: number): LayoutItem[] {
     items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + blockIndentOf(node) });
   };
 
-  walk(parent, base, {});
+  walk(parent, base, documentScope);
   return items;
+}
+
+/** What every wrapper in the schema reads from `doc`, together. */
+function documentScopeOf(doc: Node): WrapScope {
+  let scope: WrapScope = {};
+  for (const type of Object.values(doc.type.schema.nodes)) {
+    const layout = nodeLayout(type);
+    if (layout.kind === "transparent" && layout.wrap?.fromDocument) scope = { ...scope, ...layout.wrap.fromDocument(doc) };
+  }
+  return scope;
 }
 
 /** The document's blocks, in order, as layout items. */
 export function collectLayoutItems(doc: Node): LayoutItem[] {
-  return collectChildItems(doc, 0);
+  return collectChildItems(doc, 0, documentScopeOf(doc));
 }
 
 /** However deep a block is indented, an inch of the line is left for its text. */

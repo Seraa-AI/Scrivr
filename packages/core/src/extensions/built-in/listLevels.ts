@@ -1,6 +1,5 @@
 /** How `List` draws its levels: Word's built-in bullets, numbering and indents. */
 import type { Node } from "prosemirror-model";
-import type { ListKind } from "../../model/lists";
 
 export type BulletShape = "disc" | "circle" | "square";
 export type OrderedFormat = "decimal" | "lowerLetter" | "lowerRoman";
@@ -79,21 +78,6 @@ export function itemLevel(item: Node, listLevel: number): number {
   return Math.min(listLevel + itemLevelOffset(item), LIST_LEVEL_COUNT - 1);
 }
 
-/**
- * Numbers an ordered list's items by level, as Word counts: an item follows
- * the last item at its level, and a shallower item restarts every deeper one.
- * The list's `start` is its own level's first number; deeper levels start at 1.
- */
-export function levelCounter(listLevel: number, start: number): (level: number) => number {
-  const counts = new Map<number, number>();
-  return (level) => {
-    const next = (counts.get(level) ?? (level === listLevel ? start - 1 : 0)) + 1;
-    counts.set(level, next);
-    for (const deeper of [...counts.keys()]) if (deeper > level) counts.delete(deeper);
-    return next;
-  };
-}
-
 /** A start number kept within MIN_START–MAX_START. */
 export function boundedStart(start: number): number {
   return Math.min(Math.max(start, MIN_START), MAX_START);
@@ -147,10 +131,9 @@ export function isNumberFormat(value: unknown): value is NumberFormat {
   return typeof value === "string" && Object.hasOwn(FORMATTERS, value);
 }
 
-/** The marker at `depth` showing number `n`, already counted from the list's start. */
-export function listMarker(kind: ListKind, depth: number, n: number): string {
-  const level = listLevel(depth);
-  return kind === "bullet" ? level.bullet.glyph : `${FORMATTERS[level.ordered.format](n)}.`;
+/** The bullet drawn at `depth`. */
+export function bulletMarker(depth: number): string {
+  return listLevel(depth).bullet.glyph;
 }
 
 const SHAPE_BY_GLYPH: ReadonlyMap<string, BulletShape> = new Map(

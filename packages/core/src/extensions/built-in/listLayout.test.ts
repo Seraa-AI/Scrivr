@@ -6,7 +6,10 @@ import { layoutBlock, type BlockLayoutOptions, type LayoutBlock } from "../../la
 import type { LayoutLine } from "../../layout/LineBreaker";
 import { rangeBandRects } from "../../selection/behaviors";
 import { markerAnchorOf } from "../../layout/markers";
-import { listMarker } from "./listLevels";
+import { formatNumber, listLevel } from "./listLevels";
+
+/** The number Word's built-in list draws at `depth`. */
+const builtInNumber = (depth: number, n: number) => `${formatNumber(listLevel(depth).ordered.format, n)}.`;
 import { CharacterMap } from "../../layout/CharacterMap";
 import { defaultEditorTheme, type ResolvedTheme } from "../../model/theme";
 import { renderPage } from "../../renderer/PageRenderer";
@@ -140,7 +143,7 @@ describe("a number too wide for its hanging indent (the text starts where it end
       const probe = blockOf(laidOut([ol(li(sized(size, "probe")))]), "probe");
       for (const depth of [0, 2]) {
         for (let n = 1; n <= 200; n++) {
-          const width = measureTextWidth(listMarker("ordered", depth, n), fontOf(probe));
+          const width = measureTextWidth(builtInNumber(depth, n), fontOf(probe));
           if (width < minWidth || width >= maxWidth) continue;
           const numbered = olFrom(n, li(sized(size, "measured")));
           const content = depth === 0 ? [numbered] : [ol(item("a", ol(item("b", numbered))))];
@@ -226,7 +229,7 @@ describe("a number too wide for its hanging indent (the text starts where it end
     const probe = blockOf(laidOut(deep(1), narrow), "deep text");
     const indent = probe.x - narrow.margins.left;
     const lineEnd = indent + probe.availableWidth;
-    const roman = (n: number) => listMarker("ordered", 8, n);
+    const roman = (n: number) => builtInNumber(8, n);
     const fitting = Array.from({ length: 3999 }, (_, i) => i + 1).find((n) => {
       const end = indent - QUARTER_INCH + measureTextWidth(roman(n), fontOf(probe));
       return end >= indent && end + measureTextWidth(" deep", fontOf(probe)) < lineEnd;
@@ -619,6 +622,48 @@ describe("where an ordered list starts", () => {
   it("restarts every ordered list at its own start", () => {
     const blocks = laidOut([ol(item("a"), item("b")), p("between"), ol(item("c"))]);
     expect(markers(blocks)).toEqual(["1.", "2.", null, "1."]);
+  });
+});
+
+describe("a list numbered by its own definition (Word's numbering)", () => {
+  const legal = {
+    levels: [
+      { format: "decimal", text: "%1.", legal: false, start: 1, indent: { left: 36, hanging: 36 } },
+      { format: "decimal", text: "%1.%2", legal: false, start: 1, indent: { left: 72, hanging: 36 } },
+      { format: "decimal", text: "%1.%2.%3", legal: false, start: 1, restart: 2 },
+    ],
+  };
+  const sequenced = (sequence: string, ...items: Json[]): Json =>
+    ({ type: "orderedList", attrs: { sequence, numbering: legal, numberingLevel: 0 }, content: items });
+  const at = (levelOffset: number, text: string): Json => ({ type: "listItem", attrs: { levelOffset }, content: [p(text)] });
+
+  it("draws each level's text, counting across the lists of its sequence", () => {
+    const blocks = laidOut([sequenced("s", at(0, "a"), at(1, "b")), p("between"), sequenced("s", at(1, "c"), at(0, "d"))]);
+    expect(markers(blocks)).toEqual(["1.", "1.1", null, "1.2", "2."]);
+  });
+
+  it("puts the text at the level's own indent, its number hung by the level's hanging", () => {
+    const blocks = laidOut([sequenced("s", at(0, "a"), at(1, "b"))]);
+    const [a, b] = [blockOf(blocks, "a"), blockOf(blocks, "b")];
+    expect(b.x - a.x).toBe(36);
+    expect(markerAnchorOf(a)?.x).toBe(a.x - 36);
+  });
+
+  it("draws no number where Word draws none", () => {
+    const blocks = laidOut([sequenced("s", at(0, "a"), at(1, "b"), at(2, "c"))]);
+    expect(markers(blocks)).toEqual(["1.", "1.1", null]);
+  });
+
+  it("counts a list in a table cell in the sequence around it", () => {
+    const manager = new ExtensionManager([StarterKit, Table]);
+    const cell: Json = { type: "tableCell", content: [sequenced("s", at(0, "in the cell"))] };
+    const docNode = manager.schema.nodeFromJSON({ type: "doc", content: [
+      sequenced("s", at(0, "before")),
+      { type: "table", attrs: { grid: [300] }, content: [{ type: "tableRow", content: [cell] }] },
+    ] });
+    const l = runPipeline(docNode, { pageConfig: defaultPageConfig, measurer: createMeasurer(), fontConfig: manager.buildBlockStyles() });
+    const inCell = l.pages[0]?.blocks.find((block) => block.regions)?.regions?.[0]?.blocks[0];
+    expect(inCell && markerText(inCell)).toBe("2.");
   });
 });
 

@@ -11,7 +11,7 @@ import {
   applyPageFont,
 } from "./FontConfig";
 import { layoutBlock, LayoutBlock, type LayoutBlockKind, type LaidRegion } from "./BlockLayout";
-import type { CompositeLayout, CompositeUnit, InlineRegistry } from "./BlockRegistry";
+import type { CompositeLayout, CompositeUnit, InlineRegistry, UnitItem } from "./BlockRegistry";
 import { isSpacerLine, type LayoutLine } from "./LineBreaker";
 import type { MarkerLine } from "./BlockLayout";
 import type { LaidMarker, MarkerFace } from "./markers";
@@ -1532,7 +1532,7 @@ function resolveBlockEntry(
   blockWidth: number,
   pageNumber: number,
   ctx: MeasureContext,
-  unit?: { composite: CompositeLayout; unit: CompositeUnit },
+  unit?: UnitItem,
   marker?: MarkerPlacement,
 ): MeasureCacheEntry {
   const { measurer, fontConfig, fontModifiers, measureCache, inlineRegistry, fonts } = ctx;
