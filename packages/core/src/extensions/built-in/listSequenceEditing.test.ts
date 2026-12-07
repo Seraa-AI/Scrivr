@@ -363,6 +363,22 @@ describe("a deletion from a nested list into the next list", () => {
   });
 });
 
+describe("Shift-Tab on an item stored deeper than its list can draw", () => {
+  it("takes it back a level from where it is drawn, so the first press shows", () => {
+    const deep = { type: "listItem", attrs: { levelOffset: 8 }, content: [p("bb")] };
+    const editor = editorWith({ type: "orderedList", content: [{ type: "listItem", content: [p("aa"), { type: "orderedList", content: [deep] }] }] });
+    editor.select(editor.posOf("bb"));
+    editor.press("Shift-Tab");
+    const resolved = resolveListNumbering(editor.getState().doc);
+    let level = -1;
+    editor.getState().doc.descendants((node, pos) => {
+      if (node.type.name === "listItem" && node.firstChild?.textContent === "bb") level = resolved.get(pos)?.level ?? -1;
+      return true;
+    });
+    expect(level).toBe(7);
+  });
+});
+
 describe("joins that must keep their counts", () => {
   const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
   const all = (doc: Node) => {

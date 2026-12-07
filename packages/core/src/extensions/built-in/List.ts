@@ -369,24 +369,33 @@ function makeToggleList(listType: NodeType, itemType: NodeType): Command {
   };
 }
 
-/** The innermost list item the selection is in, its position, and the level it is drawn at. */
-function itemAtSelection(state: EditorState): { item: PmNode; pos: number; level: number } | null {
+/** The innermost list item the selection is in, its position, the level it is drawn at, and its list's level. */
+function itemAtSelection(state: EditorState): { item: PmNode; pos: number; level: number; listLevel: number } | null {
   const { $from } = state.selection;
   let listLevel: number | null = null;
-  let found: { item: PmNode; pos: number; level: number } | null = null;
+  let found: { item: PmNode; pos: number; level: number; listLevel: number } | null = null;
   for (let d = 1; d <= $from.depth; d++) {
     const node = $from.node(d);
     if (!isListType(node.type) || d + 1 > $from.depth) continue;
     listLevel = nestedListLevel(listLevel);
     const item = $from.node(d + 1);
-    found = { item, pos: $from.before(d + 1), level: itemLevel(item, listLevel) };
+    found = { item, pos: $from.before(d + 1), level: itemLevel(item, listLevel), listLevel };
   }
   return found;
 }
 
-/** Takes one item `by` levels deeper or back, leaving the items around it where they are. */
-function shiftItem(state: EditorState, at: { item: PmNode; pos: number }, by: number, dispatch?: (tr: Transaction) => void): boolean {
-  if (dispatch) dispatch(state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: itemLevelOffset(at.item) + by }));
+/**
+ * Takes one item `by` levels deeper or back from the level it is drawn at,
+ * leaving the items around it where they are. An offset stored past the last
+ * level counts from where the item is drawn, so every press shows.
+ */
+function shiftItem(
+  state: EditorState,
+  at: { item: PmNode; pos: number; level: number; listLevel: number },
+  by: number,
+  dispatch?: (tr: Transaction) => void,
+): boolean {
+  if (dispatch) dispatch(state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by }));
   return true;
 }
 
