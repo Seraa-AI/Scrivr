@@ -140,7 +140,13 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
+        "outcome": "unread",
+        "count": 8
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 8
       },
@@ -155,6 +161,12 @@
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
         "outcome": "unread",
         "count": 26
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblpPr",
+        "outcome": "unread",
+        "count": 6
       },
       {
         "part": "word/document.xml",
@@ -176,21 +188,21 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 16
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:sz",
         "outcome": "unread",
         "count": 16
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblOverlap",
         "outcome": "unread",
-        "count": 7
+        "count": 5
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLayout",
+        "outcome": "unread",
+        "count": 5
       },
       {
         "part": "word/document.xml",
@@ -290,12 +302,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -338,25 +344,13 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:basedOn",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:rsid",
         "outcome": "ignored",
         "count": 3
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
+        "path": "w:styles/w:style/w:basedOn",
         "outcome": "unread",
         "count": 1
       },

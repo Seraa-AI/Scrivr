@@ -279,12 +279,6 @@
         "count": 3
       },
       {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
         "part": "word/settings.xml",
         "path": "w:settings/w:zoom",
         "outcome": "unread",

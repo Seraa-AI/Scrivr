@@ -116,15 +116,14 @@ describe("importDocx — trackUnread", () => {
     expect(report.unread).toBeUndefined();
   });
 
-  it("finds the paragraph spacing a Word letter states and the import never reads", async () => {
+  it("reads the paragraph spacing a Word letter states, its own and the defaults every paragraph inherits", async () => {
     const { report } = await importDocx(new ServerEditor(), letter(), { trackUnread: true });
     const unread = report.unread ?? [];
-    expect(unread.some((u) => u.outcome === "unread" && u.path.endsWith("/w:pPr/w:spacing"))).toBe(true);
+    expect(unread.filter((u) => u.outcome === "unread" && u.path.endsWith("/w:pPr/w:spacing"))).toEqual([]);
+    expect(unread.filter((u) => u.part === "word/styles.xml" && u.path.includes("w:pPrDefault"))).toEqual([]);
     // Run spacing is not unread: it is on the ignored list, as a known gap.
     const runSpacing = unread.filter((u) => u.path.endsWith("/w:rPr/w:spacing"));
     expect(runSpacing.map((u) => u.outcome)).toEqual(runSpacing.map(() => "ignored"));
-    // The defaults every paragraph inherits.
-    expect(unread.some((u) => u.part === "word/styles.xml" && u.path.includes("w:pPrDefault"))).toBe(true);
   });
 
   it("imports the same document with tracking on as off", async () => {

@@ -205,12 +205,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 76
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:outlineLvl",
         "outcome": "unread",
         "count": 4
@@ -349,12 +343,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -424,12 +412,6 @@
         "path": "w:styles/w:style/w:rPr",
         "outcome": "unread",
         "count": 2
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/settings.xml",

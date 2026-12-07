@@ -138,12 +138,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 64
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
         "outcome": "unread",
         "count": 20
@@ -354,12 +348,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -435,18 +423,6 @@
         "path": "w:styles/w:style/w:tblPr",
         "outcome": "unread",
         "count": 2
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/styles.xml",

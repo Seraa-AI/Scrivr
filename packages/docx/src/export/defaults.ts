@@ -14,7 +14,7 @@
  *     this when page-size is wired through `doc.attrs`.
  */
 
-import { WORD_PART_NAMESPACES } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, WORD_PART_NAMESPACES } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
@@ -191,8 +191,8 @@ function buildStylesRoot(styles: StyleEntry[]): XmlNode {
     ]),
     xml(
       "w:style",
-      { "w:type": "paragraph", "w:styleId": "Normal", "w:default": "1" },
-      [xml("w:name", { "w:val": "Normal" })],
+      { "w:type": "paragraph", "w:styleId": DOCX_DEFAULT_PARAGRAPH_STYLE, "w:default": "1" },
+      [xml("w:name", { "w:val": DOCX_DEFAULT_PARAGRAPH_STYLE })],
     ),
   ];
 

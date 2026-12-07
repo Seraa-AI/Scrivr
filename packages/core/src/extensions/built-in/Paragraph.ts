@@ -4,12 +4,14 @@ import type { Command, EditorState } from "prosemirror-state";
 import { splitBlockAs } from "prosemirror-commands";
 import { TextBlockStrategy } from "../../layout/TextBlockStrategy";
 import {
+  DOCX_DEFAULT_PARAGRAPH_STYLE,
   pxToTwips,
   xml,
   type DocxContext,
   type DocxNodeHandler,
   type DocxBlockTransform,
   type DocxIndent,
+  type DocxSpacing,
   type XmlNode,
 } from "../../exports/docx";
 import { semanticImage, type SemanticNodeHandler } from "../../exports/semantic";
@@ -21,6 +23,7 @@ import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
+import { paragraphSpacing } from "../../model/paragraphSpacing";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -71,6 +74,45 @@ export function indentProperty(node: PmNode): XmlNode | null {
   });
 }
 
+/** A text block's own spacing as Word's `<w:spacing>`: twips, and a multiple in 240ths. Null where it sets none. */
+export function spacingProperty(node: PmNode): XmlNode | null {
+  const { before, after, line } = paragraphSpacing(node);
+  if (before === null && after === null && !line) return null;
+  return xml("w:spacing", {
+    ...(before !== null ? { "w:before": String(pxToTwips(before)) } : {}),
+    ...(after !== null ? { "w:after": String(pxToTwips(after)) } : {}),
+    ...(line ? { "w:line": String(line.rule === "auto" ? Math.round(line.value * 240) : pxToTwips(line.value)), "w:lineRule": line.rule } : {}),
+  });
+}
+
+/** `<w:contextualSpacing/>` for a text block that drops its space against its own style, or null. */
+export function contextualSpacingProperty(node: PmNode): XmlNode | null {
+  return paragraphSpacing(node).contextual ? xml("w:contextualSpacing") : null;
+}
+
+/**
+ * The Word style a paragraph came in with, which contextual spacing compares,
+ * or null: the document's default style is the one a paragraph naming none
+ * is in, so naming it would define it twice.
+ */
+function paragraphStyleProperty(node: PmNode, ctx: DocxContext): XmlNode | null {
+  const { style } = paragraphSpacing(node);
+  if (style === null || style === DOCX_DEFAULT_PARAGRAPH_STYLE) return null;
+  return xml("w:pStyle", { "w:val": ctx.styles.paragraph.getOrCreate(style, {}) });
+}
+
+/** The spacing attrs of an imported paragraph or heading. */
+export function importedSpacingAttrs(spacing: DocxSpacing | undefined): Record<string, unknown> {
+  const { before, after, line, contextual, style } = spacing ?? {};
+  return {
+    ...(before !== undefined ? { spaceBefore: before } : {}),
+    ...(after !== undefined ? { spaceAfter: after } : {}),
+    ...(line ? { lineSpacing: line } : {}),
+    ...(contextual ? { contextualSpacing: true } : {}),
+    ...(style ? { paragraphStyle: style } : {}),
+  };
+}
+
 /** The indent attrs of an imported paragraph or heading. */
 export function importedIndentAttrs(indent: DocxIndent | undefined): Record<string, number> {
   const { left = 0, right = 0, firstLine = 0 } = indent ?? {};
@@ -113,6 +155,13 @@ const splitParagraph = splitBlockAs((parent, _atEnd, $from) => {
     attrs["align"] = parent.attrs["align"] ?? "left";
   for (const name of ["indent", "indentLeft", "indentRight", "textIndent"]) {
     if (name in (newType.spec.attrs ?? {})) attrs[name] = parent.attrs[name] ?? 0;
+  }
+  // A paragraph goes on in its own spacing and Word style; a heading's next
+  // paragraph is body text, which Word's heading styles name as their next.
+  if (newType === parent.type) {
+    for (const name of ["spaceBefore", "spaceAfter", "lineSpacing", "contextualSpacing", "paragraphStyle"]) {
+      if (name in (newType.spec.attrs ?? {})) attrs[name] = parent.attrs[name];
+    }
   }
 
   return { type: newType, attrs };
@@ -246,12 +295,15 @@ export const Paragraph = Extension.create({
     const handler: DocxNodeHandler = (node, children, ctx) => {
       reportUnwrittenTextblockAttrs(node, ctx);
       const jc = alignToJc(node.attrs["align"]);
-      const ind = indentProperty(node);
+      // In the order CT_PPr requires.
       const properties = [
-        ...(ind ? [ind] : []),
-        ...(jc ? [xml("w:jc", { "w:val": jc })] : []),
-        ...(isHiddenParagraph(node) ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
-      ];
+        paragraphStyleProperty(node, ctx),
+        spacingProperty(node),
+        indentProperty(node),
+        contextualSpacingProperty(node),
+        jc ? xml("w:jc", { "w:val": jc }) : null,
+        isHiddenParagraph(node) ? xml("w:rPr", undefined, [xml("w:vanish")]) : null,
+      ].filter((property) => property !== null);
       const lead = properties.length > 0 ? [xml("w:pPr", undefined, properties)] : [];
       return xml("w:p", undefined, [...lead, ...children]);
     };
@@ -275,7 +327,7 @@ export const Paragraph = Extension.create({
       if (block.type !== "paragraph") return null;
       const t = ctx.schema.nodes["paragraph"];
       if (!t) return null;
-      const attrs: Record<string, unknown> = importedIndentAttrs(block.attrs.indent);
+      const attrs: Record<string, unknown> = { ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing) };
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }

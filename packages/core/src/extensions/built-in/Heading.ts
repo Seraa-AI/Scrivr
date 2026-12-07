@@ -19,7 +19,15 @@ import {
   type XmlNode,
 } from "../../exports/docx";
 import type { SemanticNodeHandler } from "../../exports/semantic";
-import { alignToJc, importedIndentAttrs, indentProperty, reportUnwrittenTextblockAttrs } from "./Paragraph";
+import {
+  alignToJc,
+  contextualSpacingProperty,
+  importedIndentAttrs,
+  importedSpacingAttrs,
+  indentProperty,
+  reportUnwrittenTextblockAttrs,
+  spacingProperty,
+} from "./Paragraph";
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -192,11 +200,15 @@ export const Heading = Extension.create<HeadingOptions>({
         spacingBefore: spec ? pxToTwips(spec.spaceBefore) : 0,
         spacingAfter: spec ? pxToTwips(spec.spaceAfter) : 0,
       });
-      const pPr: XmlNode[] = [xml("w:pStyle", { "w:val": styleId })];
-      const ind = indentProperty(node);
-      if (ind) pPr.push(ind);
       const jc = alignToJc(node.attrs["align"]);
-      if (jc) pPr.push(xml("w:jc", { "w:val": jc }));
+      // In the order CT_PPr requires; its own spacing over its style's.
+      const pPr: XmlNode[] = [
+        xml("w:pStyle", { "w:val": styleId }),
+        spacingProperty(node),
+        indentProperty(node),
+        contextualSpacingProperty(node),
+        jc ? xml("w:jc", { "w:val": jc }) : null,
+      ].filter((property) => property !== null);
       return xml("w:p", undefined, [xml("w:pPr", undefined, pPr), ...children]);
     };
     const semanticHandler: SemanticNodeHandler = () => ({ type: "heading" });
@@ -222,7 +234,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent) };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }

@@ -4,6 +4,10 @@
       0,
       1
     ],
+    "samePageCount": [
+      1,
+      1
+    ],
     "textImported": [
       1127,
       1127
@@ -17,6 +21,10 @@
     "pageStarts": [
       0,
       2
+    ],
+    "samePageCount": [
+      0,
+      1
     ],
     "textImported": [
       6864,
@@ -32,6 +40,10 @@
       0,
       4
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       5378,
       5378
@@ -43,6 +55,10 @@
   },
   "04-educational-5ff2cb136228": {
     "pageStarts": [
+      0,
+      1
+    ],
+    "samePageCount": [
       1,
       1
     ],
@@ -60,6 +76,10 @@
       0,
       0
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       1234,
       1234
@@ -73,6 +93,10 @@
     "pageStarts": [
       0,
       0
+    ],
+    "samePageCount": [
+      1,
+      1
     ],
     "textImported": [
       1849,
@@ -88,6 +112,10 @@
       1,
       4
     ],
+    "samePageCount": [
+      1,
+      1
+    ],
     "textImported": [
       6058,
       6058
@@ -101,6 +129,10 @@
     "pageStarts": [
       0,
       0
+    ],
+    "samePageCount": [
+      0,
+      1
     ],
     "textImported": [
       4226,
@@ -116,6 +148,10 @@
       0,
       0
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       1747,
       1747
@@ -127,8 +163,12 @@
   },
   "10-technical-0cd38f008009": {
     "pageStarts": [
-      4,
+      3,
       6
+    ],
+    "samePageCount": [
+      1,
+      1
     ],
     "textImported": [
       6733,
@@ -144,6 +184,10 @@
       0,
       0
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       1985,
       2146
@@ -158,6 +202,10 @@
       0,
       1
     ],
+    "samePageCount": [
+      1,
+      1
+    ],
     "textImported": [
       2992,
       3252
@@ -169,6 +217,10 @@
   },
   "13-creative-e32ddad8ec22": {
     "pageStarts": [
+      0,
+      1
+    ],
+    "samePageCount": [
       0,
       1
     ],
@@ -186,6 +238,10 @@
       0,
       0
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       1179,
       1179
@@ -199,6 +255,10 @@
     "pageStarts": [
       0,
       0
+    ],
+    "samePageCount": [
+      1,
+      1
     ],
     "textImported": [
       0,
@@ -214,6 +274,10 @@
       0,
       2
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       1845,
       1845
@@ -226,6 +290,10 @@
   "17-policies-099c9111d52e": {
     "pageStarts": [
       0,
+      1
+    ],
+    "samePageCount": [
+      1,
       1
     ],
     "textImported": [
@@ -242,6 +310,10 @@
       0,
       0
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       1881,
       1881
@@ -255,6 +327,10 @@
     "pageStarts": [
       0,
       0
+    ],
+    "samePageCount": [
+      1,
+      1
     ],
     "textImported": [
       922,
@@ -270,6 +346,10 @@
       2,
       3
     ],
+    "samePageCount": [
+      1,
+      1
+    ],
     "textImported": [
       2960,
       2960
@@ -282,6 +362,10 @@
   "21-administrative-25509fb85533": {
     "pageStarts": [
       0,
+      1
+    ],
+    "samePageCount": [
+      1,
       1
     ],
     "textImported": [
@@ -298,6 +382,10 @@
       0,
       0
     ],
+    "samePageCount": [
+      0,
+      1
+    ],
     "textImported": [
       807,
       807
@@ -312,6 +400,10 @@
       0,
       1
     ],
+    "samePageCount": [
+      1,
+      1
+    ],
     "textImported": [
       1089,
       1089
@@ -323,7 +415,11 @@
   },
   "24-educational-c9fcd355819c": {
     "pageStarts": [
-      1,
+      0,
+      1
+    ],
+    "samePageCount": [
+      0,
       1
     ],
     "textImported": [
@@ -339,6 +435,10 @@
     "pageStarts": [
       0,
       0
+    ],
+    "samePageCount": [
+      1,
+      1
     ],
     "textImported": [
       1313,

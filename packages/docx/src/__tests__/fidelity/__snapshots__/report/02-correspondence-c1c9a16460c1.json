@@ -311,12 +311,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 56
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:outlineLvl",
         "outcome": "unread",
         "count": 2
@@ -362,12 +356,6 @@
         "path": "w:document/w:body/w:p/w:hyperlink/w:r/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 44
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:contextualSpacing",
-        "outcome": "unread",
-        "count": 34
       },
       {
         "part": "word/document.xml",
@@ -491,12 +479,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -518,12 +500,6 @@
         "path": "w:styles/w:style/w:rsid",
         "outcome": "ignored",
         "count": 46
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/styles.xml",
@@ -594,12 +570,6 @@
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:tblPr",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
         "outcome": "unread",
         "count": 1
       },

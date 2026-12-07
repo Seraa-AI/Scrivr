@@ -1,6 +1,8 @@
-import { twipsToPx } from "@scrivr/core";
+import { pxToTwips, twipsToPx, type DocxSpacing } from "@scrivr/core";
 import { readDocxPackage } from "../../import/opc";
-import { findChild, parseOoxml, textContent, type OoxmlElement } from "../../import/xml";
+import { attr, findChild, parseOoxml, textContent, type OoxmlElement } from "../../import/xml";
+import { readStyleSheet, type DocxStyleSheet } from "../../import/styles";
+import { cellsOf, IN_THE_BODY, readSpacing, resolveParagraphSpacing, type SpacingPlace } from "../../import/spacing";
 
 /**
  * What Word recorded in a `.docx` about its own layout, read straight from the
@@ -50,7 +52,8 @@ export function readWordReference(bytes: Uint8Array): WordReference {
 
 /** Every paragraph of a `.docx` body, as `paragraphsOf` reads them. */
 export function paragraphsOfDocx(bytes: Uint8Array): WordParagraph[] {
-  return paragraphsOf(documentBody(readDocxPackage(bytes).readText("word/document.xml")));
+  const pkg = readDocxPackage(bytes);
+  return paragraphsOf(documentBody(pkg.readText("word/document.xml")), readStyleSheet(pkg.readText("word/styles.xml")));
 }
 
 function documentBody(xml: string | undefined): OoxmlElement {
@@ -151,7 +154,12 @@ export interface Segment {
 export interface WordParagraph {
   /** Its text as Scrivr's `textContent` reads it: a `w:tab` is a tab character. */
   text: string;
-  /** The paragraph's visible properties in a canonical form, `""` when it has none. */
+  /**
+   * The paragraph's visible properties in a canonical form, its spacing as
+   * Word resolves it through the file's styles rather than as written: the
+   * same space set by a style in one file and directly in another looks the
+   * same on the page.
+   */
   pPr: string;
   /** Its text by visible run properties, adjacent runs with the same ones joined. */
   segments: Segment[];
@@ -164,7 +172,7 @@ export interface WordParagraph {
  * and comparing it would fail every paragraph that carries one.
  */
 const VISIBLE_PARAGRAPH = new Set([
-  "w:pStyle", "w:jc", "w:spacing", "w:contextualSpacing", "w:ind", "w:pBdr", "w:shd", "w:tabs",
+  "w:pStyle", "w:jc", "w:ind", "w:pBdr", "w:shd", "w:tabs",
   "w:keepNext", "w:keepLines", "w:pageBreakBefore",
 ]);
 const VISIBLE_RUN = new Set([
@@ -174,14 +182,14 @@ const VISIBLE_RUN = new Set([
 /** The faces a Latin run is drawn in; the rest of `w:rFonts` is for other scripts or theme lookups. */
 const VISIBLE_FONT_ATTRS = new Set(["w:ascii", "w:hAnsi"]);
 
-function visible(el: OoxmlElement, names: ReadonlySet<string>): string {
-  const children = el.children.flatMap((c) => {
+function visible(el: OoxmlElement, names: ReadonlySet<string>, extra: OoxmlElement[] = []): string {
+  const children = [...el.children.flatMap((c) => {
     if (typeof c === "string" || !names.has(c.name)) return [];
     if (c.name !== "w:rFonts") return [c];
     // Faces for other scripts only: nothing a Latin reader sees.
     const attrs = Object.fromEntries(Object.entries(c.attrs).filter(([name]) => VISIBLE_FONT_ATTRS.has(name)));
     return Object.keys(attrs).length === 0 ? [] : [{ ...c, attrs }];
-  });
+  }), ...extra];
   return children.length === 0 ? "" : canonical({ ...el, attrs: {}, children });
 }
 
@@ -191,20 +199,50 @@ function visible(el: OoxmlElement, names: ReadonlySet<string>): string {
  * in. A text box's paragraphs are Word's content as much as the body's are,
  * so one Scrivr drops counts against it.
  */
-function paragraphsOf(body: OoxmlElement): WordParagraph[] {
+function paragraphsOf(body: OoxmlElement, styles: DocxStyleSheet): WordParagraph[] {
   const out: WordParagraph[] = [];
-  const walk = (el: OoxmlElement): void => {
+  const walk = (el: OoxmlElement, place: SpacingPlace): void => {
+    const paragraphs = el.children.filter((node) => typeof node !== "string" && node.name === "w:p");
     for (const node of el.children) {
       if (typeof node === "string" || node.name === "mc:Fallback" || node.name === "w:sectPr") continue;
-      if (node.name === "w:p") out.push(paragraph(node));
-      walk(node);
+      if (node.name === "w:p") {
+        out.push(paragraph(node, styles, { ...place, top: place.top && node === paragraphs[0], bottom: place.bottom && node === paragraphs.at(-1) }));
+      }
+      // A text box's paragraphs are in no table, whatever holds its anchor.
+      const inner =
+        node.name === "w:tbl" ? cellsOf(tableStyleOf(node), styles)
+        : node.name === "w:txbxContent" ? IN_THE_BODY
+        : node.name === "w:tc" ? place
+        : node.name === "w:tr" ? place
+        : { ...place, top: false, bottom: false };
+      walk(node, inner);
     }
   };
-  walk(body);
+  walk(body, IN_THE_BODY);
   return out;
 }
 
-function paragraph(p: OoxmlElement): WordParagraph {
+function tableStyleOf(tbl: OoxmlElement): string | undefined {
+  const tblStyle = findChild(findChild(tbl, "w:tblPr") ?? tbl, "w:tblStyle");
+  return tblStyle && attr(tblStyle, "w:val");
+}
+
+/** A paragraph's spacing as Word applies it, as one canonical `<w:spacing>` and its `<w:contextualSpacing>`. */
+function effectiveSpacing(pPr: OoxmlElement | undefined, styles: DocxStyleSheet, place: SpacingPlace): OoxmlElement[] {
+  const style = pPr && findChild(pPr, "w:pStyle");
+  const styleId = style && attr(style, "w:val");
+  const direct: DocxSpacing = readSpacing(pPr);
+  const spacing = resolveParagraphSpacing({ ...(styleId ? { styleId } : {}), spacing: direct }, { styles, diagnostics: { dropped: () => {} } }, place);
+  const line = spacing.line;
+  const attrs: Record<string, string> = {
+    "w:before": String(pxToTwips(spacing.before ?? 0)),
+    "w:after": String(pxToTwips(spacing.after ?? 0)),
+    ...(line ? { "w:line": String(line.rule === "auto" ? Math.round(line.value * 240) : pxToTwips(line.value)), "w:lineRule": line.rule } : {}),
+  };
+  return [{ name: "w:spacing", attrs, children: [] }, ...(spacing.contextual ? [{ name: "w:contextualSpacing", attrs: {}, children: [] }] : [])];
+}
+
+function paragraph(p: OoxmlElement, styles: DocxStyleSheet, place: SpacingPlace): WordParagraph {
   const pPr = findChild(p, "w:pPr");
   const segments: Segment[] = [];
   const walk = (el: OoxmlElement): void => {
@@ -229,7 +267,8 @@ function paragraph(p: OoxmlElement): WordParagraph {
     }
   };
   walk(p);
-  return { text: segments.map((s) => s.text).join(""), pPr: pPr ? visible(pPr, VISIBLE_PARAGRAPH) : "", segments };
+  const properties = visible(pPr ?? { name: "w:pPr", attrs: {}, children: [] }, VISIBLE_PARAGRAPH, effectiveSpacing(pPr, styles, place));
+  return { text: segments.map((s) => s.text).join(""), pPr: properties, segments };
 }
 
 /** Attributes that change with every save and say nothing about formatting: every `w:rsid*`, and Word 2010's paragraph ids. */

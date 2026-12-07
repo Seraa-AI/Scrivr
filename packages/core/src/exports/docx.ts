@@ -14,6 +14,7 @@ import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { IBaseEditor } from "../extensions/types";
 import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
+import type { LineSpacing } from "../model/paragraphSpacing";
 
 // ── XML ─────────────────────────────────────────────────────────────────────
 
@@ -654,12 +655,17 @@ export type DocxInline =
   | DocxFieldInline
   | DocxSdtInline;
 
+/** The paragraph style every exported document defines as its default: a paragraph naming none is in it. */
+export const DOCX_DEFAULT_PARAGRAPH_STYLE = "Normal";
+
 /** ECMA-376 caps `w:tag/@w:val` (ST_String) at 255 characters. */
 export const DOCX_TAG_MAX_LENGTH = 255;
 
 export interface DocxParagraphAttrs {
   /** Paragraph style ID (`Heading1`, `Normal`, …) — resolved from `styles.xml`. */
   styleId?: string;
+  /** Its own spacing as parsed, then Word's resolved spacing once the importer has layered it. */
+  spacing?: DocxSpacing;
   /** From `<w:pPr><w:jc w:val="…"/>`. */
   align?: "left" | "center" | "right" | "justify";
   /**
@@ -679,6 +685,26 @@ export interface DocxParagraphAttrs {
    * which its list carries.
    */
   indent?: DocxIndent;
+}
+
+/**
+ * A paragraph's spacing in px, as `<w:spacing>` and `<w:contextualSpacing>`
+ * set it. Each is absent where nothing sets it; the importer settles HTML
+ * autospacing and fills in the rest from the document's defaults and the
+ * paragraph's style.
+ */
+export interface DocxSpacing {
+  before?: number;
+  after?: number;
+  /** Word's HTML autospacing above or below, in place of `before` / `after`. */
+  beforeAutospacing?: boolean;
+  afterAutospacing?: boolean;
+  line?: LineSpacing;
+  contextual?: boolean;
+  /** Set in lines (`w:beforeLines`, `w:afterLines`), which the importer does not read. */
+  inLines?: boolean;
+  /** The style `contextual` compares; absent for the document's default style, which Scrivr's own paragraphs are in. */
+  style?: string;
 }
 
 /** A paragraph's indents in px: `firstLine` is from `left`, and negative hangs. Each is absent where nothing sets it. */
@@ -746,7 +772,13 @@ export type DocxBlock =
       /** Where the list's first item restarts its sequence, by level (`w:startOverride`). */
       restartAt?: (number | null)[];
     }
-  | { type: "table"; grid: number[]; rows: DocxTableRow[] }
+  | {
+      type: "table";
+      grid: number[];
+      rows: DocxTableRow[];
+      /** `<w:tblPr><w:tblStyle>`: its style, whose paragraph properties its cells' paragraphs start from. */
+      styleId?: string;
+    }
   | { type: "sdt"; tag: string | null; content: DocxBlock[] };
 
 export interface DocxImportModel {

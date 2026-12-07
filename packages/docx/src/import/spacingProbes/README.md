@@ -19,6 +19,11 @@ points from the page's top-left. Each paragraph starts with its case label.
 - `probe5`: `contextualSpacing` set on one paragraph only (K1–K4), exact lines smaller
   and larger than the font (E1–E2: the baseline sits at 80% of the line), and HTML
   autospacing at a table cell's top and bottom (T1–T2: dropped).
+- `probe6a` / `probe6b` (`make_probe6.py <out> 15 [Normal's pPr]`): a table style's
+  paragraph spacing (after 24pt, double lines). Paragraphs in its cells take it over the
+  document's defaults (N1–N2), and their own style, `Normal` included (6b: after 6pt,
+  1.5 lines), wins over it, as does direct spacing (D1–D2) and any other style (S1–S2).
+  A cell's last paragraph keeps its space after. An unstyled table is the control (U).
 - `probe4`: single line pitch by font (`metrics.swift` prints each font's ascent,
   descent and line gap as macOS reads them, to compare).
 

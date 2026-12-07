@@ -1,5 +1,6 @@
-import type { DocxIndent, DocxMark } from "@scrivr/core";
+import type { DocxIndent, DocxMark, DocxSpacing } from "@scrivr/core";
 import { layerIndent, readIndent } from "./indent";
+import { layerSpacing, readSpacing } from "./spacing";
 import { attr, findChild, findChildren, parsePart, type OoxmlElement, type ReadTracker } from "./xml";
 import { parseRunProperties } from "./parser";
 
@@ -38,6 +39,14 @@ export interface DocxStyleSheet {
    * `basedOn` ancestry folded in, each length on its own.
    */
   paragraphIndent(styleId: string | undefined): DocxIndent;
+  /**
+   * The spacing a paragraph style sets, with `docDefaults` and the whole
+   * `basedOn` ancestry folded in, each attribute on its own. In a table, the
+   * table style's sits between the two, as Word layers them.
+   */
+  paragraphSpacing(styleId: string | undefined, tableStyleId?: string): DocxSpacing;
+  /** The table style a table naming none has (`w:default="1"`). */
+  defaultTableStyle: string | undefined;
   /** The paragraph style a paragraph naming none has (`w:default="1"`). */
   defaultParagraphStyle: string | undefined;
 }
@@ -47,7 +56,9 @@ const EMPTY: DocxStyleSheet = {
   raw: () => undefined,
   numbering: () => ({}),
   paragraphIndent: () => ({}),
+  paragraphSpacing: () => ({}),
   defaultParagraphStyle: undefined,
+  defaultTableStyle: undefined,
 };
 
 export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): DocxStyleSheet {
@@ -116,16 +127,26 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
   const paragraphIndent = (styleId: string | undefined): DocxIndent =>
     layerIndent(defaultIndent, ...(styleId === undefined ? [] : chainOf(styleId).map(indentOf)));
 
-  const defaultParagraphStyle = findChildren(root, "w:style").find(
-    (style) => attr(style, "w:type") === "paragraph" && attr(style, "w:default") === "1",
-  );
+  const pPrDefault = findChild(findChild(root, "w:docDefaults") ?? emptyElement, "w:pPrDefault");
+  const defaultSpacing = readSpacing(pPrDefault && findChild(pPrDefault, "w:pPr"));
+  const spacingOf = (styleId: string | undefined): DocxSpacing[] =>
+    styleId === undefined ? [] : chainOf(styleId).map((style) => readSpacing(findChild(style, "w:pPr")));
+  const paragraphSpacing = (styleId: string | undefined, tableStyleId?: string): DocxSpacing =>
+    layerSpacing(defaultSpacing, ...spacingOf(tableStyleId), ...spacingOf(styleId));
+
+  const defaultStyleOf = (type: string) =>
+    findChildren(root, "w:style").find((style) => attr(style, "w:type") === type && attr(style, "w:default") === "1");
+  const defaultParagraphStyle = defaultStyleOf("paragraph");
+  const defaultTableStyle = defaultStyleOf("table");
 
   return {
     runMarks,
     raw: (styleId) => byId.get(styleId),
     numbering,
     paragraphIndent,
+    paragraphSpacing,
     defaultParagraphStyle: defaultParagraphStyle && attr(defaultParagraphStyle, "w:styleId"),
+    defaultTableStyle: defaultTableStyle && attr(defaultTableStyle, "w:styleId"),
   };
 }
 

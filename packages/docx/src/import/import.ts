@@ -48,6 +48,7 @@ import {
 import { readNumberingMap } from "./numbering";
 import { readStyleSheet } from "./styles";
 import { reconstructLists } from "./lists";
+import { resolveSpacing } from "./spacing";
 import { readRelationshipMap } from "./relationships";
 import { buildImageResolver } from "./media";
 import {
@@ -269,7 +270,7 @@ export async function importDocx(
         return entry?.type === "hyperlink" ? entry.target : undefined;
       };
       try {
-        const model = reconstructLists(parseBlockContainer(partRoot, parserSink), listSources);
+        const model = reconstructLists(resolveSpacing(parseBlockContainer(partRoot, parserSink), listSources), listSources);
         return transformToProseMirror(model, ctx, handlers);
       } finally {
         ctx.media.resolveImage = savedResolveImage;
@@ -282,7 +283,7 @@ export async function importDocx(
     }
 
     const rawModel = parseDocumentBody(root, parserSink);
-    const model = reconstructLists(rawModel, listSources);
+    const model = reconstructLists(resolveSpacing(rawModel, listSources), listSources);
     let doc = transformToProseMirror(model, ctx, handlers);
 
     for (const { owner, hook } of lifecycleHooks.onImportComplete) {
