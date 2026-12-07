@@ -8,6 +8,7 @@
  */
 import type { Node } from "prosemirror-model";
 import { listKind } from "../../model/lists";
+import { isHiddenCounterParagraph } from "./hiddenCounters";
 import {
   boundedStart,
   formatNumber,
@@ -169,7 +170,7 @@ export function numberingAttrsFromDom(el: HTMLElement): Record<string, unknown> 
 /** An item that only counts: its paragraph is empty and its mark hidden. Lists nested in it still draw. */
 function isHiddenCounter(item: Node): boolean {
   const first = item.firstChild;
-  return first !== null && first.attrs["hiddenMark"] === true && first.content.size === 0;
+  return first !== null && isHiddenCounterParagraph(first);
 }
 
 /** The built-in look of a level, numbered from 1, or from `start` at `startLevel`. */

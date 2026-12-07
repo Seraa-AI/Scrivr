@@ -16,6 +16,7 @@ import type { Node as PmNode } from "prosemirror-model";
 import { floats } from "../../layout/AnchoredObjects";
 import { blockStyleAttrs } from "./blockStyleAttrs";
 import { INDENT_STEP } from "./Indent";
+import { skipHiddenCounters } from "./hiddenCounters";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -194,6 +195,10 @@ export const Paragraph = Extension.create({
     return {
       Enter: splitBlockInheritAttrs,
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [skipHiddenCounters()];
   },
 
   addLayoutHandlers() {

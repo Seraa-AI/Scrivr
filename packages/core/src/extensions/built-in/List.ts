@@ -18,6 +18,7 @@ import {
 } from "./listLevels";
 import { LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
 import { continueNumbering, keepSequencesApart, liftAtSequenceBoundary, restartNumbering } from "./listSequences";
+import { joinPastHiddenCounter } from "./hiddenCounters";
 import {
   listNumberingOf,
   listSequenceOf,
@@ -421,7 +422,12 @@ export const List = Extension.create({
       Enter: chainCommands(liftEmptyBlock, splitListItem(listItem!), splitBlockInheritAttrs),
       Tab: deeperListItem,
       "Shift-Tab": shallowerListItem(listItem!),
-      Backspace: chainCommands(outdentAtItemStart(listItem!), liftAtSequenceBoundary(listItem!), joinOntoListAbove),
+      Backspace: chainCommands(
+        outdentAtItemStart(listItem!),
+        joinPastHiddenCounter(listItem!),
+        liftAtSequenceBoundary(listItem!),
+        joinOntoListAbove,
+      ),
       // Mod-Shift-8: toggle bullet list (⌘⇧8 = • on most keyboards)
       "Mod-Shift-8": makeToggleList(bulletList!, listItem!),
       // Mod-Shift-9: toggle ordered list (⌘⇧9 = ( )

@@ -156,3 +156,25 @@ describe("restarting and continuing a numbering, as Word does", () => {
     expect(editor.runCommand("continueNumbering")).toBe(false);
   });
 });
+
+describe("a hidden counter item, which only counts", () => {
+  const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+  const clauses = () => editorWith(ol("s", legal, at(0, "one"), counter, at(1, "a"), at(1, "b")));
+  const counterPos = (editor: KeyEditor) => editor.posOf("one") + "one".length + 4;
+
+  it("never holds the caret: a move into it goes on past it, in the direction it was going", () => {
+    const editor = clauses();
+    editor.select(counterPos(editor));
+    expect(editor.getState().selection.from).toBe(editor.posOf("a"));
+    editor.select(editor.posOf("a"));
+    editor.select(counterPos(editor));
+    expect(editor.getState().selection.from).toBe(editor.posOf("one", 3));
+  });
+
+  it("stays when Backspace at the start of the next item joins it to the text before", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter, at(0, "two"), at(0, "three")));
+    editor.select(editor.posOf("two"));
+    editor.press("Backspace");
+    expect(lists(editor.getState().doc)).toEqual([["1. onetwo", " ", "3. three"]]);
+  });
+});
