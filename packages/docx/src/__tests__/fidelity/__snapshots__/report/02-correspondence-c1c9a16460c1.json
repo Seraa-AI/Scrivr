@@ -449,9 +449,21 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:color",
         "outcome": "unread",
-        "count": 144
+        "count": 11
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:sz",
+        "outcome": "unread",
+        "count": 40
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 7
       },
       {
         "part": "word/numbering.xml",

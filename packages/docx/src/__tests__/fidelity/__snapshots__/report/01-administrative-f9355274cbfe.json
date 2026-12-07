@@ -296,12 +296,6 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
-        "outcome": "unread",
-        "count": 28
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
         "outcome": "unread",
         "count": 27

@@ -11,6 +11,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { itemIndent, resolveListNumbering, ServerEditor, textblockIndent, type TextblockIndent } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { editorWith, fidelityExtensions, importBytes } from "../__tests__/fidelity/fixtures";
+import { layOut, pinnedFaceMeasurer } from "../__tests__/fidelity/layoutLog";
 import { exportDocxBytes } from "../export/export";
 
 const PROBES = join(dirname(fileURLToPath(import.meta.url)), "indentProbes");
@@ -149,3 +150,43 @@ describe("a numbered paragraph's first line, written to Word", () => {
   });
 });
 
+describe("a bullet list (probe6)", () => {
+  /** Where Word drew each item's bullet and text, in px from the margin, read from its PDF. */
+  const word: Record<string, { bullet: number; text: number }> = {
+    B0x: { bullet: 27 * PX_PER_PT, text: 54 * PX_PER_PT },
+    B1x: { bullet: 85 * PX_PER_PT, text: 100 * PX_PER_PT },
+    B2x: { bullet: -7 * PX_PER_PT, text: 20 * PX_PER_PT },
+  };
+  const probe = async () => (await importBytes(new Uint8Array(readFileSync(join(PROBES, "probe6.docx"))))).doc;
+
+  /** Where Scrivr draws each labelled item's bullet and text, in px from the margin. */
+  function drawn(doc: PmNode): Record<string, { bullet: number; text: number }> {
+    const layout = layOut(editorWith(doc), pinnedFaceMeasurer());
+    const margin = layout.pageConfig.margins.left;
+    const blocks = layout.pages.flatMap((page) => page.blocks);
+    return Object.fromEntries(Object.keys(word).map((label) => {
+      const block = blocks.find((candidate) => candidate.node.textContent.startsWith(label));
+      return [label, { bullet: (block?.marker?.x ?? NaN) - margin, text: (block?.x ?? NaN) - margin }];
+    }));
+  }
+
+  it("draws each bullet and its text where Word does: by its level, or the item's own indent", async () => {
+    const placed = drawn(await probe());
+    for (const [label, expected] of Object.entries(word)) {
+      expect({ label, ...placed[label] }).toEqual({
+        label,
+        bullet: expect.closeTo(expected.bullet, 2),
+        text: expect.closeTo(expected.text, 2),
+      });
+    }
+  });
+
+  it("writes each level's indent back to Word, so it comes back where it was", async () => {
+    const doc = await probe();
+    const bytes = await exportDocxBytes(editorWith(doc));
+    const numbering = strFromU8(unzipSync(bytes)["word/numbering.xml"] ?? new Uint8Array());
+    expect(numbering).toContain('<w:ind w:hanging="540" w:left="1080"/>');
+    expect(numbering).toContain('<w:lvlText w:val="o"/>');
+    expect(drawn((await importBytes(bytes)).doc)).toEqual(drawn(doc));
+  });
+});

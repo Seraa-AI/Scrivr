@@ -342,9 +342,15 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:color",
         "outcome": "unread",
-        "count": 117
+        "count": 8
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:u",
+        "outcome": "unread",
+        "count": 7
       },
       {
         "part": "word/styles.xml",

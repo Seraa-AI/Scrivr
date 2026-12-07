@@ -436,19 +436,25 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
-        "outcome": "unread",
-        "count": 109
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlPicBulletId",
         "outcome": "unread",
         "count": 6
       },
       {
         "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:color",
+        "outcome": "unread",
+        "count": 6
+      },
+      {
+        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
+        "outcome": "unread",
+        "count": 18
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:sz",
         "outcome": "unread",
         "count": 18
       },

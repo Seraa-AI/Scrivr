@@ -309,6 +309,7 @@ function buildAbstractNum(abstractId: number, entry: NumberingEntry): XmlNode {
           "w:hanging": String(lvl.hanging ?? HANGING_TWIPS),
         }),
       ]),
+      ...(lvl.font ? [xml("w:rPr", undefined, [xml("w:rFonts", { "w:ascii": lvl.font, "w:hAnsi": lvl.font, "w:hint": "default" })])] : []),
     ]);
   });
   return xml("w:abstractNum", { "w:abstractNumId": String(abstractId) }, levels);

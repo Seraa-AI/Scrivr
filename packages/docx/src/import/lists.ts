@@ -166,8 +166,9 @@ function buildList(
   const listType = numbering.resolve(numId, targetIlvl);
   const format = numbering.format(numId, targetIlvl);
   const levelOffset = targetIlvl - expectedIlvl;
-  const definition = listType === "ordered" ? numbering.definition(numId) : undefined;
-  const restartAt = definition?.restartAt && sequences.claimsRestart(numId) ? definition.restartAt : null;
+  const definition = numbering.definition(numId);
+  const ordered = listType === "ordered";
+  const restartAt = ordered && definition?.restartAt && sequences.claimsRestart(numId) ? definition.restartAt : null;
 
   const items: DocxListItem[] = [];
   let i = 0;
@@ -209,9 +210,11 @@ function buildList(
     items,
     level: targetIlvl,
     ...(format !== undefined ? { format } : {}),
-    ...(definition
+    // A bullet list keeps its numbering for where it puts each level; only
+    // numbers count in a sequence.
+    ...(definition ? { numbering: definition.numbering } : {}),
+    ...(definition && ordered
       ? {
-          numbering: definition.numbering,
           sequence: sequences.idOf(definition.abstractNumId),
           // The list's items sit `levelOffset` past it, at their own `ilvl`.
           numberingLevel: expectedIlvl,

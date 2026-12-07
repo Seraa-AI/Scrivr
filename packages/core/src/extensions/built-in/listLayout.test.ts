@@ -170,6 +170,27 @@ describe("an item's own indent (Word's direct indent on a numbered paragraph)", 
   });
 });
 
+describe("a bullet list placed by its numbering (Word's bullet levels)", () => {
+  const level = (left: number, hanging: number) => ({ format: "decimal", text: "", legal: false, start: 1, indent: { left, hanging } });
+  const bullets = (...items: Json[]): Json => ({ type: "bulletList", attrs: { numbering: { levels: [level(72, 36), level(400 / 3, 20)] } }, content: items });
+
+  it("puts each level's text and bullet where its numbering does", () => {
+    const blocks = laidOut([bullets(item("a", bullets(item("b"))))]);
+    const left = defaultPageConfig.margins.left;
+    const [a, b] = [blockOf(blocks, "a"), blockOf(blocks, "b")];
+    expectSamePosition(a.x - left, 72);
+    expectSamePosition((a.marker?.x ?? NaN) - left, 36);
+    expectSamePosition(b.x - left, 400 / 3);
+    expectSamePosition((b.marker?.x ?? NaN) - left, 400 / 3 - 20);
+  });
+
+  it("draws no bullet at a level its numbering leaves out, as Word draws no number, at the built-in place", () => {
+    const a = blockOf(laidOut([{ type: "bulletList", attrs: { numbering: { levels: [null] } }, content: [item("a")] }]), "a");
+    expectSamePosition(a.x - defaultPageConfig.margins.left, HALF_INCH);
+    expect(a.marker).toBeUndefined();
+  });
+});
+
 describe("a number that reaches its text goes on to the next default tab stop (Word, indentProbes probe3–5)", () => {
   const left = defaultPageConfig.margins.left;
   const at = (indent: Record<string, number>, docAttrs: Record<string, unknown> = {}) => {

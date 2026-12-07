@@ -211,37 +211,27 @@ const LEVEL_FORMATS: Record<ListKind, (ilvl: number) => Pick<DocxNumberingLevel,
   ordered: (ilvl) => ({ format: listLevel(ilvl).ordered.format, text: `%${ilvl + 1}.` }),
 };
 
-/** Word's levels as the editor draws them: nine, each with its format and indent. */
-function docxLevels(kind: ListKind): DocxNumberingLevel[] {
-  return Array.from({ length: LIST_LEVEL_COUNT }, (_, ilvl) => ({
-    level: ilvl,
-    ...LEVEL_FORMATS[kind](ilvl),
-    left: pxToTwips(listLevel(ilvl).textIndent),
-    hanging: pxToTwips(LIST_MARKER_HANGING),
-  }));
-}
-
 /**
- * A sequence's levels as Word defines them: each as its numbering has it, in
- * the Word format and text it was read from where Scrivr draws it
- * approximately. A sequence without numbering has the built-in levels; a
- * level its numbering does not define stays undefined, as it came.
+ * A list's levels as Word defines them: the built-in levels for a list with
+ * no numbering; otherwise each level as its numbering has it, in the Word
+ * format, text and font it was read from where Scrivr draws it approximately.
+ * A level its numbering does not define stays undefined, as it came.
  */
-function docxSequenceLevels(numbering: ListNumbering | null): DocxNumberingLevel[] {
-  if (!numbering) return docxLevels("ordered");
-  return docxLevels("ordered").flatMap((builtIn) => {
-    const level = numbering.levels[builtIn.level];
+function docxLevels(kind: ListKind, numbering: ListNumbering | null): DocxNumberingLevel[] {
+  return Array.from({ length: LIST_LEVEL_COUNT }, (_, ilvl) => ilvl).flatMap((ilvl): DocxNumberingLevel[] => {
+    const builtIn = { left: pxToTwips(listLevel(ilvl).textIndent), hanging: pxToTwips(LIST_MARKER_HANGING) };
+    if (!numbering) return [{ level: ilvl, ...LEVEL_FORMATS[kind](ilvl), ...builtIn }];
+    const level = numbering.levels[ilvl];
     if (!level) return [];
-    const indent = level.indent ?? { left: listLevel(builtIn.level).textIndent, hanging: LIST_MARKER_HANGING };
     return [{
-      level: builtIn.level,
+      level: ilvl,
       format: level.source?.format ?? level.format,
       text: level.source?.text ?? level.text,
+      ...(level.source?.font ? { font: level.source.font } : {}),
       start: level.start,
       ...(level.restart !== undefined ? { restart: level.restart } : {}),
       ...(level.legal ? { legal: true } : {}),
-      left: pxToTwips(indent.left),
-      hanging: pxToTwips(indent.hanging),
+      ...(level.indent ? { left: pxToTwips(level.indent.left), hanging: pxToTwips(level.indent.hanging) } : builtIn),
     }];
   });
 }
@@ -548,11 +538,13 @@ export const List = Extension.create({
         group: "block",
         content: "listItem+",
         attrs: {
+          // Where each level puts its items, as its Word numbering defines it: see listNumbering.
+          numbering:   { default: null },
           nodeId:      { default: null },
           dataTracked: { default: [] },
         },
-        parseDOM: [{ tag: "ul" }],
-        toDOM: () => ["ul", 0],
+        parseDOM: [{ tag: "ul", getAttrs: (dom) => ({ numbering: numberingAttrsFromDom(dom)["numbering"] ?? null }) }],
+        toDOM: (node) => ["ul", numberingDomAttrs(node), 0],
         layout: { kind: "transparent", wrap: listWrap },
       },
       orderedList: {
@@ -758,7 +750,7 @@ export const List = Extension.create({
       const ordered = block.listType === "ordered";
       const attrs = {
         ...(block.start !== undefined && ordered ? { order: block.start } : {}),
-        ...(block.numbering && ordered ? { numbering: block.numbering } : {}),
+        ...(block.numbering ? { numbering: block.numbering } : {}),
         ...(block.sequence !== undefined && ordered ? { sequence: block.sequence } : {}),
         ...(block.numberingLevel !== undefined && ordered ? { numberingLevel: block.numberingLevel } : {}),
         ...(block.restartAt && ordered ? { restartAt: block.restartAt } : {}),
@@ -810,7 +802,7 @@ export const List = Extension.create({
           ? parent.numId
           : ctx.numbering.getOrCreate({
               type: kind,
-              levels: docxLevels(kind),
+              levels: docxLevels(kind, listNumberingOf(list)),
               instance: list,
               ...(kind === "ordered" ? { start: listStart(list), level, sequence: `list:${listPos}` } : {}),
             }).numId;
@@ -824,7 +816,7 @@ export const List = Extension.create({
         const restartAt = restartAtOf(list);
         return ctx.numbering.getOrCreate({
           type: "ordered",
-          levels: docxSequenceLevels(count.numbering),
+          levels: docxLevels("ordered", count.numbering),
           sequence: count.sequence,
           ...(restartAt.size > 0 ? { instance: list, restartAt } : {}),
         }).numId;

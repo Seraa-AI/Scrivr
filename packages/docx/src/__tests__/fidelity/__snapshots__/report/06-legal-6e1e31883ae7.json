@@ -386,9 +386,9 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:b",
         "outcome": "unread",
-        "count": 37
+        "count": 16
       },
       {
         "part": "word/numbering.xml",

@@ -163,6 +163,8 @@ export interface DocxNumberingLevel {
   left?: number;
   /** How far the number hangs before the text, in twips. Defaults to a quarter inch. */
   hanging?: number;
+  /** The font `text` is drawn in (`w:rPr/w:rFonts`): a bullet's Symbol or Wingdings. */
+  font?: string;
 }
 
 /** A binary media file (image, embedded object) registered in `word/media/`. */
@@ -725,7 +727,7 @@ export type DocxBlock =
       level?: number;
       /** Word's numbering format at that level (`w:numFmt`): `decimal`, `upperRoman`, `bullet`, … */
       format?: string;
-      /** An ordered list's numbering: how its numbers look, as its `w:abstractNum` defines them. */
+      /** The list's numbering, as its `w:abstractNum` defines it: how an ordered list's numbers look, and where any list puts each level. */
       numbering?: ListNumbering;
       /** The sequence its items count in: one per `w:abstractNum`. */
       sequence?: string;

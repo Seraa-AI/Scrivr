@@ -39,8 +39,11 @@ export interface ListLevelNumbering {
    */
   readonly restart?: number;
   readonly indent?: { readonly left: number; readonly hanging: number };
-  /** A Word format or text this level draws approximately, kept to be written back. */
-  readonly source?: { readonly format: string; readonly text: string };
+  /**
+   * A Word format or text this level draws approximately, kept to be written
+   * back: a bullet's glyph with the font that gives it its shape.
+   */
+  readonly source?: { readonly format: string; readonly text: string; readonly font?: string };
 }
 
 /**
@@ -108,7 +111,13 @@ function levelNumberingOf(value: unknown): ListLevelNumbering | null {
       ? { indent: { left: indent["left"], hanging: indent["hanging"] } }
       : {}),
     ...(isRecord(source) && typeof source["format"] === "string" && typeof source["text"] === "string"
-      ? { source: { format: source["format"], text: source["text"] } }
+      ? {
+          source: {
+            format: source["format"],
+            text: source["text"],
+            ...(typeof source["font"] === "string" ? { font: source["font"] } : {}),
+          },
+        }
       : {}),
   };
 }

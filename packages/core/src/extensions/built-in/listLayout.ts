@@ -17,7 +17,7 @@ import {
   nestedListLevel,
   type BulletShape,
 } from "./listLevels";
-import { itemIndent, resolveListNumbering, type ResolvedListItem } from "./listNumbering";
+import { itemIndent, listNumberingOf, resolveListNumbering, type ListNumbering, type ResolvedListItem } from "./listNumbering";
 import { opensHidden } from "../../model/hiddenParagraph";
 import { defaultTabStop } from "../../model/defaultTabStop";
 import { textblockIndent } from "../../model/textblockIndent";
@@ -44,6 +44,8 @@ class ListFrame {
     readonly kind: ListKind,
     /** How far in the item holding this list sits its text; 0 for a top-level list. */
     readonly at: number,
+    /** Where its numbering puts each level; a bullet list's own, as an ordered list's sequence counts it. */
+    readonly numbering: ListNumbering | null,
   ) {}
 }
 
@@ -79,9 +81,18 @@ interface LevelPlace {
   marker: string;
 }
 
-/** Where a bullet item's text sits and the bullet it hangs, by its depth. */
-function bulletItem(depth: number): LevelPlace {
-  return { at: listLevel(depth).textIndent, hanging: LIST_MARKER_HANGING, marker: bulletMarker(depth) };
+/**
+ * Where a bullet item's text sits and the bullet it hangs, by its depth:
+ * where its list's numbering puts the level, or the built-in place. A level
+ * the numbering leaves undefined draws no bullet, as in Word.
+ */
+function bulletItem(depth: number, numbering: ListNumbering | null): LevelPlace {
+  const level = numbering ? numbering.levels[depth] ?? null : undefined;
+  return {
+    at: level?.indent?.left ?? listLevel(depth).textIndent,
+    hanging: level?.indent?.hanging ?? LIST_MARKER_HANGING,
+    marker: level === null ? "" : bulletMarker(depth),
+  };
 }
 
 /** Where a numbered item's text sits and the number it hangs, as its sequence counts it. */
@@ -97,7 +108,7 @@ export const listWrap: WrapperLayout = {
     const kind = listKind(node) ?? "bullet";
     const holder = outer["listItem"];
     const level = nestedListLevel(holder instanceof ItemFrame ? holder.listLevel : null);
-    return { ...outer, list: new ListFrame(level, kind, holder instanceof ItemFrame ? holder.at : 0) };
+    return { ...outer, list: new ListFrame(level, kind, holder instanceof ItemFrame ? holder.at : 0, listNumberingOf(node)) };
   },
   place: () => ({ indent: 0 }),
 };
@@ -114,7 +125,7 @@ export const listItemWrap: WrapperLayout = {
     const depth = itemLevel(node, list.level);
     const numbering = outer["listNumbering"];
     const level = list.kind === "bullet"
-      ? bulletItem(depth)
+      ? bulletItem(depth, list.numbering)
       : numberedItem(numbering instanceof DocumentNumbering ? numbering.items.get(pos) : undefined, depth);
     const own = itemIndent(node);
     const at = own.left ?? level.at;

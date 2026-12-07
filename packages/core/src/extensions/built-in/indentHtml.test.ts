@@ -68,6 +68,12 @@ describe("a list item's own indent in HTML", () => {
     expect(item?.attrs["indent"]).toBeNull();
   });
 
+  it("keeps a bullet list's numbering through a copy, so its levels stay where they were", () => {
+    const numbering = { levels: [{ format: "decimal", text: "", legal: false, start: 1, indent: { left: 72, hanging: 36 } }] };
+    const list = schema.nodes["bulletList"]!.create({ numbering }, schema.nodes["listItem"]!.create(null, schema.nodes["paragraph"]!.create(null, schema.text("x"))));
+    expect(parsed(html(list).outerHTML).firstChild?.attrs["numbering"]).toEqual(numbering);
+  });
+
   it("keeps a negative left and a negative hang, a number set in past its text", () => {
     const item = parsed(html(list({ left: -24, hanging: -18 })).outerHTML).firstChild?.firstChild;
     expect(item && itemIndent(item)).toEqual({ left: -24, hanging: -18 });

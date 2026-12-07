@@ -116,9 +116,9 @@
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":544.4,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["Update Process"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":564,"width":602,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":590.8,"width":602,"height":46.8,"spaceBefore":0,"spaceAfter":10,"lines":["Obtain the most ","current FY.  Mer","EDIPN (from the "]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":647.6,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["LVM LENRMTF=CHCS"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":667.2,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["LVM LBGNDT= CHCS"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":686.8,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["LVM LPCMID=PCM_E"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":168,"y":647.6,"width":554,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["LVM LENRMTF=CHCS"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":168,"y":667.2,"width":554,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["LVM LBGNDT= CHCS"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":168,"y":686.8,"width":554,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["LVM LPCMID=PCM_E"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":706.4,"width":602,"height":62.4,"spaceBefore":0,"spaceAfter":10,"lines":["Retain each CHCS","specified above,","Enrollment MEPRS"," "]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":120,"y":778.8,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["Field Transforma"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":798.4,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
