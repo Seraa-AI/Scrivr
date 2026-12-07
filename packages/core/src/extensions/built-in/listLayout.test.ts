@@ -170,7 +170,52 @@ describe("an item's own indent (Word's direct indent on a numbered paragraph)", 
   });
 });
 
-describe("a number too wide for its hanging indent (the text starts where it ends, as in Word)", () => {
+describe("a number that reaches its text goes on to the next default tab stop (Word, indentProbes probe3–5)", () => {
+  const left = defaultPageConfig.margins.left;
+  const at = (indent: Record<string, number>, docAttrs: Record<string, unknown> = {}) => {
+    const docNode = schema.nodeFromJSON({ type: "doc", attrs: docAttrs, content: [ol({ type: "listItem", attrs: { indent }, content: [p("text")] })] });
+    const block = blockOf(laidOut(docNode), "text");
+    return { marker: (block.marker?.x ?? NaN) - left, text: block.x + firstLineStart(block) - left, rest: block.x - left };
+  };
+
+  it("sets the number in past the text by a negative hang, and starts the text at the next stop (F1)", () => {
+    const placed = at({ left: 96, hanging: -24 });
+    expectSamePosition(placed.marker, 120);
+    expectSamePosition(placed.text, 144);
+    expectSamePosition(placed.rest, 96);
+  });
+
+  it("puts the number at the text's edge with no hang, and the text at the next stop (F2)", () => {
+    const placed = at({ left: 96, hanging: 0 });
+    expectSamePosition(placed.marker, 96);
+    expectSamePosition(placed.text, 144);
+  });
+
+  it("counts the stops from the content edge, not from the text (G1: left 1000 twips)", () => {
+    expectSamePosition(at({ left: 1000 / 15, hanging: 0 }).text, 96);
+  });
+
+  it("keeps the text at its indent when the number ends before it, past an earlier stop (H1)", () => {
+    expectSamePosition(at({ left: 120, hanging: 72 }).text, 120);
+  });
+
+  it("spaces the stops by the document's default tab stop (probe5: 500 twips)", () => {
+    expectSamePosition(at({ left: 1000 / 15, hanging: 0 }, { defaultTabStop: 500 / 15 }).text, 100);
+  });
+
+  it("moves the number by the paragraph's own first-line indent, as Word's first line does a numbered paragraph's", () => {
+    const docNode = schema.nodeFromJSON({ type: "doc", content: [ol({ type: "listItem", content: [{ type: "paragraph", attrs: { textIndent: 24 }, content: [{ type: "text", text: "text" }] }] })] });
+    const block = blockOf(laidOut(docNode), "text");
+    expectSamePosition((block.marker?.x ?? NaN) - left, HALF_INCH);
+    expectSamePosition(block.x + firstLineStart(block) - left, 2 * HALF_INCH);
+    expectSamePosition(block.x - left, HALF_INCH);
+  });
+});
+
+/** Where Word starts the text after a number that reaches it: the next default stop past the number's end, counted from `edge`. */
+const nextStopPast = (numberEnd: number, edge: number) => edge + (Math.floor((numberEnd - edge) / HALF_INCH) + 1) * HALF_INCH;
+
+describe("a number too wide for its hanging indent (the text goes on to the next default tab stop, as in Word)", () => {
   /**
    * A list item whose number, measured in the item's own font, is `minWidth`
    * to `maxWidth` wide — found by measuring, not assumed, so the test asks the
@@ -222,23 +267,24 @@ describe("a number too wide for its hanging indent (the text starts where it end
     expect(wide.x + firstLineStart(wide)).toBeGreaterThanOrEqual(numberEnd - 0.5);
   });
 
-  it("starts the first line where a wide number ends, and only the first line", () => {
+  it("starts the first line at the next stop past a wide number, and only the first line", () => {
     const text = "wide ".repeat(60).trim();
     const wide = blockOf(laidOut([olFrom(1000, item(text))]), text);
-    const firstTextX = wide.x + firstLineStart(wide);
     const numberEnd = (wide.marker?.x ?? 0) + measureTextWidth("1000.", fontOf(wide));
-    expect(firstTextX - numberEnd).toBeCloseTo(0, 0);
+    expectSamePosition(wide.x + firstLineStart(wide), nextStopPast(numberEnd, defaultPageConfig.margins.left));
     for (const line of wide.lines.slice(1)) expect(line.spans[0]?.x).toBe(0);
   });
 
-  it("counts a paragraph's own first-line indent once", () => {
+  it("moves the number, not the text, by a paragraph's own first-line indent", () => {
     const indented: Json = {
       type: "paragraph",
       attrs: { textIndent: HALF_INCH },
       content: [{ type: "text", text: "indented", marks: [{ type: "fontSize", attrs: { size: 18 } }] }],
     };
     const block = blockOf(laidOut([olFrom(10, li(indented))]), "indented");
-    expect(firstLineStart(block)).toBe(HALF_INCH);
+    expectSamePosition(block.marker?.x ?? NaN, block.x - QUARTER_INCH + HALF_INCH);
+    const numberEnd = (block.marker?.x ?? 0) + measureTextWidth("10.", fontOf(block));
+    expectSamePosition(block.x + firstLineStart(block), nextStopPast(numberEnd, defaultPageConfig.margins.left));
   });
 
   /** Where the first line's text starts, and where the number ends, both on the page. */
@@ -255,7 +301,7 @@ describe("a number too wide for its hanging indent (the text starts where it end
     expect(overNumber).toEqual([]);
   });
 
-  it("starts the text where the number ends, nine levels deep on a narrow page", () => {
+  it("starts the text at the next stop past the number, nine levels deep on a narrow page", () => {
     // The text is held an inch wide here. The number is chosen by measuring,
     // so that it reaches the text and still leaves room for the first word
     // after it, on any fonts.
@@ -271,13 +317,13 @@ describe("a number too wide for its hanging indent (the text starts where it end
     const roman = (n: number) => builtInNumber(8, n);
     const fitting = Array.from({ length: 3999 }, (_, i) => i + 1).find((n) => {
       const end = indent - QUARTER_INCH + measureTextWidth(roman(n), fontOf(probe));
-      return end >= indent && end + measureTextWidth(" deep", fontOf(probe)) < lineEnd;
+      return end >= indent && nextStopPast(end, 0) + measureTextWidth("deep", fontOf(probe)) < lineEnd;
     });
     if (fitting === undefined) throw new Error("no roman number reaches the text and leaves room for its first word");
 
     const block = blockOf(laidOut(deep(fitting), narrow), "deep text");
     const { textStart, numberEnd } = textAndNumber(block);
-    expect(textStart - numberEnd).toBeCloseTo(0, 0);
+    expectSamePosition(textStart, nextStopPast(numberEnd, narrow.margins.left));
   });
 });
 
@@ -476,7 +522,7 @@ describe("a first word that does not fit after its number (Word leaves the numbe
     editor.destroy();
   });
 
-  it("moves the number past a float on the item's left, and the text to where it ends", () => {
+  it("moves the number past a float on the item's left, and the text to the next stop past it", () => {
     const float: Json = { type: "paragraph", content: [
       { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 150, height: 200, wrapMode: "square", xAlign: "left" } },
       { type: "text", text: "anchor" },
@@ -493,7 +539,7 @@ describe("a first word that does not fit after its number (Word leaves the numbe
       const textX = block.x + firstLineStart(block);
       expect(marker?.x).toBeGreaterThanOrEqual(f.x + f.width + ANCHORED_OBJECT_MARGIN - 0.5);
       const numberEnd = (marker?.x ?? 0) + measureTextWidth(number, fontOf(block));
-      expect(textX - numberEnd).toBeCloseTo(0, 0);
+      expectSamePosition(textX, nextStopPast(numberEnd, defaultPageConfig.margins.left));
     }
   });
 

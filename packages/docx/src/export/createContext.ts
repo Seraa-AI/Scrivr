@@ -6,7 +6,7 @@
  * is the backing store the OPC builder walks when assembling the ZIP parts.
  */
 
-import type { IBaseEditor } from "@scrivr/core";
+import { pxToTwips, type IBaseEditor } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { xml, serializeXml } from "./xml";
 import { walkDocument, type WalkerHandlers } from "./walker";
@@ -92,6 +92,8 @@ export interface DocxBuildState {
   media: DocxMediaPart[];
   parts: ExtraPart[];
   evenAndOddHeaders: boolean;
+  /** `<w:defaultTabStop>` in twips, or null to leave Word's own. */
+  defaultTabStop: number | null;
   diagnostics: DocxDiagnostic[];
 }
 
@@ -115,6 +117,7 @@ export function createDocxContext(
     media: [],
     parts: [],
     evenAndOddHeaders: false,
+    defaultTabStop: null,
     diagnostics: [],
   };
 
@@ -253,6 +256,9 @@ export function createDocxContext(
     settings: {
       enableEvenAndOddHeaders() {
         state.evenAndOddHeaders = true;
+      },
+      setDefaultTabStop(px) {
+        state.defaultTabStop = pxToTwips(px);
       },
     },
     shared: {

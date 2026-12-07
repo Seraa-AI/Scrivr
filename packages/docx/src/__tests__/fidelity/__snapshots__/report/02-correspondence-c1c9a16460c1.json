@@ -605,12 +605,6 @@
       },
       {
         "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
         "path": "w:settings/w:characterSpacingControl",
         "outcome": "unread",
         "count": 1

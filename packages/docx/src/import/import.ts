@@ -26,6 +26,7 @@ import {
   assignBlockIds,
   importedFieldValues,
   prepareDocumentFonts,
+  twipsToPx,
   type FieldValue,
   type FontKey,
   type FontSynthesis,
@@ -168,10 +169,9 @@ export async function importDocx(
     // a contribution (HeaderFooter) can reconstruct each part's content
     // through the same handlers as the body. The inverse of the export seam.
     const sectionRefs = parseSectionReferences(root);
-    ctx.section = {
-      ...sectionRefs,
-      evenAndOdd: readEvenAndOddHeaders(pkg.readText("word/settings.xml"), tracker),
-    };
+    const settings = readSettings(pkg.readText("word/settings.xml"), tracker);
+    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd };
+    ctx.settings = { defaultTabStop: settings.defaultTabStop };
     // Installed with the handler set, before the lifecycle hooks below, so a
     // contribution can walk blocks from `onBeforeImport` as it can `walkPart`.
     ctx.walkBlocks = createBlockWalker(ctx, handlers);
@@ -404,13 +404,20 @@ function partRelsPath(partPath: string): string {
   return `${partPath.slice(0, slash)}/_rels/${partPath.slice(slash + 1)}.rels`;
 }
 
-/** Read `<w:evenAndOddHeaders/>` from settings.xml — activates even-page slots. */
-function readEvenAndOddHeaders(settingsXml: string | undefined, tracker?: ReadTracker): boolean {
-  if (settingsXml === undefined) return false;
-  const root = parsePart(settingsXml, "word/settings.xml", tracker);
-  if (!root) return false;
-  const el = findChild(root, "w:evenAndOddHeaders");
-  return el ? isOoxmlOn(attr(el, "w:val")) : false;
+/**
+ * What settings.xml says: `<w:evenAndOddHeaders/>`, which activates
+ * even-page slots, and `<w:defaultTabStop>` in px.
+ */
+function readSettings(settingsXml: string | undefined, tracker?: ReadTracker): { evenAndOdd: boolean; defaultTabStop: number | null } {
+  const root = settingsXml === undefined ? undefined : parsePart(settingsXml, "word/settings.xml", tracker);
+  if (!root) return { evenAndOdd: false, defaultTabStop: null };
+  const evenAndOdd = findChild(root, "w:evenAndOddHeaders");
+  const tabStopEl = findChild(root, "w:defaultTabStop");
+  const tabStop = tabStopEl ? Number(attr(tabStopEl, "w:val")) : NaN;
+  return {
+    evenAndOdd: evenAndOdd ? isOoxmlOn(attr(evenAndOdd, "w:val")) : false,
+    defaultTabStop: Number.isInteger(tabStop) && tabStop > 0 ? twipsToPx(tabStop) : null,
+  };
 }
 
 // ── Handler collection ──────────────────────────────────────────────────────

@@ -19,6 +19,8 @@ import {
 } from "./listLevels";
 import { itemIndent, resolveListNumbering, type ResolvedListItem } from "./listNumbering";
 import { opensHidden } from "../../model/hiddenParagraph";
+import { defaultTabStop } from "../../model/defaultTabStop";
+import { textblockIndent } from "../../model/textblockIndent";
 
 /** The key List's markers are painted under. */
 export const LIST_MARKER_PAINTER = "list";
@@ -27,8 +29,12 @@ export const LIST_MARKER_PAINTER = "list";
  * What the list wrappers read from the document: every numbered item, by
  * position. A class, so a wrapper can tell it from anything else in its scope.
  */
+/** The document's numbered items, and the default tab stops a number's text goes on to. */
 class DocumentNumbering {
-  constructor(readonly items: ReadonlyMap<number, ResolvedListItem>) {}
+  constructor(
+    readonly items: ReadonlyMap<number, ResolvedListItem>,
+    readonly tabStop: number,
+  ) {}
 }
 
 /** What a list hands down to its items. */
@@ -54,13 +60,14 @@ class ItemFrame {
   ) {}
 }
 
-/** A bullet or number hung `hanging` before its item's text. */
-function listBlockMarker(text: string, hanging: number): BlockMarker {
+/** A bullet or number hung `hanging` before its item's text, its text going on to the next of `tabStop`s past it. */
+function listBlockMarker(text: string, hanging: number, tabStop: number | undefined): BlockMarker {
   const shape = bulletShape(text);
   return {
     painter: LIST_MARKER_PAINTER,
     data: text,
     hanging,
+    ...(tabStop !== undefined ? { tabStop } : {}),
     width: (face, measurer) => (shape ? bulletBox(face.size).size : measurer.measureWidth(text, face.font)),
   };
 }
@@ -85,7 +92,7 @@ function numberedItem(resolved: ResolvedListItem | undefined, depth: number): Le
 
 /** A list nests one level below the item holding it. */
 export const listWrap: WrapperLayout = {
-  fromDocument: (doc) => ({ listNumbering: new DocumentNumbering(resolveListNumbering(doc)) }),
+  fromDocument: (doc) => ({ listNumbering: new DocumentNumbering(resolveListNumbering(doc), defaultTabStop(doc)) }),
   enter(node, outer) {
     const kind = listKind(node) ?? "bullet";
     const holder = outer["listItem"];
@@ -111,8 +118,11 @@ export const listItemWrap: WrapperLayout = {
       : numberedItem(numbering instanceof DocumentNumbering ? numbering.items.get(pos) : undefined, depth);
     const own = itemIndent(node);
     const at = own.left ?? level.at;
+    // Its paragraph's own first-line indent moves the marker, as Word's does a numbered paragraph's.
+    const hanging = (own.hanging ?? level.hanging) - (node.firstChild ? textblockIndent(node.firstChild).firstLine : 0);
+    const tabStop = numbering instanceof DocumentNumbering ? numbering.tabStop : undefined;
     // Word hides an item's marker with the paragraph it hides.
-    const marker = level.marker && !opensHidden(node) ? listBlockMarker(level.marker, own.hanging ?? level.hanging) : null;
+    const marker = level.marker && !opensHidden(node) ? listBlockMarker(level.marker, hanging, tabStop) : null;
     return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, marker) };
   },
   place(block, index, scope) {

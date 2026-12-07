@@ -530,7 +530,8 @@ export function layoutBlock(
   const breaker = new LineBreaker(measurer);
 
   // First-line indent: reduce first line's width so text wraps earlier.
-  const ownIndent = ownFirstLineIndent(node);
+  // A marker's block starts its first line where the marker leaves it: its own first-line indent placed the marker.
+  const ownIndent = marker ? 0 : ownFirstLineIndent(node);
   const markerOffset = marker?.offset ?? 0;
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>

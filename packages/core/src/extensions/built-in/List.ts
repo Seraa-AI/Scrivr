@@ -64,8 +64,10 @@ import type { DocxBlockTransform } from "../../exports/docx";
 interface ListItemDocxInfo {
   numId: number;
   ilvl: number;
-  /** Where its text sits, in px from the content edge, as drawn. */
+  /** Where its level puts its text, in px from the content edge. */
   textIndent: number;
+  /** How far before that its level hangs the number. */
+  hanging: number;
 }
 
 const LIST_ITEMS_KEY = "docx:listItems";
@@ -135,19 +137,22 @@ function withIndent(block: XmlNode, attributes: Record<string, string>): XmlNode
 
 /**
  * Numbers an item's first paragraph, indented as Word reads a numbered
- * paragraph: the item's own left and hanging in place of its level's, or the
- * paragraph's own left measured from the item's text. Anything else passes
- * through.
+ * paragraph: its left is the item's own in place of its level's, or the
+ * paragraph's own measured from the item's text; its first line is where the
+ * number sits, which the item's own hang and the paragraph's own first-line
+ * indent move. Anything else passes through.
  */
-function numbered(p: XmlNode, numId: number, ilvl: number, lead: PmNode, own: ItemIndent, at: number, ctx: DocxContext): XmlNode {
+function numbered(p: XmlNode, info: ListItemDocxInfo, lead: PmNode, own: ItemIndent, at: number): XmlNode {
   if (p.name !== "w:p") return p;
   const { left, right, firstLine } = textblockIndent(lead);
-  if (firstLine !== 0) ctx.report.changed(lead.type.name, "first-line indent of a numbered paragraph not written");
   const textLeft = left !== 0 ? at + left : own.left;
-  return withIndent(withProperty(p, "w:pPr", numPrOf(numId, ilvl), PPR_ORDER), {
+  const movesNumber = own.hanging !== undefined || firstLine !== 0;
+  const hanging = (own.hanging ?? info.hanging) - firstLine;
+  return withIndent(withProperty(p, "w:pPr", numPrOf(info.numId, info.ilvl), PPR_ORDER), {
     ...(textLeft !== undefined ? { "w:left": String(pxToTwips(textLeft)) } : {}),
     ...(right !== 0 ? { "w:right": String(pxToTwips(right)) } : {}),
-    ...(own.hanging !== undefined ? { "w:hanging": String(pxToTwips(own.hanging)) } : {}),
+    // 0 - x, not -x: a hang of 0 is a first line of 0, never -0.
+    ...(movesNumber ? (hanging > 0 ? { "w:hanging": String(pxToTwips(hanging)) } : { "w:firstLine": String(pxToTwips(0 - hanging)) }) : {}),
   });
 }
 
@@ -841,7 +846,12 @@ export const List = Extension.create({
         } else if (scope.listNumId !== null && scope.listLevel !== null && node.type.name === "listItem") {
           const numbered = resolved.get(pos);
           const ilvl = numbered?.level ?? itemLevel(node, scope.listLevel);
-          itemMap.set(node, { numId: scope.listNumId, ilvl, textIndent: numbered?.indent.left ?? listLevel(ilvl).textIndent });
+          itemMap.set(node, {
+            numId: scope.listNumId,
+            ilvl,
+            textIndent: numbered?.indent.left ?? listLevel(ilvl).textIndent,
+            hanging: numbered?.indent.hanging ?? LIST_MARKER_HANGING,
+          });
           inside = { ...scope, listNumId: null };
         }
         // A region of a composite (a table's cell) starts its lists over, as
@@ -867,7 +877,7 @@ export const List = Extension.create({
       const at = own.left ?? info.textIndent;
       return children.map((child, i) => {
         const block = i === 0
-          ? numbered(child, info.numId, info.ilvl, lead, own, at, ctx)
+          ? numbered(child, info, lead, own, at)
           : indentToItemText(child, at, ctx.textWidthTwips, placed);
         placed.add(block);
         return block;

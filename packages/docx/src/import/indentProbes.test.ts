@@ -115,3 +115,37 @@ describe("indents, written to Word", () => {
     expect([inds.get("a-more"), inds.get("b-more")]).toEqual(['<w:ind w:left="1080"/>', '<w:ind w:left="1440"/>']);
   });
 });
+
+describe("a document's default tab stop", () => {
+  it("is read from settings.xml (probe5: 500 twips), and Word's own when it sets none (probe4)", async () => {
+    const own = await importBytes(new Uint8Array(readFileSync(join(PROBES, "probe5.docx"))));
+    const none = await importBytes(new Uint8Array(readFileSync(join(PROBES, "probe4.docx"))));
+    expect([own.doc.attrs["defaultTabStop"], none.doc.attrs["defaultTabStop"]]).toEqual([500 / 15, null]);
+  });
+
+  it("is written back to settings.xml", async () => {
+    const editor = new ServerEditor({ extensions: fidelityExtensions(), content: { type: "doc", attrs: { defaultTabStop: 500 / 15 }, content: [{ type: "paragraph" }] } });
+    const settings = strFromU8(unzipSync(await exportDocxBytes(editor))["word/settings.xml"] ?? new Uint8Array());
+    expect(settings).toContain('<w:defaultTabStop w:val="500"/>');
+  });
+});
+
+describe("a numbered paragraph's first line, written to Word", () => {
+  type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[] };
+  const ind = async (item: Record<string, unknown>, lead: Record<string, unknown> = {}) => {
+    const content: Json[] = [{ type: "orderedList", content: [{ type: "listItem", attrs: item, content: [{ type: "paragraph", attrs: lead, content: [{ type: "text", text: "x" } as Json] }] }] }];
+    const editor = new ServerEditor({ extensions: fidelityExtensions(), content: { type: "doc", content } });
+    const xml = strFromU8(unzipSync(await exportDocxBytes(editor))["word/document.xml"] ?? new Uint8Array());
+    return /<w:ind [^>]*\/>/.exec(xml)?.[0] ?? "";
+  };
+
+  it("writes a number set in past its text as a first-line indent", async () => {
+    expect(await ind({ indent: { left: 96, hanging: -24 } })).toBe('<w:ind w:firstLine="360" w:left="1440"/>');
+  });
+
+  it("folds the paragraph's own first-line indent into where the number sits", async () => {
+    expect(await ind({}, { textIndent: 24 })).toBe('<w:ind w:firstLine="0"/>');
+    expect(await ind({ indent: { hanging: 30 } }, { textIndent: -6 })).toBe('<w:ind w:hanging="540"/>');
+  });
+});
+

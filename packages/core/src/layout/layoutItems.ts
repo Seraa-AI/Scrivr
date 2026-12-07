@@ -259,20 +259,22 @@ export function itemSpacing(
 
 /**
  * How far a marker pushes the block's first line of text: not at all unless
- * the marker reaches the text, and then to where the marker ends, as Word
- * does. A float that moves the line `lineStart` in moves the marker with it.
+ * the marker reaches the text, and then to the next of its tab stops past
+ * where it ends, as Word does, or to where it ends when it has none. A float
+ * that moves the line `lineStart` in moves the marker with it.
  */
 function markerFirstLineOffset(
   placement: MarkerPlacement,
   lines: readonly LayoutLine[],
   measurer: TextMeasurerLike,
-  ownIndent: number,
   lineStart: number,
 ): number {
   const face = markerFaceOf(lines);
-  const textStart = placement.indentLeft + lineStart + ownIndent;
+  const textStart = placement.indentLeft + lineStart;
   const markerEnd = markerStartOf(placement, lineStart) + placement.marker.width(face, measurer);
-  return Math.max(0, markerEnd - textStart);
+  if (markerEnd <= textStart) return 0;
+  const { tabStop } = placement.marker;
+  return (tabStop ? (Math.floor(markerEnd / tabStop) + 1) * tabStop : markerEnd) - textStart;
 }
 
 /**
@@ -291,7 +293,7 @@ export function measureWithMarker(
   if (!placement) return { block: layoutBlock(node, options) };
   const first = layoutBlock(node, { ...options, marker: {} });
   const offsetAt = (lineStart: number) =>
-    markerFirstLineOffset(placement, first.lines, options.measurer, ownFirstLineIndent(node), lineStart);
+    markerFirstLineOffset(placement, first.lines, options.measurer, lineStart);
   const offset = offsetAt(0);
   const markerLine: MarkerLine = { offsetAt, ...(offset > 0 ? { offset } : {}) };
   // A float beside the block can move its first line, and the push with it.

@@ -415,6 +415,8 @@ export interface DocxContext {
   settings: {
     /** Emit `<w:evenAndOddHeaders/>` so even and odd pages use distinct chrome. */
     enableEvenAndOddHeaders(): void;
+    /** Emit `<w:defaultTabStop>`: how far apart the default tab stops are, in px. */
+    setDefaultTabStop(px: number): void;
   };
 
   /** Collaborative cross-plugin storage. */
@@ -818,6 +820,11 @@ export interface DocxImportContext {
     titlePg: boolean;
     /** `<w:evenAndOddHeaders/>` in settings.xml — activates even-page slots. */
     evenAndOdd: boolean;
+  };
+  /** Document-wide settings from settings.xml. */
+  settings: {
+    /** `<w:defaultTabStop>` in px, or null where the document leaves Word's own. */
+    defaultTabStop: number | null;
   };
   /**
    * Resolve a header/footer relationship id to its OPC part, parse it, and
