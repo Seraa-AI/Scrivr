@@ -17,6 +17,7 @@
 import { WORD_PART_NAMESPACES } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
+import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "../import/documentId";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
 import type {
   DocxBuildState,
@@ -28,6 +29,10 @@ import type {
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const PKG_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
 const PKG_CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types";
+const CUSTOM_PROPERTIES_NS = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+const VT_NS = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+/** The format id every user-defined custom property carries, as Word writes it. */
+const USER_DEFINED_PROPERTIES = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
 
 const REL_TYPE = {
   officeDocument:
@@ -75,7 +80,7 @@ export function buildDocxPackage(
     declaration: true,
   });
   const settingsXml = serializeXml(buildSettingsRoot(state), { declaration: true });
-  const rootRelsXml = serializeXml(buildRootRelationships(), {
+  const rootRelsXml = serializeXml(buildRootRelationships(state.documentId !== undefined), {
     declaration: true,
   });
   const documentRelsXml = serializeXml(buildDocumentRelationships(state.rels), {
@@ -121,6 +126,13 @@ export function buildDocxPackage(
       ...mediaParts,
       ...extraParts,
       ...extraPartRels,
+      ...(state.documentId === undefined
+        ? []
+        : [{
+            path: CUSTOM_PROPERTIES_PART.path,
+            contentType: CUSTOM_PROPERTIES_PART.contentType,
+            data: serializeXml(buildCustomProperties(state.documentId), { declaration: true }),
+          }]),
     ],
   };
 }
@@ -318,13 +330,29 @@ function buildSettingsRoot(state: DocxBuildState): XmlNode {
   return xml("w:settings", { "xmlns:w": W_NS }, children);
 }
 
-function buildRootRelationships(): XmlNode {
+function buildRootRelationships(withCustomProperties: boolean): XmlNode {
   return xml("Relationships", { xmlns: PKG_REL_NS }, [
     xml("Relationship", {
       Id: "rIdDocument",
       Type: REL_TYPE.officeDocument,
       Target: "word/document.xml",
     }),
+    ...(withCustomProperties
+      ? [xml("Relationship", {
+          Id: "rIdCustomProperties",
+          Type: CUSTOM_PROPERTIES_PART.relationshipType,
+          Target: CUSTOM_PROPERTIES_PART.path,
+        })]
+      : []),
+  ]);
+}
+
+/** The document id as a text property; `pid` 2 is the first a user may define. */
+function buildCustomProperties(documentId: string): XmlNode {
+  return xml("Properties", { xmlns: CUSTOM_PROPERTIES_NS, "xmlns:vt": VT_NS }, [
+    xml("property", { fmtid: USER_DEFINED_PROPERTIES, pid: "2", name: DOCUMENT_ID_PROPERTY }, [
+      xml("vt:lpwstr", undefined, [documentId]),
+    ]),
   ]);
 }
 
@@ -403,6 +431,9 @@ function buildContentTypes(state: DocxBuildState): XmlNode {
   // Header/footer (and future) parts each need a content-type override.
   for (const part of state.parts) {
     overrides.push(xml("Override", { PartName: `/${part.path}`, ContentType: part.contentType }));
+  }
+  if (state.documentId !== undefined) {
+    overrides.push(xml("Override", { PartName: `/${CUSTOM_PROPERTIES_PART.path}`, ContentType: CUSTOM_PROPERTIES_PART.contentType }));
   }
 
   return xml("Types", { xmlns: PKG_CT_NS }, [...defaults, ...overrides]);
