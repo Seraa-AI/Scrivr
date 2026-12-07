@@ -178,3 +178,47 @@ describe("a hidden counter item, which only counts", () => {
     expect(lists(editor.getState().doc)).toEqual([["1. onetwo", " ", "3. three"]]);
   });
 });
+
+describe("changing how a sequence's numbers look", () => {
+  const upper = { levels: [{ format: "upperLetter", text: "(%1)", legal: false, start: 1 }] };
+
+  it("changes every list of the caret's sequence at once, so no list keeps the old look", () => {
+    const editor = editorWith(ol("s", decimal, li("x1")), p("between"), ol("s", decimal, li("y1")), ol("t", decimal, li("z1")));
+    editor.select(editor.posOf("y1"));
+    expect(editor.runCommand("setListNumbering", [upper])).toBe(true);
+    expect(lists(editor.getState().doc)).toEqual([["(A) x1"], ["(B) y1"], ["1. z1"]]);
+    const looks = editor.getState().doc.content.content.filter((node) => node.attrs["sequence"] === "s").map((node) => node.attrs["numbering"]);
+    expect(looks).toEqual([upper, upper]);
+  });
+
+  it("gives a list without a sequence one of its own", () => {
+    const editor = editorWith(ol(null, null, li("a")), p("between"), ol(null, null, li("b")));
+    editor.select(editor.posOf("b"));
+    editor.runCommand("setListNumbering", [upper]);
+    expect(lists(editor.getState().doc)).toEqual([["1. a"], ["(A) b"]]);
+  });
+
+  it("forgets the Word format a level was read from once the level changes, and keeps it where it does not", () => {
+    const fromWord = {
+      levels: [
+        { format: "decimal", text: "%1.", legal: false, start: 1, source: { format: "ordinal", text: "%1." } },
+        { format: "decimal", text: "%2.", legal: false, start: 1, source: { format: "cardinalText", text: "%2." } },
+      ],
+    };
+    const editor = editorWith(ol("s", fromWord, li("x")));
+    editor.select(editor.posOf("x"));
+    const first = fromWord.levels[0];
+    editor.runCommand("setListNumbering", [{ levels: [first, { ...fromWord.levels[1], format: "lowerRoman", text: "%2)" }] }]);
+    const numbering = editor.getState().doc.child(0).attrs["numbering"];
+    expect(numbering).toEqual({ levels: [first, { format: "lowerRoman", text: "%2)", legal: false, start: 1 }] });
+  });
+});
+
+describe("a numbering a caller passes", () => {
+  it("is refused when it is not one", () => {
+    const editor = editorWith(ol("s", decimal, li("x")));
+    editor.select(editor.posOf("x"));
+    expect(editor.runCommand("setListNumbering", ["1."])).toBe(false);
+    expect(editor.getState().doc.child(0).attrs["numbering"]).toEqual(decimal);
+  });
+});

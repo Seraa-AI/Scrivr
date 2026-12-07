@@ -17,12 +17,19 @@ import {
   nestedListLevel,
 } from "./listLevels";
 import { LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
-import { continueNumbering, keepSequencesApart, liftAtSequenceBoundary, restartNumbering } from "./listSequences";
+import {
+  continueNumbering,
+  keepSequencesApart,
+  liftAtSequenceBoundary,
+  restartNumbering,
+  setListNumbering,
+} from "./listSequences";
 import { joinPastHiddenCounter } from "./hiddenCounters";
 import {
   listNumberingOf,
   listSequenceOf,
   numberingAttrsFromDom,
+  numberingFrom,
   numberingDomAttrs,
   resolveListNumbering,
   restartAtOf,
@@ -444,6 +451,11 @@ export const List = Extension.create({
       sinkListItem: () => sinkListItem(listItem!),
       restartNumbering: () => restartNumbering,
       continueNumbering: () => continueNumbering,
+      // A definition read as far as it is well formed: a level that is not one is the built-in level.
+      setListNumbering: (numbering: unknown) => {
+        const definition = numberingFrom(numbering);
+        return definition ? setListNumbering(definition) : () => false;
+      },
     };
   },
 
@@ -741,6 +753,8 @@ declare module "@scrivr/core" {
       restartNumbering: () => ReturnType;
       /** Word's "Continue numbering": the caret's list counts on from the one before it that looks the same. */
       continueNumbering: () => ReturnType;
+      /** How the numbers of the caret's sequence look, on every list of the sequence. */
+      setListNumbering: (numbering: ListNumbering) => ReturnType;
     };
   }
 

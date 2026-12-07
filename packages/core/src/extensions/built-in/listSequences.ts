@@ -8,7 +8,14 @@ import { ReplaceStep } from "prosemirror-transform";
 import { liftListItem } from "prosemirror-schema-list";
 import { COLLAB_SYNC_META } from "./UniqueId";
 import { itemLevelOffset } from "./listLevels";
-import { listNumberingOf, listSequenceOf, resolveListNumbering, restartAtOf } from "./listNumbering";
+import {
+  listNumberingOf,
+  listSequenceOf,
+  resolveListNumbering,
+  restartAtOf,
+  type ListLevelNumbering,
+  type ListNumbering,
+} from "./listNumbering";
 
 const isOrderedList = (node: Node): boolean => node.type.name === "orderedList";
 
@@ -201,3 +208,49 @@ export const continueNumbering: Command = (state, dispatch) => {
   dispatch(tr.scrollIntoView());
   return true;
 };
+
+/** A level as a person changed it: the Word format it was read from goes once it differs from the level it was. */
+function withoutStaleSource(level: ListLevelNumbering | null, was: ListLevelNumbering | null): ListLevelNumbering | null {
+  if (!level?.source) return level;
+  const { source, ...drawn } = level;
+  const unchanged = was !== null && JSON.stringify({ ...was, source: undefined }) === JSON.stringify({ ...drawn, source: undefined });
+  return unchanged && was.source !== undefined ? { ...drawn, source } : drawn;
+}
+
+/**
+ * How the numbers of the caret's sequence look, set on every list of the
+ * sequence in one change, so none keeps the old look. A list without a
+ * sequence is given one of its own.
+ */
+export function setListNumbering(numbering: ListNumbering): Command {
+  return (state, dispatch) => {
+    const at = orderedItemAt(state.selection.$from);
+    if (!at) return false;
+    if (!dispatch) return true;
+    const was = listNumberingOf(at.list);
+    const next: ListNumbering = {
+      levels: numbering.levels.map((level, index) => withoutStaleSource(level, was?.levels[index] ?? null)),
+    };
+    const sequence = listSequenceOf(at.list);
+    const tr = state.tr;
+    if (sequence === null) {
+      const first = at.list.firstChild;
+      const ownLevel = (resolveListNumbering(state.doc).get(at.listPos + 1)?.level ?? 0) - (first ? itemLevelOffset(first) : 0);
+      tr.setNodeMarkup(at.listPos, undefined, {
+        ...at.list.attrs,
+        sequence: `list-${crypto.randomUUID()}`,
+        numberingLevel: ownLevel,
+        numbering: next,
+      });
+    } else {
+      state.doc.descendants((node, pos) => {
+        if (isOrderedList(node) && listSequenceOf(node) === sequence) {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, numbering: next });
+        }
+        return true;
+      });
+    }
+    dispatch(tr);
+    return true;
+  };
+}
