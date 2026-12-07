@@ -196,6 +196,12 @@ describe("applyRichDiffAsSuggestion — block attrs", () => {
     expect(ed.getState().doc.firstChild?.attrs).toMatchObject({ indent: 0, indentLeft: 0, indentRight: 24, textIndent: -24 });
   });
 
+  it("records nothing when the agent sends back the indent a block already draws at", () => {
+    const ed = editor(para("p", [{ type: "text", text: "x" }], { indent: 2 }));
+    expect(apply(ed, [{ nodeId: "p", attrs: { indentLeft: 48 } }]).applied).toBe(false);
+    expect(changes(ed)).toHaveLength(0);
+  });
+
   it("ignores the legacy step indent and an indent that is not a length", () => {
     const ed = editor(para("p", [{ type: "text", text: "x" }]));
     expect(apply(ed, [{ nodeId: "p", attrs: { indent: 3, indentLeft: Number.NaN } }]).applied).toBe(false);

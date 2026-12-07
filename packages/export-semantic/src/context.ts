@@ -1,4 +1,4 @@
-import { breakOf, describeInlineMark, stableStringify } from "@scrivr/core";
+import { breakOf, describeInlineMark, stableStringify, textblockIndent } from "@scrivr/core";
 import type {
   IBaseEditor,
   InlineMark,
@@ -51,7 +51,9 @@ function physicalColumns(table: PmNode): number {
 function describeAttrs(node: PmNode): Record<string, unknown> | undefined {
   const spec = node.type.spec.attrs;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(node.attrs)) {
+  // A saved step indent is read as the length it draws at, the one an agent writes back.
+  const attrs = "indentLeft" in node.attrs ? { ...node.attrs, indent: 0, indentLeft: textblockIndent(node).left } : node.attrs;
+  for (const [key, value] of Object.entries(attrs)) {
     if (NON_STYLING_ATTRS.has(key) || value === null || value === undefined) continue;
     const deflt = spec?.[key]?.default;
     if (value === deflt || JSON.stringify(value) === JSON.stringify(deflt)) continue;

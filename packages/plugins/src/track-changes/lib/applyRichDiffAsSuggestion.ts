@@ -34,6 +34,7 @@ import {
   sameMark,
   spansToFragment,
   stableStringify,
+  textblockIndent,
   type InlineMark,
   type InlineSpan,
 } from "@scrivr/core";
@@ -226,8 +227,11 @@ function applyAttrsChange(
 
   const typeAttrs = Object.keys(type.spec.attrs ?? {});
   const picked: Record<string, unknown> = { ...pickAgentAttrs(editAttrs), ...(level !== undefined && type.name === "heading" ? { level } : {}) };
-  // A left indent the agent sets is the whole of it: a text block's saved step indent would add to it.
-  if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) picked["indent"] = 0;
+  if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) {
+    // The left indent it already draws at is no change; any other replaces a saved step indent, which would add to it.
+    if (picked["indentLeft"] === textblockIndent(node).left) delete picked["indentLeft"];
+    else picked["indent"] = 0;
+  }
   const next = Object.fromEntries(typeAttrs.flatMap((key) =>
     key in picked ? [[key, picked[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
   if (type === node.type && typeAttrs.every((key) => next[key] === node.attrs[key])) return false;
