@@ -77,6 +77,17 @@ export interface ResolvedHeaderFooter {
   defaultMarginBottom: number;
   /** The band's block styles: the editor's, as every slot was measured with. */
   fontConfig: FontConfig;
+  /** The document's default tab stop, which applies in its headers and footers too. */
+  defaultTabStop: unknown;
+}
+
+/**
+ * A header or footer as part of its document, to be laid out: the
+ * document's default tab stop applies in it, as in Word, whether the band
+ * is measured or being edited.
+ */
+export function asPartOf(part: Node, defaultTabStop: unknown): Node {
+  return part.type.create({ ...part.attrs, defaultTabStop: defaultTabStop ?? null }, part.content, part.marks);
 }
 
 /** Narrows a ChromeContribution payload back to this contributor's own. */
@@ -114,9 +125,7 @@ function measureSlot(
   if (!def) return undefined;
 
   const schema = input.doc.type.schema;
-  const part = schema.nodeFromJSON(def.content);
-  // A header or footer is part of its document: the document's default tab stop applies in it, as in Word.
-  const miniDoc = part.type.create({ ...part.attrs, defaultTabStop: input.doc.attrs["defaultTabStop"] ?? null }, part.content, part.marks);
+  const miniDoc = asPartOf(schema.nodeFromJSON(def.content), input.doc.attrs["defaultTabStop"]);
 
   const arrange = (): DocumentLayout => runMiniPipeline(miniDoc, {
     pageConfig: input.pageConfig,
@@ -216,6 +225,7 @@ export function resolveChrome(
   const resolved: ResolvedHeaderFooter = {
     policy,
     fontConfig,
+    defaultTabStop: input.doc.attrs["defaultTabStop"],
     defaultMarginTop: input.pageConfig.margins.top,
     defaultMarginBottom: input.pageConfig.margins.bottom,
     slots: {
