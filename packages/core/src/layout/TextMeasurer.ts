@@ -1,5 +1,7 @@
 import { installCanvasFont } from "../fonts/canvasFonts";
 import type { FontResource } from "../fonts/types";
+import { readVerticalMetrics, type VerticalMetrics } from "../fonts/verticalMetrics";
+import { parseFont } from "./StyleResolver";
 /**
  * TextMeasurer — wraps canvas.measureText() with caching and font metric stability.
  *
@@ -26,6 +28,12 @@ export interface FontMetrics {
   descent: number;
   /** ascent + descent — height to allocate per line */
   lineHeight: number;
+  /**
+   * The font's line gap, from its own tables, when the measurer installed its
+   * bytes. Word's single line is ascent + descent + lineGap; without the
+   * tables only ascent + descent is known.
+   */
+  lineGap?: number;
   /**
    * Height of a lowercase "x" in this font — the CSS x-height.
    * Used for vertical-align: middle (centers the element on the x-height
@@ -128,13 +136,34 @@ export interface TextMeasurerOptions {
    * widths and font metrics come from Skia, not a fake.
    */
   context?: TextMeasureContext;
+  /**
+   * How a face's bytes reach the measurement backend, answering the name to
+   * measure it under. Defaults to installing a canvas `FontFace`; a backend
+   * without one (a server, a test) supplies its own.
+   */
+  install?: (resource: FontResource) => Promise<string>;
 }
 
 export class TextMeasurer implements TextMeasurerLike {
+  /**
+   * Installs a face and reads its vertical metrics from the same bytes, so a
+   * line in it can be measured as Word measures one: with its line gap.
+   */
   async installFont(resource: FontResource): Promise<string> {
-    return installCanvasFont(resource);
+    // The metrics are extra: bytes that cannot be read leave the face measured without its line gap.
+    const [family, metrics] = await Promise.all([this.install(resource), resource.bytes().then(readVerticalMetrics, () => null)]);
+    if (metrics) {
+      this.faces.set(family, metrics);
+      // A size measured before the bytes arrived was measured without them.
+      this.metricCache.clear();
+    }
+    return family;
   }
   private ctx: TextMeasureContext;
+  private install: (resource: FontResource) => Promise<string>;
+
+  /** Measured family → the vertical metrics of the face installed under it. */
+  private faces = new Map<string, VerticalMetrics>();
 
   /** font → text → width */
   private widthCache = new Map<string, Map<string, number>>();
@@ -153,8 +182,9 @@ export class TextMeasurer implements TextMeasurerLike {
   /** How much to multiply (ascent + descent) for final line height */
   private lineHeightMultiplier: number;
 
-  constructor({ lineHeightMultiplier = 1.2, context }: TextMeasurerOptions = {}) {
+  constructor({ lineHeightMultiplier = 1.2, context, install = installCanvasFont }: TextMeasurerOptions = {}) {
     this.lineHeightMultiplier = lineHeightMultiplier;
+    this.install = install;
     this.ctx = context ?? this.createContext();
   }
 
@@ -211,11 +241,15 @@ export class TextMeasurer implements TextMeasurerLike {
     const xMetrics = this.ctx.measureText("x");
     const xHeight = xMetrics.actualBoundingBoxAscent;
 
+    const { size, family } = parseFont(font);
+    const face = this.faces.get(family);
+    const px = Number.parseFloat(size);
     const metrics: FontMetrics = {
       ascent,
       descent,
       lineHeight: (ascent + descent) * this.lineHeightMultiplier,
       xHeight,
+      ...(face && Number.isFinite(px) ? { lineGap: face.lineGap * px } : {}),
     };
 
     this.metricCache.set(font, metrics);

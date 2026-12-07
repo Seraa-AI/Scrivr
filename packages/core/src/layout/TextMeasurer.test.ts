@@ -121,6 +121,46 @@ describe("TextMeasurer.getFontMetrics", () => {
   });
 });
 
+describe("TextMeasurer: a face's line gap, from the bytes it installs", () => {
+  /** A font holding only `head` (units per em) and `hhea` (ascender, descender, line gap). */
+  function fontBytes(unitsPerEm: number, ascender: number, descender: number, lineGap: number): ArrayBuffer {
+    const out = new DataView(new ArrayBuffer(12 + 32 + 54 + 36));
+    out.setUint32(0, 0x00010000);
+    out.setUint16(4, 2);
+    const tables: Array<[number, number, number]> = [[0x68656164, 44, 54], [0x68686561, 98, 36]];
+    tables.forEach(([tag, offset, length], i) => {
+      out.setUint32(12 + 16 * i, tag);
+      out.setUint32(12 + 16 * i + 8, offset);
+      out.setUint32(12 + 16 * i + 12, length);
+    });
+    out.setUint16(44 + 18, unitsPerEm);
+    out.setInt16(98 + 4, ascender);
+    out.setInt16(98 + 6, descender);
+    out.setInt16(98 + 8, lineGap);
+    return out.buffer;
+  }
+  const resource = (id: string) => ({ id, family: id, weight: 400, style: "normal" as const, bytes: async () => fontBytes(2048, 1854, -434, 67) });
+
+  it("is known for a face it installed, scaled to the size", async () => {
+    const m = new TextMeasurer({ context: createNapiCanvasContext(), install: async () => "InstalledFace" });
+    expect(await m.installFont(resource("arial"))).toBe("InstalledFace");
+    expect(m.getFontMetrics("22px InstalledFace").lineGap).toBeCloseTo((67 / 2048) * 22);
+    expect(m.getFontMetrics('bold 11px "InstalledFace"').lineGap).toBeCloseTo((67 / 2048) * 11);
+  });
+
+  it("is unknown for a face it has no bytes for", () => {
+    const { m } = makeRealMeasurer();
+    expect(m.getFontMetrics("14px serif").lineGap).toBeUndefined();
+  });
+
+  it("re-measures a face measured before its bytes arrived", async () => {
+    const m = new TextMeasurer({ context: createNapiCanvasContext(), install: async () => "LateFace" });
+    expect(m.getFontMetrics("12px LateFace").lineGap).toBeUndefined();
+    await m.installFont(resource("late"));
+    expect(m.getFontMetrics("12px LateFace").lineGap).toBeCloseTo((67 / 2048) * 12);
+  });
+});
+
 describe("TextMeasurer.measureRun", () => {
   it("returns totalWidth equal to measureWidth for the full string", () => {
     const { m } = makeRealMeasurer();
