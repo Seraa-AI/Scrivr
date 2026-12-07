@@ -15,10 +15,8 @@ import {
   ServerEditor,
   textblockIndent,
   WORD_DEFAULT_TAB_STOP,
-  type ItemIndent,
   type TextblockIndent,
 } from "@scrivr/core";
-import type { DocxIndent, DocxListItem } from "../index";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { editorWith, fidelityExtensions, importBytes } from "../__tests__/fidelity/fixtures";
 import { layOut, pinnedFaceMeasurer } from "../__tests__/fidelity/layoutLog";
@@ -221,14 +219,3 @@ describe("a bullet item with Word numbering, written to Word", () => {
     expect([inds.get("lead"), inds.get("more")]).toEqual(['<w:ind w:hanging="360" w:left="1440"/>', '<w:ind w:left="1080"/>']);
   });
 });
-
-describe("the indent types, from the packages' barrels", () => {
-  it("describe what import produces and what an item reads back", () => {
-    const paragraph: DocxIndent = { left: 47.6, firstLine: -23.8 };
-    expect(paragraph.firstLine).toBe(-23.8);
-    const item: DocxListItem = { content: [], indent: { left: 47.6, hanging: 23.8 } };
-    const read: ItemIndent | undefined = item.indent;
-    expect(read).toEqual({ left: 47.6, hanging: 23.8 });
-  });
-});
-

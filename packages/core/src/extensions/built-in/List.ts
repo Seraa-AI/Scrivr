@@ -763,7 +763,7 @@ export const List = Extension.create({
       for (const item of block.items) {
         const children = ctx.walkBlocks(item.content);
         if (children.length === 0) continue;
-        items.push(listItemType.create({ levelOffset: item.levelOffset ?? 0, ownIndent: item.indent ?? null }, children));
+        items.push(listItemType.create({ levelOffset: item.levelOffset ?? 0, ownIndent: item.ownIndent ?? null }, children));
       }
       const ordered = block.listType === "ordered";
       const attrs = {

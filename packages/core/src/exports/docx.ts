@@ -690,7 +690,7 @@ export interface DocxListItem {
   /** Levels deeper than its list, where Word's levels skip one. */
   levelOffset?: number;
   /** Where its paragraph's own indent puts its text and hangs its marker, in px, in place of its level's. */
-  indent?: ItemIndent;
+  ownIndent?: ItemIndent;
 }
 
 /** One reconstructed `<w:tc>`. Cell content is `DocxBlock[]` (cells hold block content). */

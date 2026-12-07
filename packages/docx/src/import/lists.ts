@@ -289,6 +289,6 @@ function itemOf(p: ListParagraph, levelOffset: number): DocxListItem {
   return {
     content: [{ type: "paragraph", attrs, content: p.content }],
     ...(levelOffset > 0 ? { levelOffset } : {}),
-    ...(own.left !== undefined || own.hanging !== undefined ? { indent: own } : {}),
+    ...(own.left !== undefined || own.hanging !== undefined ? { ownIndent: own } : {}),
   };
 }
