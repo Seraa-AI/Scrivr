@@ -292,8 +292,8 @@ export const Link = Extension.create({
 
   addImports() {
     // The mirror of `addExports`' wrapper: the parser turns `<w:hyperlink>`
-    // into a `hyperlink` mark carrying the relationship id, and the target
-    // itself lives in the part's rels. Without this the mark arrived with no
+    // into a `hyperlink` mark carrying the relationship id, whose target lives
+    // in the part's rels; a HYPERLINK field's mark carries its `target` itself. Without this the mark arrived with no
     // handler, so every link in an imported file became ordinary text.
     const handler: DocxMarkTransform = (mark, ctx) => {
       const attrs = mark.attrs ?? {};
@@ -304,10 +304,9 @@ export const Link = Extension.create({
       // them as `target#anchor`. Branch on the resolved target rather than on
       // `relId`, so a relationship that does not resolve falls through to the
       // anchor instead of losing that too.
-      // A HYPERLINK field names its target itself; a `w:hyperlink` names a relationship.
-      const named = attrs["target"];
-      const target =
-        typeof named === "string" ? named : typeof relId === "string" ? ctx.rels.resolveHyperlink(relId) : undefined;
+      const fieldTarget = attrs["target"];
+      const relTarget = typeof relId === "string" ? ctx.rels.resolveHyperlink(relId) : undefined;
+      const target = typeof fieldTarget === "string" ? fieldTarget : relTarget;
       const fragment =
         typeof anchor === "string" && anchor.length > 0 ? `#${anchor}` : "";
       const raw = target !== undefined ? `${target}${fragment}` : fragment;

@@ -63,12 +63,33 @@ describe("a complex field", () => {
   it("keeps the result Word last showed when nothing builds it, and says so", async () => {
     const { doc, report } = await imported(`<w:p>${text("see clause ")}${field(" REF _Ref1 \\h ", "4.2.1")}</w:p>`);
     expect(paragraphs(doc)).toContain("see clause 4.2.1");
-    expect(report.entries).toContainEqual(expect.objectContaining({ outcome: "changed", kind: "field", reason: '"REF" field kept as its last result' }));
+    expect(report.entries).toContainEqual({ outcome: "changed", kind: "field", reason: '"REF" field kept as its last result', owner: null, count: 1 });
     expect(report.entries).not.toContainEqual(expect.objectContaining({ outcome: "dropped", kind: "field" }));
   });
 
+  it("reports nothing of a kept field as dropped, though a handler looked at it and passed", async () => {
+    const bold = (inner: string) => `<w:r><w:rPr><w:b/></w:rPr>${inner}</w:r>`;
+    const body = bold('<w:fldChar w:fldCharType="begin"/>') + bold('<w:instrText xml:space="preserve"> REF _Ref1 </w:instrText>') +
+      bold('<w:fldChar w:fldCharType="separate"/>') + bold("<w:t>4.2.1</w:t>") + bold('<w:fldChar w:fldCharType="end"/>');
+    const { report } = await imported(`<w:p>${body}</w:p>`);
+    expect(report.entries.filter((entry) => entry.outcome === "dropped")).toEqual([]);
+  });
+
+  it("shows its last result in that result's own formatting, as Word does, not the formatting of the run that opens it", async () => {
+    const bold = (inner: string) => `<w:r><w:rPr><w:b/></w:rPr>${inner}</w:r>`;
+    const body = bold('<w:fldChar w:fldCharType="begin"/>') + bold('<w:instrText xml:space="preserve"> REF _Ref1 </w:instrText>') +
+      bold('<w:fldChar w:fldCharType="separate"/>') + text("plain") + bold('<w:fldChar w:fldCharType="end"/>');
+    const { doc } = await imported(`<w:p>${body}</w:p>`);
+    let marks: string[] = ["?"];
+    doc.descendants((node) => {
+      if (node.isText && node.text === "plain") marks = node.marks.map((mark) => mark.type.name);
+      return true;
+    });
+    expect(marks).toEqual([]);
+  });
+
   it("does not fail an import that must lose nothing: the field's text is kept", async () => {
-    const bytes = await docWithBody(`<w:p>${field(" REF _Ref1 \\h ", "4.2.1")}</w:p>`);
+    const bytes = await docWithBody(`<w:p><w:fldSimple w:instr=" REF _Ref1 \\h ">${text("4.2.1")}</w:fldSimple></w:p>`);
     const { doc } = await importDocx(new ServerEditor({ extensions: [StarterKit] }), bytes, { unsupported: "throw" });
     expect(paragraphs(doc)).toContain("4.2.1");
   });
@@ -95,12 +116,33 @@ describe("a complex field", () => {
     expect(paragraphs(doc)).toContain("first");
   });
 
-  it("keeps the text of a field that runs on past its paragraph", async () => {
-    const { doc } = await imported(
+  it("keeps the text of a field that runs on past its paragraph, and says so", async () => {
+    const { doc, report } = await imported(
       `<w:p>${char("begin")}${instr(" TOC \\o ")}${char("separate")}${text("1 Parties")}</w:p>` +
         `<w:p>${text("2 Sale")}${char("end")}</w:p>`,
     );
     expect(paragraphs(doc)).toEqual(expect.arrayContaining(["1 Parties", "2 Sale"]));
+    expect(report.entries).toContainEqual(expect.objectContaining({ outcome: "changed", kind: "field", reason: '"TOC" field kept as its last result' }));
+  });
+
+  it("reports what sits in a field's instruction that is not its instruction, as Word does not show it", async () => {
+    const { doc, report } = await imported(`<w:p>${char("begin")}${instr(" REF _Ref1 ")}${text("stray")}${char("separate")}${text("4.2.1")}${char("end")}</w:p>`);
+    expect(paragraphs(doc)).toContain("4.2.1");
+    expect(report.entries).toContainEqual(expect.objectContaining({ outcome: "dropped", kind: "text", reason: "inside a field's instruction" }));
+  });
+
+  it("reads a HYPERLINK switch written against its argument, and reports a link that names no target", async () => {
+    const linked = await imported(`<w:p>${field(' HYPERLINK \\l"_Toc1" ', "Parties")}</w:p>`);
+    let href: unknown;
+    linked.doc.descendants((node) => {
+      if (node.isText && node.text === "Parties") href = node.marks.find((mark) => mark.type.name === "link")?.attrs["href"];
+      return true;
+    });
+    expect(href).toBe("#_Toc1");
+
+    const unlinked = await imported(`<w:p>${field(" HYPERLINK ", "nowhere")}</w:p>`);
+    expect(paragraphs(unlinked.doc)).toContain("nowhere");
+    expect(unlinked.report.entries).toContainEqual(expect.objectContaining({ outcome: "dropped", kind: "hyperlink", reason: "a HYPERLINK field naming no target; its text is kept" }));
   });
 
   it("reads its markers and instruction, so none is listed as unread", async () => {

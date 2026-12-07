@@ -5,14 +5,15 @@
  * (`ctx.section`) and a part walker (`ctx.walkPart`) that reconstructs a
  * part's content through the same handlers as the body. This contribution
  * reads those, rebuilds a `HeaderFooterPolicy`, and stores it on the imported
- * doc's `headerFooter` attribute — so a document exported by Scrivr (or any
- * DOCX using the `<w:fldSimple>` field form) round-trips its chrome.
+ * doc's `headerFooter` attribute — so a document exported by Scrivr, or any
+ * DOCX whose page fields Word wrote, simple or complex, round-trips its chrome.
  */
 import type {
   DocxImportContext,
   DocxImports,
   DocxInlineTransform,
 } from "@scrivr/core";
+import { fieldKeyword } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import type {
   HeaderFooterContent,
@@ -35,7 +36,7 @@ const FIELD_TOKEN_NODES: Record<string, string> = {
  */
 const fieldInlineHandler: DocxInlineTransform = (inline, marks, ctx) => {
   if (inline.type !== "field") return null;
-  const keyword = inline.instr.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
+  const keyword = fieldKeyword(inline.instr);
   const nodeName = FIELD_TOKEN_NODES[keyword];
   if (!nodeName) return null;
   const type = ctx.schema.nodes[nodeName];

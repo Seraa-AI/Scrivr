@@ -93,7 +93,7 @@
         "outcome": "changed",
         "kind": "field",
         "reason": "\"FORMTEXT\" field kept as its last result",
-        "owner": "table",
+        "owner": null,
         "count": 8
       },
       {

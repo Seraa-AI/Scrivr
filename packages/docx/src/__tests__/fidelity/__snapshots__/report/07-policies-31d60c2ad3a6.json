@@ -19,7 +19,7 @@
       "field": {
         "kept": 0,
         "dropped": 0,
-        "changed": 1
+        "changed": 2
       },
       "hyperlink": {
         "kept": 12,
@@ -163,6 +163,13 @@
         "reason": "rounded to a whole pixel",
         "owner": "fontSize",
         "count": 20
+      },
+      {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"TOC\" field kept as its last result",
+        "owner": null,
+        "count": 1
       },
       {
         "outcome": "dropped",

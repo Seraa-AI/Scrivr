@@ -102,8 +102,8 @@
         "outcome": "changed",
         "kind": "field",
         "reason": "\"FORMTEXT\" field kept as its last result",
-        "owner": "table",
-        "count": 4
+        "owner": null,
+        "count": 5
       },
       {
         "outcome": "dropped",
@@ -111,13 +111,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 5
-      },
-      {
-        "outcome": "changed",
-        "kind": "field",
-        "reason": "\"FORMTEXT\" field kept as its last result",
-        "owner": "list",
-        "count": 1
       }
     ],
     "unread": [

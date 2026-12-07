@@ -9,7 +9,7 @@
       "field": {
         "kept": 0,
         "dropped": 0,
-        "changed": 8
+        "changed": 9
       },
       "i": {
         "kept": 5,
@@ -129,6 +129,13 @@
         "reason": "no handler",
         "owner": null,
         "count": 14
+      },
+      {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"TOC\" field kept as its last result",
+        "owner": null,
+        "count": 1
       },
       {
         "outcome": "dropped",

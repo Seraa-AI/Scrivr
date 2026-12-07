@@ -34,6 +34,7 @@ import type {
   DocxInline,
   DocxMark,
 } from "@scrivr/core";
+import { fieldKeyword } from "@scrivr/core";
 import {
   NOT_MINE,
   NO_HANDLER,
@@ -274,15 +275,11 @@ function transformInlines(
       }
     } else if (item.type === "sdt") {
       out.push(...transformControl(item, inherited, ctx, handlers, recorder));
+    } else if (item.type === "field" && item.result) {
+      out.push(...transformField(item, item.result, inherited, ctx, handlers, recorder));
     } else {
       const node = transformAtom(item, inherited, ctx, handlers, recorder);
       if (node) out.push(node);
-      else if (item.type === "field" && item.result) {
-        // What Word last showed stands in for a field nothing builds, as it does in Word until the field updates.
-        const keyword = item.instr.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
-        ctx.report.changed(item.type, `"${keyword}" field kept as its last result`);
-        out.push(...transformInlines(item.result, ctx, handlers, recorder, layer(inherited, item.marks)));
-      }
     }
   }
   return out;
@@ -339,8 +336,30 @@ function transformControl(
 }
 
 /**
+ * A field with a last result: built by its handler when one claims it, and
+ * otherwise shown as that result, in the result's own formatting, as Word
+ * shows it until the field updates. The converter, not the extension around
+ * it, keeps it, and says so.
+ */
+function transformField(
+  item: DocxInline & { type: "field" },
+  result: DocxInline[],
+  inherited: readonly DocxMark[],
+  ctx: DocxImportContext,
+  handlers: ResolvedImportHandlers,
+  recorder: DocxReportRecorder,
+): PmNode[] {
+  const node = entryOf(handlers.inlines, item.type) ? transformAtom(item, inherited, ctx, handlers, recorder, NOT_MINE) : null;
+  if (node) return [node];
+  recorder.fileUnder(null, () => ctx.report.changed(item.type, `"${fieldKeyword(item.instr)}" field kept as its last result`));
+  return transformInlines(result, ctx, handlers, recorder, inherited);
+}
+
+/**
  * An inline an extension builds — an image or a field. Its marks are counted
- * as they are built, so they go with it when it is not built.
+ * as they are built, so they go with it when it is not built. With
+ * `ifNothing` NOT_MINE, an atom its handler passes over is not lost: its
+ * caller shows something else in its place.
  */
 function transformAtom(
   item: DocxInline & { type: "image" | "field" },
@@ -348,17 +367,14 @@ function transformAtom(
   ctx: DocxImportContext,
   handlers: ResolvedImportHandlers,
   recorder: DocxReportRecorder,
+  ifNothing?: typeof NOT_MINE,
 ): PmNode | null {
   const marks = layer(inherited, item.marks);
-  // A field with a last result that nothing builds is not dropped: its caller
-  // lays out the result instead, and accounts for it there.
-  const keepsResult = item.type === "field" && item.result !== undefined;
   // A link over the atom is counted where it lands, not here: the atom only
   // records its outcome when it lands, and otherwise leaves it to the runs.
   const wrappers = marks.filter((mark) => WRAPPER_KINDS.has(mark.kind) && !mark.off);
   const formatting = marks.filter((mark) => !WRAPPER_KINDS.has(mark.kind));
   const handler = entryOf(handlers.inlines, item.type);
-  if (!handler && keepsResult) return null;
   if (!handler) {
     dropUnhandled(
       ctx,
@@ -399,14 +415,14 @@ function transformAtom(
           sources.push({ docx: mark, pm: wrapper });
         }
       }
-      return recorder.handle(owner, item.type, () => handler(item, pmMarks, ctx), built, keepsResult ? NOT_MINE : undefined);
+      return recorder.handle(owner, item.type, () => handler(item, pmMarks, ctx), built, ifNothing);
     },
-    (atom) => (atom ? null : { kind: item.type, owner }),
+    (atom) => (atom || ifNothing ? null : { kind: item.type, owner }),
   );
   if (node) builtInlines.set(node, { sources, atom: item.type });
   for (const mark of wrappers) {
     if (!node) {
-      if (!keepsResult) unlandedOf(recorder).push({ mark, atom: item.type });
+      if (!ifNothing) unlandedOf(recorder).push({ mark, atom: item.type });
     }
     else if (!countedWrappers.has(mark)) {
       countedWrappers.add(mark);

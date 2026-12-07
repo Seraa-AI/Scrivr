@@ -4,8 +4,9 @@
  * Stage 2's job.
  *
  * Design notes (carried over from a review pass):
- *   - Preserve semantic intent. Hyperlinks survive as `link` marks
- *     carrying `relId`/`anchor`; Stage 2's Link extension resolves to a URL.
+ *   - Preserve semantic intent. Hyperlinks survive as `hyperlink` marks
+ *     carrying `relId` (or a HYPERLINK field's `target`) and `anchor`; Stage
+ *     2's Link extension resolves them to a URL.
  *   - Degrade explicitly. When an anchored drawing has no recognized wrap
  *     element we default to `"square"` AND emit a diagnostic instead of
  *     silently picking.
@@ -40,7 +41,7 @@ import type {
   DocxTableCell,
   DocxTableRow,
 } from "@scrivr/core";
-import { emuToPx, twipsToPx } from "@scrivr/core";
+import { emuToPx, fieldArguments, twipsToPx } from "@scrivr/core";
 import { NO_PARSER } from "../report";
 
 /** Matches the bound the paste path applies in `@scrivr/core`. */
@@ -393,16 +394,15 @@ function parseParagraphProperties(el: OoxmlElement): DocxParagraphAttrs {
 }
 
 /**
- * What a paragraph holds: inline content, or a page break, which no inline
- * can hold — a paragraph splits around it, and a content control or a field,
- * which cannot split, keeps a line break in its place.
+ * Inline content or a page break. A paragraph splits at a page break; a
+ * content control or a field, which cannot split, keeps a line break there.
  */
 type ParagraphItem = DocxInline | { type: "pageBreak"; marks: DocxMark[] };
 
 /** What a run yields, with a complex field's markers, which `assembleFields` turns into fields. */
 type RunItem =
   | ParagraphItem
-  | { type: "fieldChar"; char: string; marks: DocxMark[] }
+  | { type: "fieldChar"; kind: "begin" | "separate" | "end"; marks: DocxMark[] }
   | { type: "instrText"; text: string; marks: DocxMark[] };
 
 function parseParagraphInlines(el: OoxmlElement, diag: ParserDiagnostics): RunItem[] {
@@ -416,7 +416,7 @@ function parseParagraphInlines(el: OoxmlElement, diag: ParserDiagnostics): RunIt
       // runs are what Word last showed for it.
       const instr = attr(child, "w:instr");
       const result = inlinesOnly(assembleFields(parseParagraphInlines(child, diag), diag), diag, "inside a field");
-      if (instr !== undefined) content.push(...fieldOf(instr, [], result));
+      if (instr !== undefined) content.push(...fieldInlines(instr, [], result, diag));
     } else if (child.name === "w:sdt") {
       content.push(parseInlineSdt(child, diag));
     } else if (child.name === "w:smartTag") {
@@ -477,17 +477,19 @@ function buildHyperlinkMark(hyperlink: OoxmlElement): DocxMark {
   return { kind: "hyperlink", attrs };
 }
 
+/** `inline` under `mark`, and a field's last result under it with it. */
 function addMark<T extends RunItem>(inline: T, mark: DocxMark): T {
-  return { ...inline, marks: [...inline.marks, mark] };
+  const marked = { ...inline, marks: [...inline.marks, mark] };
+  if (marked.type !== "field" || !marked.result) return marked;
+  return { ...marked, result: marked.result.map((item) => addMark(item, mark)) };
 }
 
 /** Inline content that cannot split, as a content control's or a field's: a page break inside it becomes a line break, reported. */
-function inlinesOnly(items: readonly RunItem[], diag: ParserDiagnostics, where: string): DocxInline[] {
-  return items.flatMap((item): DocxInline[] => {
-    if (item.type === "fieldChar" || item.type === "instrText") return [];
-    if (item.type !== "pageBreak") return [item];
+function inlinesOnly(items: readonly ParagraphItem[], diag: ParserDiagnostics, where: string): DocxInline[] {
+  return items.map((item): DocxInline => {
+    if (item.type !== "pageBreak") return item;
     diag.dropped("pageBreak", `${where}; a line break stands in`);
-    return [{ type: "hardBreak", marks: item.marks }];
+    return { type: "hardBreak", marks: item.marks };
   });
 }
 
@@ -499,12 +501,12 @@ interface OpenField {
 }
 
 /**
- * A paragraph's items with each complex field — the runs from its
- * `begin` marker to its `end` — made one field. A field nested in another's
+ * A paragraph's items with each complex field — the runs from its `begin`
+ * marker to its `end` — made one field. A field nested in another's
  * instruction gives that instruction the text it shows, as Word evaluates it.
  * A field still open where the paragraph ends (a table of contents running on
- * over many) leaves its result as the paragraph's text, and a stray marker is
- * nothing.
+ * over many) closes there, and the paragraphs after it keep their text. A
+ * stray marker is nothing.
  */
 function assembleFields(items: readonly RunItem[], diag: ParserDiagnostics): ParagraphItem[] {
   const out: ParagraphItem[] = [];
@@ -513,47 +515,48 @@ function assembleFields(items: readonly RunItem[], diag: ParserDiagnostics): Par
     const top = open[open.length - 1];
     if (!top) out.push(...placed);
     else if (top.result) top.result.push(...placed);
+    // Word reads all it holds before `separate` as its instruction, and shows none of it.
+    else for (const item of placed) diag.dropped(item.type, "inside a field's instruction");
+  };
+  const close = () => {
+    const field = open.pop();
+    if (!field) return;
+    const result = inlinesOnly(field.result ?? [], diag, "inside a field");
+    const parent = open[open.length - 1];
+    if (parent && !parent.result) parent.instr += textOf(result);
+    else place(...fieldInlines(field.instr, field.marks, result, diag));
   };
   for (const item of items) {
     const top = open[open.length - 1];
     if (item.type === "fieldChar") {
-      if (item.char === "begin") open.push({ instr: "", result: null, marks: item.marks });
-      else if (item.char === "separate" && top && !top.result) top.result = [];
-      else if (item.char === "end" && top) {
-        open.pop();
-        const parent = open[open.length - 1];
-        const result = inlinesOnly(top.result ?? [], diag, "inside a field");
-        if (parent && !parent.result) parent.instr += textOf(result);
-        else place(...fieldOf(top.instr, top.marks, result));
-      }
+      if (item.kind === "begin") open.push({ instr: "", result: null, marks: item.marks });
+      else if (item.kind === "separate" && top && !top.result) top.result = [];
+      else if (item.kind === "end") close();
     } else if (item.type === "instrText") {
       if (top && !top.result) top.instr += item.text;
     } else {
       place(item);
     }
   }
-  for (const unclosed of open) out.push(...(unclosed.result ?? []));
+  while (open.length > 0) close();
   return out;
 }
 
 const textOf = (items: readonly DocxInline[]): string => items.map((item) => (item.type === "text" ? item.text : "")).join("");
 
 /**
- * A field as the paragraph holds it. A HYPERLINK field is its result,
- * linked to the target it names, as a `w:hyperlink` would be.
+ * What a field puts in its paragraph: the field, or for a HYPERLINK field its
+ * result, linked to the target it names as a `w:hyperlink` would be.
  */
-function fieldOf(instr: string, marks: DocxMark[], result: DocxInline[]): DocxInline[] {
+function fieldInlines(instr: string, marks: DocxMark[], result: DocxInline[], diag: ParserDiagnostics): DocxInline[] {
   const args = fieldArguments(instr);
   if (args[0]?.toUpperCase() === "HYPERLINK") {
     const link = hyperlinkFieldMark(args.slice(1));
-    return link ? result.map((item) => addMark(item, link)) : result;
+    if (link) return result.map((item) => addMark(item, link));
+    diag.dropped("hyperlink", "a HYPERLINK field naming no target; its text is kept");
+    return result;
   }
   return [{ type: "field", instr, marks, ...(result.length > 0 ? { result } : {}) }];
-}
-
-/** A field instruction's words: a quoted argument is one, its quotes taken off. */
-function fieldArguments(instr: string): string[] {
-  return [...instr.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2] ?? "");
 }
 
 /** The link a HYPERLINK field's arguments name: its target, and `\l`'s place in it. */
@@ -636,7 +639,8 @@ function parseRun(el: OoxmlElement, diag: ParserDiagnostics): RunItem[] {
       if (image) out.push(image);
     } else if (child.name === "w:fldChar") {
       markRead(child);
-      out.push({ type: "fieldChar", char: attr(child, "w:fldCharType") ?? "", marks });
+      const kind = attr(child, "w:fldCharType");
+      if (kind === "begin" || kind === "separate" || kind === "end") out.push({ type: "fieldChar", kind, marks });
     } else if (child.name === "w:instrText") {
       markRead(child);
       out.push({ type: "instrText", text: readWordText(child), marks });
