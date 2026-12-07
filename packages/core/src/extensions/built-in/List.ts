@@ -17,6 +17,7 @@ import {
   nestedListLevel,
 } from "./listLevels";
 import { LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
+import { listNumberingOf, listSequenceOf, resolveListNumbering, restartAtOf, type ListNumbering } from "./listNumbering";
 import type { BlockAncestor, SlashCommandContribution, ToolbarItemSpec } from "../types";
 import { KeymapPriority } from "../types";
 import {
@@ -156,6 +157,31 @@ function docxLevels(kind: ListKind): DocxNumberingLevel[] {
     left: pxToTwips(listLevel(ilvl).textIndent),
     hanging: pxToTwips(LIST_MARKER_HANGING),
   }));
+}
+
+/**
+ * A sequence's levels as Word defines them: each as its numbering has it, in
+ * the Word format and text it was read from where Scrivr draws it
+ * approximately. A sequence without numbering has the built-in levels; a
+ * level its numbering does not define stays undefined, as it came.
+ */
+function docxSequenceLevels(numbering: ListNumbering | null): DocxNumberingLevel[] {
+  if (!numbering) return docxLevels("ordered");
+  return docxLevels("ordered").flatMap((builtIn) => {
+    const level = numbering.levels[builtIn.level];
+    if (!level) return [];
+    const indent = level.indent ?? { left: listLevel(builtIn.level).textIndent, hanging: LIST_MARKER_HANGING };
+    return [{
+      level: builtIn.level,
+      format: level.source?.format ?? level.format,
+      text: level.source?.text ?? level.text,
+      start: level.start,
+      ...(level.restart !== undefined ? { restart: level.restart } : {}),
+      ...(level.legal ? { legal: true } : {}),
+      left: pxToTwips(indent.left),
+      hanging: pxToTwips(indent.hanging),
+    }];
+  });
 }
 
 /**
@@ -480,15 +506,22 @@ export const List = Extension.create({
         if (children.length === 0) continue;
         items.push(listItemType.create(item.levelOffset ? { levelOffset: item.levelOffset } : null, children));
       }
+      const ordered = block.listType === "ordered";
       const attrs = {
-        ...(block.start !== undefined && block.listType === "ordered" ? { order: block.start } : {}),
+        ...(block.start !== undefined && ordered ? { order: block.start } : {}),
+        ...(block.numbering && ordered ? { numbering: block.numbering } : {}),
+        ...(block.sequence !== undefined && ordered ? { sequence: block.sequence } : {}),
+        ...(block.numberingLevel !== undefined && ordered ? { numberingLevel: block.numberingLevel } : {}),
+        ...(block.restartAt && ordered ? { restartAt: block.restartAt } : {}),
       };
-      // Each level is drawn in Word's built-in style for its depth; a list
-      // Word numbers otherwise there keeps its items but not its numbering.
+      // An ordered list draws its level as its numbering defines it, in the
+      // nearest format where Scrivr has no drawing for Word's; any other list
+      // in Word's built-in style for its depth.
       if (items.length > 0 && block.format !== undefined) {
-        const level = listLevel(block.level ?? 0);
-        const drawn = block.listType === "ordered" ? level.ordered.format : "bullet";
-        if (block.format !== drawn) ctx.report.changed(block.type, `"${block.format}" numbering drawn as ${drawn}`);
+        const own = block.numbering?.levels[block.level ?? 0];
+        const drawn = !ordered ? "bullet" : own ? own.format : listLevel(block.level ?? 0).ordered.format;
+        const counted = ordered && block.format === "none";
+        if (block.format !== drawn && !counted) ctx.report.changed(block.type, `"${block.format}" numbering drawn as ${drawn}`);
       }
       return items.length === 0 ? null : listType.create(attrs, items);
     };
@@ -525,23 +558,49 @@ export const List = Extension.create({
               ...(kind === "ordered" ? { start: listStart(list), level } : {}),
             }).numId;
 
+      // A list in a sequence takes the sequence's numbering, at the level the
+      // sequence counts each item at; one that restarts it, a numbering of its
+      // own over the same definition. Its definition is the first list's.
+      const doc = ctx.editor.getState().doc;
+      const resolved = resolveListNumbering(doc);
+      const definitions = new Map<string, ListNumbering | null>();
+      const sequencedNumId = (list: PmNode, sequence: string): number => {
+        if (!definitions.has(sequence)) definitions.set(sequence, listNumberingOf(list));
+        const restartAt = restartAtOf(list);
+        return ctx.numbering.getOrCreate({
+          type: "ordered",
+          levels: docxSequenceLevels(definitions.get(sequence) ?? null),
+          sequence,
+          ...(restartAt.size > 0 ? { instance: list, restartAt } : {}),
+        }).numId;
+      };
+
       // Where the walk is: the list it is in and that list's numbering (null
-      // outside any), the list's level, and its numId while its items come next.
-      type Scope = { parent: { kind: ListKind; numId: number } | null; listLevel: number | null; listNumId: number | null };
-      const walk = (node: PmNode, scope: Scope) => {
+      // outside any), the list's level, its numId while its items come next,
+      // and whether its items count in a sequence, which lists in them continue.
+      type Scope = {
+        parent: { kind: ListKind; numId: number } | null;
+        listLevel: number | null;
+        listNumId: number | null;
+        inSequence: boolean;
+      };
+      const walk = (node: PmNode, pos: number, scope: Scope) => {
         const kind = listKind(node);
         let inside: Scope = scope;
-        if (kind) {
-          const listLevel = nestedListLevel(scope.listLevel);
+        const firstItem = kind === "ordered" ? resolved.get(pos + 1) : undefined;
+        const listLevel = nestedListLevel(scope.listLevel);
+        if (firstItem && (listSequenceOf(node) !== null || scope.inSequence)) {
+          inside = { parent: null, listLevel, listNumId: sequencedNumId(node, firstItem.sequence), inSequence: true };
+        } else if (kind) {
           const numId = numIdFor(node, kind, scope.parent, Math.min(listLevel, LIST_LEVEL_COUNT - 1));
-          inside = { parent: { kind, numId }, listLevel, listNumId: numId };
+          inside = { parent: { kind, numId }, listLevel, listNumId: numId, inSequence: false };
         } else if (scope.listNumId !== null && scope.listLevel !== null && node.type.name === "listItem") {
-          itemMap.set(node, { numId: scope.listNumId, ilvl: itemLevel(node, scope.listLevel) });
+          itemMap.set(node, { numId: scope.listNumId, ilvl: resolved.get(pos)?.level ?? itemLevel(node, scope.listLevel) });
           inside = { ...scope, listNumId: null };
         }
-        node.forEach((child) => walk(child, inside));
+        node.forEach((child, offset) => walk(child, pos + 1 + offset, inside));
       };
-      walk(ctx.editor.getState().doc, { parent: null, listLevel: null, listNumId: null });
+      doc.forEach((child, offset) => walk(child, offset, { parent: null, listLevel: null, listNumId: null, inSequence: false }));
     };
 
     // bulletList / orderedList don't emit their own element — Word lists are

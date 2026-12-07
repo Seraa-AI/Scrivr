@@ -14,9 +14,20 @@
  * list's extension can say when it draws that level differently.
  */
 
+import type { ListLevelNumbering, ListNumbering } from "@scrivr/core";
+import { isOoxmlOn } from "./parser";
 import { parsePart, findChild, findChildren, attr, type OoxmlElement, type ReadTracker } from "./xml";
 
 export type ListType = "bullet" | "ordered";
+
+/** How a `w:num` numbers its paragraphs. */
+export interface NumDefinition {
+  /** Its `w:abstractNum`: every num on one abstractNum counts as one sequence. */
+  abstractNumId: string;
+  numbering: ListNumbering;
+  /** The levels its `lvlOverride`s restart, at its first paragraph. */
+  startOverrides: ReadonlyMap<number, number>;
+}
 
 export interface NumberingResolver {
   /** Word's numbering format at a level (`w:numFmt`), or undefined when the numbering names none. */
@@ -27,11 +38,57 @@ export interface NumberingResolver {
   defines(numId: number): boolean;
   /** The level whose `w:pStyle` names `styleId` — how Word ties a heading style to a level. */
   levelOfStyle(numId: number, styleId: string): number | undefined;
-  /** The first number of a level: the list's `startOverride`, else its definition's `w:start`, else 1. */
-  start(numId: number, ilvl: number): number;
+  /** How `numId` numbers its paragraphs, or undefined when the document does not define it. */
+  definition(numId: number): NumDefinition | undefined;
 }
 
-const NONE: NumberingResolver = { defines: () => false, format: () => undefined, levelOfStyle: () => undefined, resolve: () => "bullet", start: () => 1 };
+const NONE: NumberingResolver = {
+  defines: () => false,
+  format: () => undefined,
+  levelOfStyle: () => undefined,
+  resolve: () => "bullet",
+  definition: () => undefined,
+};
+
+/** Twentieths of a point, in px at 96 DPI. */
+const TWIPS_PER_PX = 15;
+
+/** Word's formats Scrivr draws as they are. */
+const DRAWN_FORMATS = new Set<string>(["decimal", "decimalZero", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"]);
+
+function isDrawnFormat(format: string): format is ListLevelNumbering["format"] {
+  return DRAWN_FORMATS.has(format);
+}
+
+/**
+ * One `w:lvl` as Scrivr numbers it. A missing `w:start` is 0, as Word reads
+ * it. A format Scrivr has no drawing for is drawn in decimal and kept as
+ * `source`; `none` draws nothing, as in Word.
+ */
+function readLevel(lvl: OoxmlElement): ListLevelNumbering {
+  const numFmt = findChild(lvl, "w:numFmt");
+  // A level that names no format is decimal (ECMA-376 §17.9.17).
+  const wordFormat = (numFmt && attr(numFmt, "w:val")) || "decimal";
+  const lvlText = findChild(lvl, "w:lvlText");
+  const wordText = (lvlText && attr(lvlText, "w:val")) ?? "";
+  const restart = intAttr(findChild(lvl, "w:lvlRestart"), "w:val");
+  const pPr = findChild(lvl, "w:pPr");
+  const ind = pPr && findChild(pPr, "w:ind");
+  const isLgl = findChild(lvl, "w:isLgl");
+  const left = intAttr(ind, "w:left") ?? intAttr(ind, "w:start");
+  const hanging = intAttr(ind, "w:hanging");
+  const format = isDrawnFormat(wordFormat) ? wordFormat : "decimal";
+  const text = wordFormat === "none" ? "" : wordText;
+  return {
+    format,
+    text,
+    legal: isLgl !== undefined && isOoxmlOn(attr(isLgl, "w:val")),
+    start: Math.max(intAttr(findChild(lvl, "w:start"), "w:val") ?? 0, 0),
+    ...(restart !== undefined && restart >= 0 ? { restart } : {}),
+    ...(left !== undefined ? { indent: { left: left / TWIPS_PER_PX, hanging: (hanging ?? 0) / TWIPS_PER_PX } } : {}),
+    ...(format !== wordFormat || text !== wordText ? { source: { format: wordFormat, text: wordText } } : {}),
+  };
+}
 
 /** A whole number in an attribute, or undefined. */
 function intAttr(el: OoxmlElement | undefined, name: string): number | undefined {
@@ -45,18 +102,17 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
   const root = parsePart(xml, "word/numbering.xml", tracker);
   if (!root || root.name !== "w:numbering") return NONE;
 
-  // abstractNumId → ilvl → w:start
-  const abstractStart = new Map<string, Map<number, number>>();
+  // abstractNumId → its levels, as Scrivr numbers them
+  const abstractLevels = new Map<string, (ListLevelNumbering | null)[]>();
   for (const aNum of findChildren(root, "w:abstractNum")) {
     const id = attr(aNum, "w:abstractNumId");
     if (!id) continue;
-    const starts = new Map<number, number>();
+    const levels: (ListLevelNumbering | null)[] = Array.from({ length: 9 }, () => null);
     for (const lvl of findChildren(aNum, "w:lvl")) {
       const ilvl = intAttr(lvl, "w:ilvl");
-      const start = intAttr(findChild(lvl, "w:start"), "w:val");
-      if (ilvl !== undefined && start !== undefined) starts.set(ilvl, start);
+      if (ilvl !== undefined && ilvl >= 0 && ilvl <= 8) levels[ilvl] = readLevel(lvl);
     }
-    abstractStart.set(id, starts);
+    abstractLevels.set(id, levels);
   }
 
   // numId → ilvl → startOverride
@@ -116,6 +172,12 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
   };
   return {
     defines: (numId) => numIdToAbstract.has(String(numId)),
+    definition(numId) {
+      const abstractNumId = numIdToAbstract.get(String(numId));
+      const levels = abstractNumId === undefined ? undefined : abstractLevels.get(abstractNumId);
+      if (abstractNumId === undefined || !levels) return undefined;
+      return { abstractNumId, numbering: { levels }, startOverrides: overrideStart.get(String(numId)) ?? new Map() };
+    },
     format,
     levelOfStyle(numId, styleId) {
       const abstractId = numIdToAbstract.get(String(numId));
@@ -125,16 +187,12 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
       const fmt = format(numId, ilvl);
       return fmt && isOrderedFmt(fmt) ? "ordered" : "bullet";
     },
-    start(numId, ilvl) {
-      const abstractId = numIdToAbstract.get(String(numId));
-      return overrideStart.get(String(numId))?.get(ilvl)
-        ?? (abstractId ? abstractStart.get(abstractId)?.get(ilvl) : undefined)
-        ?? 1;
-    },
   };
 }
 
+/** Formats Word counts in: every number format, and `none`, which counts and draws no number. */
 const ORDERED_FORMATS = new Set([
+  "none",
   "decimal",
   "decimalEnclosedCircle",
   "decimalEnclosedFullstop",

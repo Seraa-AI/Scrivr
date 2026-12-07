@@ -385,6 +385,10 @@ function parseParagraphProperties(el: OoxmlElement): DocxParagraphAttrs {
     if (numbering.numId !== undefined || numbering.ilvl !== undefined) attrs.numbering = numbering;
   }
 
+  const markProperties = findChild(pPr, "w:rPr");
+  const vanish = markProperties && findChild(markProperties, "w:vanish");
+  if (vanish && isOoxmlOn(attr(vanish, "w:val"))) attrs.hiddenMark = true;
+
   return attrs;
 }
 

@@ -214,7 +214,11 @@ export const Paragraph = Extension.create({
     const handler: DocxNodeHandler = (node, children, ctx) => {
       reportUnwrittenTextblockAttrs(node, ctx);
       const jc = alignToJc(node.attrs["align"]);
-      const lead = jc ? [xml("w:pPr", undefined, [xml("w:jc", { "w:val": jc })])] : [];
+      const properties = [
+        ...(jc ? [xml("w:jc", { "w:val": jc })] : []),
+        ...(node.attrs["hiddenMark"] === true ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
+      ];
+      const lead = properties.length > 0 ? [xml("w:pPr", undefined, properties)] : [];
       return xml("w:p", undefined, [...lead, ...children]);
     };
     const semanticHandler: SemanticNodeHandler = (node, ctx) => {
@@ -241,6 +245,10 @@ export const Paragraph = Extension.create({
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }
+      // Word hides an empty paragraph whose mark is hidden; one with text it
+      // joins to the next paragraph, which the editor does not, so it shows.
+      if (block.attrs.hiddenMark && content.length === 0) attrs.hiddenMark = true;
+      else if (block.attrs.hiddenMark) ctx.report.changed(block.type, "hidden paragraph mark shown: Word joins the paragraph to the next");
       return t.create(Object.keys(attrs).length > 0 ? attrs : null, content);
     };
     return { docx: { blocks: { paragraph: importer } } };

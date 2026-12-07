@@ -76,6 +76,13 @@ export { Indent, INDENT_STEP, TEXT_INDENT_STEP } from "./built-in/Indent";
 export { List } from "./built-in/List";
 // A list container from another extension declares List's wrapper to be drawn as a list.
 export { listWrap } from "./built-in/listLayout";
+// Every numbered item's marker as Word draws it, for whatever reads a document's numbers.
+export {
+  resolveListNumbering,
+  type ListLevelNumbering,
+  type ListNumbering,
+  type ResolvedListItem,
+} from "./built-in/listNumbering";
 export { Pagination } from "./built-in/Pagination";
 export { Image, prepareDocxImages, IMAGE_PLACEMENT_ATTRS } from "./built-in/Image";
 export { CodeBlock } from "./built-in/CodeBlock";

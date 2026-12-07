@@ -212,11 +212,11 @@
 {"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":138,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":164.8,"width":650,"height":31.2,"spaceBefore":0,"spaceAfter":10,"lines":["In order to ensu","presented in thi"]}
 {"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":206,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":232.8,"width":602,"height":62.4,"spaceBefore":0,"spaceAfter":4,"lines":["Basic Data Flow ","associated with ","should be record","explored. "]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":299.2,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["File Size: Recor"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":318.8,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["Proc contents sh"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":338.4,"width":602,"height":31.2,"spaceBefore":0,"spaceAfter":4,"lines":["Frequency tabula","being processed)"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":373.6,"width":602,"height":31.2,"spaceBefore":0,"spaceAfter":4,"lines":["Routine feed and","Code processor."]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":96,"y":232.8,"width":626,"height":62.4,"spaceBefore":0,"spaceAfter":4,"lines":["Basic Data Flow ","associated with ","should be record","explored. "]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":96,"y":299.2,"width":626,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["File Size: Recor"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":96,"y":318.8,"width":626,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["Proc contents sh"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":96,"y":338.4,"width":626,"height":31.2,"spaceBefore":0,"spaceAfter":4,"lines":["Frequency tabula","processed) for t"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":96,"y":373.6,"width":626,"height":31.2,"spaceBefore":0,"spaceAfter":4,"lines":["Routine feed and","processor."]}
 {"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":408.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":435.6,"width":602,"height":15.6,"spaceBefore":0,"spaceAfter":4,"lines":["Data Marts"]}
 {"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":455.2,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}

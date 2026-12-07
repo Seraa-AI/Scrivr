@@ -144,9 +144,21 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
         "outcome": "unread",
-        "count": 54
+        "count": 20
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
+        "outcome": "unread",
+        "count": 7
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -165,6 +177,12 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 6
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
+        "outcome": "unread",
+        "count": 45
       },
       {
         "part": "word/document.xml",
@@ -195,6 +213,24 @@
         "path": "w:document/w:body/w:p/w:r/w:instrText",
         "outcome": "examined",
         "count": 2
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rStyle",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:i",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:iCs",
+        "outcome": "unread",
+        "count": 1
       },
       {
         "part": "word/document.xml",
@@ -300,19 +336,7 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 117
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
-        "outcome": "unread",
-        "count": 117
-      },
-      {
-        "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
         "outcome": "unread",
         "count": 117
       },

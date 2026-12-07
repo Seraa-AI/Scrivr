@@ -102,7 +102,7 @@ function numberingLevelOf(list: Node): number {
 }
 
 /** The numbers a list restarts its sequence at, by level, before its first item. */
-function restartAtOf(list: Node): ReadonlyMap<number, number> {
+export function restartAtOf(list: Node): ReadonlyMap<number, number> {
   const restartAt: unknown = list.attrs["restartAt"];
   const out = new Map<number, number>();
   if (!Array.isArray(restartAt)) return out;
@@ -112,10 +112,10 @@ function restartAtOf(list: Node): ReadonlyMap<number, number> {
   return out;
 }
 
-/** An item that only counts: one empty paragraph whose mark is hidden. */
+/** An item that only counts: its paragraph is empty and its mark hidden. Lists nested in it still draw. */
 function isHiddenCounter(item: Node): boolean {
-  const only = item.firstChild;
-  return item.childCount === 1 && only !== null && only.attrs["hiddenMark"] === true && only.content.size === 0;
+  const first = item.firstChild;
+  return first !== null && first.attrs["hiddenMark"] === true && first.content.size === 0;
 }
 
 /** The built-in look of a level, numbered from 1, or from `start` at `startLevel`. */

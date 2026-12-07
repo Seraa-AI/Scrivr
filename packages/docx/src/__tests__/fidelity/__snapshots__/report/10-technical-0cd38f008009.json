@@ -29,7 +29,7 @@
       "list": {
         "kept": 16,
         "dropped": 0,
-        "changed": 12
+        "changed": 0
       },
       "pageBreak": {
         "kept": 3,
@@ -126,13 +126,6 @@
         "count": 20
       },
       {
-        "outcome": "changed",
-        "kind": "list",
-        "reason": "\"upperRoman\" numbering drawn as decimal",
-        "owner": "list",
-        "count": 12
-      },
-      {
         "outcome": "dropped",
         "kind": "bCs",
         "reason": "no handler",
@@ -150,9 +143,21 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
         "outcome": "unread",
         "count": 98
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
+        "outcome": "unread",
+        "count": 29
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
+        "outcome": "unread",
+        "count": 56
       },
       {
         "part": "word/document.xml",
@@ -171,6 +176,18 @@
         "path": "w:document/w:body/w:p/w:pPr/w:spacing",
         "outcome": "unread",
         "count": 17
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
+        "outcome": "unread",
+        "count": 95
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 51
       },
       {
         "part": "word/document.xml",
@@ -228,8 +245,26 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:rFonts",
         "outcome": "unread",
+        "count": 99
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
+        "outcome": "unread",
+        "count": 16
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:sz",
+        "outcome": "unread",
+        "count": 99
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
         "count": 99
       },
       {
@@ -264,6 +299,12 @@
       },
       {
         "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:kern",
+        "outcome": "ignored",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:ind",
         "outcome": "unread",
         "count": 52
@@ -277,6 +318,12 @@
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:trPr/w:trHeight",
+        "outcome": "unread",
+        "count": 14
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:color",
         "outcome": "unread",
         "count": 14
       },
@@ -306,9 +353,21 @@
       },
       {
         "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:bCs",
+        "outcome": "unread",
+        "count": 4
+      },
+      {
+        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:r/w:lastRenderedPageBreak",
         "outcome": "ignored",
         "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:smallCaps",
+        "outcome": "unread",
+        "count": 15
       },
       {
         "part": "word/document.xml",
@@ -354,21 +413,15 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 119
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
         "outcome": "unread",
         "count": 119
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
         "outcome": "unread",
-        "count": 119
+        "count": 92
       },
       {
         "part": "word/numbering.xml",

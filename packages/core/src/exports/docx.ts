@@ -12,6 +12,7 @@
 
 import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { IBaseEditor } from "../extensions/types";
+import type { ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
 
 // ── XML ─────────────────────────────────────────────────────────────────────
@@ -149,8 +150,15 @@ export interface DocxStyleSpec {
 
 export interface DocxNumberingLevel {
   level: number;
-  format: "bullet" | "decimal" | "lowerLetter" | "lowerRoman";
+  /** Word's `w:numFmt`: `bullet`, `decimal`, `upperRoman`, … */
+  format: string;
   text: string;
+  /** The level's first number. Defaults to 1. */
+  start?: number;
+  /** Word's `w:lvlRestart`: when the level starts over. Absent: after any shallower level. */
+  restart?: number;
+  /** Every number in `text` written in decimal (Word's `w:isLgl`). */
+  legal?: boolean;
   /** Left indent of the level's text, in twips. Defaults to half an inch per level. */
   left?: number;
   /** How far the number hangs before the text, in twips. Defaults to a quarter inch. */
@@ -337,6 +345,11 @@ export interface DocxContext {
      * lists restart in Word, over one shared definition; its count starts at
      * `start` (default 1), written as the `startOverride` of `level` (default
      * 0), the level its items sit at.
+     *
+     * With `sequence`, every list of that sequence counts as one: they share
+     * one definition (`w:abstractNum`), which no other sequence shares, since
+     * Word counts every list on one definition together. `restartAt` restarts
+     * the count, by level, where an `instance` starts.
      */
     getOrCreate(config: {
       type: "bullet" | "ordered" | "task";
@@ -344,6 +357,8 @@ export interface DocxContext {
       instance?: object;
       start?: number;
       level?: number;
+      sequence?: string;
+      restartAt?: ReadonlyMap<number, number>;
     }): { numId: number };
   };
 
@@ -641,6 +656,8 @@ export interface DocxParagraphAttrs {
   numbering?: { numId?: number; ilvl?: number };
   /** Word's `<w:pageBreakBefore/>` hint. */
   pageBreakBefore?: boolean;
+  /** Its paragraph mark is hidden (`<w:pPr><w:rPr><w:vanish/>`). */
+  hiddenMark?: boolean;
 }
 
 /**
@@ -690,6 +707,14 @@ export type DocxBlock =
       level?: number;
       /** Word's numbering format at that level (`w:numFmt`): `decimal`, `upperRoman`, `bullet`, … */
       format?: string;
+      /** An ordered list's numbering: how its numbers look, as its `w:abstractNum` defines them. */
+      numbering?: ListNumbering;
+      /** The sequence its items count in: one per `w:abstractNum`. */
+      sequence?: string;
+      /** The sequence level of the list's own items. */
+      numberingLevel?: number;
+      /** Where the list's first item restarts its sequence, by level (`w:startOverride`). */
+      restartAt?: (number | null)[];
     }
   | { type: "table"; grid: number[]; rows: DocxTableRow[] }
   | { type: "sdt"; tag: string | null; content: DocxBlock[] };

@@ -131,6 +131,12 @@ describe("numbering counts as Word counts", () => {
     expect(hidden).toHaveLength(1);
   });
 
+  it("hides the counter's own paragraph only: the items nested in it draw", () => {
+    const counter = schema.node("listItem", null, [paragraph("", { hiddenMark: true }), ordered(null, item("P5-a"), item("P5-b"))]);
+    const d = doc(ordered(sequenceOf("s", legal(3)), item("P5-head"), counter));
+    expect(labels(d)).toEqual(["1. P5-head", "", "2.1. P5-a", "2.2. P5-b"]);
+  });
+
   it("draws an item that holds text, its mark hidden or not: the model never hides content", () => {
     const withText = schema.node("listItem", null, [paragraph("kept", { hiddenMark: true })]);
     const d = doc(ordered(sequenceOf("s", legal(1)), item("a"), withText));
