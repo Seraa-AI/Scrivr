@@ -93,6 +93,11 @@ export interface DocxBuildState {
   parts: ExtraPart[];
   evenAndOddHeaders: boolean;
   diagnostics: DocxDiagnostic[];
+  /**
+   * The id the package carries as its `ScrivrDocumentId` custom property, so
+   * a returning file can be matched to its record. Absent, none is written.
+   */
+  documentId?: string;
 }
 
 export interface CreateContextResult {
