@@ -7,6 +7,7 @@ import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model"
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
+import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { isListType, listKind, type ListKind } from "../../model/lists";
 import {
   LIST_LEVEL_COUNT,
@@ -220,16 +221,32 @@ function writeSequencedList(state: MarkdownSerializerState, list: PmNode): boole
   const listPos = doc ? orderedListPosition(doc, list) : null;
   if (!doc || listPos === null || !listCountAt(doc, listPos)) return false;
   const resolved = resolveListNumbering(doc);
-  const shown: { item: PmNode; marker: string }[] = [];
-  list.forEach((item, offset) => {
-    const numbered = resolved.get(listPos + 1 + offset);
-    const kept = numbered?.hidden ? item.content.cut(item.firstChild?.nodeSize ?? 0) : item.content;
-    if (kept.size > 0) shown.push({ item: item.copy(kept), marker: numbered?.marker ?? "" });
-  });
-  const width = Math.max(0, ...shown.map(({ marker }) => marker.length));
-  state.renderList(list.copy(Fragment.from(shown.map(({ item }) => item))), " ".repeat(width + 1), (i) =>
-    (shown[i]?.marker ?? "").padEnd(width) + " ");
+  const { shown, offsets } = itemsShown(list);
+  const markers = offsets.map((offset) => resolved.get(listPos + 1 + offset)?.marker ?? "");
+  const width = Math.max(0, ...markers.map((marker) => marker.length));
+  state.renderList(shown, " ".repeat(width + 1), (i) => (markers[i] ?? "").padEnd(width) + " ");
   return true;
+}
+
+/**
+ * A list as a reader of an export sees it, as on the page: an item's hidden
+ * paragraph goes, and the item with it where it held nothing else. For each
+ * shown item, `places` is its index in the list, which still counts the hidden
+ * ones, and `offsets` where it starts in the list's content.
+ */
+function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: number[] } {
+  const items: PmNode[] = [];
+  const places: number[] = [];
+  const offsets: number[] = [];
+  list.forEach((item, offset, index) => {
+    const first = item.firstChild;
+    const kept = first && isHiddenParagraph(first) ? item.content.cut(first.nodeSize) : item.content;
+    if (kept.size === 0) return;
+    items.push(item.copy(kept));
+    places.push(index);
+    offsets.push(offset);
+  });
+  return { shown: list.copy(Fragment.from(items)), places, offsets };
 }
 
 /**
@@ -468,6 +485,8 @@ export const List = Extension.create({
         toDOM: (node) => {
           const attrs: Record<string, string> = {};
           if (node.attrs.nodeId) attrs["data-node-id"] = node.attrs.nodeId as string;
+          // An item that is only a hidden paragraph shows nothing elsewhere either.
+          if (node.childCount === 1 && node.firstChild && isHiddenParagraph(node.firstChild)) attrs["style"] = "display:none";
           return ["li", attrs, 0];
         },
         layout: { kind: "transparent", wrap: listItemWrap },
@@ -790,15 +809,16 @@ export const List = Extension.create({
     return {
       nodes: {
         bulletList(state, node) {
-          state.renderList(node, "  ", () => "- ");
+          state.renderList(itemsShown(node).shown, "  ", () => "- ");
         },
         orderedList(state, node) {
           if (writeSequencedList(state, node)) return;
           const start = listStart(node);
+          const { shown, places } = itemsShown(node);
           const maxW = String(start + node.childCount - 1).length;
           const pad = " ".repeat(maxW + 2);
-          state.renderList(node, pad, (i) => {
-            const n = String(start + i);
+          state.renderList(shown, pad, (i) => {
+            const n = String(start + (places[i] ?? i));
             return " ".repeat(maxW - n.length) + n + ". ";
           });
         },

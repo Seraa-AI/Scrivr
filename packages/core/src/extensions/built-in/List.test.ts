@@ -136,3 +136,22 @@ describe("lists in copied table cells", () => {
     }
   });
 });
+
+describe("a hidden paragraph in a list, written out", () => {
+  const item = (text: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  const hidden = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+  const editor = (type: string) => new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [{ type, content: [item("a"), hidden, item("c")] }] } });
+
+  it("is left out of markdown, bullets and numbers alike; a counter still counts", () => {
+    expect(editor("bulletList").getMarkdown().split("\n").filter(Boolean)).toEqual(["- a", "- c"]);
+    expect(editor("orderedList").getMarkdown().split("\n").filter(Boolean)).toEqual(["1. a", "3. c"]);
+  });
+
+  it("is hidden in copied HTML, where Scrivr still reads it", () => {
+    const e = editor("bulletList");
+    const list = e.getState().doc.child(0);
+    const dom = DOMSerializer.fromSchema(e.getState().schema).serializeNode(list);
+    const items = dom instanceof HTMLElement ? [...dom.querySelectorAll("li")].map((li) => li.style.display) : [];
+    expect(items).toEqual(["", "none", ""]);
+  });
+});
