@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { TextSelection } from "prosemirror-state";
+import type { Node } from "prosemirror-model";
+import { ServerEditor } from "../../ServerEditor";
+import { StarterKit } from "../StarterKit";
+import { resolveListNumbering } from "./listNumbering";
+
+/**
+ * Editing keeps lists that count apart, apart: two lists of different
+ * sequences never merge, whatever path would join them.
+ */
+
+type Json = Record<string, unknown>;
+const p = (text: string): Json => ({ type: "paragraph", content: text ? [{ type: "text", text }] : [] });
+const li = (text: string): Json => ({ type: "listItem", content: [p(text)] });
+const roman = { levels: [{ format: "lowerRoman", text: "%1.", legal: false, start: 1 }] };
+const decimal = { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1 }] };
+const ol = (sequence: string | null, numbering: unknown, ...items: Json[]): Json =>
+  ({ type: "orderedList", attrs: sequence ? { sequence, numbering, numberingLevel: 0 } : {}, content: items });
+
+/** A server editor that can press the editor's own key bindings. */
+class KeyEditor extends ServerEditor {
+  press(name: string): boolean {
+    const command = this.manager.buildKeymap()[name];
+    if (!command) throw new Error(`no binding for ${name}`);
+    return command(this.getState(), (tr) => this.applyTransaction(tr));
+  }
+
+  /** Where `text` is: `at` characters into the first textblock holding it. */
+  posOf(text: string, at = 0): number {
+    let found = -1;
+    this.getState().doc.descendants((node, pos) => {
+      if (found < 0 && node.isTextblock && node.textContent === text) found = pos + 1 + at;
+      return found < 0;
+    });
+    if (found < 0) throw new Error(`no "${text}"`);
+    return found;
+  }
+
+  select(from: number, to = from): void {
+    const { doc } = this.getState();
+    this.applyTransaction(this.getState().tr.setSelection(TextSelection.create(doc, from, to)));
+  }
+}
+
+const editorWith = (...content: Json[]) => new KeyEditor({ extensions: [StarterKit], content: { type: "doc", content } });
+
+/** Each ordered list, as its items' text and markers. */
+function lists(doc: Node): string[][] {
+  const resolved = resolveListNumbering(doc);
+  const out: string[][] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "orderedList") return true;
+    const items: string[] = [];
+    node.forEach((item, offset) => items.push(`${resolved.get(pos + 1 + offset)?.marker} ${item.textContent}`));
+    out.push(items);
+    return false;
+  });
+  return out;
+}
+
+describe("two lists that count apart stay apart", () => {
+  it("Backspace at the start of the second takes its first item out of the list instead of joining them", () => {
+    const editor = editorWith(ol("a", roman, li("i1"), li("i2")), ol("b", decimal, li("d1"), li("d2")));
+    editor.select(editor.posOf("d1"));
+    expect(editor.press("Backspace")).toBe(true);
+    const doc = editor.getState().doc;
+    expect(doc.content.content.slice(0, 3).map((node) => node.type.name)).toEqual(["orderedList", "paragraph", "orderedList"]);
+    expect(lists(doc)).toEqual([["i. i1", "ii. i2"], ["1. d2"]]);
+  });
+
+  it("deleting from one into the other joins the text, and the rest of the second keeps its own count", () => {
+    const editor = editorWith(ol("a", roman, li("i1"), li("i2")), ol("b", decimal, li("d1"), li("d2"), li("d3")));
+    editor.select(editor.posOf("i2", 1), editor.posOf("d1", 1));
+    expect(editor.press("Backspace")).toBe(true);
+    expect(lists(editor.getState().doc)).toEqual([["i. i1", "ii. i1"], ["1. d2", "2. d3"]]);
+  });
+
+  it("Delete at the end of the first leaves both lists whole", () => {
+    const editor = editorWith(ol("a", roman, li("i1")), ol("b", decimal, li("d1")));
+    editor.select(editor.posOf("i1", 2));
+    editor.press("Delete");
+    expect(lists(editor.getState().doc)).toEqual([["i. i1"], ["1. d1"]]);
+  });
+
+  it("joins two lists of one sequence, as before", () => {
+    const editor = editorWith(ol("a", decimal, li("x1")), ol("a", decimal, li("x2")));
+    editor.select(editor.posOf("x2"));
+    editor.press("Backspace");
+    expect(lists(editor.getState().doc)).toEqual([["1. x1", "2. x2"]]);
+  });
+
+  it("joins two lists without a sequence, as before", () => {
+    const editor = editorWith(ol(null, null, li("x1")), ol(null, null, li("x2")));
+    editor.select(editor.posOf("x1", 2), editor.posOf("x2", 1));
+    editor.press("Backspace");
+    expect(lists(editor.getState().doc)).toEqual([["1. x12"]]);
+  });
+});
+
+const legal = {
+  levels: [
+    { format: "decimal", text: "%1.", legal: false, start: 1 },
+    { format: "decimal", text: "%1.%2", legal: false, start: 1 },
+  ],
+};
+const at = (levelOffset: number, text: string): Json => ({ type: "listItem", attrs: { levelOffset }, content: [p(text)] });
+
+describe("restarting and continuing a numbering, as Word does", () => {
+  it("restarts the count at the caret's item, keeping the levels above it", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), at(1, "a"), at(1, "b"), at(1, "c")));
+    editor.select(editor.posOf("b"));
+    expect(editor.runCommand("restartNumbering")).toBe(true);
+    expect(lists(editor.getState().doc)).toEqual([["1. one", "1.1 a"], ["1.1 b", "1.2 c"]]);
+  });
+
+  it("restarts a list later in the sequence too, which then counts on from the restart", () => {
+    const editor = editorWith(ol("s", decimal, li("x1"), li("x2")), p("between"), ol("s", decimal, li("y1")), ol("s", decimal, li("z1")));
+    editor.select(editor.posOf("y1"));
+    editor.runCommand("restartNumbering");
+    expect(lists(editor.getState().doc)).toEqual([["1. x1", "2. x2"], ["1. y1"], ["2. z1"]]);
+  });
+
+  it("restarts a list without a sequence at 1", () => {
+    const editor = editorWith(ol(null, null, li("a"), li("b")));
+    editor.select(editor.posOf("b"));
+    editor.runCommand("restartNumbering");
+    expect(lists(editor.getState().doc)).toEqual([["1. a"], ["1. b"]]);
+  });
+
+  it("continues the numbering of the list before it that looks the same", () => {
+    const editor = editorWith(ol("a", decimal, li("x1"), li("x2")), p("between"), ol("b", decimal, li("y1")));
+    editor.select(editor.posOf("y1"));
+    expect(editor.runCommand("continueNumbering")).toBe(true);
+    expect(lists(editor.getState().doc)).toEqual([["1. x1", "2. x2"], ["3. y1"]]);
+  });
+
+  it("continues a restarted list by undoing its restart", () => {
+    const editor = editorWith(ol("s", decimal, li("x1")), p("between"), ol("s", decimal, li("y1")));
+    editor.select(editor.posOf("y1"));
+    editor.runCommand("restartNumbering");
+    editor.runCommand("continueNumbering");
+    expect(lists(editor.getState().doc)).toEqual([["1. x1"], ["2. y1"]]);
+  });
+
+  it("continues a list without a sequence from the one before it", () => {
+    const editor = editorWith(ol(null, null, li("a"), li("b")), p("between"), ol(null, null, li("c")));
+    editor.select(editor.posOf("c"));
+    editor.runCommand("continueNumbering");
+    expect(lists(editor.getState().doc)).toEqual([["1. a", "2. b"], ["3. c"]]);
+  });
+
+  it("has nothing to continue where no list before it looks the same", () => {
+    const editor = editorWith(ol("a", roman, li("x1")), p("between"), ol("b", decimal, li("y1")));
+    editor.select(editor.posOf("y1"));
+    expect(editor.runCommand("continueNumbering")).toBe(false);
+  });
+});

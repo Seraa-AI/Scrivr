@@ -17,7 +17,16 @@ import {
   nestedListLevel,
 } from "./listLevels";
 import { LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
-import { listNumberingOf, listSequenceOf, resolveListNumbering, restartAtOf, type ListNumbering } from "./listNumbering";
+import { continueNumbering, keepSequencesApart, liftAtSequenceBoundary, restartNumbering } from "./listSequences";
+import {
+  listNumberingOf,
+  listSequenceOf,
+  numberingAttrsFromDom,
+  numberingDomAttrs,
+  resolveListNumbering,
+  restartAtOf,
+  type ListNumbering,
+} from "./listNumbering";
 import type { BlockAncestor, SlashCommandContribution, ToolbarItemSpec } from "../types";
 import { KeymapPriority } from "../types";
 import {
@@ -363,10 +372,11 @@ export const List = Extension.create({
             tag: "ol",
             getAttrs: (dom) => ({
               order: (dom as HTMLOListElement).start ?? 1,
+              ...numberingAttrsFromDom(dom),
             }),
           },
         ],
-        toDOM: (node) => ["ol", { start: listStart(node) }, 0],
+        toDOM: (node) => ["ol", { start: listStart(node), ...numberingDomAttrs(node) }, 0],
         layout: { kind: "transparent", wrap: listWrap },
       },
       listItem: {
@@ -397,6 +407,11 @@ export const List = Extension.create({
     };
   },
 
+  addProseMirrorPlugins() {
+    const { orderedList } = this.schema.nodes;
+    return orderedList ? [keepSequencesApart(orderedList)] : [];
+  },
+
   addKeymap() {
     const { bulletList, orderedList, listItem } = this.schema.nodes;
     return {
@@ -406,7 +421,7 @@ export const List = Extension.create({
       Enter: chainCommands(liftEmptyBlock, splitListItem(listItem!), splitBlockInheritAttrs),
       Tab: deeperListItem,
       "Shift-Tab": shallowerListItem(listItem!),
-      Backspace: chainCommands(outdentAtItemStart(listItem!), joinOntoListAbove),
+      Backspace: chainCommands(outdentAtItemStart(listItem!), liftAtSequenceBoundary(listItem!), joinOntoListAbove),
       // Mod-Shift-8: toggle bullet list (⌘⇧8 = • on most keyboards)
       "Mod-Shift-8": makeToggleList(bulletList!, listItem!),
       // Mod-Shift-9: toggle ordered list (⌘⇧9 = ( )
@@ -421,6 +436,8 @@ export const List = Extension.create({
       toggleOrderedList: () => makeToggleList(orderedList!, listItem!),
       liftListItem: () => liftListItem(listItem!),
       sinkListItem: () => sinkListItem(listItem!),
+      restartNumbering: () => restartNumbering,
+      continueNumbering: () => continueNumbering,
     };
   },
 
@@ -714,6 +731,10 @@ declare module "@scrivr/core" {
       liftListItem: () => ReturnType;
       /** Sink a list item into a nested list. */
       sinkListItem: () => ReturnType;
+      /** Word's "Restart at 1": the count starts over at the caret's item. */
+      restartNumbering: () => ReturnType;
+      /** Word's "Continue numbering": the caret's list counts on from the one before it that looks the same. */
+      continueNumbering: () => ReturnType;
     };
   }
 

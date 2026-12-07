@@ -61,11 +61,13 @@ export interface ResolvedListItem {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isLength = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+/** Word caps a level's text at 255 characters; a longer one is not a level. */
+const MAX_LEVEL_TEXT = 255;
 
 function levelNumberingOf(value: unknown): ListLevelNumbering | null {
   if (!isRecord(value)) return null;
   const { format, text, legal, start, restart, indent, source } = value;
-  if (!isNumberFormat(format) || typeof text !== "string" || !isCount(start)) return null;
+  if (!isNumberFormat(format) || typeof text !== "string" || text.length > MAX_LEVEL_TEXT || !isCount(start)) return null;
   return {
     format,
     text,
@@ -83,7 +85,11 @@ function levelNumberingOf(value: unknown): ListLevelNumbering | null {
 
 /** A list's numbering definition, or null where it has none or it is malformed. */
 export function listNumberingOf(list: Node): ListNumbering | null {
-  const numbering: unknown = list.attrs["numbering"];
+  return numberingFrom(list.attrs["numbering"]);
+}
+
+/** A numbering definition as far as `numbering` is one: a malformed level is null, and anything else no definition. */
+export function numberingFrom(numbering: unknown): ListNumbering | null {
   if (!isRecord(numbering) || !Array.isArray(numbering["levels"])) return null;
   const levels: unknown[] = numbering["levels"];
   return { levels: levels.slice(0, LIST_LEVEL_COUNT).map(levelNumberingOf) };
@@ -103,13 +109,61 @@ function numberingLevelOf(list: Node): number {
 
 /** The numbers a list restarts its sequence at, by level, before its first item. */
 export function restartAtOf(list: Node): ReadonlyMap<number, number> {
-  const restartAt: unknown = list.attrs["restartAt"];
+  return restartsFrom(list.attrs["restartAt"]);
+}
+
+/** Restarts by level as far as `restartAt` holds them. */
+function restartsFrom(restartAt: unknown): ReadonlyMap<number, number> {
   const out = new Map<number, number>();
   if (!Array.isArray(restartAt)) return out;
   restartAt.slice(0, LIST_LEVEL_COUNT).forEach((value: unknown, level) => {
     if (isCount(value)) out.set(level, boundedStart(value));
   });
   return out;
+}
+
+/** Restarts by level, as the list attribute holds them: null where a level has none. */
+function restartArray(restarts: ReadonlyMap<number, number>): (number | null)[] | null {
+  if (restarts.size === 0) return null;
+  return Array.from({ length: Math.max(...restarts.keys()) + 1 }, (_, level) => restarts.get(level) ?? null);
+}
+
+/** A sequence id longer than this is not one Scrivr minted. */
+const MAX_SEQUENCE_LENGTH = 128;
+
+/** How an `<ol>` carries its numbering through the clipboard. */
+export function numberingDomAttrs(list: Node): Record<string, string> {
+  const sequence = listSequenceOf(list);
+  const numbering = listNumberingOf(list);
+  const restarts = restartArray(restartAtOf(list));
+  const level: unknown = list.attrs["numberingLevel"];
+  return {
+    ...(sequence !== null ? { "data-sequence": sequence } : {}),
+    ...(numbering ? { "data-numbering": JSON.stringify(numbering) } : {}),
+    ...(isCount(level) ? { "data-numbering-level": String(level) } : {}),
+    ...(restarts ? { "data-restart-at": JSON.stringify(restarts) } : {}),
+  };
+}
+
+/** An `<ol>`'s numbering, as far as what a page wrote is well formed. */
+export function numberingAttrsFromDom(el: HTMLElement): Record<string, unknown> {
+  const json = (name: string): unknown => {
+    const raw = el.getAttribute(name);
+    if (raw === null) return undefined;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  };
+  const sequence = el.getAttribute("data-sequence");
+  const level = Number(el.getAttribute("data-numbering-level") ?? NaN);
+  return {
+    sequence: sequence && sequence.length <= MAX_SEQUENCE_LENGTH ? sequence : null,
+    numbering: numberingFrom(json("data-numbering")),
+    numberingLevel: isCount(level) ? Math.min(level, LIST_LEVEL_COUNT - 1) : null,
+    restartAt: restartArray(restartsFrom(json("data-restart-at"))),
+  };
 }
 
 /** An item that only counts: its paragraph is empty and its mark hidden. Lists nested in it still draw. */

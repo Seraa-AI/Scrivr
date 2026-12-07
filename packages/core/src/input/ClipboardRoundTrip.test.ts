@@ -164,6 +164,28 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
     expect(pastedList.childCount).toBe(2);
     expect(pastedList.textContent).toBe("onetwo");
   });
+
+  it("keeps a numbered list's numbering and sequence, so a copy continues its count, as Word does", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const numbering = { levels: [{ format: "upperRoman", text: "Art. %1", legal: false, start: 1 }] };
+    const attrs = { sequence: "s1", numbering, numberingLevel: 0, restartAt: [3] };
+    const counter = schema.node("listItem", null, [para(schema, "", { hiddenMark: true })]);
+    const list = schema.node("orderedList", attrs, [schema.node("listItem", null, [para(schema, "one")]), counter]);
+    const source = select(stateWith(schema, plugins, [list, para(schema, "")]), 0, list.nodeSize + 2);
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), copy(source, schema));
+
+    const pasted = doc.child(0);
+    expect(pasted.attrs).toMatchObject(attrs);
+    expect(pasted.child(1).child(0).attrs["hiddenMark"]).toBe(true);
+  });
+
+  it("reads a numbering a page writes only as far as it is well formed", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const html = `<ol data-sequence="s" data-numbering='{"levels":[{"format":"klingon","text":"%1"},{"format":"decimal","text":"${"%2".repeat(200)}","start":-4}]}'><li><p>x</p></li></ol>`;
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const levels: unknown = doc.child(0).attrs["numbering"];
+    expect(levels).toEqual({ levels: [null, null] });
+  });
 });
 
 // ── External HTML: openness derived from the pasted shape ─────────────────────

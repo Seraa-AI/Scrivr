@@ -166,7 +166,7 @@ export const Paragraph = Extension.create({
           dataTracked: { default: [] },
         },
         parseDOM: [
-          { tag: "p", getAttrs: blockStyleAttrs },
+          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") }) },
           // A div of inline content is a paragraph; a div holding blocks is a
           // container, and an empty one a spacer — both read through. Lowest
           // priority, so every more specific `div` rule is tried first.
@@ -183,6 +183,7 @@ export const Paragraph = Extension.create({
           const attrs: Record<string, string> = { style };
           if (node.attrs.nodeId)
             attrs["data-node-id"] = node.attrs.nodeId as string;
+          if (node.attrs.hiddenMark === true) attrs["data-hidden-mark"] = "";
           return ["p", attrs, 0];
         },
       },
