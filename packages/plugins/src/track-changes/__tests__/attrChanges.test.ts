@@ -31,6 +31,10 @@ describe("how an attribute change reads", () => {
     expect(describeAttrChanges({ indent: 2, indentLeft: 0 }, { indent: 0, indentLeft: 72 })).toBe("Left indent: 48 → 72");
   });
 
+  it("reads a step indent as layout does: a negative step draws nothing, so nothing changed", () => {
+    expect(describeAttrChanges({ indent: -2, indentLeft: 0 }, { indent: 0, indentLeft: 0 })).toBe("");
+  });
+
   it("leaves out ids and tracking records", () => {
     expect(describeAttrChanges({ nodeId: "a", dataTracked: [] }, { nodeId: "b", dataTracked: [{}] })).toBe("");
   });

@@ -1,4 +1,4 @@
-import { INDENT_STEP } from "@scrivr/core";
+import { textblockIndent } from "@scrivr/core";
 
 /** Reviewer-facing names for the attributes a block or image change can touch. */
 const ATTR_LABELS: Record<string, string> = {
@@ -52,10 +52,10 @@ export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Rec
  * other reads as the one change the reviewer sees.
  */
 function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
+  // A list item's `indent` is its own indent, not a step; only a step folds.
   const { indent, ...rest } = attrs;
   if (typeof indent !== "number") return attrs;
-  const left = typeof rest["indentLeft"] === "number" ? rest["indentLeft"] : 0;
-  return { ...rest, indentLeft: left + indent * INDENT_STEP };
+  return { ...rest, indentLeft: textblockIndent({ attrs }).left };
 }
 
 function reviewedKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {

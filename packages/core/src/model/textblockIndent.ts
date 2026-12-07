@@ -10,7 +10,10 @@ export interface TextblockIndent {
   firstLine: number;
 }
 
-const lengthAttr = (node: Node, name: string): number => {
+/** Anything carrying a text block's attrs: a node, or the attrs a change records. */
+type HasAttrs = Pick<Node, "attrs"> | { readonly attrs: Readonly<Record<string, unknown>> };
+
+const lengthAttr = (node: HasAttrs, name: string): number => {
   const value = node.attrs[name];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 };
@@ -21,7 +24,7 @@ const lengthAttr = (node: Node, name: string): number => {
  * where it always did. Any of them may take the text into the margin, as in
  * Word.
  */
-export function textblockIndent(node: Node): TextblockIndent {
+export function textblockIndent(node: HasAttrs): TextblockIndent {
   return {
     left: lengthAttr(node, "indentLeft") + Math.max(0, lengthAttr(node, "indent")) * INDENT_STEP,
     right: lengthAttr(node, "indentRight"),
