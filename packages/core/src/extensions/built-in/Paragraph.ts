@@ -14,8 +14,7 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { HTML_BLOCK_TAGS, htmlShows } from "../../model/htmlElements";
 import type { Node as PmNode } from "prosemirror-model";
 import { floats } from "../../layout/AnchoredObjects";
-import { blockStyleAttrs } from "./blockStyleAttrs";
-import { INDENT_STEP } from "./Indent";
+import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 
@@ -181,11 +180,7 @@ export const Paragraph = Extension.create({
           { tag: "div", priority: 0, getAttrs: (el) => isParagraphDiv(el) && blockStyleAttrs(el) },
         ],
         toDOM: (node) => {
-          let style = `text-align:${node.attrs.align as string}`;
-          if (node.attrs.indent)
-            style += `;margin-left:${(node.attrs.indent as number) * INDENT_STEP}px`;
-          if (node.attrs.textIndent)
-            style += `;text-indent:${node.attrs.textIndent as number}px`;
+          let style = [`text-align:${node.attrs.align as string}`, ...indentStyles(node)].join(";");
           if (node.attrs.fontFamily)
             style += `;font-family:${node.attrs.fontFamily as string}`;
           const attrs: Record<string, string> = { style };

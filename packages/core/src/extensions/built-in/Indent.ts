@@ -1,5 +1,6 @@
 import type { Command } from "prosemirror-state";
 import { Extension } from "../Extension";
+import { INDENT_STEP } from "../../model/textblockIndent";
 
 /**
  * Indent — per-paragraph block indent and first-line indent.
@@ -15,7 +16,6 @@ import { Extension } from "../Extension";
  * LineBreaker (first-line indent → reduced first-line width + x offset).
  */
 
-const INDENT_STEP = 24; // px per indent level
 const TEXT_INDENT_STEP = 24; // px per first-line indent step
 const MAX_INDENT = 8;
 

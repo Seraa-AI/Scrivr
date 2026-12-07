@@ -29,6 +29,7 @@ import {
 } from "./listSequences";
 import { joinNextPastHiddenCounter, joinPastHiddenCounter } from "./hiddenCounters";
 import {
+  itemIndent,
   listCountAt,
   orderedListPosition,
   listNumberingOf,
@@ -38,6 +39,7 @@ import {
   numberingDomAttrs,
   resolveListNumbering,
   restartAtOf,
+  type ItemIndent,
   type ListCount,
   type ListNumbering,
 } from "./listNumbering";
@@ -331,6 +333,19 @@ function levelOffsetFrom(raw: string | null): number {
   return Number.isInteger(offset) && offset > 0 ? Math.min(offset, LIST_LEVEL_COUNT - 1) : 0;
 }
 
+/** The indent a copied item sets for itself, the lengths written on it; null for none. */
+function itemIndentFrom(li: HTMLElement): ItemIndent | null {
+  const lengthOf = (name: string): number | undefined => {
+    const raw = li.getAttribute(name);
+    const value = raw === null ? NaN : Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : undefined;
+  };
+  const left = lengthOf("data-indent-left");
+  const hanging = lengthOf("data-indent-hanging");
+  if (left === undefined && hanging === undefined) return null;
+  return { ...(left !== undefined ? { left } : {}), ...(hanging !== undefined ? { hanging } : {}) };
+}
+
 /** A copied list item: the number it carries, and whether it is a counter. */
 interface CopiedItem {
   value: number | null;
@@ -550,7 +565,11 @@ export const List = Extension.create({
           tag: "li",
           getAttrs(dom) {
             if (!isHtmlElement(dom)) return { nodeId: null };
-            return { nodeId: dom.getAttribute("data-node-id") ?? null, levelOffset: levelOffsetFrom(dom.getAttribute("data-level-offset")) };
+            return {
+              nodeId: dom.getAttribute("data-node-id") ?? null,
+              levelOffset: levelOffsetFrom(dom.getAttribute("data-level-offset")),
+              indent: itemIndentFrom(dom),
+            };
           },
         }],
         toDOM: (node) => {
@@ -558,6 +577,9 @@ export const List = Extension.create({
           if (node.attrs.nodeId) attrs["data-node-id"] = node.attrs.nodeId as string;
           const levelOffset = itemLevelOffset(node);
           if (levelOffset > 0) attrs["data-level-offset"] = String(levelOffset);
+          const { left, hanging } = itemIndent(node);
+          if (left !== undefined) attrs["data-indent-left"] = String(left);
+          if (hanging !== undefined) attrs["data-indent-hanging"] = String(hanging);
           // An item that opens with a hidden paragraph draws no bullet or number
           // elsewhere either; one that holds nothing else shows nothing at all.
           if (opensHidden(node)) attrs["style"] = node.childCount === 1 ? "display:none" : "list-style-type:none";

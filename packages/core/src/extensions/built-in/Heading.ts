@@ -3,8 +3,7 @@ import type { Command, EditorState } from "prosemirror-state";
 import type { PdfNodeHandler } from "../../exports/pdf";
 import { textblockTypeInputRule } from "prosemirror-inputrules";
 import { Extension } from "../Extension";
-import { blockStyleAttrs } from "./blockStyleAttrs";
-import { INDENT_STEP } from "./Indent";
+import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import type {
   SlashCommandContribution,
   SlashCommandSpec,
@@ -103,10 +102,7 @@ export const Heading = Extension.create<HeadingOptions>({
           const styles: string[] = [];
           if (node.attrs.align && node.attrs.align !== "left")
             styles.push(`text-align:${node.attrs.align as string}`);
-          if (node.attrs.indent)
-            styles.push(`margin-left:${(node.attrs.indent as number) * INDENT_STEP}px`);
-          if (node.attrs.textIndent)
-            styles.push(`text-indent:${node.attrs.textIndent as number}px`);
+          styles.push(...indentStyles(node));
           if (node.attrs.fontFamily)
             styles.push(`font-family:${node.attrs.fontFamily as string}`);
           const attrs: Record<string, string> = {};
