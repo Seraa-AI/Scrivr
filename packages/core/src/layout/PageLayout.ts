@@ -8,6 +8,7 @@ import {
   defaultFontConfig,
   DEFAULT_FONT_FAMILY,
   BlockStyle,
+  applyDocumentSpacing,
   applyPageFont,
 } from "./FontConfig";
 import { layoutBlock, LayoutBlock, type LayoutBlockKind, type LaidRegion } from "./BlockLayout";
@@ -751,7 +752,7 @@ export function runFlowPipeline(
 ): FlowPipelineResult {
   const { fontModifiers, measureCache, previousLayout, pageConfig, measurer } = options;
   const baseConfig = options.fontConfig ?? defaultFontConfig;
-  const fontConfig = applyPageFont(baseConfig, pageConfig.fontFamily ?? DEFAULT_FONT_FAMILY);
+  const fontConfig = applyDocumentSpacing(applyPageFont(baseConfig, pageConfig.fontFamily ?? DEFAULT_FONT_FAMILY), doc);
 
   const { pageWidth, pageHeight, margins } = pageConfig;
   const contentWidth = pageWidth - margins.left - margins.right;
@@ -917,10 +918,7 @@ function runPipelineBody(
   // Resolve fontConfig once — shared with chrome contributors' measure() input
   // so mini-doc layouts inside their hooks use the same typography.
   const baseConfig = options.fontConfig ?? defaultFontConfig;
-  const resolvedFontConfig = applyPageFont(
-    baseConfig,
-    pageConfig.fontFamily ?? DEFAULT_FONT_FAMILY,
-  );
+  const resolvedFontConfig = applyDocumentSpacing(applyPageFont(baseConfig, pageConfig.fontFamily ?? DEFAULT_FONT_FAMILY), doc);
   const measureInput: PageChromeMeasureInput = {
     doc,
     pageConfig,

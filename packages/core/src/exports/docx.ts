@@ -14,7 +14,7 @@ import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { IBaseEditor } from "../extensions/types";
 import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
-import type { LineSpacing } from "../model/paragraphSpacing";
+import type { DocumentParagraphSpacing, LineSpacing } from "../model/paragraphSpacing";
 
 // ── XML ─────────────────────────────────────────────────────────────────────
 
@@ -339,6 +339,8 @@ export interface DocxContext {
     paragraph: { getOrCreate(name: string, spec: DocxStyleSpec): string };
     character: { getOrCreate(name: string, spec: DocxStyleSpec): string };
     table: { getOrCreate(name: string, spec: DocxStyleSpec): string };
+    /** Emit `<w:pPrDefault>`: how the document spaces a paragraph that sets nothing, in place of Scrivr's own. */
+    setParagraphDefaults(spacing: DocumentParagraphSpacing): void;
   };
 
   numbering: {
@@ -655,6 +657,16 @@ export type DocxInline =
   | DocxFieldInline
   | DocxSdtInline;
 
+/** `<w:spacing>`'s attributes for the space and line that are set: twips, and an auto line in 240ths of a single one. */
+export function docxSpacingAttrs(spacing: { before?: number | null; after?: number | null; line?: LineSpacing | null }): Record<string, string> {
+  const { before, after, line } = spacing;
+  return {
+    ...(before != null ? { "w:before": String(pxToTwips(before)) } : {}),
+    ...(after != null ? { "w:after": String(pxToTwips(after)) } : {}),
+    ...(line ? { "w:line": String(line.rule === "auto" ? Math.round(line.value * 240) : pxToTwips(line.value)), "w:lineRule": line.rule } : {}),
+  };
+}
+
 /** The paragraph style every exported document defines as its default: a paragraph naming none is in it. */
 export const DOCX_DEFAULT_PARAGRAPH_STYLE = "Normal";
 
@@ -838,6 +850,8 @@ export interface DocxImportContext {
   styles: {
     runMarks(styleId: string | undefined): readonly DocxMark[];
     raw(styleId: string): unknown;
+    /** How the document spaces a paragraph that sets nothing: its default style's spacing, resolved. Null without a style sheet. */
+    paragraphDefaults: DocumentParagraphSpacing | null;
   };
   /**
    * Non-binary OPC relationship lookups (hyperlinks, future external

@@ -14,8 +14,12 @@ const paragraph = (text: string, attrs: Attrs = {}) => ({ type: "paragraph", att
 const heading = (text: string, attrs: Attrs = {}) => ({ type: "heading", attrs: { level: 1, ...attrs }, content: [{ type: "text", text }] });
 
 async function exported(...blocks: object[]) {
+  return exportedDoc(null, ...blocks);
+}
+
+async function exportedDoc(defaultParagraphSpacing: Attrs | null, ...blocks: object[]) {
   const editor = new ServerEditor({ extensions: [StarterKit] });
-  editor.setContent({ type: "doc", content: blocks });
+  editor.setContent({ type: "doc", attrs: { defaultParagraphSpacing }, content: blocks });
   const bytes = await exportDocxBytes(editor);
   const parts = unzipSync(bytes);
   return {
@@ -85,5 +89,19 @@ describe("a paragraph's spacing, exported", () => {
     });
     expect(spacing.get("round")).toEqual({ before: 8, after: 4, line: { rule: "exact", value: 16 }, contextual: true, style: "ListParagraph" });
     expect(spacing.get("Heading")).toMatchObject({ after: 6, line: { rule: "atLeast", value: 20 } });
+  });
+});
+
+describe("a document's default paragraph spacing, exported", () => {
+  const pPrDefault = (styles: string) => spacingOf(/<w:pPrDefault>(.*?)<\/w:pPrDefault>/.exec(styles)?.[1] ?? "");
+
+  it("is the document's defaults in Word", async () => {
+    const { styles } = await exportedDoc({ before: 4, after: 12, line: { rule: "auto", value: 1.08 } }, paragraph("a"));
+    expect(pPrDefault(styles)).toEqual({ before: "60", after: "180", line: "259", lineRule: "auto" });
+  });
+
+  it("is Scrivr's own in a document that has none", async () => {
+    const { styles } = await exported(paragraph("a"));
+    expect(pPrDefault(styles)).toEqual({ after: "150", line: "276", lineRule: "auto" });
   });
 });

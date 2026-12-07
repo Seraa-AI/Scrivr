@@ -22,7 +22,12 @@ const para = (text: string, attrs: Attrs = {}): Node => schema.node("paragraph",
 const heading = (text: string, attrs: Attrs = {}): Node => schema.node("heading", { level: 2, ...attrs }, [schema.text(text)]);
 
 function layout(...blocks: Node[]) {
-  return runPipeline(schema.node("doc", null, blocks), { pageConfig: defaultPageConfig, measurer, fontConfig });
+  return layoutDoc(null, ...blocks);
+}
+
+/** Laid out in a document whose default paragraph spacing is `defaults`. */
+function layoutDoc(defaults: Attrs | null, ...blocks: Node[]) {
+  return runPipeline(schema.node("doc", { defaultParagraphSpacing: defaults }, blocks), { pageConfig: defaultPageConfig, measurer, fontConfig });
 }
 
 /** Every placed block, with the page it is on. */
@@ -117,5 +122,28 @@ describe("the space before a block at a page top", () => {
     const pageTwo = blocks.filter((block) => block.page === 2);
     expect(pageTwo.length).toBeGreaterThan(0);
     expectSamePosition(pageTwo[0]?.y ?? NaN, contentTop);
+  });
+});
+
+describe("a document's default paragraph spacing", () => {
+  const defaults = { before: 4, after: 20, line: { rule: "exact", value: 30 } };
+  const blocksOf = (...blocks: Node[]) => layoutDoc(defaults, ...blocks).pages[0]?.blocks ?? [];
+
+  it("spaces a paragraph that sets none, as Word's Normal paragraphs are spaced", () => {
+    const blocks = blocksOf(para("a"), para("b"));
+    expectSamePosition(gapBefore(blocks, 1), 20);
+    expectSamePosition(blocks[0]?.lines[0]?.lineHeight ?? NaN, 30);
+  });
+
+  it("gives way to a paragraph's own", () => {
+    const blocks = blocksOf(para("a", { spaceAfter: 6, lineSpacing: { rule: "exact", value: 12 } }), para("b", { spaceBefore: 0 }));
+    expectSamePosition(gapBefore(blocks, 1), 6);
+    expectSamePosition(blocks[0]?.lines[0]?.lineHeight ?? NaN, 12);
+  });
+
+  it("leaves a heading to its own style", () => {
+    const blocks = blocksOf(heading("h"), para("b", { spaceBefore: 0 }));
+    expectSamePosition(blocks[0]?.lines[0]?.lineHeight ?? NaN, layout(heading("h")).pages[0]?.blocks[0]?.lines[0]?.lineHeight ?? NaN);
+    expectSamePosition(gapBefore(blocks, 1), getBlockStyle(fontConfig, "heading", 2).spaceAfter);
   });
 });

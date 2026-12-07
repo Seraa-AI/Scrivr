@@ -34,6 +34,23 @@ function lineSpacingOf(value: unknown): LineSpacing | null {
   return { rule, value: amount };
 }
 
+/** How a document spaces a paragraph that sets nothing itself: Word's Normal paragraph. */
+export interface DocumentParagraphSpacing {
+  before: number;
+  after: number;
+  line: LineSpacing;
+}
+
+/** The document's default paragraph spacing, or null for one that has none: its paragraphs take Scrivr's block style. */
+export function documentParagraphSpacing(doc: { readonly attrs: Readonly<Record<string, unknown>> }): DocumentParagraphSpacing | null {
+  const value = doc.attrs["defaultParagraphSpacing"];
+  if (!isRecord(value)) return null;
+  const before = spaceOf(value["before"]);
+  const after = spaceOf(value["after"]);
+  const line = lineSpacingOf(value["line"]);
+  return before === null || after === null || line === null ? null : { before, after, line };
+}
+
 /** The one reader of a text block's spacing attrs. */
 export function paragraphSpacing(node: { readonly attrs: Readonly<Record<string, unknown>> }): ParagraphSpacing {
   const { spaceBefore, spaceAfter, lineSpacing, contextualSpacing, paragraphStyle } = node.attrs;

@@ -1,4 +1,4 @@
-import { pxToTwips, twipsToPx, type DocxSpacing } from "@scrivr/core";
+import { docxSpacingAttrs, twipsToPx, type DocxSpacing } from "@scrivr/core";
 import { readDocxPackage } from "../../import/opc";
 import { attr, findChild, parseOoxml, textContent, type OoxmlElement } from "../../import/xml";
 import { readStyleSheet, type DocxStyleSheet } from "../../import/styles";
@@ -233,12 +233,7 @@ function effectiveSpacing(pPr: OoxmlElement | undefined, styles: DocxStyleSheet,
   const styleId = style && attr(style, "w:val");
   const direct: DocxSpacing = readSpacing(pPr);
   const spacing = resolveParagraphSpacing({ ...(styleId ? { styleId } : {}), spacing: direct }, { styles, diagnostics: { dropped: () => {} } }, place);
-  const line = spacing.line;
-  const attrs: Record<string, string> = {
-    "w:before": String(pxToTwips(spacing.before ?? 0)),
-    "w:after": String(pxToTwips(spacing.after ?? 0)),
-    ...(line ? { "w:line": String(line.rule === "auto" ? Math.round(line.value * 240) : pxToTwips(line.value)), "w:lineRule": line.rule } : {}),
-  };
+  const attrs = docxSpacingAttrs(spacing);
   return [{ name: "w:spacing", attrs, children: [] }, ...(spacing.contextual ? [{ name: "w:contextualSpacing", attrs: {}, children: [] }] : [])];
 }
 

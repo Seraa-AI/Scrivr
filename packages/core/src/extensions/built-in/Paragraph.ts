@@ -5,9 +5,11 @@ import { splitBlockAs } from "prosemirror-commands";
 import { TextBlockStrategy } from "../../layout/TextBlockStrategy";
 import {
   DOCX_DEFAULT_PARAGRAPH_STYLE,
+  docxSpacingAttrs,
   pxToTwips,
   xml,
   type DocxContext,
+  type DocxImportContext,
   type DocxNodeHandler,
   type DocxBlockTransform,
   type DocxIndent,
@@ -23,7 +25,7 @@ import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
-import { paragraphSpacing } from "../../model/paragraphSpacing";
+import { documentParagraphSpacing, paragraphSpacing } from "../../model/paragraphSpacing";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -76,13 +78,8 @@ export function indentProperty(node: PmNode): XmlNode | null {
 
 /** A text block's own spacing as Word's `<w:spacing>`: twips, and a multiple in 240ths. Null where it sets none. */
 export function spacingProperty(node: PmNode): XmlNode | null {
-  const { before, after, line } = paragraphSpacing(node);
-  if (before === null && after === null && !line) return null;
-  return xml("w:spacing", {
-    ...(before !== null ? { "w:before": String(pxToTwips(before)) } : {}),
-    ...(after !== null ? { "w:after": String(pxToTwips(after)) } : {}),
-    ...(line ? { "w:line": String(line.rule === "auto" ? Math.round(line.value * 240) : pxToTwips(line.value)), "w:lineRule": line.rule } : {}),
-  });
+  const attrs = docxSpacingAttrs(paragraphSpacing(node));
+  return Object.keys(attrs).length > 0 ? xml("w:spacing", attrs) : null;
 }
 
 /** `<w:contextualSpacing/>` for a text block that drops its space against its own style, or null. */
@@ -313,10 +310,21 @@ export const Paragraph = Extension.create({
       return image ? { type: "image", image } : { type: "paragraph" };
     };
     return {
-      docx: { nodes: { paragraph: handler } },
+      docx: {
+        nodes: { paragraph: handler },
+        onBeforeExport: (ctx: DocxContext) => {
+          const defaults = documentParagraphSpacing(ctx.editor.getState().doc);
+          if (defaults) ctx.styles.setParagraphDefaults(defaults);
+        },
+      },
       semantic: { nodes: { paragraph: semanticHandler } },
       pdf: { nodes: { paragraph: paragraphPdf } },
     };
+  },
+
+  addDocAttrs() {
+    // How the document spaces a paragraph that sets nothing; null leaves it to the block style. Read through documentParagraphSpacing.
+    return { defaultParagraphSpacing: { default: null } };
   },
 
   addImports() {
@@ -337,7 +345,15 @@ export const Paragraph = Extension.create({
       else if (block.attrs.hiddenMark) ctx.report.changed(block.type, "hidden paragraph mark shown: Word joins the paragraph to the next");
       return t.create(Object.keys(attrs).length > 0 ? attrs : null, content);
     };
-    return { docx: { blocks: { paragraph: importer } } };
+    return {
+      docx: {
+        blocks: { paragraph: importer },
+        onImportComplete: (doc: PmNode, ctx: DocxImportContext) => {
+          const defaults = ctx.styles.paragraphDefaults;
+          return defaults ? doc.type.create({ ...doc.attrs, defaultParagraphSpacing: defaults }, doc.content, doc.marks) : doc;
+        },
+      },
+    };
   },
 
   addMarkdownParserTokens() {

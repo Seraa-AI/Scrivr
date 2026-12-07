@@ -14,7 +14,7 @@
  *     this when page-size is wired through `doc.attrs`.
  */
 
-import { DOCX_DEFAULT_PARAGRAPH_STYLE, WORD_PART_NAMESPACES } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, WORD_PART_NAMESPACES, type DocumentParagraphSpacing } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
@@ -68,7 +68,7 @@ export function buildDocxPackage(
   state: DocxBuildState,
 ): DocxPackage {
   const documentXml = serializeXml(documentRoot, { declaration: true });
-  const stylesXml = serializeXml(buildStylesRoot(state.styles), {
+  const stylesXml = serializeXml(buildStylesRoot(state.styles, state.paragraphDefaults), {
     declaration: true,
   });
   const numberingXml = serializeXml(buildNumberingRoot(state.numbering), {
@@ -171,23 +171,17 @@ function defaultSectionProperties(): XmlNode {
   ]);
 }
 
-function buildStylesRoot(styles: StyleEntry[]): XmlNode {
+function buildStylesRoot(styles: StyleEntry[], paragraphDefaults: DocumentParagraphSpacing | null): XmlNode {
   // Document-wide paragraph defaults — Word reads these when a paragraph
-  // doesn't set its own pPr.spacing. 150 twips after = 10px after × 15 twips/px,
-  // mirroring Paragraph.ts's `addBlockStyles().paragraph.spaceAfter = 10`
+  // doesn't set its own pPr.spacing: the document's own where it has them (an
+  // imported document's Normal), else Scrivr's. 150 twips after = 10px after
+  // × 15 twips/px, mirroring Paragraph.ts's `addBlockStyles().paragraph.spaceAfter = 10`
   // (the canvas convention). 276 line ≈ 1.15x line height (Word default).
+  const defaultSpacing = paragraphDefaults ? docxSpacingAttrs(paragraphDefaults) : { "w:after": "150", "w:line": "276", "w:lineRule": "auto" };
   const children: XmlNode[] = [
     xml("w:docDefaults", undefined, [
       xml("w:rPrDefault", undefined, [xml("w:rPr")]),
-      xml("w:pPrDefault", undefined, [
-        xml("w:pPr", undefined, [
-          xml("w:spacing", {
-            "w:after": "150",
-            "w:line": "276",
-            "w:lineRule": "auto",
-          }),
-        ]),
-      ]),
+      xml("w:pPrDefault", undefined, [xml("w:pPr", undefined, [xml("w:spacing", defaultSpacing)])]),
     ]),
     xml(
       "w:style",

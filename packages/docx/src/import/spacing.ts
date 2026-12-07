@@ -1,4 +1,4 @@
-import { twipsToPx, type DocxBlock, type DocxImportModel, type DocxSpacing, type LineSpacing } from "@scrivr/core";
+import { twipsToPx, type DocumentParagraphSpacing, type DocxBlock, type DocxImportModel, type DocxSpacing, type LineSpacing } from "@scrivr/core";
 import { attr, findChild, type OoxmlElement } from "./xml";
 import { isOoxmlOn } from "./parser";
 import type { DocxStyleSheet } from "./styles";
@@ -126,4 +126,10 @@ export function resolveParagraphSpacing(
     // The document's default style is the one Scrivr's own paragraphs are in.
     ...(style !== undefined && style !== styles.defaultParagraphStyle ? { style } : {}),
   };
+}
+
+/** How the document spaces a paragraph that sets nothing: one in its default style, in the body. */
+export function paragraphDefaultsOf(styles: DocxStyleSheet): DocumentParagraphSpacing {
+  const { before = 0, after = 0, line = { rule: "auto", value: 1 } } = resolveParagraphSpacing({}, { styles, diagnostics: { dropped: () => {} } }, IN_THE_BODY);
+  return { before, after, line };
 }

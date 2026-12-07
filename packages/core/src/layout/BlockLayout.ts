@@ -561,7 +561,7 @@ export function layoutBlock(
   // If alignment is left (no offset), we can pass it directly.
   // For center/right we populate the map manually below after offsetting.
   const parsedBase = parseFont(baseFont);
-  const lineSpacing = paragraphSpacing(node).line;
+  const lineSpacing = paragraphSpacing(node).line ?? blockStyle.lineSpacing;
   const lines = breaker.breakIntoLines(
     inputSpans,
     availableWidth,

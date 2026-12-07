@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { paragraphSpacing, ServerEditor, StarterKit, twipsToPx, type ParagraphSpacing } from "@scrivr/core";
+import { documentParagraphSpacing, paragraphSpacing, ServerEditor, StarterKit, twipsToPx, type ParagraphSpacing } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { importDocx } from "./import";
 import { exportDocxBytes } from "../export/export";
@@ -175,5 +175,18 @@ describe("an imported paragraph's spacing", () => {
   it("reports a space set in lines, which it does not read", async () => {
     const { report } = await imported(para("lines", '<w:spacing w:beforeLines="100" w:before="240"/>'));
     expect(report.entries).toContainEqual(expect.objectContaining({ outcome: "dropped", kind: "w:spacing" }));
+  });
+});
+
+describe("an imported document's default paragraph spacing", () => {
+  it("is its Normal paragraph's, so a paragraph it gains later is spaced as Word would", async () => {
+    const styles = defaults('<w:spacing w:after="160" w:line="259" w:lineRule="auto"/>') + style("Normal", '<w:spacing w:before="40"/>', undefined, true);
+    const { doc } = await imported(para("a"), styles);
+    expect(documentParagraphSpacing(doc)).toEqual({ before: twipsToPx(40), after: twipsToPx(160), line: { rule: "auto", value: 259 / 240 } });
+  });
+
+  it("is Word's own where the document sets none", async () => {
+    const { doc } = await imported(para("a"));
+    expect(documentParagraphSpacing(doc)).toEqual({ before: 0, after: 0, line: { rule: "auto", value: 1 } });
   });
 });

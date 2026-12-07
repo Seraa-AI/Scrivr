@@ -48,7 +48,7 @@ import {
 import { readNumberingMap } from "./numbering";
 import { readStyleSheet } from "./styles";
 import { reconstructLists } from "./lists";
-import { resolveSpacing } from "./spacing";
+import { paragraphDefaultsOf, resolveSpacing } from "./spacing";
 import { readRelationshipMap } from "./relationships";
 import { buildImageResolver } from "./media";
 import {
@@ -163,7 +163,7 @@ export async function importDocx(
     // Before the body is transformed: a run's formatting is its style's,
     // layered under whatever the run says directly.
     const styleSheet = readStyleSheet(pkg.readText("word/styles.xml"), tracker);
-    ctx.styles = styleSheet;
+    ctx.styles = { ...styleSheet, paragraphDefaults: paragraphDefaultsOf(styleSheet) };
     const listSources = { numbering, styles: styleSheet, diagnostics: parserSink };
 
     // Header/footer support: expose the section references + a part walker so
