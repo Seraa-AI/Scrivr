@@ -39,6 +39,11 @@ interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
+  /**
+   * The id the downloaded file carries. Pass the host's own: the command
+   * hands nothing back, so an id it made would be unknown to the host.
+   */
+  documentId?: DocxExportOptions["documentId"];
 }
 
 const DOCX_MIME =
@@ -113,6 +118,7 @@ function resolveOptions(
   if (unsupported !== undefined) out.unsupported = unsupported;
   const fidelity = call?.fidelity ?? ext.fidelity;
   if (fidelity !== undefined) out.fidelity = fidelity;
+  if (call?.documentId !== undefined) out.documentId = call.documentId;
   return out;
 }
 
