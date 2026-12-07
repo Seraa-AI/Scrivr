@@ -27,6 +27,7 @@ import { buildDocxPackage, buildDocumentRoot } from "./defaults";
 import { zipDocxPackage } from "./package";
 import { DocxExportError } from "./error";
 import { readDocumentId } from "../import/documentId";
+import { survivesWriting } from "./xml";
 import type {
   DocxDiagnostic,
   DocxHandlers,
@@ -57,7 +58,7 @@ export interface DocxExportOptions {
    * The id the file carries, so a copy that comes back — from a drive, signed
    * in Word — can be matched to the host's record with `readDocumentId`
    * before it is imported. Without one, a new UUID is written. Copying the
-   * file copies its id; telling such copies apart is the host's.
+   * file copies its id; telling such copies apart is left to the host.
    */
   documentId?: string;
 }
@@ -109,8 +110,7 @@ export async function exportDocx(
   if (options.fidelity !== undefined) {
     contextInit.fidelity = options.fidelity;
   }
-  const { ctx, state } = createDocxContext(contextInit);
-  state.documentId = documentId;
+  const { ctx, state } = createDocxContext({ ...contextInit, documentId });
   const recorder = reportRecorderOf(ctx);
 
   const lifecycleHooks = collectLifecycleHooks(editor, options.overrides);
@@ -136,13 +136,13 @@ export async function exportDocx(
       : buildDocxPackage(ctx.document, state);
 
     const bytes = zipDocxPackage(pkg);
-    // A host's own packager writes what it chooses; the id is only claimed
-    // when the file it made can be read back with it.
+    // A host's own packager writes what it chooses, from `ctx.documentId`;
+    // the id is only claimed when the file it made reads back with it.
     const written = !finalize || readDocumentId(bytes) === documentId;
     if (!written) {
       ctx.diagnostics.warn({
         code: "document-id-not-written",
-        message: "The onFinalize packager left the document id out of the file; it cannot be matched to its record",
+        message: "The onFinalize packager did not write this export's document id (ctx.documentId); the file cannot be matched to its record",
       });
     }
     return {
@@ -158,20 +158,23 @@ export async function exportDocx(
   }
 }
 
-/** Characters XML 1.0 cannot carry: most controls, two noncharacters, and an unpaired surrogate. */
-const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-
-/** The host's id, refused if no file could carry it usefully; a new UUID without one. */
+/**
+ * The host's id, refused unless a file can carry it and give it back as
+ * given; a new UUID without one. Checked as a value, not only as a type: a
+ * record read from JSON or a database can hand over a number.
+ */
 function writableDocumentId(given: string | undefined): string {
   if (given === undefined) return crypto.randomUUID();
+  if (typeof given !== "string") throw new DocxExportError("documentId must be a string", []);
   if (given.trim() === "") throw new DocxExportError("documentId is blank; a file with it could not be matched to a record", []);
-  if (NOT_XML.test(given)) throw new DocxExportError("documentId holds a character a .docx cannot store", []);
+  if (!survivesWriting(given)) throw new DocxExportError("documentId holds a character a .docx cannot store", []);
   return given;
 }
 
 /**
- * Ergonomic helper — returns just the bytes. Diagnostics are dropped, so
- * use this only when you don't need to surface fidelity warnings.
+ * Ergonomic helper — returns just the bytes. Diagnostics and the document id
+ * are dropped, so use this only when you need neither the fidelity warnings
+ * nor the id; without `documentId`, the one made is lost to the caller.
  */
 export async function exportDocxBytes(
   editor: IBaseEditor,
