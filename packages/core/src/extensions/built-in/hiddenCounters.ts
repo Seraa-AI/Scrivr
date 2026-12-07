@@ -67,32 +67,43 @@ function joinAcrossCounter(
   return true;
 }
 
-/** Backspace at the start of an item just after a hidden counter joins it past the counter. */
+/** Whether `$pos` is in a hidden counter: a hidden paragraph leading an item of an ordered list, which counts. */
+function inCounter($pos: ResolvedPos): boolean {
+  if (!isHiddenParagraph($pos.parent) || $pos.depth < 3) return false;
+  const itemDepth = $pos.depth - 1;
+  return $pos.index(itemDepth) === 0 && $pos.node(itemDepth - 1).type.name === "orderedList";
+}
+
+/**
+ * Backspace at the start of a line just after a hidden counter joins the
+ * line past the counter where it is the next item of the counter's list, and
+ * otherwise does nothing: a join never consumes a counter.
+ */
 export function joinPastHiddenCounter(itemType: NodeType): Command {
   return (state, dispatch) => {
     const { $from, empty } = state.selection;
-    return empty && joinAcrossCounter(state, $from, itemType, dispatch);
+    if (!empty || $from.parentOffset !== 0 || !$from.parent.isTextblock || $from.depth < 1) return false;
+    const before = Selection.findFrom(state.doc.resolve($from.before()), -1, true);
+    if (!before || !inCounter(before.$from)) return false;
+    joinAcrossCounter(state, $from, itemType, dispatch);
+    return true;
   };
 }
 
 /**
- * Delete at the end of an item just before a hidden counter joins the item
- * after the counter onto it, as Backspace there would.
+ * Delete at the end of a line just before a hidden counter joins the next
+ * visible line onto it where that is the item after the counters, as
+ * Backspace there would, and otherwise does nothing: a join never consumes a
+ * counter.
  */
 export function joinNextPastHiddenCounter(itemType: NodeType): Command {
   return (state, dispatch) => {
     const { $from, empty } = state.selection;
-    if (!empty || !$from.parent.isTextblock || $from.parentOffset !== $from.parent.content.size || $from.depth < 3) return false;
-    const itemDepth = $from.depth - 1;
-    const item = $from.node(itemDepth);
-    if (item.type !== itemType || $from.index(itemDepth) !== item.childCount - 1) return false;
-    const listDepth = itemDepth - 1;
-    const list = $from.node(listDepth);
-    const index = $from.index(listDepth);
-    const counter = index + 1 < list.childCount ? list.child(index + 1) : null;
-    if (!counter?.firstChild || !isHiddenParagraph(counter.firstChild) || index + 2 >= list.childCount) return false;
-    // The start of the text of the item after the counter.
-    const next = $from.after(itemDepth) + counter.nodeSize;
-    return joinAcrossCounter(state, state.doc.resolve(next + 2), itemType, dispatch);
+    if (!empty || !$from.parent.isTextblock || $from.parentOffset !== $from.parent.content.size || $from.depth < 1) return false;
+    const after = Selection.findFrom(state.doc.resolve($from.after()), 1, true);
+    if (!after || !inCounter(after.$from)) return false;
+    const visible = pastHidden(after.$from, 1);
+    if (visible) joinAcrossCounter(state, visible.$from, itemType, dispatch);
+    return true;
   };
 }

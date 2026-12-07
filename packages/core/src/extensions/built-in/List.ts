@@ -232,21 +232,25 @@ function writeSequencedList(state: MarkdownSerializerState, list: PmNode): boole
  * A list as a reader of an export sees it, as on the page: an item's hidden
  * paragraph goes, and the item with it where it held nothing else. For each
  * shown item, `places` is its index in the list, which still counts the hidden
- * ones, and `offsets` where it starts in the list's content.
+ * ones, `offsets` where it starts in the list's content, and `unmarked`
+ * whether its paragraph was hidden, so no bullet or number is written for it.
  */
-function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: number[] } {
+function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: number[]; unmarked: boolean[] } {
   const items: PmNode[] = [];
   const places: number[] = [];
   const offsets: number[] = [];
+  const unmarked: boolean[] = [];
   list.forEach((item, offset, index) => {
     const first = item.firstChild;
-    const kept = first && isHiddenParagraph(first) ? item.content.cut(first.nodeSize) : item.content;
+    const hidden = first !== null && isHiddenParagraph(first);
+    const kept = hidden ? item.content.cut(first.nodeSize) : item.content;
     if (kept.size === 0) return;
     items.push(item.copy(kept));
     places.push(index);
     offsets.push(offset);
+    unmarked.push(hidden);
   });
-  return { shown: list.copy(Fragment.from(items)), places, offsets };
+  return { shown: list.copy(Fragment.from(items)), places, offsets, unmarked };
 }
 
 /**
@@ -809,15 +813,17 @@ export const List = Extension.create({
     return {
       nodes: {
         bulletList(state, node) {
-          state.renderList(itemsShown(node).shown, "  ", () => "- ");
+          const { shown, unmarked } = itemsShown(node);
+          state.renderList(shown, "  ", (i) => (unmarked[i] ? "  " : "- "));
         },
         orderedList(state, node) {
           if (writeSequencedList(state, node)) return;
           const start = listStart(node);
-          const { shown, places } = itemsShown(node);
+          const { shown, places, unmarked } = itemsShown(node);
           const maxW = String(start + node.childCount - 1).length;
           const pad = " ".repeat(maxW + 2);
           state.renderList(shown, pad, (i) => {
+            if (unmarked[i]) return pad;
             const n = String(start + (places[i] ?? i));
             return " ".repeat(maxW - n.length) + n + ". ";
           });

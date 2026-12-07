@@ -362,3 +362,66 @@ describe("a deletion from a nested list into the next list", () => {
     expect(sequenceOfB2).toEqual(["b"]);
   });
 });
+
+describe("round three: joins that must keep their counts", () => {
+  const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+  const all = (doc: Node) => {
+    const resolved = resolveListNumbering(doc);
+    const out: string[] = [];
+    doc.descendants((node, pos, parent) => {
+      if (parent?.type.name === "orderedList") out.push(`${resolved.get(pos)?.marker}|${node.firstChild?.textContent}`);
+      return true;
+    });
+    return out;
+  };
+
+  it("keeps a nested pair apart when the lists around them may merge", () => {
+    const lower = { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1 }, { format: "lowerLetter", text: "%2)", legal: false, start: 1 }] };
+    const upper = { levels: [{ format: "upperRoman", text: "%1.", legal: false, start: 1 }] };
+    const n1 = { type: "orderedList", content: [li("n1"), li("n2")] };
+    const x = ol("x", upper, li("m1"), li("m2"), li("m3"));
+    const editor = editorWith(ol("s", lower, { type: "listItem", content: [p("a1"), n1] }), ol("s", lower, { type: "listItem", content: [p("b1"), x] }));
+    editor.select(editor.posOf("n2", 1), editor.posOf("m1", 1));
+    editor.press("Backspace");
+    const markers = all(editor.getState().doc);
+    expect(markers.filter((entry) => entry.endsWith("|m2") || entry.endsWith("|m3"))).toEqual(["I.|m2", "II.|m3"]);
+  });
+
+  it("Delete joins past two counters in a row, and both stay", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter, counter, at(0, "two")));
+    editor.select(editor.posOf("one", 3));
+    editor.press("Delete");
+    expect(all(editor.getState().doc)).toEqual(["1.|onetwo", "|", "|"]);
+  });
+
+  it("Delete does nothing where the counter ends its list, rather than consume it", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter), p("between"), ol("s", legal, at(0, "next")));
+    editor.select(editor.posOf("one", 3));
+    editor.press("Delete");
+    expect(all(editor.getState().doc)).toEqual(["1.|one", "|", "3.|next"]);
+  });
+
+  it("Delete at the end of a nested item joins past the outer counter", () => {
+    const sub = { type: "orderedList", content: [li("n1")] };
+    const editor = editorWith(ol("s", legal, { type: "listItem", content: [p("one"), sub] }, counter, at(0, "two")));
+    editor.select(editor.posOf("n1", 2));
+    editor.press("Delete");
+    expect(all(editor.getState().doc)).toEqual(["1.|one", "1.1|n1two", "|"]);
+  });
+
+  it("Backspace does nothing at a line just below a list that ends in a counter", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter), p("after"));
+    editor.select(editor.posOf("after"));
+    editor.press("Backspace");
+    expect(all(editor.getState().doc)).toEqual(["1.|one", "|"]);
+    expect(editor.getState().doc.child(1).textContent).toBe("after");
+  });
+
+  it("writes nothing in markdown for the counter itself when it holds a nested list", () => {
+    const sub = { type: "bulletList", content: [li("x")] };
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [
+      { type: "orderedList", content: [li("a"), { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, sub] }] },
+    ] } });
+    expect(e.getMarkdown()).not.toMatch(/2\. /);
+  });
+});
