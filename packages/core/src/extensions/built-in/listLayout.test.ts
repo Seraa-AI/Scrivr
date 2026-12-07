@@ -21,7 +21,7 @@ import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { CELL_INSET } from "../../table/layout";
 import { ANCHORED_OBJECT_MARGIN } from "../../layout/AnchoredObjects";
-import { buildStarterKitContext, createMeasurer, createTestEditor, measureTextWidth } from "../../test-utils";
+import { buildStarterKitContext, createMeasurer, createTestEditor, expectSamePosition, measureTextWidth } from "../../test-utils";
 import { listWrap } from "../../index";
 
 /** Draws a block's marker with the painter registered for it, as `paintBlock` does. */
@@ -652,6 +652,16 @@ describe("a list numbered by its own definition (Word's numbering)", () => {
   it("draws no number where Word draws none", () => {
     const blocks = laidOut([sequenced("s", at(0, "a"), at(1, "b"), at(2, "c"))]);
     expect(markers(blocks)).toEqual(["1.", "1.1", null]);
+  });
+
+  it("gives a hidden counter item no space and no number, as Word does, while it counts", () => {
+    const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+    const withCounter = laidOut([sequenced("s", at(0, "a"), counter, at(1, "b"))]);
+    const without = laidOut([sequenced("s", at(0, "a"), at(1, "b"))]);
+    const hidden = withCounter.find((block) => block.node.attrs["hiddenMark"] === true);
+    expect([hidden?.height, hidden?.spaceBefore, hidden?.spaceAfter, hidden?.marker]).toEqual([0, 0, 0, undefined]);
+    expectSamePosition(blockOf(withCounter, "b").y, blockOf(without, "b").y);
+    expect(markerText(blockOf(withCounter, "b"))).toBe("2.1");
   });
 
   it("counts a list in a table cell in the sequence around it", () => {

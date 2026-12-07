@@ -486,7 +486,9 @@ export function layoutBlock(
     (s) => s.kind === "object" && s.width === 0 && s.height === 0,
   );
   const isAnchorOnlyFlow = !hasNonZeroContent && hasZeroSizeObjectSentinel;
-  if (isAnchorOnlyFlow && !marker) {
+  // Word hides an empty paragraph whose mark is hidden: it takes no space.
+  const isHiddenMark = node.attrs["hiddenMark"] === true && node.content.size === 0;
+  if ((isAnchorOnlyFlow || isHiddenMark) && !marker) {
     return {
       kind: "text",
       node,

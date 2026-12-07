@@ -235,26 +235,26 @@ export function resolveItem(item: LayoutItem, box: { x: number; width: number },
 }
 
 /**
- * Whether a measured block holds only floating images' anchors: a text block
- * with no height whose every line is a hidden anchor line. Leaf blocks never
- * qualify, even when their height happens to be zero.
+ * Whether a measured block takes no space: a text block with no height whose
+ * every line is hidden, holding only floating images' anchors or nothing at
+ * all (a paragraph whose mark Word hides). Leaf blocks never qualify, even
+ * when their height happens to be zero.
  */
-export function isAnchorOnly(block: Pick<LayoutBlock, "kind" | "height" | "lines">): boolean {
+export function takesNoSpace(block: Pick<LayoutBlock, "kind" | "height" | "lines">): boolean {
   if (block.kind !== "text" || block.height !== 0) return false;
   return block.lines.every((line) =>
     line.lineHeight === 0 &&
     line.cursorHeight === 0 &&
-    line.spans.length > 0 &&
     line.spans.every((span) => span.kind === "object" && span.width === 0 && span.height === 0),
   );
 }
 
-/** The space an item keeps above and below: its style's, or none for a block that holds only anchors. */
+/** The space an item keeps above and below: its style's, or none for a block that takes no space. */
 export function itemSpacing(
   resolved: ResolvedItem,
   measured: Pick<LayoutBlock, "kind" | "height" | "lines">,
 ): { spaceBefore: number; spaceAfter: number } {
-  return isAnchorOnly(measured)
+  return takesNoSpace(measured)
     ? { spaceBefore: 0, spaceAfter: 0 }
     : { spaceBefore: resolved.style.spaceBefore, spaceAfter: resolved.style.spaceAfter };
 }
