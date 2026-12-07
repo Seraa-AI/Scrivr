@@ -725,7 +725,7 @@ export function parseRunProperties(rPr: OoxmlElement): DocxMark[] {
   return marks;
 }
 
-function stripNamespace(qualified: string): string {
+export function stripNamespace(qualified: string): string {
   const colon = qualified.indexOf(":");
   return colon >= 0 ? qualified.slice(colon + 1) : qualified;
 }
