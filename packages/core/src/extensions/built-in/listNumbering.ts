@@ -1,0 +1,269 @@
+/**
+ * How ordered lists are numbered: Word's counters, as measured in Word.
+ *
+ * A list is structure. Its `numbering` says how numbers look, and its
+ * `sequence` says which items count together: lists that share a sequence
+ * share one count, wherever they sit in the document. A list without a
+ * sequence counts on its own, in the built-in look of its depth.
+ */
+import type { Node } from "prosemirror-model";
+import { listKind } from "../../model/lists";
+import {
+  boundedStart,
+  formatNumber,
+  isNumberFormat,
+  itemLevelOffset,
+  LIST_LEVEL_COUNT,
+  LIST_MARKER_HANGING,
+  listLevel,
+  listStart,
+  nestedListLevel,
+  type NumberFormat,
+} from "./listLevels";
+
+/** How one level of a sequence draws its number. Lengths in px at 96 DPI. */
+export interface ListLevelNumbering {
+  readonly format: NumberFormat;
+  /** Word's `lvlText`: `%1` … `%9` stand for each level's current number. */
+  readonly text: string;
+  /** Every number in `text` is written in decimal (Word's `isLgl`). */
+  readonly legal: boolean;
+  readonly start: number;
+  /**
+   * When the level starts over. Absent: after any shallower item. 0: never.
+   * r: after an item at any level shallower than r. Word draws no number at a
+   * level whose r is its own level or deeper.
+   */
+  readonly restart?: number;
+  readonly indent?: { readonly left: number; readonly hanging: number };
+  /** A Word format or text this level draws approximately, kept to be written back. */
+  readonly source?: { readonly format: string; readonly text: string };
+}
+
+export interface ListNumbering {
+  readonly levels: readonly (ListLevelNumbering | null)[];
+}
+
+/** One numbered item, as the document's counters leave it. */
+export interface ResolvedListItem {
+  readonly sequence: string;
+  readonly level: number;
+  /** The count at each level up to the item's own. */
+  readonly path: readonly number[];
+  /** What is drawn before the item: "" where Word draws nothing. */
+  readonly marker: string;
+  /** Where the item's text starts, from the content edge, and how far its marker hangs before it. */
+  readonly indent: { readonly left: number; readonly hanging: number };
+  /** An empty item whose paragraph mark is hidden: it counts and takes no space. */
+  readonly hidden: boolean;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const isLength = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+function levelNumberingOf(value: unknown): ListLevelNumbering | null {
+  if (!isRecord(value)) return null;
+  const { format, text, legal, start, restart, indent, source } = value;
+  if (!isNumberFormat(format) || typeof text !== "string" || !isCount(start)) return null;
+  return {
+    format,
+    text,
+    legal: legal === true,
+    start: boundedStart(start),
+    ...(isCount(restart) ? { restart } : {}),
+    ...(isRecord(indent) && isLength(indent["left"]) && isLength(indent["hanging"])
+      ? { indent: { left: indent["left"], hanging: indent["hanging"] } }
+      : {}),
+    ...(isRecord(source) && typeof source["format"] === "string" && typeof source["text"] === "string"
+      ? { source: { format: source["format"], text: source["text"] } }
+      : {}),
+  };
+}
+
+/** A list's numbering definition, or null where it has none or it is malformed. */
+export function listNumberingOf(list: Node): ListNumbering | null {
+  const numbering: unknown = list.attrs["numbering"];
+  if (!isRecord(numbering) || !Array.isArray(numbering["levels"])) return null;
+  const levels: unknown[] = numbering["levels"];
+  return { levels: levels.slice(0, LIST_LEVEL_COUNT).map(levelNumberingOf) };
+}
+
+/** The sequence a list counts in, or null where it counts on its own. */
+export function listSequenceOf(list: Node): string | null {
+  const sequence: unknown = list.attrs["sequence"];
+  return typeof sequence === "string" && sequence.length > 0 ? sequence : null;
+}
+
+/** The sequence level a list's own items sit at. */
+function numberingLevelOf(list: Node): number {
+  const level: unknown = list.attrs["numberingLevel"];
+  return isCount(level) ? Math.min(level, LIST_LEVEL_COUNT - 1) : 0;
+}
+
+/** The numbers a list restarts its sequence at, by level, before its first item. */
+function restartAtOf(list: Node): ReadonlyMap<number, number> {
+  const restartAt: unknown = list.attrs["restartAt"];
+  const out = new Map<number, number>();
+  if (!Array.isArray(restartAt)) return out;
+  restartAt.slice(0, LIST_LEVEL_COUNT).forEach((value: unknown, level) => {
+    if (isCount(value)) out.set(level, boundedStart(value));
+  });
+  return out;
+}
+
+/** An item that only counts: one empty paragraph whose mark is hidden. */
+function isHiddenCounter(item: Node): boolean {
+  const only = item.firstChild;
+  return item.childCount === 1 && only !== null && only.attrs["hiddenMark"] === true && only.content.size === 0;
+}
+
+/** The built-in look of a level, numbered from 1, or from `start` at `startLevel`. */
+function builtInLevel(level: number, startLevel: number, start: number): ListLevelNumbering {
+  return { format: listLevel(level).ordered.format, text: `%${level + 1}.`, legal: false, start: level === startLevel ? start : 1 };
+}
+
+/** The running count of one sequence. */
+class SequenceState {
+  /** The count at each level; undefined where the level has not counted since it last started over. */
+  private readonly counts: (number | undefined)[] = [];
+  /** Starts a list set for levels that have not counted since. */
+  private readonly startOverrides = new Map<number, number>();
+
+  constructor(
+    readonly id: string,
+    private readonly definition: ListNumbering | null,
+    /** Where the definition has no level: the built-in look, started at `start` at `startLevel`. */
+    private readonly builtIn: { startLevel: number; start: number },
+    /**
+     * Counting an item counts each shallower level not counted yet, at its
+     * start, as Word does. A list without a sequence counts only its own items.
+     */
+    readonly countsAncestors: boolean,
+  ) {}
+
+  levelAt(level: number): ListLevelNumbering {
+    return this.definition?.levels[level] ?? builtInLevel(level, this.builtIn.startLevel, this.builtIn.start);
+  }
+
+  restartAt(starts: ReadonlyMap<number, number>): void {
+    for (const [level, start] of starts) {
+      this.counts[level] = undefined;
+      this.startOverrides.set(level, start);
+    }
+  }
+
+  /** Counts an item at `level`; returns the count at each level up to it. */
+  count(level: number): number[] {
+    for (let deeper = level + 1; deeper < LIST_LEVEL_COUNT; deeper++) {
+      if (this.restartsAfter(deeper, level)) this.counts[deeper] = undefined;
+    }
+    if (this.countsAncestors) {
+      for (let shallower = 0; shallower < level; shallower++) this.counts[shallower] ??= this.startOf(shallower);
+    }
+    const current = this.counts[level];
+    this.counts[level] = current === undefined ? this.startOf(level) : current + 1;
+    return Array.from({ length: level + 1 }, (_, k) => this.counts[k] ?? this.levelAt(k).start);
+  }
+
+  private startOf(level: number): number {
+    const override = this.startOverrides.get(level);
+    this.startOverrides.delete(level);
+    return override ?? this.levelAt(level).start;
+  }
+
+  private restartsAfter(level: number, countedLevel: number): boolean {
+    const restart = this.levelAt(level).restart;
+    if (restart === undefined) return true;
+    return restart !== 0 && countedLevel < restart;
+  }
+}
+
+/** A level whose restart names itself or a deeper level: Word draws no number there. */
+function drawsNoNumber(level: number, numbering: ListLevelNumbering): boolean {
+  return numbering.restart !== undefined && numbering.restart !== 0 && numbering.restart >= level;
+}
+
+function markerOf(state: SequenceState, level: number, path: readonly number[]): string {
+  const own = state.levelAt(level);
+  if (drawsNoNumber(level, own)) return "";
+  return own.text.replace(/%([1-9])/g, (_, digit: string) => {
+    const referenced = Number(digit) - 1;
+    const count = path[referenced] ?? state.levelAt(referenced).start;
+    return formatNumber(own.legal ? "decimal" : state.levelAt(referenced).format, count);
+  });
+}
+
+/** What a numbered item hands down to the lists nested in it. */
+interface Holder {
+  /** The structural level of the list the item is in. */
+  readonly listLevel: number;
+  /** The item's sequence and level, where lists nested in it continue that sequence. */
+  readonly continues: { readonly state: SequenceState; readonly level: number } | null;
+}
+
+/**
+ * Every numbered item in `doc`, by its position, numbered as Word numbers it.
+ * A pure function of the document: canvas, PDF and every export read it.
+ */
+export function resolveListNumbering(doc: Node): ReadonlyMap<number, ResolvedListItem> {
+  const resolved = new Map<number, ResolvedListItem>();
+  const sequences = new Map<string, SequenceState>();
+  let ownCounts = 0;
+
+  const sequenceFor = (list: Node, structuralLevel: number, holder: Holder | null) => {
+    const id = listSequenceOf(list);
+    if (id !== null) {
+      let state = sequences.get(id);
+      if (!state) {
+        state = new SequenceState(id, listNumberingOf(list), { startLevel: 0, start: 1 }, true);
+        sequences.set(id, state);
+      }
+      return { state, level: numberingLevelOf(list) };
+    }
+    if (holder?.continues) return { state: holder.continues.state, level: holder.continues.level + 1 };
+    const builtIn = { startLevel: structuralLevel, start: listStart(list) };
+    return { state: new SequenceState(`list:${ownCounts++}`, null, builtIn, false), level: structuralLevel };
+  };
+
+  const walk = (parent: Node, start: number, holder: Holder | null): void => {
+    parent.forEach((child, offset) => {
+      const pos = start + offset;
+      const kind = listKind(child);
+      if (kind === null) {
+        if (!child.isTextblock && !child.isLeaf) walk(child, pos + 1, holder);
+        return;
+      }
+      const structuralLevel = nestedListLevel(holder ? holder.listLevel : null);
+      if (kind === "bullet") {
+        child.forEach((item, itemOffset) => walk(item, pos + 1 + itemOffset + 1, { listLevel: structuralLevel, continues: null }));
+        return;
+      }
+      const { state, level: listLevelInSequence } = sequenceFor(child, structuralLevel, holder);
+      state.restartAt(restartAtOf(child));
+      child.forEach((item, itemOffset) => {
+        const itemPos = pos + 1 + itemOffset;
+        const offsetInList = itemLevelOffset(item);
+        const level = Math.min(listLevelInSequence + offsetInList, LIST_LEVEL_COUNT - 1);
+        const path = state.count(level);
+        const hidden = isHiddenCounter(item);
+        const numbering = state.levelAt(level);
+        resolved.set(itemPos, {
+          sequence: state.id,
+          level,
+          path,
+          marker: hidden ? "" : markerOf(state, level, path),
+          indent: numbering.indent ?? {
+            left: listLevel(Math.min(structuralLevel + offsetInList, LIST_LEVEL_COUNT - 1)).textIndent,
+            hanging: LIST_MARKER_HANGING,
+          },
+          hidden,
+        });
+        walk(item, itemPos + 1, { listLevel: structuralLevel, continues: state.countsAncestors ? { state, level } : null });
+      });
+    });
+  };
+
+  walk(doc, 0, null);
+  return resolved;
+}

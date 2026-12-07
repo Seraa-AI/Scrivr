@@ -4,6 +4,8 @@ import type { ListKind } from "../../model/lists";
 
 export type BulletShape = "disc" | "circle" | "square";
 export type OrderedFormat = "decimal" | "lowerLetter" | "lowerRoman";
+/** The number formats a list level can be drawn in: the built-in ones and Word's others. */
+export type NumberFormat = OrderedFormat | "decimalZero" | "upperLetter" | "upperRoman";
 
 /** How one nesting level of a list looks. Lengths in px at 96 DPI. */
 export interface ListLevelStyle {
@@ -92,11 +94,16 @@ export function levelCounter(listLevel: number, start: number): (level: number) 
   };
 }
 
+/** A start number kept within MIN_START–MAX_START. */
+export function boundedStart(start: number): number {
+  return Math.min(Math.max(start, MIN_START), MAX_START);
+}
+
 /** The number an ordered list starts at, kept within MIN_START–MAX_START. */
 export function listStart(node: Node): number {
   const order = node.attrs["order"];
   if (typeof order !== "number" || !Number.isInteger(order)) return 1;
-  return Math.min(Math.max(order, MIN_START), MAX_START);
+  return boundedStart(order);
 }
 
 const ROMAN: ReadonlyArray<readonly [number, string]> = [
@@ -122,11 +129,23 @@ function toLetters(n: number): string {
   return letter.repeat(Math.floor((n - 1) / 26) + 1);
 }
 
-const FORMATTERS: Record<OrderedFormat, (n: number) => string> = {
+const FORMATTERS: Record<NumberFormat, (n: number) => string> = {
   decimal: (n) => String(n),
+  decimalZero: (n) => (n >= 0 && n < 10 ? `0${n}` : String(n)),
   lowerLetter: (n) => (n > 0 ? toLetters(n) : String(n)),
+  upperLetter: (n) => (n > 0 ? toLetters(n).toUpperCase() : String(n)),
   lowerRoman: (n) => (n > 0 ? toRoman(n) : String(n)),
+  upperRoman: (n) => (n > 0 ? toRoman(n).toUpperCase() : String(n)),
 };
+
+/** `n` written in `format`. */
+export function formatNumber(format: NumberFormat, n: number): string {
+  return FORMATTERS[format](n);
+}
+
+export function isNumberFormat(value: unknown): value is NumberFormat {
+  return typeof value === "string" && Object.hasOwn(FORMATTERS, value);
+}
 
 /** The marker at `depth` showing number `n`, already counted from the list's start. */
 export function listMarker(kind: ListKind, depth: number, n: number): string {

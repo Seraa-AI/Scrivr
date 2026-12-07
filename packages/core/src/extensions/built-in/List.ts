@@ -323,9 +323,14 @@ export const List = Extension.create({
         group: "block",
         content: "listItem+",
         attrs: {
-          order:       { default: 1 },
-          nodeId:      { default: null },
-          dataTracked: { default: [] },
+          order:          { default: 1 },
+          // How its numbers look and which items count with them: see listNumbering.
+          numbering:      { default: null },
+          sequence:       { default: null },
+          numberingLevel: { default: null },
+          restartAt:      { default: null },
+          nodeId:         { default: null },
+          dataTracked:    { default: [] },
         },
         parseDOM: [
           {

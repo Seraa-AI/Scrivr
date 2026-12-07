@@ -160,6 +160,8 @@ export const Paragraph = Extension.create({
           indent: { default: 0 },
           textIndent: { default: 0 },
           fontFamily: { default: null },
+          // Word's hidden paragraph mark: an empty list item that only counts.
+          hiddenMark: { default: false },
           nodeId: { default: null },
           dataTracked: { default: [] },
         },
