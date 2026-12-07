@@ -250,7 +250,6 @@ function withResolvedNumbering(b: DocxBlock, { numbering, styles, diagnostics }:
   // The level's indent is its list's. Above it sits the paragraph's own, and
   // its style's too when the style is what numbers it.
   const indent = own.numId !== undefined ? direct : layerIndent(styleIndent, direct);
-  if ((indent.firstLine ?? 0) > 0) diagnostics.dropped("w:ind", "a number set in past its text's first line hangs at the text instead");
   return { ...b, attrs: { ...b.attrs, numbering: { numId, ilvl }, indent } };
 }
 
@@ -278,8 +277,9 @@ function itemOf(p: ListParagraph, levelOffset: number): DocxListItem {
   const { numbering: _numbering, indent = {}, ...rest } = p.attrs;
   const attrs: DocxParagraphAttrs = { ...rest, ...(indent.right !== undefined ? { indent: { right: indent.right } } : {}) };
   const own = {
-    ...(indent.left !== undefined ? { left: Math.max(0, indent.left) } : {}),
-    ...(indent.firstLine !== undefined ? { hanging: Math.max(0, -indent.firstLine) } : {}),
+    ...(indent.left !== undefined ? { left: indent.left } : {}),
+    // 0 - x, not -x: a first line of 0 is a hang of 0, never -0.
+    ...(indent.firstLine !== undefined ? { hanging: 0 - indent.firstLine } : {}),
   };
   return {
     content: [{ type: "paragraph", attrs, content: p.content }],

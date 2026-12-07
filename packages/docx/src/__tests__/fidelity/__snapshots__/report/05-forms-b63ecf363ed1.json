@@ -29,7 +29,7 @@
       "paragraph": {
         "kept": 125,
         "dropped": 0,
-        "changed": 3
+        "changed": 0
       },
       "rFonts": {
         "kept": 112,
@@ -102,13 +102,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 7
-      },
-      {
-        "outcome": "changed",
-        "kind": "paragraph",
-        "reason": "negative indent drawn from the margin",
-        "owner": "paragraph",
-        "count": 3
       },
       {
         "outcome": "dropped",

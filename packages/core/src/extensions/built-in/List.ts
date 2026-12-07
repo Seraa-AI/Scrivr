@@ -143,10 +143,10 @@ function numbered(p: XmlNode, numId: number, ilvl: number, lead: PmNode, own: It
   if (p.name !== "w:p") return p;
   const { left, right, firstLine } = textblockIndent(lead);
   if (firstLine !== 0) ctx.report.changed(lead.type.name, "first-line indent of a numbered paragraph not written");
-  const textLeft = left > 0 ? at + left : own.left;
+  const textLeft = left !== 0 ? at + left : own.left;
   return withIndent(withProperty(p, "w:pPr", numPrOf(numId, ilvl), PPR_ORDER), {
     ...(textLeft !== undefined ? { "w:left": String(pxToTwips(textLeft)) } : {}),
-    ...(right > 0 ? { "w:right": String(pxToTwips(right)) } : {}),
+    ...(right !== 0 ? { "w:right": String(pxToTwips(right)) } : {}),
     ...(own.hanging !== undefined ? { "w:hanging": String(pxToTwips(own.hanging)) } : {}),
   });
 }
@@ -364,9 +364,9 @@ function levelOffsetFrom(raw: string | null): number {
 /** The indent a copied item sets for itself, the lengths written on it; null for none. */
 function itemIndentFrom(li: HTMLElement): ItemIndent | null {
   const lengthOf = (name: string): number | undefined => {
-    const raw = li.getAttribute(name);
-    const value = raw === null ? NaN : Number(raw);
-    return Number.isFinite(value) && value >= 0 ? value : undefined;
+    const raw = li.getAttribute(name)?.trim();
+    const value = raw ? Number(raw) : NaN;
+    return Number.isFinite(value) ? value : undefined;
   };
   const left = lengthOf("data-indent-left");
   const hanging = lengthOf("data-indent-hanging");

@@ -43,8 +43,9 @@ describe("a paragraph's indents in HTML", () => {
     expect(parsed(html(heading).outerHTML).firstChild?.attrs).toMatchObject({ indentLeft: 30, textIndent: -12 });
   });
 
-  it("read a hang no deeper than the margin it hangs from, from a pasted page", () => {
-    expect(parsed('<p style="margin-left:10px;text-indent:-40px">x</p>').firstChild?.attrs).toMatchObject({ indentLeft: 10, textIndent: -10 });
+  it("read negative margins and a hang past the margin as they are, from a pasted page", () => {
+    expect(parsed('<p style="margin-left:-10px;margin-right:-5px;text-indent:-40px">x</p>').firstChild?.attrs)
+      .toMatchObject({ indentLeft: -10, indentRight: -5, textIndent: -40 });
   });
 });
 
@@ -63,7 +64,12 @@ describe("a list item's own indent in HTML", () => {
   });
 
   it("reads anything but a length as unset", () => {
-    const item = parsed('<ol><li data-indent-left="-5" data-indent-hanging="wide"><p>x</p></li></ol>').firstChild?.firstChild;
+    const item = parsed('<ol><li data-indent-left="" data-indent-hanging="wide"><p>x</p></li></ol>').firstChild?.firstChild;
     expect(item?.attrs["indent"]).toBeNull();
+  });
+
+  it("keeps a negative left and a negative hang, a number set in past its text", () => {
+    const item = parsed(html(list({ left: -24, hanging: -18 })).outerHTML).firstChild?.firstChild;
+    expect(item && itemIndent(item)).toEqual({ left: -24, hanging: -18 });
   });
 });

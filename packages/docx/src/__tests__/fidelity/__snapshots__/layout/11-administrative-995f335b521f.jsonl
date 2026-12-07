@@ -1,8 +1,8 @@
 {"op":"page","page":1,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":72,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":[" "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":98.8,"width":650,"height":116,"spaceBefore":0,"spaceAfter":10,"lines":["Contact Clerk on"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":72,"width":686,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":[" "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":60,"y":98.8,"width":698,"height":116,"spaceBefore":0,"spaceAfter":10,"lines":["Contact Clerk on"]}
 {"op":"block","page":1,"depth":0,"type":"heading","x":72,"y":234.8,"width":650,"height":20.4,"spaceBefore":20,"spaceAfter":10,"lines":[" Finance, Polici"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":265.2,"width":650,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["meeting at Butts"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":60,"y":265.2,"width":662,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["meeting at Butts"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":264,"y":290.8,"width":458,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["AGENDA          "]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":317.6,"width":650,"height":115.2,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
@@ -63,7 +63,7 @@
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":233.2,"width":306.27,"height":43.2,"spaceBefore":0,"spaceAfter":10,"lines":["Approved £70.00 ","anonymous donati","Calley Memorial "]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":286.4,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":313.2,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":340,"width":351.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["8. REVIEW ASSET ","audit requiremen"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":340,"width":367.937,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["8. REVIEW ASSET ","audit requiremen"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":378.8,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":405.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":432.4,"width":351.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["9. Invoice issue","Clerk to advise "]}

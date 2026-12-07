@@ -34,7 +34,7 @@
       "paragraph": {
         "kept": 103,
         "dropped": 0,
-        "changed": 5
+        "changed": 0
       },
       "rFonts": {
         "kept": 151,
@@ -92,13 +92,6 @@
       },
       {
         "outcome": "changed",
-        "kind": "paragraph",
-        "reason": "negative indent drawn from the margin",
-        "owner": "paragraph",
-        "count": 4
-      },
-      {
-        "outcome": "changed",
         "kind": "sz",
         "reason": "rounded to a whole pixel",
         "owner": "fontSize",
@@ -131,13 +124,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 3
-      },
-      {
-        "outcome": "changed",
-        "kind": "paragraph",
-        "reason": "first line hanging past the margin drawn from the margin",
-        "owner": "paragraph",
-        "count": 1
       },
       {
         "outcome": "dropped",

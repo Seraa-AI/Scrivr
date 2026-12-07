@@ -29,7 +29,8 @@ function changeIndent(delta: number): Command {
       const current = textblockIndent(node).left;
       // To the next step past it or the step before it, from any length.
       const steps = delta > 0 ? Math.floor(current / INDENT_STEP) + delta : Math.ceil(current / INDENT_STEP) + delta;
-      const next = Math.max(0, Math.min(MAX_INDENT, steps)) * INDENT_STEP;
+      // Never past where it is in the other direction: a negative indent from Word stays put going left.
+      const next = Math.max(Math.min(0, current), Math.min(MAX_INDENT * INDENT_STEP, steps * INDENT_STEP));
       if (next === current) return;
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: 0, indentLeft: next });
       changed = true;

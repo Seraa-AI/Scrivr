@@ -10,7 +10,6 @@ import {
   type DocxNodeHandler,
   type DocxBlockTransform,
   type DocxIndent,
-  type DocxReporter,
   type XmlNode,
 } from "../../exports/docx";
 import { semanticImage, type SemanticNodeHandler } from "../../exports/semantic";
@@ -72,22 +71,13 @@ export function indentProperty(node: PmNode): XmlNode | null {
   });
 }
 
-/**
- * The indent attrs of an imported paragraph or heading. Scrivr draws neither
- * a negative left indent nor a first line hanging past the margin, so each
- * starts at the margin, and the report says so.
- */
-export function importedIndentAttrs(indent: DocxIndent | undefined, kind: string, ctx: { report: DocxReporter }): Record<string, number> {
-  if (!indent) return {};
-  const { left = 0, right = 0, firstLine = 0 } = indent;
-  const [indentLeft, indentRight] = [Math.max(0, left), Math.max(0, right)];
-  const textIndent = Math.max(-indentLeft, firstLine);
-  if (left < 0 || right < 0) ctx.report.changed(kind, "negative indent drawn from the margin");
-  if (textIndent !== firstLine) ctx.report.changed(kind, "first line hanging past the margin drawn from the margin");
+/** The indent attrs of an imported paragraph or heading. */
+export function importedIndentAttrs(indent: DocxIndent | undefined): Record<string, number> {
+  const { left = 0, right = 0, firstLine = 0 } = indent ?? {};
   return {
-    ...(indentLeft > 0 ? { indentLeft } : {}),
-    ...(indentRight > 0 ? { indentRight } : {}),
-    ...(textIndent !== 0 ? { textIndent } : {}),
+    ...(left !== 0 ? { indentLeft: left } : {}),
+    ...(right !== 0 ? { indentRight: right } : {}),
+    ...(firstLine !== 0 ? { textIndent: firstLine } : {}),
   };
 }
 
@@ -278,7 +268,7 @@ export const Paragraph = Extension.create({
       if (block.type !== "paragraph") return null;
       const t = ctx.schema.nodes["paragraph"];
       if (!t) return null;
-      const attrs: Record<string, unknown> = importedIndentAttrs(block.attrs.indent, block.type, ctx);
+      const attrs: Record<string, unknown> = importedIndentAttrs(block.attrs.indent);
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }

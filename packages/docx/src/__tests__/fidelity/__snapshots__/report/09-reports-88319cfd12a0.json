@@ -14,7 +14,7 @@
       "paragraph": {
         "kept": 136,
         "dropped": 0,
-        "changed": 2
+        "changed": 0
       },
       "rFonts": {
         "kept": 166,
@@ -87,13 +87,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 20
-      },
-      {
-        "outcome": "changed",
-        "kind": "paragraph",
-        "reason": "negative indent drawn from the margin",
-        "owner": "paragraph",
-        "count": 2
       }
     ],
     "unread": [

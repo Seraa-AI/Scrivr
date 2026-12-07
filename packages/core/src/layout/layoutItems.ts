@@ -174,8 +174,9 @@ export interface MarkerPlacement {
   marker: BlockMarker;
   indentLeft: number;
   /**
-   * How far the marker's left edge sits before the text: its own hanging, or
-   * less where the content box leaves less, so the marker never leaves it.
+   * How far the marker's left edge sits before the text: its own hanging,
+   * which may reach into the margin as in Word, or less where a box too narrow
+   * for the indent squeezed it, so the marker squeezes with it.
    */
   hanging: number;
 }
@@ -218,6 +219,7 @@ export interface ResolvedItem {
  */
 export function resolveItem(item: LayoutItem, box: { x: number; width: number }, fontConfig: FontConfig): ResolvedItem {
   const indentLeft = Math.min(item.indentLeft, Math.max(0, box.width - MIN_TEXT_WIDTH));
+  const squeezed = indentLeft < item.indentLeft;
   const indentRight = Math.min(textblockIndent(item.node).right, Math.max(0, box.width - indentLeft - MIN_TEXT_WIDTH));
   const level = item.node.attrs["level"];
   const style = getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined);
@@ -225,7 +227,7 @@ export function resolveItem(item: LayoutItem, box: { x: number; width: number },
     indentLeft,
     x: box.x + indentLeft,
     width: box.width - indentLeft - indentRight,
-    ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: Math.min(item.marker.hanging, indentLeft) } } : {}),
+    ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: squeezed ? Math.min(item.marker.hanging, indentLeft) : item.marker.hanging } } : {}),
     style,
   };
 }

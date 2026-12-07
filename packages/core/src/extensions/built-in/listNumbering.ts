@@ -70,7 +70,11 @@ export interface ResolvedListItem {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isLength = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-/** What an item sets for itself in place of its level's indent, in px: Word's direct indent on a numbered paragraph. */
+/**
+ * What an item sets for itself in place of its level's indent, in px: Word's
+ * direct indent on a numbered paragraph. A negative `hanging` sets the number
+ * in past the text's edge.
+ */
 export interface ItemIndent {
   readonly left?: number;
   readonly hanging?: number;
@@ -82,8 +86,8 @@ export function itemIndent(item: Node): ItemIndent {
   if (!isRecord(indent)) return {};
   const { left, hanging } = indent;
   return {
-    ...(isLength(left) && left >= 0 ? { left } : {}),
-    ...(isLength(hanging) && hanging >= 0 ? { hanging } : {}),
+    ...(isLength(left) ? { left } : {}),
+    ...(isLength(hanging) ? { hanging } : {}),
   };
 }
 

@@ -45,6 +45,22 @@ describe("a paragraph's own indent", () => {
     expectSamePosition(lineX(block, 1), lineX(plain, 1) + 240);
   });
 
+  it("draws a negative left indent into the margin, as Word does", () => {
+    const block = laidOut({ indentLeft: -48 });
+    expectSamePosition(lineX(block, 0), lineX(plain, 0) - 48);
+    expectSamePosition(block.availableWidth, plain.availableWidth + 48);
+  });
+
+  it("hangs a first line past the margin when it hangs further than the left indent", () => {
+    const block = laidOut({ indentLeft: 42.9, textIndent: -44.5 });
+    expectSamePosition(lineX(block, 0), lineX(plain, 0) - 1.6);
+    expectSamePosition(lineX(block, 1), lineX(plain, 1) + 42.9);
+  });
+
+  it("widens the lines past the right margin by a negative right indent", () => {
+    expectSamePosition(laidOut({ indentRight: -48 }).availableWidth, plain.availableWidth + 48);
+  });
+
   it("draws a saved document's step indent where it always was", () => {
     const block = laidOut({ indent: 2 });
     expectSamePosition(lineX(block, 0), lineX(plain, 0) + 48);

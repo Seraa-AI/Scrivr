@@ -48,20 +48,13 @@ function scrivrIndents(doc: PmNode): Map<string, TextblockIndent> {
   return indents;
 }
 
-/** Cases Scrivr draws on purpose otherwise, and how. */
-const DIFFERS: Record<string, (word: TextblockIndent) => TextblockIndent> = {
-  // A first line hangs no further than its left indent: here 1.6px less than Word's.
-  "V-hang-past-left": (word) => ({ ...word, firstLine: -word.left }),
-};
-
 describe.each(["probe1", "probe2"])("%s.docx", (probe) => {
   it("indents every paragraph as Word resolves its style, numbering and own indent", async () => {
     const { doc } = await importBytes(new Uint8Array(readFileSync(join(PROBES, `${probe}.docx`))));
     const word = wordIndents(`${probe}.word.txt`);
     const scrivr = scrivrIndents(doc);
     expect(word.size).toBeGreaterThanOrEqual(6);
-    for (const [label, expected] of word) {
-      const wanted = DIFFERS[label]?.(expected) ?? expected;
+    for (const [label, wanted] of word) {
       const actual = scrivr.get(label);
       expect({ label, left: actual?.left, firstLine: actual?.firstLine, right: actual?.right }).toEqual({
         label,

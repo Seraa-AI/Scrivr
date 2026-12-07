@@ -27,11 +27,15 @@ describe("a text block's indent", () => {
     expect(textblockIndent(schema.nodes["horizontalRule"]!.create())).toEqual({ left: 0, right: 0, firstLine: 0 });
   });
 
-  it("reads a negative or non-numeric left or right as none", () => {
-    expect(textblockIndent(para({ indentLeft: -10, indentRight: Number.NaN }))).toEqual({ left: 0, right: 0, firstLine: 0 });
+  it("keeps a negative left or right indent, which Word draws into the margin", () => {
+    expect(textblockIndent(para({ indentLeft: -48, indentRight: -24 }))).toEqual({ left: -48, right: -24, firstLine: 0 });
   });
 
-  it("hangs a first line no further than its own left indent", () => {
-    expect(textblockIndent(para({ indentLeft: 42.9, textIndent: -44.5 })).firstLine).toBe(-42.9);
+  it("reads a non-numeric length as none", () => {
+    expect(textblockIndent(para({ indentLeft: Number.NaN, indentRight: "wide" }))).toEqual({ left: 0, right: 0, firstLine: 0 });
+  });
+
+  it("hangs a first line past its left indent, into the margin, as Word does", () => {
+    expect(textblockIndent(para({ indentLeft: 42.9, textIndent: -44.5 })).firstLine).toBe(-44.5);
   });
 });

@@ -9,19 +9,19 @@
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":288.4,"width":650,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["Revision History"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":314,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":340.8,"width":650,"height":32.4,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":49.721,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Version"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":73.533,"y":4,"width":54.188,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Version"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":139.721,"y":4,"width":77.688,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Date "]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":229.409,"y":4,"width":126.872,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Para/Tbl/Fig"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":368.282,"y":4,"width":80.582,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Originator"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":460.864,"y":4,"width":255.136,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Description of C"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":373.2,"width":650,"height":32.4,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":49.721,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.00.00"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":73.533,"y":4,"width":54.188,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.00.00"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":139.721,"y":4,"width":77.688,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["4/10/2012"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":242.076,"y":4,"width":114.206,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Whole Document"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":368.282,"y":4,"width":80.582,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["K. Hofmann"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":473.53,"y":4,"width":242.47,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Initial version"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":405.6,"width":650,"height":120.8,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":49.721,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.00.01"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":73.533,"y":4,"width":54.188,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.00.01"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":139.721,"y":4,"width":77.688,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["9/10/2012"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":242.076,"y":4,"width":114.206,"height":28.8,"spaceBefore":0,"spaceAfter":4,"lines":["Section VIII, ","Table 5"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":242.076,"y":36.8,"width":114.206,"height":57.6,"spaceBefore":0,"spaceAfter":4,"lines":["Section VI, ","Paragraph 7; ","Section VIII, ","Table 4"]}
@@ -31,20 +31,20 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":473.53,"y":36.8,"width":242.47,"height":28.8,"spaceBefore":0,"spaceAfter":4,"lines":["Add FY and FM to","set"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":473.53,"y":69.6,"width":242.47,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Update output fi"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":526.4,"width":650,"height":55.2,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":49.721,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.00.02"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":73.533,"y":4,"width":54.188,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.00.02"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":139.721,"y":4,"width":77.688,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["9/26/2012"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":242.076,"y":4,"width":114.206,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Appendix A"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":368.282,"y":4,"width":80.582,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["K. Hofmann"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":473.53,"y":4,"width":242.47,"height":43.2,"spaceBefore":0,"spaceAfter":4,"lines":["Add information ","Enrollment MEPRS","files"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":581.6,"width":650,"height":59.2,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":49.721,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.01.00"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":73.533,"y":4,"width":54.188,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.01.00"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":139.721,"y":4,"width":77.688,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["11/14/2014"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":242.076,"y":4,"width":114.206,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Whole Document"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":368.282,"y":4,"width":80.582,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["J. Hufford"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":473.53,"y":4,"width":242.47,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Removed CHCS dat"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":473.53,"y":22.4,"width":242.47,"height":28.8,"spaceBefore":0,"spaceAfter":4,"lines":["Revised approach","enrollment end d"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":640.8,"width":650,"height":32.4,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":49.721,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.01.01"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":73.533,"y":4,"width":54.188,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["1.01.01"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":139.721,"y":4,"width":77.688,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["10/27/2017"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":242.076,"y":4,"width":114.206,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Table 2"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":368.282,"y":4,"width":80.582,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["W. Funk"]}

@@ -17,7 +17,8 @@ export function readIndent(ind: OoxmlElement): DocxIndent {
   const left = twipsAttr(ind, "w:left") ?? twipsAttr(ind, "w:start");
   const right = twipsAttr(ind, "w:right") ?? twipsAttr(ind, "w:end");
   const hanging = twipsAttr(ind, "w:hanging");
-  const firstLine = hanging !== undefined ? -hanging : twipsAttr(ind, "w:firstLine");
+  // 0 - x, not -x: a hang of 0 is a first line of 0, never -0.
+  const firstLine = hanging !== undefined ? 0 - hanging : twipsAttr(ind, "w:firstLine");
   return {
     ...(left !== undefined ? { left } : {}),
     ...(right !== undefined ? { right } : {}),

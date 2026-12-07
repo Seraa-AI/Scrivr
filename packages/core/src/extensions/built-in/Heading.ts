@@ -215,7 +215,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent, "heading", ctx) };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }

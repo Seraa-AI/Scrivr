@@ -255,6 +255,11 @@ describe("Indent commands", () => {
     expect(run({}, "decreaseIndent").handled).toBe(false);
   });
 
+  it("moves a negative indent, from Word, only the way it is asked", () => {
+    expect(run({ indentLeft: -10 }, "decreaseIndent").handled).toBe(false);
+    expect(run({ indentLeft: -10 }, "increaseIndent").attrs).toMatchObject({ indentLeft: 0 });
+  });
+
   it("increaseIndent caps at eight steps", () => {
     expect(run({ indent: 8 }, "increaseIndent").handled).toBe(false);
     expect(run({ indentLeft: 192 }, "increaseIndent").handled).toBe(false);

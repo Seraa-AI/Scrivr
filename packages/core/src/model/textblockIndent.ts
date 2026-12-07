@@ -18,14 +18,13 @@ const lengthAttr = (node: Node, name: string): number => {
 /**
  * The indents a text block sets for itself. The one reader of its indent
  * attrs: a saved document's step `indent` is folded into `left`, so it draws
- * where it always did. A first line hangs no further than `left`, so it never
- * leaves the block's container.
+ * where it always did. Any of them may take the text into the margin, as in
+ * Word.
  */
 export function textblockIndent(node: Node): TextblockIndent {
-  const left = Math.max(0, lengthAttr(node, "indentLeft")) + Math.max(0, lengthAttr(node, "indent")) * INDENT_STEP;
   return {
-    left,
-    right: Math.max(0, lengthAttr(node, "indentRight")),
-    firstLine: Math.max(-left, lengthAttr(node, "textIndent")),
+    left: lengthAttr(node, "indentLeft") + Math.max(0, lengthAttr(node, "indent")) * INDENT_STEP,
+    right: lengthAttr(node, "indentRight"),
+    firstLine: lengthAttr(node, "textIndent"),
   };
 }

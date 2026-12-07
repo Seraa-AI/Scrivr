@@ -19,7 +19,7 @@
       "paragraph": {
         "kept": 32,
         "dropped": 0,
-        "changed": 1
+        "changed": 0
       },
       "rFonts": {
         "kept": 68,
@@ -81,13 +81,6 @@
         "kind": "rStyle",
         "reason": "no handler",
         "owner": null,
-        "count": 1
-      },
-      {
-        "outcome": "changed",
-        "kind": "paragraph",
-        "reason": "first line hanging past the margin drawn from the margin",
-        "owner": "paragraph",
         "count": 1
       }
     ],
