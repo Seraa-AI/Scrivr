@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { resolveListNumbering, ServerEditor } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { editorWith, fidelityExtensions, importBytes } from "../__tests__/fidelity/fixtures";
@@ -122,5 +122,42 @@ describe("an item's later paragraphs, written to Word", () => {
     });
     const xml = strFromU8(unzipSync(await exportDocxBytes(editor))["word/document.xml"] ?? new Uint8Array());
     expect(xml).toMatch(/<w:ind w:left="450"\/>(?:(?!<\/w:p>).)*second/s);
+  });
+});
+
+describe("a num whose first paragraph is a bullet", () => {
+  it("still restarts its numbered items where its startOverride says", async () => {
+    const editor = new ServerEditor({
+      extensions: fidelityExtensions(),
+      content: { type: "doc", content: [{ type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "anchor" }] }] }] }] },
+    });
+    const files = unzipSync(await exportDocxBytes(editor));
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const numbering = `<w:numbering ${W}><w:abstractNum w:abstractNumId="1">`
+      + `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl>`
+      + `<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum>`
+      + `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`
+      + `<w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="1"><w:startOverride w:val="5"/></w:lvlOverride></w:num></w:numbering>`;
+    const p = (text: string, numId: number, ilvl: number) =>
+      `<w:p><w:pPr><w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const body = p("x1", 1, 1) + p("x2", 1, 1) + p("b", 2, 0) + p("y1", 2, 1);
+    const document = strFromU8(files["word/document.xml"] ?? new Uint8Array()).replace(/<w:body>.*?(<w:sectPr)/s, `<w:body>${body}$1`);
+    const { doc } = await importBytes(zipSync({ ...files, "word/numbering.xml": strToU8(numbering), "word/document.xml": strToU8(document) }));
+    const labels = scrivrLabels(doc);
+    expect([labels.get("x1"), labels.get("x2"), labels.get("y1")]).toEqual(["1.", "2.", "5."]);
+  });
+});
+
+describe("a sequence whose first list restarts it, written to Word", () => {
+  it("has one num for the restart and one for every other list of the sequence", async () => {
+    const level = { format: "decimal", text: "%1.", legal: false, start: 1 };
+    const list = (text: string, restartAt: (number | null)[] | null = null) => ({
+      type: "orderedList",
+      attrs: { sequence: "s", numbering: { levels: [level] }, numberingLevel: 0, restartAt },
+      content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }],
+    });
+    const editor = new ServerEditor({ extensions: fidelityExtensions(), content: { type: "doc", content: [list("a", [3]), list("b"), list("c")] } });
+    const numbering = strFromU8(unzipSync(await exportDocxBytes(editor))["word/numbering.xml"] ?? new Uint8Array());
+    expect(numbering.match(/<w:num /g)).toHaveLength(2);
   });
 });

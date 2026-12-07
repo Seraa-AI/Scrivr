@@ -39,7 +39,7 @@ function orderedListAround($pos: ResolvedPos): { node: Node; depth: number } | n
 
 /** Where an edit merged a list that counts apart into the one before it. */
 interface Merge {
-  /** In the document after the edits: inside the item, or between the items, where the lists met. */
+  /** In the document after the edits: inside the item, or between the items, where the second list's rest begins. */
   pos: number;
   /** The depth of the merged list. */
   depth: number;
@@ -65,7 +65,8 @@ function mergesIn(transactions: readonly Transaction[]): Merge[] {
       const second = orderedListAround(before.resolve(step.to));
       if (!first || !second || first.depth !== second.depth || first.node === second.node) return;
       if (countTogether(first.node, second.node)) return;
-      merges.push({ pos: toEnd(step.from, -1), depth: first.depth, attrs: second.node.attrs });
+      // The second list's rest begins where what the step put in ends.
+      merges.push({ pos: toEnd(step.to, 1), depth: first.depth, attrs: second.node.attrs });
     });
   });
   return merges;

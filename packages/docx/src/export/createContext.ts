@@ -156,12 +156,12 @@ export function createDocxContext(
     numbering: {
       getOrCreate({ instance, start, level, sequence, restartAt, ...config }) {
         const key = numberingKey(config);
-        const sameDefinition = sequence === undefined
-          ? state.numbering.find((entry) => entry.sequence === undefined && numberingKey(entry.config) === key)
-          : state.numbering.find((entry) => entry.sequence === sequence);
-        const existing = instance
-          ? state.numbering.find((entry) => entry.instance === instance)
-          : state.numbering.find((entry) => !entry.instance && entry === sameDefinition);
+        // One definition per sequence; without one, per look.
+        const ofDefinition = (entry: NumberingEntry) =>
+          sequence === undefined ? entry.sequence === undefined && numberingKey(entry.config) === key : entry.sequence === sequence;
+        const sameDefinition = state.numbering.find(ofDefinition);
+        const existing = state.numbering.find((entry) =>
+          instance ? entry.instance === instance : !entry.instance && ofDefinition(entry));
         if (existing) return { numId: existing.numId };
         const numId = state.numbering.length + 1;
         const abstractId = sameDefinition?.abstractId ?? Math.max(0, ...state.numbering.map((entry) => entry.abstractId)) + 1;

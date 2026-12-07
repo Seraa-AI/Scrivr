@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TextSelection } from "prosemirror-state";
-import type { Node } from "prosemirror-model";
+import { Fragment, Slice, type Node } from "prosemirror-model";
 import { ServerEditor } from "../../ServerEditor";
 import { StarterKit } from "../StarterKit";
 import { resolveListNumbering } from "./listNumbering";
@@ -292,5 +292,17 @@ describe("the numbering commands on a list that counts in the sequence around it
     editor.select(editor.posOf("dot"));
     expect(editor.runCommand("restartNumbering")).toBe(false);
     expect(editor.runCommand("continueNumbering")).toBe(false);
+  });
+});
+
+describe("a replacement across two lists that count apart", () => {
+  it("keeps the inserted items in the list it starts in, and the second list's rest in its own", () => {
+    const editor = editorWith(ol("a", roman, li("a1"), li("a2")), ol("b", decimal, li("b1"), li("b2"), li("b3")));
+    const { schema } = editor.getState();
+    const item = (text: string) => schema.node("listItem", null, [schema.node("paragraph", null, [schema.text(text)])]);
+    const from = editor.posOf("a2", 1);
+    const to = editor.posOf("b1", 1);
+    editor.applyTransaction(editor.getState().tr.replace(from, to, new Slice(Fragment.from([item("X"), item("Y")]), 2, 2)));
+    expect(lists(editor.getState().doc)).toEqual([["i. a1", "ii. aX", "iii. Y1"], ["1. b2", "2. b3"]]);
   });
 });

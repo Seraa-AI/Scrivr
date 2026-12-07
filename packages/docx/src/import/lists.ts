@@ -33,7 +33,7 @@ export interface ListSources {
   diagnostics: ParserDiagnostics;
 }
 
-/** The sequences of one import, and the `numId`s whose first paragraph is placed. */
+/** What one import's lists share: the numbering, the sequences minted for it, and the `numId`s whose restarts are spent. */
 class Sequences {
   private readonly ids = new Map<string, string>();
   private readonly started = new Set<number>();
@@ -50,8 +50,11 @@ class Sequences {
     return id;
   }
 
-  /** True the first time `numId` is asked: where its start overrides apply. */
-  starts(numId: number): boolean {
+  /**
+   * Claims `numId`'s restarts for the list asking: true only the first time,
+   * as Word restarts at a num's first numbered paragraph and never again.
+   */
+  claimsRestart(numId: number): boolean {
     if (this.started.has(numId)) return false;
     this.started.add(numId);
     return true;
@@ -144,7 +147,7 @@ function buildList(
   const format = numbering.format(numId, targetIlvl);
   const levelOffset = targetIlvl - expectedIlvl;
   const definition = listType === "ordered" ? numbering.definition(numId) : undefined;
-  const restarts = sequences.starts(numId) ? definition?.startOverrides : undefined;
+  const restartAt = definition?.restartAt && sequences.claimsRestart(numId) ? definition.restartAt : null;
 
   const items: DocxListItem[] = [];
   let i = 0;
@@ -192,18 +195,13 @@ function buildList(
           sequence: sequences.idOf(definition.abstractNumId),
           // The list's items sit `levelOffset` past it, at their own `ilvl`.
           numberingLevel: expectedIlvl,
-          ...(restarts && restarts.size > 0 ? { restartAt: restartsByLevel(restarts) } : {}),
+          ...(restartAt ? { restartAt } : {}),
         }
       : {}),
   };
   return { list, consumed: i };
 }
 
-/** Start overrides as the list attribute holds them: one entry per level, null where none. */
-function restartsByLevel(overrides: ReadonlyMap<number, number>): (number | null)[] {
-  const deepest = Math.max(...overrides.keys());
-  return Array.from({ length: deepest + 1 }, (_, level) => overrides.get(level) ?? null);
-}
 
 /**
  * A paragraph with the numbering Word draws it with, or none. Its own

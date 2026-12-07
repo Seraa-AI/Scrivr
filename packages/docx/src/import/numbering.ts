@@ -14,7 +14,7 @@
  * list's extension can say when it draws that level differently.
  */
 
-import type { ListLevelNumbering, ListNumbering } from "@scrivr/core";
+import { twipsToPx, type ListLevelNumbering, type ListNumbering } from "@scrivr/core";
 import { isOoxmlOn } from "./parser";
 import { parsePart, findChild, findChildren, attr, type OoxmlElement, type ReadTracker } from "./xml";
 
@@ -25,8 +25,8 @@ export interface NumDefinition {
   /** Its `w:abstractNum`: every num on one abstractNum counts as one sequence. */
   abstractNumId: string;
   numbering: ListNumbering;
-  /** The levels its `lvlOverride`s restart, at its first paragraph. */
-  startOverrides: ReadonlyMap<number, number>;
+  /** Where its `lvlOverride`s restart the count at its first paragraph, by level, as a list holds it; null for none. */
+  restartAt: (number | null)[] | null;
 }
 
 export interface NumberingResolver {
@@ -50,8 +50,8 @@ const NONE: NumberingResolver = {
   definition: () => undefined,
 };
 
-/** Twentieths of a point, in px at 96 DPI. */
-const TWIPS_PER_PX = 15;
+/** Word numbers nine levels, 0–8. */
+const LEVEL_COUNT = 9;
 
 /** Word's formats Scrivr draws as they are. */
 const DRAWN_FORMATS = new Set<string>(["decimal", "decimalZero", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"]);
@@ -85,7 +85,7 @@ function readLevel(lvl: OoxmlElement): ListLevelNumbering {
     legal: isLgl !== undefined && isOoxmlOn(attr(isLgl, "w:val")),
     start: Math.max(intAttr(findChild(lvl, "w:start"), "w:val") ?? 0, 0),
     ...(restart !== undefined && restart >= 0 ? { restart } : {}),
-    ...(left !== undefined ? { indent: { left: left / TWIPS_PER_PX, hanging: (hanging ?? 0) / TWIPS_PER_PX } } : {}),
+    ...(left !== undefined ? { indent: { left: twipsToPx(left), hanging: twipsToPx(hanging ?? 0) } } : {}),
     ...(format !== wordFormat || text !== wordText ? { source: { format: wordFormat, text: wordText } } : {}),
   };
 }
@@ -107,26 +107,26 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
   for (const aNum of findChildren(root, "w:abstractNum")) {
     const id = attr(aNum, "w:abstractNumId");
     if (!id) continue;
-    const levels: (ListLevelNumbering | null)[] = Array.from({ length: 9 }, () => null);
+    const levels: (ListLevelNumbering | null)[] = Array.from({ length: LEVEL_COUNT }, () => null);
     for (const lvl of findChildren(aNum, "w:lvl")) {
       const ilvl = intAttr(lvl, "w:ilvl");
-      if (ilvl !== undefined && ilvl >= 0 && ilvl <= 8) levels[ilvl] = readLevel(lvl);
+      if (ilvl !== undefined && ilvl >= 0 && ilvl < LEVEL_COUNT) levels[ilvl] = readLevel(lvl);
     }
     abstractLevels.set(id, levels);
   }
 
-  // numId → ilvl → startOverride
-  const overrideStart = new Map<string, Map<number, number>>();
+  // numId → the start each level's startOverride restarts it at, by level
+  const overrideStart = new Map<string, (number | null)[]>();
   for (const num of findChildren(root, "w:num")) {
     const id = attr(num, "w:numId");
     if (!id) continue;
-    const starts = new Map<number, number>();
+    const starts: (number | null)[] = [];
     for (const override of findChildren(num, "w:lvlOverride")) {
       const ilvl = intAttr(override, "w:ilvl");
       const start = intAttr(findChild(override, "w:startOverride"), "w:val");
-      if (ilvl !== undefined && start !== undefined) starts.set(ilvl, start);
+      if (ilvl !== undefined && ilvl >= 0 && ilvl < LEVEL_COUNT && start !== undefined) starts[ilvl] = start;
     }
-    overrideStart.set(id, starts);
+    if (starts.length > 0) overrideStart.set(id, Array.from(starts, (start) => start ?? null));
   }
 
   // abstractNumId → linked paragraph style → ilvl
@@ -174,7 +174,7 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
       const abstractNumId = numIdToAbstract.get(String(numId));
       const levels = abstractNumId === undefined ? undefined : abstractLevels.get(abstractNumId);
       if (abstractNumId === undefined || !levels) return undefined;
-      return { abstractNumId, numbering: { levels }, startOverrides: overrideStart.get(String(numId)) ?? new Map() };
+      return { abstractNumId, numbering: { levels }, restartAt: overrideStart.get(String(numId)) ?? null };
     },
     format,
     levelOfStyle(numId, styleId) {
