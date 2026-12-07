@@ -71,6 +71,17 @@ const escapeChar = (ch: string) => ESCAPES[ch] ?? ch;
 /** Not allowed in XML, not even as a reference: one makes the file unreadable. */
 const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
+/** A surrogate without its pair: written as UTF-8, it becomes U+FFFD. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Whether `s` reads back from a written file exactly as given: the
+ * serializer drops what XML cannot hold, and UTF-8 replaces a lone surrogate.
+ */
+export function survivesWriting(s: string): boolean {
+  return !new RegExp(ILLEGAL.source).test(s) && !LONE_SURROGATE.test(s);
+}
+
 // A reader turns a raw CR in text into LF, and a raw tab or line end in an
 // attribute into a space.
 function escapeText(s: string): string {
