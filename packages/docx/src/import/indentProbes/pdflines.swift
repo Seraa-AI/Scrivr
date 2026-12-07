@@ -1,4 +1,4 @@
-// Prints each text line of a PDF with the x of its first glyph, in points from the page's left edge.
+// Prints each text line of a PDF with the x of its first glyph from the page's left edge and the y of its top from the page's top, in points.
 import PDFKit
 let doc = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1]))!
 for i in 0..<doc.pageCount {
@@ -8,7 +8,8 @@ for i in 0..<doc.pageCount {
   for line in text.components(separatedBy: "\n") {
     let length = (line as NSString).length
     if length > 0, let first = page.selection(for: NSRange(location: offset, length: 1)) {
-      print(String(format: "%.1f\t%@", first.bounds(for: page).minX, line))
+      let box = first.bounds(for: page)
+      print(String(format: "%.1f\t%.1f\t%@", box.minX, page.bounds(for: .mediaBox).height - box.maxY, line))
     }
     offset += length + 1
   }

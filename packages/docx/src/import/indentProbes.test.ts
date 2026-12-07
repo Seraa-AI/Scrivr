@@ -49,12 +49,15 @@ function scrivrIndents(doc: PmNode): Map<string, TextblockIndent> {
   return indents;
 }
 
-describe.each(["probe1", "probe2"])("%s.docx", (probe) => {
+/** How many paragraphs each probe's Word output holds: a probe that reads back almost nothing fails. */
+const PROBE_PARAGRAPHS: Record<string, number> = { probe1: 23, probe2: 6, probe9: 3 };
+
+describe.each(["probe1", "probe2", "probe9"])("%s.docx", (probe) => {
   it("indents every paragraph as Word resolves its style, numbering and own indent", async () => {
     const { doc } = await importBytes(new Uint8Array(readFileSync(join(PROBES, `${probe}.docx`))));
     const word = wordIndents(`${probe}.word.txt`);
     const scrivr = scrivrIndents(doc);
-    expect(word.size).toBeGreaterThanOrEqual(6);
+    expect(word.size).toBe(PROBE_PARAGRAPHS[probe]);
     for (const [label, wanted] of word) {
       const actual = scrivr.get(label);
       expect({ label, left: actual?.left, firstLine: actual?.firstLine, right: actual?.right }).toEqual({

@@ -251,8 +251,10 @@ function withResolvedNumbering(b: DocxBlock, { numbering, styles, diagnostics }:
   }
   const ilvl = Math.min(own.ilvl ?? fromStyle.ilvl ?? (styleId === undefined ? undefined : numbering.levelOfStyle(numId, styleId)) ?? 0, 8);
   // The level's indent is its list's. Above it sits the paragraph's own, and
-  // its style's too when the style is what numbers it.
-  const indent = own.numId !== undefined ? direct : layerIndent(styleIndent, direct);
+  // its style's too when the style is what numbers it. A level sets no right
+  // indent, so the style's always reaches the paragraph.
+  const styleRight: DocxIndent = styleIndent.right !== undefined ? { right: styleIndent.right } : {};
+  const indent = own.numId !== undefined ? layerIndent(styleRight, direct) : layerIndent(styleIndent, direct);
   return { ...b, attrs: { ...b.attrs, numbering: { numId, ilvl }, indent } };
 }
 
