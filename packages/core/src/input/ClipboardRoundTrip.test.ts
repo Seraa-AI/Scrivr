@@ -190,6 +190,15 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
     expect(marks.slice(0, 2)).toEqual([false, true]);
   });
 
+  it("reads how deep a page says an item sits only within the levels a list has", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const html = `<ol><li data-level-offset="999"><p>deep</p></li><li data-level-offset="-3"><p>flat</p></li><li data-level-offset="x"><p>odd</p></li></ol>`;
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const offsets: unknown[] = [];
+    doc.child(0).forEach((item) => offsets.push(item.attrs["levelOffset"]));
+    expect(offsets).toEqual([8, 0, 0]);
+  });
+
   it("reads a numbering a page writes only as far as it is well formed", () => {
     const { schema, plugins, transformer } = makeContext();
     const html = `<ol data-sequence="s" data-numbering='{"levels":[{"format":"klingon","text":"%1"},{"format":"decimal","text":"${"%2".repeat(200)}","start":-4}]}'><li><p>x</p></li></ol>`;
@@ -497,6 +506,20 @@ describe("a copied list pasted back, numbered as the page drew it", () => {
     const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "xy")]), 2), data);
     expect(doc.child(0).type.name).toBe("paragraph");
     expect(doc.child(0).textContent).toBe("xwn");
+  });
+
+  it("keeps a Tab-deeper item deeper, and the numbers after a run of them, however long", () => {
+    const list = (schema: Schema) => schema.node("orderedList", null, [
+      item(schema, "b", { levelOffset: 1 }), item(schema, "c", { levelOffset: 1 }), item(schema, "d"),
+    ]);
+    expect(pastedMarkers(list, "b", 0, "d", 1)).toEqual(["a.b", "b.c", "1.d"]);
+  });
+
+  it("keeps the numbers after a Tab-deeper item in the middle of a copy", () => {
+    const list = (schema: Schema) => schema.node("orderedList", null, [
+      item(schema, "a"), item(schema, "b", { levelOffset: 1 }), item(schema, "c"), item(schema, "d", { levelOffset: 1 }), item(schema, "e"),
+    ]);
+    expect(pastedMarkers(list, "a", 0, "e", 1)).toEqual(["1.a", "a.b", "2.c", "a.d", "3.e"]);
   });
 
   it("keeps the number after a deeper item the copy starts on", () => {

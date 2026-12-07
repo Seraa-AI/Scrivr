@@ -284,9 +284,9 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
  *
  * A counter's item is in the markup and counts there too, so it carries no
  * number and draws none, even where the copy began after its hidden
- * paragraph. An item a level deeper than its list sits flat in the markup, which cannot say
- * so: it carries no number, and the list starts where its own-level items
- * keep theirs.
+ * paragraph. An item a level deeper than its list keeps its level only for
+ * Scrivr, which reads it back: it carries no number, and the list starts at
+ * its first own-level item.
  */
 const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
   const resolved = resolveListNumbering(doc);
@@ -304,7 +304,7 @@ const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => 
         const hidden = resolvedItem?.hidden ?? false;
         const ownLevel = resolvedItem !== undefined && itemLevelOffset(item) === 0;
         const number = ownLevel ? (resolvedItem.path[resolvedItem.level] ?? null) : null;
-        if (start === null && number !== null) start = number - items.length;
+        if (start === null && number !== null) start = number;
         items.push({ value: hidden ? null : number, hidden });
       });
       copied.push({ start, items });
@@ -324,6 +324,12 @@ const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => 
     });
   });
 };
+
+/** How many levels deeper an item is written as sitting than its list, kept within the levels a list has. */
+function levelOffsetFrom(raw: string | null): number {
+  const offset = raw === null ? NaN : Number(raw);
+  return Number.isInteger(offset) && offset > 0 ? Math.min(offset, LIST_LEVEL_COUNT - 1) : 0;
+}
 
 /** A copied list item: the number it carries, and whether it is a counter. */
 interface CopiedItem {
@@ -532,12 +538,15 @@ export const List = Extension.create({
         parseDOM: [{
           tag: "li",
           getAttrs(dom) {
-            return { nodeId: (dom as HTMLElement).getAttribute("data-node-id") ?? null };
+            if (!isHtmlElement(dom)) return { nodeId: null };
+            return { nodeId: dom.getAttribute("data-node-id") ?? null, levelOffset: levelOffsetFrom(dom.getAttribute("data-level-offset")) };
           },
         }],
         toDOM: (node) => {
           const attrs: Record<string, string> = {};
           if (node.attrs.nodeId) attrs["data-node-id"] = node.attrs.nodeId as string;
+          const levelOffset = itemLevelOffset(node);
+          if (levelOffset > 0) attrs["data-level-offset"] = String(levelOffset);
           // An item that opens with a hidden paragraph draws no bullet or number
           // elsewhere either; one that holds nothing else shows nothing at all.
           if (opensHidden(node)) attrs["style"] = node.childCount === 1 ? "display:none" : "list-style-type:none";
