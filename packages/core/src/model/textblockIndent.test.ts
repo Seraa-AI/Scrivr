@@ -35,6 +35,10 @@ describe("a text block's indent", () => {
     expect(textblockIndent(para({ indentLeft: Number.NaN, indentRight: "wide" }))).toEqual({ left: 0, right: 0, firstLine: 0 });
   });
 
+  it("keeps each length within Word's range, 22 inches either way, however it was set", () => {
+    expect(textblockIndent(para({ indentLeft: -9999, indentRight: 9999, textIndent: -9999 }))).toEqual({ left: -2112, right: 2112, firstLine: -2112 });
+  });
+
   it("hangs a first line past its left indent, into the margin, as Word does", () => {
     expect(textblockIndent(para({ indentLeft: 42.9, textIndent: -44.5 })).firstLine).toBe(-44.5);
   });

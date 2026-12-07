@@ -74,6 +74,11 @@ describe("a list item's own indent in HTML", () => {
     expect(parsed(html(list).outerHTML).firstChild?.attrs["numbering"]).toEqual(numbering);
   });
 
+  it("reads an item's own indent within Word's range, 22 inches either way", () => {
+    const item = parsed(html(list({ left: -9999, hanging: 9999 })).outerHTML).firstChild?.firstChild;
+    expect(item && itemIndent(item)).toEqual({ left: -2112, hanging: 2112 });
+  });
+
   it("keeps a negative left and a negative hang, a number set in past its text", () => {
     const item = parsed(html(list({ left: -24, hanging: -18 })).outerHTML).firstChild?.firstChild;
     expect(item && itemIndent(item)).toEqual({ left: -24, hanging: -18 });

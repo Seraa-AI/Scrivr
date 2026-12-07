@@ -10,6 +10,7 @@ import type { Node } from "prosemirror-model";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { listKind } from "../../model/lists";
 import { opensHidden } from "../../model/hiddenParagraph";
+import { boundedIndent } from "../../model/textblockIndent";
 import {
   boundedStart,
   formatNumber,
@@ -89,8 +90,8 @@ export function itemIndent(item: Node): ItemIndent {
   if (!isRecord(indent)) return {};
   const { left, hanging } = indent;
   return {
-    ...(isLength(left) ? { left } : {}),
-    ...(isLength(hanging) ? { hanging } : {}),
+    ...(isLength(left) ? { left: boundedIndent(left) } : {}),
+    ...(isLength(hanging) ? { hanging: boundedIndent(hanging) } : {}),
   };
 }
 

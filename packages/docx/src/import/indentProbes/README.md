@@ -22,10 +22,12 @@ in points from the page's left edge, read from the PDF Word saved with
 - `probe7` and `probe8`: hanging and indented first lines beside a left float
   (`pdflines.swift` also prints each line's y, to tell the lines beside the float).
 
-**Resolved indents, again (probe9).** A numbered paragraph's style right indent.
+**Resolved indents, again (probe9, probe10).** probe9: a numbered paragraph's style
+right indent. probe10: indents past Word's range wrap round to the other side, as
+16-bit twips do, which is why Scrivr keeps every indent within Word's 22 inches.
 
 To regenerate: run `python3 make_probeN.py probeN.docx`, then open the file in Word.
-For probe1, probe2 and probe9, read each paragraph's `paragraph format left indent`,
+For probe1, probe2, probe9 and probe10, read each paragraph's `paragraph format left indent`,
 `first line indent` and `paragraph format right indent`. For the others, save it as
 PDF into `~/Library/Containers/com.microsoft.Word/Data/tmp/` (Word cannot write
 elsewhere from a sandbox) and run `swift pdflines.swift` on it.
