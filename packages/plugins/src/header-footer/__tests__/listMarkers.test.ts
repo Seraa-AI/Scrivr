@@ -109,7 +109,7 @@ describe("a numbered list in a header, past its text", () => {
     const header: HeaderFooterPolicy = {
       enabled: true, differentFirstPage: false, differentOddEven: false,
       defaultHeader: { content: { type: "doc", content: [{ type: "orderedList", content: [
-        { type: "listItem", attrs: { indent: { left: 96, hanging: 0 } }, content: [{ type: "paragraph", content: [{ type: "text", text: "Clause" }] }] },
+        { type: "listItem", attrs: { ownIndent: { left: 96, hanging: 0 } }, content: [{ type: "paragraph", content: [{ type: "text", text: "Clause" }] }] },
       ] }] } },
     };
     const { doc: body } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();

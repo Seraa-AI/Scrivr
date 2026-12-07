@@ -132,7 +132,7 @@ describe("list geometry (Word's built-in lists)", () => {
 });
 
 describe("an item's own indent (Word's direct indent on a numbered paragraph)", () => {
-  const indented = (indent: Record<string, number>, text: string): Json => ({ type: "listItem", attrs: { indent }, content: [p(text)] });
+  const indented = (indent: Record<string, number>, text: string): Json => ({ type: "listItem", attrs: { ownIndent: indent }, content: [p(text)] });
   const left = defaultPageConfig.margins.left;
 
   it("puts the text at its own left in place of the level's, keeping the level's hang", () => {
@@ -160,7 +160,7 @@ describe("an item's own indent (Word's direct indent on a numbered paragraph)", 
   });
 
   it("leaves a list nested in the item at its own level's indent", () => {
-    const blocks = laidOut([ul({ type: "listItem", attrs: { indent: { left: 200 } }, content: [p("a"), ul(item("b"))] })]);
+    const blocks = laidOut([ul({ type: "listItem", attrs: { ownIndent: { left: 200 } }, content: [p("a"), ul(item("b"))] })]);
     expectSamePosition(blockOf(blocks, "b").x, left + 2 * HALF_INCH);
   });
 
@@ -194,7 +194,7 @@ describe("a bullet list placed by its numbering (Word's bullet levels)", () => {
 describe("a number that reaches its text goes on to the next default tab stop (Word, indentProbes probe3–5)", () => {
   const left = defaultPageConfig.margins.left;
   const at = (indent: Record<string, number>, docAttrs: Record<string, unknown> = {}) => {
-    const docNode = schema.nodeFromJSON({ type: "doc", attrs: docAttrs, content: [ol({ type: "listItem", attrs: { indent }, content: [p("text")] })] });
+    const docNode = schema.nodeFromJSON({ type: "doc", attrs: docAttrs, content: [ol({ type: "listItem", attrs: { ownIndent: indent }, content: [p("text")] })] });
     const block = blockOf(laidOut(docNode), "text");
     return { marker: (block.marker?.x ?? NaN) - left, text: block.x + firstLineStart(block) - left, rest: block.x - left };
   };
@@ -818,7 +818,7 @@ describe("Tab and Shift-Tab are visible", () => {
   });
 
   it("moves an item with its own indent to the new level's place, as Word's list level change does", () => {
-    const own = { type: "listItem", attrs: { indent: { left: 142.5, hanging: 23.8 } }, content: [
+    const own = { type: "listItem", attrs: { ownIndent: { left: 142.5, hanging: 23.8 } }, content: [
       { type: "paragraph", attrs: { indentLeft: 10, textIndent: 6, indentRight: 30 }, content: [{ type: "text", text: "two" }] },
     ] };
     const editor = new KeyEditor({ extensions: [StarterKit], content: { type: "doc", content: [ol(item("one"), own), { type: "paragraph" }] } });
@@ -827,7 +827,7 @@ describe("Tab and Shift-Tab are visible", () => {
 
     let moved: Node | undefined;
     editor.getState().doc.descendants((node) => { if (node.type.name === "listItem" && node.textContent === "two") moved = node; return !moved; });
-    expect(moved?.attrs["indent"]).toBeNull();
+    expect(moved?.attrs["ownIndent"]).toBeNull();
     expect(moved?.firstChild?.attrs).toMatchObject({ indent: 0, indentLeft: 0, textIndent: 0, indentRight: 30 });
     const blocks = laidOut(editor.getState().doc);
     expect(blockOf(blocks, "two").x - blockOf(blocks, "one").x).toBe(HALF_INCH);
@@ -1018,7 +1018,7 @@ describe("incremental layout agrees with a fresh one", () => {
     blocks.map((block) => `${block.node.textContent}:${block.marker?.data ?? ""}@${block.x}+${firstLineStart(block)}`);
 
   it("moves a number's text when only the document's default tab stop changes", () => {
-    const before = schema.nodeFromJSON({ type: "doc", content: [ol({ type: "listItem", attrs: { indent: { left: 96, hanging: 0 } }, content: [p("text")] })] });
+    const before = schema.nodeFromJSON({ type: "doc", content: [ol({ type: "listItem", attrs: { ownIndent: { left: 96, hanging: 0 } }, content: [p("text")] })] });
     const after = before.type.create({ ...before.attrs, defaultTabStop: 100 / 3 }, before.content);
     expect(shown(incremental([{ doc: before }, { doc: after }]))).toEqual(shown(laidOut(after)));
   });

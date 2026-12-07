@@ -35,6 +35,10 @@ describe("how an attribute change reads", () => {
     expect(describeAttrChanges({ indent: -2, indentLeft: 0 }, { indent: 0, indentLeft: 0 })).toBe("");
   });
 
+  it("names a list item's own indent", () => {
+    expect(describeAttrChanges({ ownIndent: null }, { ownIndent: { left: 48 } })).toBe("Item indent: default → left 48");
+  });
+
   it("leaves out ids and tracking records", () => {
     expect(describeAttrChanges({ nodeId: "a", dataTracked: [] }, { nodeId: "b", dataTracked: [{}] })).toBe("");
   });

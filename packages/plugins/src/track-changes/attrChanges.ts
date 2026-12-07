@@ -6,7 +6,7 @@ const ATTR_LABELS: Record<string, string> = {
   align: "Alignment",
   fontFamily: "Font",
   fontSize: "Font size",
-  indent: "Indent",
+  ownIndent: "Item indent",
   indentLeft: "Left indent",
   indentRight: "Right indent",
   textIndent: "First-line indent",
@@ -52,7 +52,6 @@ export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Rec
  * other reads as the one change the reviewer sees.
  */
 function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
-  // A list item's `indent` is its own indent, not a step; only a step folds.
   const { indent, ...rest } = attrs;
   if (typeof indent !== "number") return attrs;
   return { ...rest, indentLeft: textblockIndent({ attrs }).left };

@@ -117,7 +117,7 @@ describe("indents, written to Word", () => {
   });
 
   it("writes an item's own indent on its numbered paragraph, leaving the rest to its level", async () => {
-    const inds = await written({ type: "orderedList", content: [li({ indent: { left: 2138 / 15 } }, p("own")), li({}, p("level"))] });
+    const inds = await written({ type: "orderedList", content: [li({ ownIndent: { left: 2138 / 15 } }, p("own")), li({}, p("level"))] });
     expect([inds.get("own"), inds.get("level")]).toEqual(['<w:ind w:left="2138"/>', ""]);
   });
 
@@ -155,12 +155,12 @@ describe("a numbered paragraph's first line, written to Word", () => {
   };
 
   it("writes a number set in past its text as a first-line indent", async () => {
-    expect(await ind({ indent: { left: 96, hanging: -24 } })).toBe('<w:ind w:firstLine="360" w:left="1440"/>');
+    expect(await ind({ ownIndent: { left: 96, hanging: -24 } })).toBe('<w:ind w:firstLine="360" w:left="1440"/>');
   });
 
   it("folds the paragraph's own first-line indent into where the number sits", async () => {
     expect(await ind({}, { textIndent: 24 })).toBe('<w:ind w:firstLine="0"/>');
-    expect(await ind({ indent: { hanging: 30 } }, { textIndent: -6 })).toBe('<w:ind w:hanging="540"/>');
+    expect(await ind({ ownIndent: { hanging: 30 } }, { textIndent: -6 })).toBe('<w:ind w:hanging="540"/>');
   });
 });
 

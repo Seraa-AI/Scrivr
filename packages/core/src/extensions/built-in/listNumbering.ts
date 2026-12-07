@@ -85,7 +85,7 @@ export interface ItemIndent {
 
 /** The indent an item sets for itself; each length it leaves unset is its level's. */
 export function itemIndent(item: Node): ItemIndent {
-  const indent = item.attrs["indent"];
+  const indent = item.attrs["ownIndent"];
   if (!isRecord(indent)) return {};
   const { left, hanging } = indent;
   return {

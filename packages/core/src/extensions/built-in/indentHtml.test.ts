@@ -51,7 +51,7 @@ describe("a paragraph's indents in HTML", () => {
 
 describe("a list item's own indent in HTML", () => {
   const list = (indent: unknown) =>
-    schema.nodes["orderedList"]!.create(null, schema.nodes["listItem"]!.create({ indent }, schema.nodes["paragraph"]!.create(null, schema.text("x"))));
+    schema.nodes["orderedList"]!.create(null, schema.nodes["listItem"]!.create({ ownIndent: indent }, schema.nodes["paragraph"]!.create(null, schema.text("x"))));
 
   it("round-trips through a copy, so a paste back keeps it", () => {
     const item = parsed(html(list({ left: 47.6, hanging: 23.8 })).outerHTML).firstChild?.firstChild;
@@ -65,7 +65,7 @@ describe("a list item's own indent in HTML", () => {
 
   it("reads anything but a length as unset", () => {
     const item = parsed('<ol><li data-indent-left="" data-indent-hanging="wide"><p>x</p></li></ol>').firstChild?.firstChild;
-    expect(item?.attrs["indent"]).toBeNull();
+    expect(item?.attrs["ownIndent"]).toBeNull();
   });
 
   it("keeps a bullet list's numbering through a copy, so its levels stay where they were", () => {

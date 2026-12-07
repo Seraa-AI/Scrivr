@@ -432,7 +432,7 @@ function shiftItem(
   if (!dispatch) return true;
   // A new level brings its own place, as Word's list level change does: the
   // item's own left and hang, and its lead paragraph's, give way to it.
-  const tr = state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by, indent: null });
+  const tr = state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by, ownIndent: null });
   const lead = at.item.firstChild;
   if (lead && "indentLeft" in lead.attrs) {
     tr.setNodeMarkup(at.pos + 1, undefined, { ...lead.attrs, indent: 0, indentLeft: 0, textIndent: 0 });
@@ -586,7 +586,7 @@ export const List = Extension.create({
         attrs: {
           levelOffset: { default: 0 },
           // Lengths that replace the level's: { left?, hanging? } in px, read through itemIndent.
-          indent:      { default: null },
+          ownIndent:   { default: null },
           nodeId:      { default: null },
           dataTracked: { default: [] },
         },
@@ -597,7 +597,7 @@ export const List = Extension.create({
             return {
               nodeId: dom.getAttribute("data-node-id") ?? null,
               levelOffset: levelOffsetFrom(dom.getAttribute("data-level-offset")),
-              indent: itemIndentFrom(dom),
+              ownIndent: itemIndentFrom(dom),
             };
           },
         }],
@@ -749,7 +749,7 @@ export const List = Extension.create({
       for (const item of block.items) {
         const children = ctx.walkBlocks(item.content);
         if (children.length === 0) continue;
-        items.push(listItemType.create({ levelOffset: item.levelOffset ?? 0, indent: item.indent ?? null }, children));
+        items.push(listItemType.create({ levelOffset: item.levelOffset ?? 0, ownIndent: item.indent ?? null }, children));
       }
       const ordered = block.listType === "ordered";
       const attrs = {
@@ -1011,7 +1011,7 @@ declare module "@scrivr/core" {
       /** Levels deeper than its list it sits. */
       levelOffset?: number;
       /** Its own indent in place of its level's; read with `itemIndent`. */
-      indent?: ItemIndent | null;
+      ownIndent?: ItemIndent | null;
     };
   }
 }
