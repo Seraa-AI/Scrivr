@@ -3,9 +3,12 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { chainCommands, liftEmptyBlock } from "prosemirror-commands";
 import { splitBlockInheritAttrs } from "./Paragraph";
 import { wrappingInputRule } from "prosemirror-inputrules";
-import type { Node as PmNode, NodeType } from "prosemirror-model";
+import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
+import { nodeLayout } from "../../layout/BlockRegistry";
+import { opensHidden } from "../../model/hiddenParagraph";
+import { isHtmlElement } from "../../model/isHtmlElement";
 import { isListType, listKind, type ListKind } from "../../model/lists";
 import {
   LIST_LEVEL_COUNT,
@@ -17,7 +20,28 @@ import {
   nestedListLevel,
 } from "./listLevels";
 import { LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
-import type { BlockAncestor, SlashCommandContribution, ToolbarItemSpec } from "../types";
+import {
+  continueNumbering,
+  keepSequencesApart,
+  liftAtSequenceBoundary,
+  restartNumbering,
+  setListNumbering,
+} from "./listSequences";
+import { joinNextPastHiddenCounter, joinPastHiddenCounter } from "./hiddenCounters";
+import {
+  listCountAt,
+  orderedListPosition,
+  listNumberingOf,
+  listSequenceOf,
+  numberingAttrsFromDom,
+  numberingFrom,
+  numberingDomAttrs,
+  resolveListNumbering,
+  restartAtOf,
+  type ListCount,
+  type ListNumbering,
+} from "./listNumbering";
+import type { BlockAncestor, CopyHtmlTransform, SlashCommandContribution, ToolbarItemSpec } from "../types";
 import { KeymapPriority } from "../types";
 import {
   pxToTwips,
@@ -28,6 +52,8 @@ import {
   type XmlNode,
 } from "../../exports/docx";
 import type { SemanticNodeHandler } from "../../exports/semantic";
+import { markdownDocumentOf } from "../../exports/markdown";
+import type { MarkdownSerializerState } from "prosemirror-markdown";
 import type { DocxBlockTransform } from "../../exports/docx";
 
 // ── DOCX export internals ───────────────────────────────────────────────────
@@ -35,6 +61,8 @@ import type { DocxBlockTransform } from "../../exports/docx";
 interface ListItemDocxInfo {
   numId: number;
   ilvl: number;
+  /** Where its text sits, in px from the content edge, as drawn. */
+  textIndent: number;
 }
 
 const LIST_ITEMS_KEY = "docx:listItems";
@@ -108,7 +136,7 @@ function narrowedTableWidth(tblPr: XmlNode, indent: number, textWidth: number): 
 }
 
 /**
- * An item's blocks after its first sit at the level's text indent: a
+ * An item's blocks after its first sit where its text does: a
  * paragraph as Word's unnumbered continuation paragraph, a table indented by
  * `w:tblInd` and narrowed to fit beside it — Word measures a percentage
  * `w:tblW` against the whole text column, so an indented table at 100% would
@@ -116,8 +144,8 @@ function narrowedTableWidth(tblPr: XmlNode, indent: number, textWidth: number): 
  * One that already has a number or an indent belongs to a deeper item, whose
  * handler placed it.
  */
-function indentToItemText(block: XmlNode, ilvl: number, textWidth: number): XmlNode {
-  const indent = pxToTwips(listLevel(ilvl).textIndent);
+function indentToItemText(block: XmlNode, textIndent: number, textWidth: number): XmlNode {
+  const indent = pxToTwips(textIndent);
   if (block.name === "w:p") {
     const pPr = childNamed(block, "w:pPr");
     if (pPr && (childNamed(pPr, "w:numPr") || childNamed(pPr, "w:ind"))) return block;
@@ -135,7 +163,7 @@ function indentToItemText(block: XmlNode, ilvl: number, textWidth: number): XmlN
     return xml(block.name, block.attributes, (block.children ?? []).map((child) =>
       typeof child !== "string" && child.name === "w:sdtContent"
         ? xml(child.name, child.attributes, (child.children ?? []).map((inner) =>
-            typeof inner === "string" ? inner : indentToItemText(inner, ilvl, textWidth)))
+            typeof inner === "string" ? inner : indentToItemText(inner, textIndent, textWidth)))
         : child,
     ));
   }
@@ -156,6 +184,157 @@ function docxLevels(kind: ListKind): DocxNumberingLevel[] {
     left: pxToTwips(listLevel(ilvl).textIndent),
     hanging: pxToTwips(LIST_MARKER_HANGING),
   }));
+}
+
+/**
+ * A sequence's levels as Word defines them: each as its numbering has it, in
+ * the Word format and text it was read from where Scrivr draws it
+ * approximately. A sequence without numbering has the built-in levels; a
+ * level its numbering does not define stays undefined, as it came.
+ */
+function docxSequenceLevels(numbering: ListNumbering | null): DocxNumberingLevel[] {
+  if (!numbering) return docxLevels("ordered");
+  return docxLevels("ordered").flatMap((builtIn) => {
+    const level = numbering.levels[builtIn.level];
+    if (!level) return [];
+    const indent = level.indent ?? { left: listLevel(builtIn.level).textIndent, hanging: LIST_MARKER_HANGING };
+    return [{
+      level: builtIn.level,
+      format: level.source?.format ?? level.format,
+      text: level.source?.text ?? level.text,
+      start: level.start,
+      ...(level.restart !== undefined ? { restart: level.restart } : {}),
+      ...(level.legal ? { legal: true } : {}),
+      left: pxToTwips(indent.left),
+      hanging: pxToTwips(indent.hanging),
+    }];
+  });
+}
+
+/**
+ * A list in a sequence, written with the numbers Word draws: markdown's own
+ * `1.` cannot count across lists or write `2.1`. A hidden counter writes
+ * nothing but the lists nested in it. False where the list counts on its own
+ * or the document it is from is not known, for the serializer's own numbers.
+ */
+function writeSequencedList(state: MarkdownSerializerState, list: PmNode): boolean {
+  const doc = markdownDocumentOf(state);
+  const listPos = doc ? orderedListPosition(doc, list) : null;
+  if (!doc || listPos === null || !listCountAt(doc, listPos)) return false;
+  const resolved = resolveListNumbering(doc);
+  const { shown, offsets, unmarked } = itemsShown(list);
+  const markers = offsets.map((offset) => resolved.get(listPos + 1 + offset)?.marker ?? "");
+  const width = Math.max(0, ...markers.map((marker) => marker.length));
+  renderShownList(state, shown, unmarked, " ".repeat(width + 1), (i) => (markers[i] ?? "").padEnd(width) + " ");
+  return true;
+}
+
+/**
+ * Writes the items a list shows. An unmarked first item, one whose paragraph
+ * is hidden, opens no list item: it is written before the list, since
+ * indented as an item's continuation it would read as code.
+ */
+function renderShownList(
+  state: MarkdownSerializerState,
+  shown: PmNode,
+  unmarked: readonly boolean[],
+  delim: string,
+  marker: (index: number) => string,
+): void {
+  const first = shown.firstChild;
+  if (first === null) return;
+  if (unmarked[0] !== true) {
+    state.renderList(shown, delim, marker);
+    return;
+  }
+  state.renderContent(first);
+  const rest = shown.content.cut(first.nodeSize);
+  if (rest.size > 0) state.renderList(shown.copy(rest), delim, (i) => marker(i + 1));
+}
+
+/**
+ * A list as a reader of an export sees it, as on the page: an item's hidden
+ * paragraph goes, and the item with it where it held nothing else. For each
+ * shown item, `places` is its index in the list, which still counts the hidden
+ * ones, `offsets` where it starts in the list's content, and `unmarked`
+ * whether its paragraph was hidden, so no bullet or number is written for it.
+ */
+function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: number[]; unmarked: boolean[] } {
+  const items: PmNode[] = [];
+  const places: number[] = [];
+  const offsets: number[] = [];
+  const unmarked: boolean[] = [];
+  list.forEach((item, offset, index) => {
+    const hidden = opensHidden(item);
+    const kept = hidden ? item.content.cut(item.child(0).nodeSize) : item.content;
+    if (kept.size === 0) return;
+    items.push(item.copy(kept));
+    places.push(index);
+    offsets.push(offset);
+    unmarked.push(hidden);
+  });
+  return { shown: list.copy(Fragment.from(items)), places, offsets, unmarked };
+}
+
+/**
+ * Each copied `<ol>` starts, and each copied item is numbered, so another
+ * editor counts as the page does: a list in a sequence counts across lists,
+ * which its own `order` does not say. The copied lists are the ones the markup
+ * holds, in document order, each holding its copied items.
+ *
+ * A counter's item is in the markup and counts there too, so it carries no
+ * number and draws none, even where the copy began after its hidden
+ * paragraph. An item a level deeper than its list keeps its level only for
+ * Scrivr, which reads it back: it carries no number, and the list starts at
+ * its first own-level item.
+ */
+const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
+  const resolved = resolveListNumbering(doc);
+  const copied: { start: number | null; items: CopiedItem[] }[] = [];
+  for (const { from, to } of ranges) {
+    doc.nodesBetween(from, to, (node, pos) => {
+      // A list around what was copied is not in the markup.
+      if (pos < within.from || listKind(node) !== "ordered") return true;
+      let start: number | null = null;
+      const items: CopiedItem[] = [];
+      node.forEach((item, offset) => {
+        const itemPos = pos + 1 + offset;
+        if (itemPos + item.nodeSize <= from || itemPos >= to) return;
+        const resolvedItem = resolved.get(itemPos);
+        const hidden = resolvedItem?.hidden ?? false;
+        const ownLevel = resolvedItem !== undefined && itemLevelOffset(item) === 0;
+        const number = ownLevel ? (resolvedItem.path[resolvedItem.level] ?? null) : null;
+        if (start === null && number !== null) start = number;
+        items.push({ value: hidden ? null : number, hidden });
+      });
+      copied.push({ start, items });
+      return true;
+    });
+  }
+  root.querySelectorAll("ol").forEach((ol, index) => {
+    const list = copied[index];
+    if (!list) return;
+    if (list.start !== null) ol.setAttribute("start", String(list.start));
+    const lis = Array.from(ol.children).filter(isHtmlElement).filter((child) => child.tagName === "LI");
+    lis.forEach((li, itemIndex) => {
+      const copiedItem = list.items[itemIndex];
+      if (!copiedItem) return;
+      if (copiedItem.value !== null) li.setAttribute("value", String(copiedItem.value));
+      if (copiedItem.hidden && li.style.display !== "none") li.style.listStyleType = "none";
+    });
+  });
+};
+
+/** How many levels deeper an item is written as sitting than its list, kept within the levels a list has. */
+function levelOffsetFrom(raw: string | null): number {
+  const offset = raw === null ? NaN : Number(raw);
+  return Number.isInteger(offset) && offset > 0 ? Math.min(offset, LIST_LEVEL_COUNT - 1) : 0;
+}
+
+/** A copied list item: the number it carries, and whether it is a counter. */
+interface CopiedItem {
+  value: number | null;
+  hidden: boolean;
 }
 
 /**
@@ -190,24 +369,33 @@ function makeToggleList(listType: NodeType, itemType: NodeType): Command {
   };
 }
 
-/** The innermost list item the selection is in, its position, and the level it is drawn at. */
-function itemAtSelection(state: EditorState): { item: PmNode; pos: number; level: number } | null {
+/** The innermost list item the selection is in, its position, the level it is drawn at, and its list's level. */
+function itemAtSelection(state: EditorState): { item: PmNode; pos: number; level: number; listLevel: number } | null {
   const { $from } = state.selection;
   let listLevel: number | null = null;
-  let found: { item: PmNode; pos: number; level: number } | null = null;
+  let found: { item: PmNode; pos: number; level: number; listLevel: number } | null = null;
   for (let d = 1; d <= $from.depth; d++) {
     const node = $from.node(d);
     if (!isListType(node.type) || d + 1 > $from.depth) continue;
     listLevel = nestedListLevel(listLevel);
     const item = $from.node(d + 1);
-    found = { item, pos: $from.before(d + 1), level: itemLevel(item, listLevel) };
+    found = { item, pos: $from.before(d + 1), level: itemLevel(item, listLevel), listLevel };
   }
   return found;
 }
 
-/** Takes one item `by` levels deeper or back, leaving the items around it where they are. */
-function shiftItem(state: EditorState, at: { item: PmNode; pos: number }, by: number, dispatch?: (tr: Transaction) => void): boolean {
-  if (dispatch) dispatch(state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: itemLevelOffset(at.item) + by }));
+/**
+ * Takes one item `by` levels deeper or back from the level it is drawn at,
+ * leaving the items around it where they are. An offset stored past the last
+ * level counts from where the item is drawn, so every press shows.
+ */
+function shiftItem(
+  state: EditorState,
+  at: { item: PmNode; pos: number; level: number; listLevel: number },
+  by: number,
+  dispatch?: (tr: Transaction) => void,
+): boolean {
+  if (dispatch) dispatch(state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by }));
   return true;
 }
 
@@ -323,19 +511,25 @@ export const List = Extension.create({
         group: "block",
         content: "listItem+",
         attrs: {
-          order:       { default: 1 },
-          nodeId:      { default: null },
-          dataTracked: { default: [] },
+          order:          { default: 1 },
+          // How its numbers look and which items count with them: see listNumbering.
+          numbering:      { default: null },
+          sequence:       { default: null },
+          numberingLevel: { default: null },
+          restartAt:      { default: null },
+          nodeId:         { default: null },
+          dataTracked:    { default: [] },
         },
         parseDOM: [
           {
             tag: "ol",
             getAttrs: (dom) => ({
               order: (dom as HTMLOListElement).start ?? 1,
+              ...numberingAttrsFromDom(dom),
             }),
           },
         ],
-        toDOM: (node) => ["ol", { start: listStart(node) }, 0],
+        toDOM: (node) => ["ol", { start: listStart(node), ...numberingDomAttrs(node) }, 0],
         layout: { kind: "transparent", wrap: listWrap },
       },
       listItem: {
@@ -353,17 +547,28 @@ export const List = Extension.create({
         parseDOM: [{
           tag: "li",
           getAttrs(dom) {
-            return { nodeId: (dom as HTMLElement).getAttribute("data-node-id") ?? null };
+            if (!isHtmlElement(dom)) return { nodeId: null };
+            return { nodeId: dom.getAttribute("data-node-id") ?? null, levelOffset: levelOffsetFrom(dom.getAttribute("data-level-offset")) };
           },
         }],
         toDOM: (node) => {
           const attrs: Record<string, string> = {};
           if (node.attrs.nodeId) attrs["data-node-id"] = node.attrs.nodeId as string;
+          const levelOffset = itemLevelOffset(node);
+          if (levelOffset > 0) attrs["data-level-offset"] = String(levelOffset);
+          // An item that opens with a hidden paragraph draws no bullet or number
+          // elsewhere either; one that holds nothing else shows nothing at all.
+          if (opensHidden(node)) attrs["style"] = node.childCount === 1 ? "display:none" : "list-style-type:none";
           return ["li", attrs, 0];
         },
         layout: { kind: "transparent", wrap: listItemWrap },
       },
     };
+  },
+
+  addProseMirrorPlugins() {
+    const { orderedList } = this.schema.nodes;
+    return orderedList ? [keepSequencesApart(orderedList)] : [];
   },
 
   addKeymap() {
@@ -375,7 +580,13 @@ export const List = Extension.create({
       Enter: chainCommands(liftEmptyBlock, splitListItem(listItem!), splitBlockInheritAttrs),
       Tab: deeperListItem,
       "Shift-Tab": shallowerListItem(listItem!),
-      Backspace: chainCommands(outdentAtItemStart(listItem!), joinOntoListAbove),
+      Backspace: chainCommands(
+        outdentAtItemStart(listItem!),
+        joinPastHiddenCounter(listItem!),
+        liftAtSequenceBoundary(listItem!),
+        joinOntoListAbove,
+      ),
+      Delete: joinNextPastHiddenCounter(listItem!),
       // Mod-Shift-8: toggle bullet list (⌘⇧8 = • on most keyboards)
       "Mod-Shift-8": makeToggleList(bulletList!, listItem!),
       // Mod-Shift-9: toggle ordered list (⌘⇧9 = ( )
@@ -390,7 +601,19 @@ export const List = Extension.create({
       toggleOrderedList: () => makeToggleList(orderedList!, listItem!),
       liftListItem: () => liftListItem(listItem!),
       sinkListItem: () => sinkListItem(listItem!),
+      restartNumbering: () => restartNumbering,
+      continueNumbering: () => continueNumbering,
+      // Callers may pass anything: it is read as far as it is a numbering, and
+      // a level that is not one is a level the numbering does not define.
+      setListNumbering: (numbering: unknown) => {
+        const definition = numberingFrom(numbering);
+        return definition ? setListNumbering(definition) : () => false;
+      },
     };
+  },
+
+  addCopyHtmlTransforms() {
+    return [numberCopiedLists];
   },
 
   addMarkerPainters() {
@@ -475,15 +698,27 @@ export const List = Extension.create({
         if (children.length === 0) continue;
         items.push(listItemType.create(item.levelOffset ? { levelOffset: item.levelOffset } : null, children));
       }
+      const ordered = block.listType === "ordered";
       const attrs = {
-        ...(block.start !== undefined && block.listType === "ordered" ? { order: block.start } : {}),
+        ...(block.start !== undefined && ordered ? { order: block.start } : {}),
+        ...(block.numbering && ordered ? { numbering: block.numbering } : {}),
+        ...(block.sequence !== undefined && ordered ? { sequence: block.sequence } : {}),
+        ...(block.numberingLevel !== undefined && ordered ? { numberingLevel: block.numberingLevel } : {}),
+        ...(block.restartAt && ordered ? { restartAt: block.restartAt } : {}),
       };
-      // Each level is drawn in Word's built-in style for its depth; a list
-      // Word numbers otherwise there keeps its items but not its numbering.
-      if (items.length > 0 && block.format !== undefined) {
-        const level = listLevel(block.level ?? 0);
-        const drawn = block.listType === "ordered" ? level.ordered.format : "bullet";
-        if (block.format !== drawn) ctx.report.changed(block.type, `"${block.format}" numbering drawn as ${drawn}`);
+      // An ordered list draws its level as its numbering defines it: a Word
+      // format Scrivr has no drawing for is drawn in decimal and kept as the
+      // level's `source`, and `none` draws nothing, as in Word. Any other
+      // list draws bullets.
+      if (items.length > 0) {
+        const own = ordered ? block.numbering?.levels[block.level ?? 0] : undefined;
+        const word = own?.source?.format;
+        if (own && word !== undefined && word !== "none" && word !== own.format) {
+          ctx.report.changed(block.type, `"${word}" numbering drawn as ${own.format}`);
+        }
+        if (!ordered && block.format !== undefined && block.format !== "bullet") {
+          ctx.report.changed(block.type, `"${block.format}" numbering drawn as bullet`);
+        }
       }
       return items.length === 0 ? null : listType.create(attrs, items);
     };
@@ -497,7 +732,8 @@ export const List = Extension.create({
     // bulletList/orderedList type isn't visible when each listItem is
     // walked. Pre-compute the per-listItem (numId, ilvl) in
     // onBeforeExport by walking the doc, then the listItem handler reads
-    // from that map. The levels come from listLevel, as layout's do, so each
+    // from that map. A list in a sequence takes its levels from the
+    // sequence's numbering, any other from listLevel, as layout does, so each
     // level's format, glyph and indent match the screen.
     const onBeforeExport = (ctx: DocxContext) => {
       const itemMap = ctx.shared.getOrInit<Map<PmNode, ListItemDocxInfo>>(
@@ -505,38 +741,63 @@ export const List = Extension.create({
         () => new Map(),
       );
 
-      // Each top-level list counts on its own, as on screen. A list nested in
+      // A list outside any sequence counts on its own, as on screen. A list nested in
       // one of the same kind numbers at its level in that list's numbering,
       // which Word restarts under each parent item; any other has its own,
       // since Word restarts a level only under its own numbering's items; it
-      // starts at the list's own first number, at the level it sits at.
-      const numIdFor = (list: PmNode, kind: ListKind, parent: { kind: ListKind; numId: number } | null, level: number): number =>
+      // starts at the list's own first number, at the level it sits at. An
+      // ordered one is a sequence of its own, with its own definition: Word
+      // counts every list on one definition together.
+      const numIdFor = (list: PmNode, listPos: number, kind: ListKind, parent: { kind: ListKind; numId: number } | null, level: number): number =>
         parent && parent.kind === kind
           ? parent.numId
           : ctx.numbering.getOrCreate({
               type: kind,
               levels: docxLevels(kind),
               instance: list,
-              ...(kind === "ordered" ? { start: listStart(list), level } : {}),
+              ...(kind === "ordered" ? { start: listStart(list), level, sequence: `list:${listPos}` } : {}),
             }).numId;
+
+      // A list in a sequence takes the sequence's numbering, at the level the
+      // sequence counts each item at; one that restarts it, a numbering of its
+      // own over the same definition. Its definition is the first list's.
+      const doc = ctx.editor.getState().doc;
+      const resolved = resolveListNumbering(doc);
+      const sequencedNumId = (list: PmNode, count: ListCount): number => {
+        const restartAt = restartAtOf(list);
+        return ctx.numbering.getOrCreate({
+          type: "ordered",
+          levels: docxSequenceLevels(count.numbering),
+          sequence: count.sequence,
+          ...(restartAt.size > 0 ? { instance: list, restartAt } : {}),
+        }).numId;
+      };
 
       // Where the walk is: the list it is in and that list's numbering (null
       // outside any), the list's level, and its numId while its items come next.
       type Scope = { parent: { kind: ListKind; numId: number } | null; listLevel: number | null; listNumId: number | null };
-      const walk = (node: PmNode, scope: Scope) => {
+      const walk = (node: PmNode, pos: number, scope: Scope) => {
         const kind = listKind(node);
         let inside: Scope = scope;
-        if (kind) {
-          const listLevel = nestedListLevel(scope.listLevel);
-          const numId = numIdFor(node, kind, scope.parent, Math.min(listLevel, LIST_LEVEL_COUNT - 1));
-          inside = { parent: { kind, numId }, listLevel, listNumId: numId };
+        const ownLevel = nestedListLevel(scope.listLevel);
+        const count = kind === "ordered" ? listCountAt(doc, pos) : null;
+        if (count) {
+          inside = { parent: null, listLevel: ownLevel, listNumId: sequencedNumId(node, count) };
+        } else if (kind) {
+          const numId = numIdFor(node, pos, kind, scope.parent, Math.min(ownLevel, LIST_LEVEL_COUNT - 1));
+          inside = { parent: { kind, numId }, listLevel: ownLevel, listNumId: numId };
         } else if (scope.listNumId !== null && scope.listLevel !== null && node.type.name === "listItem") {
-          itemMap.set(node, { numId: scope.listNumId, ilvl: itemLevel(node, scope.listLevel) });
+          const numbered = resolved.get(pos);
+          const ilvl = numbered?.level ?? itemLevel(node, scope.listLevel);
+          itemMap.set(node, { numId: scope.listNumId, ilvl, textIndent: numbered?.indent.left ?? listLevel(ilvl).textIndent });
           inside = { ...scope, listNumId: null };
         }
-        node.forEach((child) => walk(child, inside));
+        // A region of a composite (a table's cell) starts its lists over, as
+        // layout and the numbering do.
+        if (nodeLayout(node.type).kind === "composite") inside = { parent: null, listLevel: null, listNumId: null };
+        node.forEach((child, offset) => walk(child, pos + 1 + offset, inside));
       };
-      walk(ctx.editor.getState().doc, { parent: null, listLevel: null, listNumId: null });
+      doc.forEach((child, offset) => walk(child, offset, { parent: null, listLevel: null, listNumId: null }));
     };
 
     // bulletList / orderedList don't emit their own element — Word lists are
@@ -549,13 +810,13 @@ export const List = Extension.create({
       const info = ctx.shared.get<Map<PmNode, ListItemDocxInfo>>(LIST_ITEMS_KEY)?.get(node);
       if (!info || children.length === 0) return children;
       return children.map((child, i) =>
-        i === 0 ? numbered(child, info.numId, info.ilvl) : indentToItemText(child, info.ilvl, ctx.textWidthTwips),
+        i === 0 ? numbered(child, info.numId, info.ilvl) : indentToItemText(child, info.textIndent, ctx.textWidthTwips),
       );
     };
 
     // A whole list is one semantic unit — the walker never descends into
     // listItems, so only the wrappers register. text/markdown come from the
-    // shared serializer (correct `-`/`1.` markers).
+    // shared serializer, which writes a list in a sequence with Word's numbers.
     const listSemanticHandler: SemanticNodeHandler = () => ({ type: "list" });
 
     return {
@@ -620,14 +881,18 @@ export const List = Extension.create({
     return {
       nodes: {
         bulletList(state, node) {
-          state.renderList(node, "  ", () => "- ");
+          const { shown, unmarked } = itemsShown(node);
+          renderShownList(state, shown, unmarked, "  ", (i) => (unmarked[i] ? "  " : "- "));
         },
         orderedList(state, node) {
+          if (writeSequencedList(state, node)) return;
           const start = listStart(node);
+          const { shown, places, unmarked } = itemsShown(node);
           const maxW = String(start + node.childCount - 1).length;
           const pad = " ".repeat(maxW + 2);
-          state.renderList(node, pad, (i) => {
-            const n = String(start + i);
+          renderShownList(state, shown, unmarked, pad, (i) => {
+            if (unmarked[i]) return pad;
+            const n = String(start + (places[i] ?? i));
             return " ".repeat(maxW - n.length) + n + ". ";
           });
         },
@@ -650,6 +915,12 @@ declare module "@scrivr/core" {
       liftListItem: () => ReturnType;
       /** Sink a list item into a nested list. */
       sinkListItem: () => ReturnType;
+      /** Word's "Restart at 1": the count starts over at the caret's item. */
+      restartNumbering: () => ReturnType;
+      /** Word's "Continue numbering": the caret's list counts on from the one before it that looks the same. */
+      continueNumbering: () => ReturnType;
+      /** Sets how the caret's sequence is numbered, on every list in it. */
+      setListNumbering: (numbering: ListNumbering) => ReturnType;
     };
   }
 

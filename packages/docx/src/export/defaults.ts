@@ -270,10 +270,10 @@ function buildNumberingRoot(entries: NumberingEntry[]): XmlNode {
     children.push(buildAbstractNum(entry.abstractId, entry));
   }
   for (const entry of entries) {
-    // A list's own numbering says where it starts, so it never continues another.
-    const override = entry.start === undefined ? [] : [
-      xml("w:lvlOverride", { "w:ilvl": String(entry.level ?? 0) }, [xml("w:startOverride", { "w:val": String(entry.start) })]),
-    ];
+    // Each override restarts its level at the num's first paragraph; the
+    // other levels count on with the definition.
+    const override = [...(entry.overrides ?? [])].map(([level, start]) =>
+      xml("w:lvlOverride", { "w:ilvl": String(level) }, [xml("w:startOverride", { "w:val": String(start) })]));
     children.push(
       xml("w:num", { "w:numId": String(entry.numId) }, [
         xml("w:abstractNumId", { "w:val": String(entry.abstractId) }),
@@ -297,8 +297,10 @@ function buildAbstractNum(abstractId: number, entry: NumberingEntry): XmlNode {
   const levels = entry.config.levels.map((lvl) => {
     const left = lvl.left ?? (lvl.level + 1) * LEVEL_INDENT_TWIPS;
     return xml("w:lvl", { "w:ilvl": String(lvl.level) }, [
-      xml("w:start", { "w:val": "1" }),
+      xml("w:start", { "w:val": String(lvl.start ?? 1) }),
       xml("w:numFmt", { "w:val": lvl.format }),
+      ...(lvl.restart !== undefined ? [xml("w:lvlRestart", { "w:val": String(lvl.restart) })] : []),
+      ...(lvl.legal ? [xml("w:isLgl")] : []),
       xml("w:lvlText", { "w:val": lvl.text }),
       xml("w:lvlJc", { "w:val": "left" }),
       xml("w:pPr", undefined, [

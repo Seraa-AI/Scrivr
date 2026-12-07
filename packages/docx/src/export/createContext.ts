@@ -58,10 +58,10 @@ export interface NumberingEntry {
   config: { type: "bullet" | "ordered" | "task"; levels: DocxNumberingLevel[] };
   /** The list this numbering is for, when it is one list's own. */
   instance?: object;
-  /** The first number at `level`, written as its `startOverride`, when this is one list's own. */
-  start?: number;
-  /** The level the list's items sit at; 0 unless it is nested. */
-  level?: number;
+  /** The sequence it counts in: every entry of one sequence shares one `abstractId`, and no other does. */
+  sequence?: string;
+  /** Where the count starts over, by level, written as `startOverride`s, when this is one list's own. */
+  overrides?: ReadonlyMap<number, number>;
 }
 
 export interface RelEntry {
@@ -154,16 +154,25 @@ export function createDocxContext(
       table: { getOrCreate: (n, s) => getOrCreateStyle("table", n, s) },
     },
     numbering: {
-      getOrCreate({ instance, start, level, ...config }) {
+      getOrCreate({ instance, start, level, sequence, restartAt, ...config }) {
         const key = numberingKey(config);
-        const sameLevels = state.numbering.find((entry) => numberingKey(entry.config) === key);
-        const existing = instance
-          ? state.numbering.find((entry) => entry.instance === instance)
-          : state.numbering.find((entry) => !entry.instance && numberingKey(entry.config) === key);
+        // One definition per sequence; without one, per look.
+        const ofDefinition = (entry: NumberingEntry) =>
+          sequence === undefined ? entry.sequence === undefined && numberingKey(entry.config) === key : entry.sequence === sequence;
+        const sameDefinition = state.numbering.find(ofDefinition);
+        const existing = state.numbering.find((entry) =>
+          instance ? entry.instance === instance : !entry.instance && ofDefinition(entry));
         if (existing) return { numId: existing.numId };
         const numId = state.numbering.length + 1;
-        const abstractId = sameLevels?.abstractId ?? Math.max(0, ...state.numbering.map((entry) => entry.abstractId)) + 1;
-        state.numbering.push({ numId, abstractId, config, ...(instance ? { instance, start: start ?? 1, ...(level ? { level } : {}) } : {}) });
+        const abstractId = sameDefinition?.abstractId ?? Math.max(0, ...state.numbering.map((entry) => entry.abstractId)) + 1;
+        const overrides = restartAt ?? new Map([[level ?? 0, start ?? 1]]);
+        state.numbering.push({
+          numId,
+          abstractId,
+          config,
+          ...(sequence !== undefined ? { sequence } : {}),
+          ...(instance ? { instance, overrides } : {}),
+        });
         return { numId };
       },
     },
@@ -288,6 +297,9 @@ function numberingKey(config: NumberingEntry["config"]): string {
       level: level.level,
       format: level.format,
       text: level.text,
+      start: level.start,
+      restart: level.restart,
+      legal: level.legal,
       left: level.left,
       hanging: level.hanging,
     })),

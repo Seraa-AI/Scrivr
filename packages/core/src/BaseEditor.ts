@@ -3,7 +3,7 @@ import type { FontProvider } from "./fonts/types";
 import type { FontConfig } from "./layout/FontConfig";
 import type { InlineRegistry } from "./layout/BlockRegistry";
 import type { MarkerPainter } from "./layout/markers";
-import { MarkdownSerializer } from "prosemirror-markdown";
+import { DocumentMarkdownSerializer } from "./exports/markdown";
 import { Node, type Schema } from "prosemirror-model";
 
 import { ExtensionManager } from "./extensions/ExtensionManager";
@@ -585,14 +585,14 @@ export class BaseEditor implements IBaseEditor {
     return this.manager.getDocAttrNames();
   }
 
-  getMarkdownSerializer(): MarkdownSerializer {
+  getMarkdownSerializer(): DocumentMarkdownSerializer {
     const { nodes, marks } = this.manager.buildMarkdownSerializerRules();
     // A mark Markdown cannot write, such as a colour or a tracked change,
     // keeps its words and drops only the formatting.
     const plain = Object.fromEntries(
       Object.keys(this.manager.schema.marks).filter((name) => !(name in marks)).map((name) => [name, { open: "", close: "" }]),
     );
-    return new MarkdownSerializer(nodes, { ...plain, ...marks });
+    return new DocumentMarkdownSerializer(nodes, { ...plain, ...marks });
   }
 
   /** Returns the merged markdown parser token map from all extensions. */

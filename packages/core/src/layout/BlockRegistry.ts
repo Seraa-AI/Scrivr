@@ -203,13 +203,20 @@ export interface WrapperLayout {
   /**
    * What this wrapper hands down, from what it received. Spread `outer` into
    * the result so wrappers inside still see what wrappers outside handed down.
+   * `pos` is the node's position in the document.
    */
-  enter(node: Node, outer: WrapScope): WrapScope;
+  enter(node: Node, outer: WrapScope, pos: number): WrapScope;
   /**
    * Called for each block laid out inside this wrapper, at any depth and in
    * order; `index` counts them from 0, so 0 is the wrapper's first block.
    */
   place(block: Node, index: number, scope: WrapScope): WrapPlacement;
+  /**
+   * What this wrapper reads from the whole document, once per layout: handed
+   * down from the top of every walk, the body's and each region's, so a
+   * wrapper can place what it wraps by what comes before it anywhere.
+   */
+  fromDocument?(doc: Node): WrapScope;
 }
 
 /**
@@ -242,6 +249,13 @@ export type NodeLayout =
   | { kind: "transparent"; wrap?: WrapperLayout }
   | { kind: "break"; breaks: BreakKind }
   | { kind: "composite"; composite: CompositeLayout };
+
+/** A unit as the walk hands it to layout: with what wrappers read from the document, for the blocks in its regions. */
+export interface UnitItem {
+  composite: CompositeLayout;
+  unit: CompositeUnit;
+  documentScope: WrapScope;
+}
 
 /** One unit of a composite node, the piece pagination places whole: a table's row. */
 export interface CompositeUnit {

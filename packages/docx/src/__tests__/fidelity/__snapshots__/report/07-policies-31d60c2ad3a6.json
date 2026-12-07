@@ -190,9 +190,21 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
         "outcome": "unread",
-        "count": 52
+        "count": 12
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
+        "outcome": "unread",
+        "count": 11
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:lang",
+        "outcome": "ignored",
+        "count": 48
       },
       {
         "part": "word/document.xml",
@@ -268,6 +280,12 @@
       },
       {
         "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
+        "outcome": "unread",
+        "count": 3
+      },
+      {
+        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tblPr",
         "outcome": "unread",
         "count": 1
@@ -280,9 +298,15 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
         "outcome": "unread",
         "count": 3
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 11
       },
       {
         "part": "word/document.xml",
@@ -300,6 +324,12 @@
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:tabs",
         "outcome": "unread",
+        "count": 8
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:noProof",
+        "outcome": "ignored",
         "count": 8
       },
       {
@@ -406,19 +436,7 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 117
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
-        "outcome": "unread",
-        "count": 117
-      },
-      {
-        "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
         "outcome": "unread",
         "count": 117
       },
@@ -433,6 +451,12 @@
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlPicBulletId",
         "outcome": "unread",
         "count": 6
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
+        "outcome": "unread",
+        "count": 18
       },
       {
         "part": "word/numbering.xml",

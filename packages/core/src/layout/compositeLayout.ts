@@ -21,7 +21,7 @@ import type { LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { defaultFontConfig, type FontConfig } from "./FontConfig";
 import type { FontModifier } from "../extensions/types";
-import type { InlineRegistry, RegionPlacement } from "./BlockRegistry";
+import type { InlineRegistry, RegionPlacement, WrapScope } from "./BlockRegistry";
 import type { LayoutFontResolver } from "../fonts/layoutResolver";
 import { collapseMargins } from "./FlowPlacement";
 import { collectChildItems, layoutItem } from "./layoutItems";
@@ -37,6 +37,8 @@ export interface RegionLayoutContext {
   inlineRegistry?: InlineRegistry;
   /** Region text is document text: it resolves its faces like any other block. */
   fonts?: LayoutFontResolver;
+  /** What wrappers read from the document, for the blocks in each region. */
+  documentScope: WrapScope;
 }
 
 /** Lay out a unit's regions. Returns them (with `y` relative to the unit top) and the unit's height. */
@@ -150,7 +152,7 @@ function layoutRegionBlocks(
   // its space after, and between two blocks the larger of theirs is kept.
   let bottom = box.top;
   let spaceAfter = 0;
-  for (const item of collectChildItems(placement.node, placement.pos + 1)) {
+  for (const item of collectChildItems(placement.node, placement.pos + 1, ctx.documentScope)) {
     if (item.boundary) continue;
     const childBlock = layoutItem(item, { x: box.contentX, width: box.contentWidth }, (spaceBefore) => bottom + collapseMargins(spaceAfter, spaceBefore), {
       page: ctx.page,

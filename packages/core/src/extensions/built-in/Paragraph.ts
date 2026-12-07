@@ -16,6 +16,8 @@ import type { Node as PmNode } from "prosemirror-model";
 import { floats } from "../../layout/AnchoredObjects";
 import { blockStyleAttrs } from "./blockStyleAttrs";
 import { INDENT_STEP } from "./Indent";
+import { skipHiddenCounters } from "./hiddenCounters";
+import { isHiddenParagraph } from "../../model/hiddenParagraph";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -160,11 +162,15 @@ export const Paragraph = Extension.create({
           indent: { default: 0 },
           textIndent: { default: 0 },
           fontFamily: { default: null },
+          // Word's hidden paragraph mark: an empty paragraph with one takes no space; in a list it still counts.
+          hiddenMark: { default: false },
           nodeId: { default: null },
           dataTracked: { default: [] },
         },
         parseDOM: [
-          { tag: "p", getAttrs: blockStyleAttrs },
+          // A hidden mark hides only an empty paragraph; on one with text it
+          // would hide the paragraph once its text was deleted.
+          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") && el.children.length === 0 && (el.textContent ?? "").trim() === "" }) },
           // A div of inline content is a paragraph; a div holding blocks is a
           // container, and an empty one a spacer — both read through. Lowest
           // priority, so every more specific `div` rule is tried first.
@@ -181,6 +187,7 @@ export const Paragraph = Extension.create({
           const attrs: Record<string, string> = { style };
           if (node.attrs.nodeId)
             attrs["data-node-id"] = node.attrs.nodeId as string;
+          if (isHiddenParagraph(node)) attrs["data-hidden-mark"] = "";
           return ["p", attrs, 0];
         },
       },
@@ -191,6 +198,10 @@ export const Paragraph = Extension.create({
     return {
       Enter: splitBlockInheritAttrs,
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [skipHiddenCounters()];
   },
 
   addLayoutHandlers() {
@@ -212,7 +223,11 @@ export const Paragraph = Extension.create({
     const handler: DocxNodeHandler = (node, children, ctx) => {
       reportUnwrittenTextblockAttrs(node, ctx);
       const jc = alignToJc(node.attrs["align"]);
-      const lead = jc ? [xml("w:pPr", undefined, [xml("w:jc", { "w:val": jc })])] : [];
+      const properties = [
+        ...(jc ? [xml("w:jc", { "w:val": jc })] : []),
+        ...(isHiddenParagraph(node) ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
+      ];
+      const lead = properties.length > 0 ? [xml("w:pPr", undefined, properties)] : [];
       return xml("w:p", undefined, [...lead, ...children]);
     };
     const semanticHandler: SemanticNodeHandler = (node, ctx) => {
@@ -239,6 +254,10 @@ export const Paragraph = Extension.create({
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }
+      // Word hides an empty paragraph whose mark is hidden; one with text it
+      // joins to the next paragraph, which the editor does not, so it shows.
+      if (block.attrs.hiddenMark && content.length === 0) attrs.hiddenMark = true;
+      else if (block.attrs.hiddenMark) ctx.report.changed(block.type, "hidden paragraph mark shown: Word joins the paragraph to the next");
       return t.create(Object.keys(attrs).length > 0 ? attrs : null, content);
     };
     return { docx: { blocks: { paragraph: importer } } };

@@ -4,7 +4,7 @@ import { parseFontSizePx } from "../fonts/activeFontSize";
 import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolver";
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
-import { breakOf, type CompositeLayout, type CompositeUnit, type InlineRegistry, type RegionInset } from "./BlockRegistry";
+import { breakOf, type InlineRegistry, type RegionInset, type UnitItem } from "./BlockRegistry";
 import { anchoredOf, type WrapMode } from "./AnchoredObjects";
 import { LineBreaker, LayoutLine, InputSpan, indentFirstSegment, spanEndDocPos, computeObjectRenderY, type InlineObjectVerticalAlign, type LineSpaceProvider } from "./LineBreaker";
 import { CharacterMap } from "./CharacterMap";
@@ -18,6 +18,7 @@ import {
 } from "./FontConfig";
 import { resolveFont, parseFont } from "./StyleResolver";
 import { layoutRegions } from "./compositeLayout";
+import { isHiddenParagraph } from "../model/hiddenParagraph";
 
 /**
  * Resolves the rendered height and block spacing for a leaf block node.
@@ -256,7 +257,7 @@ export interface BlockLayoutOptions {
   /** Inline object registry — used to call measure() on tokens during layout. */
   inlineRegistry?: InlineRegistry | undefined;
   /** The composite unit this block is, laid out as its regions. */
-  unit?: { composite: CompositeLayout; unit: CompositeUnit };
+  unit?: UnitItem;
   /**
    * The first-line room a marker takes. A block with a marker keeps a line
    * for it even when it holds only floating images' anchors.
@@ -367,7 +368,7 @@ export function layoutLeafBlock(
  */
 function layoutCompositeUnit(
   node: Node,
-  unit: { composite: CompositeLayout; unit: CompositeUnit },
+  unit: UnitItem,
   options: BlockLayoutOptions,
 ): LayoutBlock {
   const { nodePos, x, y, availableWidth, page, measurer, fontConfig, fontModifiers, inlineRegistry, fonts } = options;
@@ -379,6 +380,7 @@ function layoutCompositeUnit(
     ...(fontModifiers ? { fontModifiers } : {}),
     ...(inlineRegistry ? { inlineRegistry } : {}),
     ...(fonts ? { fonts } : {}),
+    documentScope: unit.documentScope,
   });
 
   return {
@@ -485,7 +487,8 @@ export function layoutBlock(
     (s) => s.kind === "object" && s.width === 0 && s.height === 0,
   );
   const isAnchorOnlyFlow = !hasNonZeroContent && hasZeroSizeObjectSentinel;
-  if (isAnchorOnlyFlow && !marker) {
+  // A paragraph Word hides takes no space, whatever wraps it.
+  if ((isAnchorOnlyFlow && !marker) || isHiddenParagraph(node)) {
     return {
       kind: "text",
       node,

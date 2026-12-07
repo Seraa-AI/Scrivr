@@ -243,7 +243,7 @@ export function createUnitCtx(editor: IBaseEditor, handlers: Partial<Readers> = 
       // top-level blocks (list markers, headings, etc. come out correct).
       const wrapper = schema.topNodeType.create(null, list);
       try {
-        return serializer.serialize(wrapper).replace(/\n+$/, "");
+        return serializer.serialize(wrapper, { document: doc }).replace(/\n+$/, "");
       } catch {
         // markdown is best-effort: a node or mark without a serializer rule
         // (pageBreak, custom nodes) yields no markdown rather
