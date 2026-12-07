@@ -84,9 +84,9 @@ against a file signed in desktop Word before code relies on it.
    apart is the host's job.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
-   `documentId`. A file with no id, or an unreadable one, gives `null`, and
-   an import reports `document-id-missing` as information, not a warning: a
-   file made outside Scrivr has none.
+   `documentId`. A file with no id, or an unreadable one, gives `null`. That
+   is the whole report: a file made outside Scrivr has none, and diagnostics
+   carry only warnings and errors.
 4. **Each signature comes back as evidence.** `importDocx` returns
    `wordSignatures: WordSignatureEvidence[]`, one per `sigN.xml`:
    - `fieldId`: the field whose signature line carries the signature's
@@ -208,8 +208,8 @@ Written first in each phase; each fails before its fix unless named a guard.
 - **Phase 2.**
   - An export writes the given id, and a generated UUID when none is given.
   - `readDocumentId` and `importDocx` return it.
-  - A file from outside Scrivr gives `null` and `document-id-missing`.
-  - Guard: the id survives a Scrivr export, import and export.
+  - A file from outside Scrivr gives `null`.
+  - The id survives a Scrivr export, import and export.
 - **Phase 3.** Against a file signed in desktop Word, committed as a fixture:
   - the signature maps to its field, with `signedAt`, `signerText` and the
     certificate's subject and issuer;
@@ -266,4 +266,36 @@ Office folder.
 
 ## What shipped
 
-Nothing yet. Each phase records here what it shipped and where.
+Each phase records here what it shipped and where.
+
+**Phase 2: the document id** (`word-signature-evidence-263-phase-2`).
+
+- `exportDocx` takes `documentId` and returns the id it wrote as
+  `result.documentId` (`packages/docx/src/export/export.ts`). Without one it
+  writes `crypto.randomUUID()`.
+- The default packager writes `docProps/custom.xml`, its relationship in
+  `_rels/.rels` and its content type, only when the build state has an id
+  (`export/defaults.ts`, `DocxBuildState.documentId`).
+- `readDocumentId(bytes)` follows the package's custom-properties
+  relationship and inflates only that part and `_rels/.rels`
+  (`import/documentId.ts`). `importDocx` returns the same reading as
+  `documentId`. Both are in the barrel.
+- Tests: `packages/docx/src/documentId.test.ts` (16).
+- **Measured end to end:** a Scrivr export with an id, opened, edited and
+  saved in desktop Word 16, reads back with the same id from both
+  `readDocumentId` and `importDocx`.
+
+Where it differs from the plan above:
+
+- **No `document-id-missing` diagnostic.** Diagnostics carry only warnings
+  and errors, and a file from outside Scrivr is not a problem; `null` says it.
+- **What an export refuses.** A blank id, and one with a character XML 1.0
+  cannot carry, throw `DocxExportError`. There is no length cap: desktop Word
+  kept a 303-character value through an edit and save.
+- **A host's own packager.** When an `onFinalize` hook builds the package,
+  the export reads the id back from the bytes it made. If the id is missing,
+  `documentId` is `null` and the export warns `document-id-not-written`.
+- **Byte-identical exports need an id.** Two exports without `documentId`
+  now differ, since each makes its own id. The two determinism tests pass
+  one. Signature fields whose ids aren't UUIDs already differed per export
+  (`braced`, `fieldDocx.ts:68`).
