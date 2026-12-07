@@ -188,14 +188,15 @@ class SequenceState {
 
   constructor(
     readonly id: string,
-    private readonly definition: ListNumbering | null,
+    readonly definition: ListNumbering | null,
     /** Where the definition has no level: the built-in look, started at `start` at `startLevel`. */
     private readonly builtIn: { startLevel: number; start: number },
     /**
-     * Counting an item counts each shallower level not counted yet, at its
-     * start, as Word does. A list without a sequence counts only its own items.
+     * A sequence lists share, as Word's: counting an item counts each
+     * shallower level not counted yet, at its start, and lists nested in its
+     * items count on in it. A list without a sequence counts only its own items.
      */
-    readonly countsAncestors: boolean,
+    readonly named: boolean,
   ) {}
 
   levelAt(level: number): ListLevelNumbering {
@@ -214,7 +215,7 @@ class SequenceState {
     for (let deeper = level + 1; deeper < LIST_LEVEL_COUNT; deeper++) {
       if (this.restartsAfter(deeper, level)) this.counts[deeper] = undefined;
     }
-    if (this.countsAncestors) {
+    if (this.named) {
       for (let shallower = 0; shallower < level; shallower++) this.counts[shallower] ??= this.startOf(shallower);
     }
     const current = this.counts[level];
@@ -251,21 +252,30 @@ function markerOf(state: SequenceState, level: number, path: readonly number[]):
 }
 
 /** What a numbered item hands down to the lists nested in it. */
-interface Holder {
+interface ParentItem {
   /** The structural level of the list the item is in. */
   readonly listLevel: number;
   /** The item's sequence and level, where lists nested in it continue that sequence. */
   readonly continues: { readonly state: SequenceState; readonly level: number } | null;
 }
 
-const numberedDocuments = new WeakMap<Node, ReadonlyMap<number, ResolvedListItem>>();
+/** How an ordered list counts in a sequence lists share. */
+export interface ListCount {
+  readonly sequence: string;
+  /** The sequence level its own items sit at. */
+  readonly level: number;
+  /** The sequence's numbering: its first list's. */
+  readonly numbering: ListNumbering | null;
+}
 
-/**
- * Every numbered item in `doc`, by its position, numbered as Word numbers it.
- * A pure function of the document, worked out once per document: canvas,
- * PDF and every export read it.
- */
-export function resolveListNumbering(doc: Node): ReadonlyMap<number, ResolvedListItem> {
+interface DocumentNumbering {
+  readonly items: ReadonlyMap<number, ResolvedListItem>;
+  readonly lists: ReadonlyMap<number, ListCount>;
+}
+
+const numberedDocuments = new WeakMap<Node, DocumentNumbering>();
+
+function numberingOfDocument(doc: Node): DocumentNumbering {
   let numbered = numberedDocuments.get(doc);
   if (!numbered) {
     numbered = numberDocument(doc);
@@ -274,12 +284,30 @@ export function resolveListNumbering(doc: Node): ReadonlyMap<number, ResolvedLis
   return numbered;
 }
 
-function numberDocument(doc: Node): ReadonlyMap<number, ResolvedListItem> {
+/**
+ * Every numbered item in `doc`, by its position, numbered as Word numbers it.
+ * A pure function of the document, worked out once per document: canvas,
+ * PDF and every export read it.
+ */
+export function resolveListNumbering(doc: Node): ReadonlyMap<number, ResolvedListItem> {
+  return numberingOfDocument(doc).items;
+}
+
+/**
+ * How the ordered list at `listPos` counts: in its own sequence, or in the
+ * one of the item it is nested in. Null for a list that counts on its own.
+ */
+export function listCountAt(doc: Node, listPos: number): ListCount | null {
+  return numberingOfDocument(doc).lists.get(listPos) ?? null;
+}
+
+function numberDocument(doc: Node): DocumentNumbering {
   const resolved = new Map<number, ResolvedListItem>();
+  const lists = new Map<number, ListCount>();
   const sequences = new Map<string, SequenceState>();
   let ownCounts = 0;
 
-  const sequenceFor = (list: Node, structuralLevel: number, holder: Holder | null) => {
+  const sequenceFor = (list: Node, structuralLevel: number, holder: ParentItem | null) => {
     const id = listSequenceOf(list);
     if (id !== null) {
       let state = sequences.get(id);
@@ -294,7 +322,7 @@ function numberDocument(doc: Node): ReadonlyMap<number, ResolvedListItem> {
     return { state: new SequenceState(`list:${ownCounts++}`, null, builtIn, false), level: structuralLevel };
   };
 
-  const walk = (parent: Node, start: number, holder: Holder | null): void => {
+  const walk = (parent: Node, start: number, holder: ParentItem | null): void => {
     parent.forEach((child, offset) => {
       const pos = start + offset;
       const kind = listKind(child);
@@ -311,6 +339,7 @@ function numberDocument(doc: Node): ReadonlyMap<number, ResolvedListItem> {
       }
       const { state, level: listLevelInSequence } = sequenceFor(child, structuralLevel, holder);
       state.restartAt(restartAtOf(child));
+      if (state.named) lists.set(pos, { sequence: state.id, level: listLevelInSequence, numbering: state.definition });
       child.forEach((item, itemOffset) => {
         const itemPos = pos + 1 + itemOffset;
         const offsetInList = itemLevelOffset(item);
@@ -329,11 +358,11 @@ function numberDocument(doc: Node): ReadonlyMap<number, ResolvedListItem> {
           },
           hidden,
         });
-        walk(item, itemPos + 1, { listLevel: structuralLevel, continues: state.countsAncestors ? { state, level } : null });
+        walk(item, itemPos + 1, { listLevel: structuralLevel, continues: state.named ? { state, level } : null });
       });
     });
   };
 
   walk(doc, 0, null);
-  return resolved;
+  return { items: resolved, lists };
 }

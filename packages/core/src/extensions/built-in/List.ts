@@ -26,6 +26,7 @@ import {
 } from "./listSequences";
 import { joinPastHiddenCounter } from "./hiddenCounters";
 import {
+  listCountAt,
   listNumberingOf,
   listSequenceOf,
   numberingAttrsFromDom,
@@ -33,6 +34,7 @@ import {
   numberingDomAttrs,
   resolveListNumbering,
   restartAtOf,
+  type ListCount,
   type ListNumbering,
 } from "./listNumbering";
 import type { BlockAncestor, SlashCommandContribution, ToolbarItemSpec } from "../types";
@@ -53,6 +55,8 @@ import type { DocxBlockTransform } from "../../exports/docx";
 interface ListItemDocxInfo {
   numId: number;
   ilvl: number;
+  /** Where its text sits, in px from the content edge, as drawn. */
+  textIndent: number;
 }
 
 const LIST_ITEMS_KEY = "docx:listItems";
@@ -126,7 +130,7 @@ function narrowedTableWidth(tblPr: XmlNode, indent: number, textWidth: number): 
 }
 
 /**
- * An item's blocks after its first sit at the level's text indent: a
+ * An item's blocks after its first sit where its text does: a
  * paragraph as Word's unnumbered continuation paragraph, a table indented by
  * `w:tblInd` and narrowed to fit beside it — Word measures a percentage
  * `w:tblW` against the whole text column, so an indented table at 100% would
@@ -134,8 +138,8 @@ function narrowedTableWidth(tblPr: XmlNode, indent: number, textWidth: number): 
  * One that already has a number or an indent belongs to a deeper item, whose
  * handler placed it.
  */
-function indentToItemText(block: XmlNode, ilvl: number, textWidth: number): XmlNode {
-  const indent = pxToTwips(listLevel(ilvl).textIndent);
+function indentToItemText(block: XmlNode, textIndent: number, textWidth: number): XmlNode {
+  const indent = pxToTwips(textIndent);
   if (block.name === "w:p") {
     const pPr = childNamed(block, "w:pPr");
     if (pPr && (childNamed(pPr, "w:numPr") || childNamed(pPr, "w:ind"))) return block;
@@ -153,7 +157,7 @@ function indentToItemText(block: XmlNode, ilvl: number, textWidth: number): XmlN
     return xml(block.name, block.attributes, (block.children ?? []).map((child) =>
       typeof child !== "string" && child.name === "w:sdtContent"
         ? xml(child.name, child.attributes, (child.children ?? []).map((inner) =>
-            typeof inner === "string" ? inner : indentToItemText(inner, ilvl, textWidth)))
+            typeof inner === "string" ? inner : indentToItemText(inner, textIndent, textWidth)))
         : child,
     ));
   }
@@ -626,44 +630,38 @@ export const List = Extension.create({
       // own over the same definition. Its definition is the first list's.
       const doc = ctx.editor.getState().doc;
       const resolved = resolveListNumbering(doc);
-      const definitions = new Map<string, ListNumbering | null>();
-      const sequencedNumId = (list: PmNode, sequence: string): number => {
-        if (!definitions.has(sequence)) definitions.set(sequence, listNumberingOf(list));
+      const sequencedNumId = (list: PmNode, count: ListCount): number => {
         const restartAt = restartAtOf(list);
         return ctx.numbering.getOrCreate({
           type: "ordered",
-          levels: docxSequenceLevels(definitions.get(sequence) ?? null),
-          sequence,
+          levels: docxSequenceLevels(count.numbering),
+          sequence: count.sequence,
           ...(restartAt.size > 0 ? { instance: list, restartAt } : {}),
         }).numId;
       };
 
       // Where the walk is: the list it is in and that list's numbering (null
-      // outside any), the list's level, its numId while its items come next,
-      // and whether its items count in a sequence, which lists in them continue.
-      type Scope = {
-        parent: { kind: ListKind; numId: number } | null;
-        listLevel: number | null;
-        listNumId: number | null;
-        inSequence: boolean;
-      };
+      // outside any), the list's level, and its numId while its items come next.
+      type Scope = { parent: { kind: ListKind; numId: number } | null; listLevel: number | null; listNumId: number | null };
       const walk = (node: PmNode, pos: number, scope: Scope) => {
         const kind = listKind(node);
         let inside: Scope = scope;
-        const firstItem = kind === "ordered" ? resolved.get(pos + 1) : undefined;
-        const listLevel = nestedListLevel(scope.listLevel);
-        if (firstItem && (listSequenceOf(node) !== null || scope.inSequence)) {
-          inside = { parent: null, listLevel, listNumId: sequencedNumId(node, firstItem.sequence), inSequence: true };
+        const ownLevel = nestedListLevel(scope.listLevel);
+        const count = kind === "ordered" ? listCountAt(doc, pos) : null;
+        if (count) {
+          inside = { parent: null, listLevel: ownLevel, listNumId: sequencedNumId(node, count) };
         } else if (kind) {
-          const numId = numIdFor(node, kind, scope.parent, Math.min(listLevel, LIST_LEVEL_COUNT - 1));
-          inside = { parent: { kind, numId }, listLevel, listNumId: numId, inSequence: false };
+          const numId = numIdFor(node, kind, scope.parent, Math.min(ownLevel, LIST_LEVEL_COUNT - 1));
+          inside = { parent: { kind, numId }, listLevel: ownLevel, listNumId: numId };
         } else if (scope.listNumId !== null && scope.listLevel !== null && node.type.name === "listItem") {
-          itemMap.set(node, { numId: scope.listNumId, ilvl: resolved.get(pos)?.level ?? itemLevel(node, scope.listLevel) });
+          const numbered = resolved.get(pos);
+          const ilvl = numbered?.level ?? itemLevel(node, scope.listLevel);
+          itemMap.set(node, { numId: scope.listNumId, ilvl, textIndent: numbered?.indent.left ?? listLevel(ilvl).textIndent });
           inside = { ...scope, listNumId: null };
         }
         node.forEach((child, offset) => walk(child, pos + 1 + offset, inside));
       };
-      doc.forEach((child, offset) => walk(child, offset, { parent: null, listLevel: null, listNumId: null, inSequence: false }));
+      doc.forEach((child, offset) => walk(child, offset, { parent: null, listLevel: null, listNumId: null }));
     };
 
     // bulletList / orderedList don't emit their own element — Word lists are
@@ -676,7 +674,7 @@ export const List = Extension.create({
       const info = ctx.shared.get<Map<PmNode, ListItemDocxInfo>>(LIST_ITEMS_KEY)?.get(node);
       if (!info || children.length === 0) return children;
       return children.map((child, i) =>
-        i === 0 ? numbered(child, info.numId, info.ilvl) : indentToItemText(child, info.ilvl, ctx.textWidthTwips),
+        i === 0 ? numbered(child, info.numId, info.ilvl) : indentToItemText(child, info.textIndent, ctx.textWidthTwips),
       );
     };
 

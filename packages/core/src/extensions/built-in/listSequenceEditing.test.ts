@@ -237,3 +237,60 @@ describe("a numbering a caller passes", () => {
     expect(editor.getState().doc.child(0).attrs["numbering"]).toEqual(decimal);
   });
 });
+
+describe("the numbering commands on a list that counts in the sequence around it", () => {
+  const sub = (...items: Json[]): Json => ({ type: "orderedList", content: items });
+  const withSub = (text: string, list: Json): Json => ({ type: "listItem", content: [p(text), list] });
+  /** Every numbered item, in order, as its marker and text. */
+  const all = (doc: Node) => {
+    const resolved = resolveListNumbering(doc);
+    const out: string[] = [];
+    doc.descendants((node, pos, parent) => {
+      if (parent?.type.name === "orderedList") out.push(`${resolved.get(pos)?.marker} ${node.firstChild?.textContent}`);
+      return true;
+    });
+    return out;
+  };
+
+  it("restarts a sub-list that continues its parent's sequence, keeping the parent's count", () => {
+    const editor = editorWith(ol("s", legal, withSub("one", sub(li("a"), li("b"), li("c")))));
+    editor.select(editor.posOf("b"));
+    expect(editor.runCommand("restartNumbering")).toBe(true);
+    expect(all(editor.getState().doc)).toEqual(["1. one", "1.1 a", "1.1 b", "1.2 c"]);
+  });
+
+  it("sets the look of the sequence a sub-list counts in, and the sub-list goes on counting in it", () => {
+    const upper = { levels: [{ format: "upperLetter", text: "%1.", legal: false, start: 1 }, { format: "decimal", text: "%1-%2", legal: false, start: 1 }] };
+    const editor = editorWith(ol("s", legal, at(0, "one"), withSub("two", sub(li("a")))));
+    editor.select(editor.posOf("a"));
+    editor.runCommand("setListNumbering", [upper]);
+    expect(all(editor.getState().doc)).toEqual(["A. one", "B. two", "B-1 a"]);
+  });
+
+  it("has nothing to continue for a sub-list that already continues its parent", () => {
+    const editor = editorWith(ol("s", legal, withSub("one", sub(li("a")))));
+    editor.select(editor.posOf("a"));
+    expect(editor.runCommand("continueNumbering")).toBe(false);
+  });
+
+  it("continues from the list at its own depth, not one nested in it", () => {
+    const editor = editorWith(ol(null, null, withSub("a1", sub(li("n1"))), li("a2")), p("between"), ol(null, null, li("c1")));
+    editor.select(editor.posOf("c1"));
+    editor.runCommand("continueNumbering");
+    expect(all(editor.getState().doc)).toEqual(["1. a1", "a. n1", "2. a2", "3. c1"]);
+  });
+
+  it("keeps where the list before started when it continues it", () => {
+    const editor = editorWith({ type: "orderedList", attrs: { order: 5 }, content: [li("a")] }, p("between"), ol(null, null, li("b")));
+    editor.select(editor.posOf("b"));
+    editor.runCommand("continueNumbering");
+    expect(all(editor.getState().doc)).toEqual(["5. a", "6. b"]);
+  });
+
+  it("does nothing in a bullet list, even one nested in a numbered item", () => {
+    const editor = editorWith(ol(null, null, withSub("a1", { type: "bulletList", content: [li("dot")] }), li("a2")));
+    editor.select(editor.posOf("dot"));
+    expect(editor.runCommand("restartNumbering")).toBe(false);
+    expect(editor.runCommand("continueNumbering")).toBe(false);
+  });
+});

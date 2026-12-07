@@ -7,8 +7,10 @@ import { Plugin, type Command, type Transaction } from "prosemirror-state";
 import { ReplaceStep } from "prosemirror-transform";
 import { liftListItem } from "prosemirror-schema-list";
 import { COLLAB_SYNC_META } from "./UniqueId";
-import { itemLevelOffset } from "./listLevels";
+import { itemLevelOffset, listStart } from "./listLevels";
+import { listKind } from "../../model/lists";
 import {
+  listCountAt,
   listNumberingOf,
   listSequenceOf,
   resolveListNumbering,
@@ -121,88 +123,109 @@ export function liftAtSequenceBoundary(itemType: NodeType): Command {
   };
 }
 
-/** The ordered list item the caret is in, and the list holding it. */
-function orderedItemAt($pos: ResolvedPos): { list: Node; listPos: number; index: number; itemPos: number } | null {
+/**
+ * The ordered list item the caret is in, and its list: the innermost list
+ * around the caret, so a bullet list nested in a numbered item has none.
+ */
+function orderedItemAt($pos: ResolvedPos): { list: Node; listPos: number; depth: number; index: number; itemPos: number } | null {
   for (let depth = $pos.depth - 1; depth > 0; depth--) {
     const list = $pos.node(depth);
-    if (!isOrderedList(list)) continue;
+    if (listKind(list) === null) continue;
+    if (!isOrderedList(list)) return null;
     const index = $pos.index(depth);
-    return { list, listPos: $pos.before(depth), index, itemPos: $pos.posAtIndex(index, depth) };
+    return { list, listPos: $pos.before(depth), depth, index, itemPos: $pos.posAtIndex(index, depth) };
   }
   return null;
 }
 
+/** The level a list's own items sit at: in its sequence, or, for one that counts on its own, its depth. */
+function ownLevelOf(doc: Node, listPos: number): number {
+  const count = listCountAt(doc, listPos);
+  if (count) return count.level;
+  const first = doc.nodeAt(listPos)?.firstChild;
+  return (resolveListNumbering(doc).get(listPos + 1)?.level ?? 0) - (first ? itemLevelOffset(first) : 0);
+}
+
+/** A restart of `level` at `start`, as a list holds it. */
+const restartingAt = (level: number, start: number): (number | null)[] =>
+  Array.from({ length: level + 1 }, (_, l) => (l === level ? start : null));
+
 /**
  * Word's "Restart at 1": the count starts over at the caret's item, at its
  * own level, and the lists after it count on from there. The list splits
- * before the item where it is not the first. A list without a sequence,
- * which counts on its own, starts again at 1.
+ * before the item where it is not the first. A list that counts on its own
+ * starts again at 1.
  */
 export const restartNumbering: Command = (state, dispatch) => {
   const at = orderedItemAt(state.selection.$from);
   if (!at) return false;
   if (!dispatch) return true;
+  const count = listCountAt(state.doc, at.listPos);
+  const level = resolveListNumbering(state.doc).get(at.itemPos)?.level ?? 0;
   const tr = state.tr;
   let listPos = at.listPos;
   if (at.index > 0) {
-    // The split closes the list before the item and opens the new one there.
     tr.split(at.itemPos, 1);
+    // The new list opens one past the split.
     listPos = at.itemPos + 1;
   }
   const list = tr.doc.nodeAt(listPos);
   if (!list) return false;
-  if (listSequenceOf(list) === null) {
-    tr.setNodeMarkup(listPos, undefined, { ...list.attrs, order: 1 });
-  } else {
-    const level = resolveListNumbering(state.doc).get(at.itemPos)?.level ?? 0;
-    const start = listNumberingOf(list)?.levels[level]?.start ?? 1;
-    const restartAt = Array.from({ length: level + 1 }, (_, l) => (l === level ? start : null));
-    tr.setNodeMarkup(listPos, undefined, { ...list.attrs, restartAt });
-  }
-  dispatch(tr.scrollIntoView());
+  const restart = count
+    ? { restartAt: restartingAt(level, count.numbering?.levels[level]?.start ?? 1) }
+    : { order: 1 };
+  dispatch(tr.setNodeMarkup(listPos, undefined, { ...list.attrs, ...restart }).scrollIntoView());
   return true;
 };
 
 /**
  * Word's "Continue numbering": a restarted list stops restarting; any other
- * counts on from the nearest list before it that looks the same, joining its
- * sequence. A list before it without a sequence is given one, which both share.
+ * counts on from the nearest list before it, at its own depth, that looks the
+ * same, joining its sequence. A list before it that counts on its own is
+ * given a sequence both share, starting where it started. A list that counts
+ * on in the item it is nested in has nothing to continue.
  */
 export const continueNumbering: Command = (state, dispatch) => {
   const at = orderedItemAt(state.selection.$from);
   if (!at) return false;
+  const { doc } = state;
   if (restartAtOf(at.list).size > 0) {
     if (dispatch) dispatch(state.tr.setNodeMarkup(at.listPos, undefined, { ...at.list.attrs, restartAt: null }));
     return true;
   }
-  const look = JSON.stringify(listNumberingOf(at.list));
+  const count = listCountAt(doc, at.listPos);
+  if (count && listSequenceOf(at.list) === null) return false;
+  const look = (listPos: number) => JSON.stringify(listCountAt(doc, listPos)?.numbering ?? null);
   const alike: { node: Node; pos: number }[] = [];
-  state.doc.nodesBetween(0, at.listPos, (node, pos) => {
+  doc.nodesBetween(0, at.listPos, (node, pos) => {
     const ends = pos + node.nodeSize <= at.listPos;
-    if (ends && isOrderedList(node) && JSON.stringify(listNumberingOf(node)) === look) alike.push({ node, pos });
+    if (ends && isOrderedList(node) && doc.resolve(pos).depth === at.depth - 1 && look(pos) === look(at.listPos)) {
+      alike.push({ node, pos });
+    }
     return true;
   });
   const before = alike.at(-1);
   if (!before) return false;
-  const sequence = listSequenceOf(before.node);
-  if (sequence !== null && sequence === listSequenceOf(at.list)) return false;
+  const beforeCount = listCountAt(doc, before.pos);
+  if (beforeCount && count && beforeCount.sequence === count.sequence) return false;
   if (!dispatch) return true;
   const tr = state.tr;
-  const shared = sequence ?? `list-${crypto.randomUUID()}`;
-  // A list counts its sequence from the level its own items sit at.
-  const resolved = resolveListNumbering(state.doc);
-  const ownLevel = (list: { node: Node; pos: number }) => {
-    const first = list.node.firstChild;
-    return (resolved.get(list.pos + 1)?.level ?? 0) - (first ? itemLevelOffset(first) : 0);
-  };
-  if (sequence === null) {
-    tr.setNodeMarkup(before.pos, undefined, { ...before.node.attrs, sequence: shared, numberingLevel: ownLevel(before) });
+  const shared = beforeCount?.sequence ?? `list-${crypto.randomUUID()}`;
+  const level = beforeCount ? beforeCount.level : ownLevelOf(doc, before.pos);
+  if (!beforeCount) {
+    const start = listStart(before.node);
+    tr.setNodeMarkup(before.pos, undefined, {
+      ...before.node.attrs,
+      sequence: shared,
+      numberingLevel: level,
+      restartAt: start === 1 ? null : restartingAt(level, start),
+    });
   }
   tr.setNodeMarkup(at.listPos, undefined, {
     ...at.list.attrs,
     sequence: shared,
-    numbering: before.node.attrs["numbering"],
-    numberingLevel: sequence === null ? ownLevel({ node: at.list, pos: at.listPos }) : before.node.attrs["numberingLevel"],
+    numbering: beforeCount?.numbering ?? null,
+    numberingLevel: level,
     restartAt: null,
   });
   dispatch(tr.scrollIntoView());
@@ -218,33 +241,31 @@ function withoutStaleSource(level: ListLevelNumbering | null, was: ListLevelNumb
 }
 
 /**
- * How the numbers of the caret's sequence look, set on every list of the
- * sequence in one change, so none keeps the old look. A list without a
- * sequence is given one of its own.
+ * How the numbers of the sequence the caret's list counts in look, set on
+ * every list of the sequence in one change, so none keeps the old look. A
+ * list that counts on its own is given a sequence of its own.
  */
 export function setListNumbering(numbering: ListNumbering): Command {
   return (state, dispatch) => {
     const at = orderedItemAt(state.selection.$from);
     if (!at) return false;
     if (!dispatch) return true;
-    const was = listNumberingOf(at.list);
+    const count = listCountAt(state.doc, at.listPos);
+    const was = count?.numbering ?? null;
     const next: ListNumbering = {
       levels: numbering.levels.map((level, index) => withoutStaleSource(level, was?.levels[index] ?? null)),
     };
-    const sequence = listSequenceOf(at.list);
     const tr = state.tr;
-    if (sequence === null) {
-      const first = at.list.firstChild;
-      const ownLevel = (resolveListNumbering(state.doc).get(at.listPos + 1)?.level ?? 0) - (first ? itemLevelOffset(first) : 0);
+    if (!count) {
       tr.setNodeMarkup(at.listPos, undefined, {
         ...at.list.attrs,
         sequence: `list-${crypto.randomUUID()}`,
-        numberingLevel: ownLevel,
+        numberingLevel: ownLevelOf(state.doc, at.listPos),
         numbering: next,
       });
     } else {
       state.doc.descendants((node, pos) => {
-        if (isOrderedList(node) && listSequenceOf(node) === sequence) {
+        if (isOrderedList(node) && listSequenceOf(node) === count.sequence) {
           tr.setNodeMarkup(pos, undefined, { ...node.attrs, numbering: next });
         }
         return true;

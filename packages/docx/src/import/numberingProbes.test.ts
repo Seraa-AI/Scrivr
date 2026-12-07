@@ -105,3 +105,22 @@ describe("a hidden paragraph mark, written to Word", () => {
     expect(await exported("kept")).not.toContain("<w:vanish/>");
   });
 });
+
+describe("an item's later paragraphs, written to Word", () => {
+  it("sit where the item's text sits, at its numbering's indent", async () => {
+    const numbering = { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1, indent: { left: 30, hanging: 20 } }] };
+    const editor = new ServerEditor({
+      extensions: fidelityExtensions(),
+      content: { type: "doc", content: [{
+        type: "orderedList",
+        attrs: { sequence: "s", numbering, numberingLevel: 0 },
+        content: [{ type: "listItem", content: [
+          { type: "paragraph", content: [{ type: "text", text: "first" }] },
+          { type: "paragraph", content: [{ type: "text", text: "second" }] },
+        ] }],
+      }] },
+    });
+    const xml = strFromU8(unzipSync(await exportDocxBytes(editor))["word/document.xml"] ?? new Uint8Array());
+    expect(xml).toMatch(/<w:ind w:left="450"\/>(?:(?!<\/w:p>).)*second/s);
+  });
+});
