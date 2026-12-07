@@ -246,6 +246,23 @@ It refuses rather than print a record of something else: a snapshot that no long
 
 To issue the executed PDF together with its certificate of completion — what Scrivr checked, beside your record of the signing — use `exportCompletionCertificate` instead; see [Certificate of completion](/docs/guides/certificate).
 
+## Matching a returning file to its record
+
+A file sent out to Word often comes back another way — saved to a drive, then pulled into your app. Export it with your own id, and read the id back before anything else:
+
+```ts
+const { bytes } = await exportDocx(editor, { documentId: "AGR-2026-0042" });
+
+// Later, when a file arrives:
+const id = readDocumentId(bytes); // "AGR-2026-0042", or null for a file made elsewhere
+```
+
+The id is written as the custom document property `ScrivrDocumentId`, which desktop Word keeps through editing and saving. `readDocumentId` reads only that property, so you can look up your record and decide what to do before importing at all; `importDocx` returns the same id as `documentId`. Without a `documentId`, an export makes a UUID and returns it as `result.documentId` — store it, or the file can't be matched. The `exportDocx` command takes `documentId` too, but hands nothing back, so pass your own there. Copying a file copies its id: telling two copies apart is yours to do.
+
+If your `onFinalize` hook builds the package itself, write `ctx.documentId` as the `DOCUMENT_ID_PROPERTY` custom property in the `CUSTOM_PROPERTIES_PART` (both exported). Otherwise `documentId` comes back `null` and the export warns `document-id-not-written`.
+
+Pass the same `documentId` when two exports must be byte-identical: each export without one makes a new id.
+
 ## Values entered in Word
 
 A field exported to Word is a content control a signer can fill there. Import the file and their entries come back **beside** the document, never in it, as `fieldValues`, by field id:
