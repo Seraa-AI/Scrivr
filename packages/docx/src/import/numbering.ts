@@ -76,6 +76,9 @@ function readLevel(lvl: OoxmlElement): ListLevelNumbering {
   const hanging = intAttr(ind, "w:hanging");
   const format = isNumberFormat(wordFormat) ? wordFormat : "decimal";
   const text = wordFormat === "none" ? "" : wordText;
+  const rPr = findChild(lvl, "w:rPr");
+  const rFonts = rPr && findChild(rPr, "w:rFonts");
+  const font = rFonts && (attr(rFonts, "w:ascii") ?? attr(rFonts, "w:hAnsi"));
   return {
     format,
     text,
@@ -83,7 +86,9 @@ function readLevel(lvl: OoxmlElement): ListLevelNumbering {
     start: Math.max(intAttr(findChild(lvl, "w:start"), "w:val") ?? 0, 0),
     ...(restart !== undefined && restart >= 0 ? { restart } : {}),
     ...(left !== undefined ? { indent: { left: twipsToPx(left), hanging: twipsToPx(hanging ?? 0) } } : {}),
-    ...(format !== wordFormat || text !== wordText ? { source: { format: wordFormat, text: wordText } } : {}),
+    ...(format !== wordFormat || text !== wordText
+      ? { source: { format: wordFormat, text: wordText, ...(font ? { font } : {}) } }
+      : {}),
   };
 }
 

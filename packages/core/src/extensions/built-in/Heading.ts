@@ -3,8 +3,7 @@ import type { Command, EditorState } from "prosemirror-state";
 import type { PdfNodeHandler } from "../../exports/pdf";
 import { textblockTypeInputRule } from "prosemirror-inputrules";
 import { Extension } from "../Extension";
-import { blockStyleAttrs } from "./blockStyleAttrs";
-import { INDENT_STEP } from "./Indent";
+import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import type {
   SlashCommandContribution,
   SlashCommandSpec,
@@ -20,7 +19,7 @@ import {
   type XmlNode,
 } from "../../exports/docx";
 import type { SemanticNodeHandler } from "../../exports/semantic";
-import { alignToJc, reportUnwrittenTextblockAttrs } from "./Paragraph";
+import { alignToJc, importedIndentAttrs, indentProperty, reportUnwrittenTextblockAttrs } from "./Paragraph";
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -83,7 +82,11 @@ export const Heading = Extension.create<HeadingOptions>({
         attrs: {
           level: { default: 1 },
           align: { default: "left" },
+          // Steps of 24px, from before indents were lengths; read only through textblockIndent.
           indent: { default: 0 },
+          indentLeft: { default: 0 },
+          indentRight: { default: 0 },
+          // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
           fontFamily: { default: null },
           nodeId: { default: null },
@@ -99,10 +102,7 @@ export const Heading = Extension.create<HeadingOptions>({
           const styles: string[] = [];
           if (node.attrs.align && node.attrs.align !== "left")
             styles.push(`text-align:${node.attrs.align as string}`);
-          if (node.attrs.indent)
-            styles.push(`margin-left:${(node.attrs.indent as number) * INDENT_STEP}px`);
-          if (node.attrs.textIndent)
-            styles.push(`text-indent:${node.attrs.textIndent as number}px`);
+          styles.push(...indentStyles(node));
           if (node.attrs.fontFamily)
             styles.push(`font-family:${node.attrs.fontFamily as string}`);
           const attrs: Record<string, string> = {};
@@ -186,6 +186,8 @@ export const Heading = Extension.create<HeadingOptions>({
         spacingAfter: spec ? pxToTwips(spec.spaceAfter) : 0,
       });
       const pPr: XmlNode[] = [xml("w:pStyle", { "w:val": styleId })];
+      const ind = indentProperty(node);
+      if (ind) pPr.push(ind);
       const jc = alignToJc(node.attrs["align"]);
       if (jc) pPr.push(xml("w:jc", { "w:val": jc }));
       return xml("w:p", undefined, [xml("w:pPr", undefined, pPr), ...children]);
@@ -213,7 +215,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }
@@ -410,6 +412,14 @@ declare module "@scrivr/core" {
       align?: "left" | "center" | "right" | "justify";
       /** Font family override. */
       fontFamily?: string | null;
+      /** Left indent in px; read with `textblockIndent`, which folds in a saved step `indent`. */
+      indentLeft?: number;
+      /** Right indent in px. */
+      indentRight?: number;
+      /** First-line indent in px, from `indentLeft`; negative hangs. */
+      textIndent?: number;
+      /** Legacy step indent, 24px a step, from before indents were lengths. */
+      indent?: number;
     };
   }
 }

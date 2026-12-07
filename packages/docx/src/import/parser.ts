@@ -27,6 +27,7 @@ import {
   type OoxmlElement,
 } from "./xml";
 import { isIgnored } from "./ignored";
+import { readIndent } from "./indent";
 import type {
   DocxBlock,
   DocxDiagnostic,
@@ -388,6 +389,9 @@ function parseParagraphProperties(el: OoxmlElement): DocxParagraphAttrs {
   const markProperties = findChild(pPr, "w:rPr");
   const vanish = markProperties && findChild(markProperties, "w:vanish");
   if (vanish && isOoxmlOn(attr(vanish, "w:val"))) attrs.hiddenMark = true;
+
+  const ind = findChild(pPr, "w:ind");
+  if (ind) attrs.indent = readIndent(ind);
 
   return attrs;
 }

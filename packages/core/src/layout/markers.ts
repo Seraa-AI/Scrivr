@@ -33,6 +33,13 @@ export interface BlockMarker {
   hanging: number;
   /** Its width in the face of the block's first text, which pushes the first line when it reaches the text. */
   width(face: MarkerFace, measurer: TextMeasurerLike): number;
+  /**
+   * How far apart, in px, the default tab stops after it are, counted from
+   * the content edge: a marker that reaches its text sends the text on to the
+   * next one, as Word's numbers do. Without them the text starts where the
+   * marker ends.
+   */
+  tabStop?: number;
 }
 
 /** A marker as layout leaves it on its block. */

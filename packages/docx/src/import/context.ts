@@ -81,6 +81,7 @@ export function createDocxImportContext(
     // block walker once the OPC package and handlers are available (same
     // pattern as resolveImage).
     section: { headers: [], footers: [], titlePg: false, evenAndOdd: false },
+    settings: { defaultTabStop: null },
     walkPart: () => null,
     // Reading nested blocks needs the handler set, which a context built on its
     // own does not have. Answering with an empty list would drop the caller's

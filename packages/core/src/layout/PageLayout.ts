@@ -1372,9 +1372,9 @@ function blockHasAnchoredObject(lines: LayoutLine[]): boolean {
 
 /**
  * Whether a cached measurement still describes a block: the same width, and
- * the same marker at the same indent — a marker draws on its block and can
- * move its first line. A changed marker is a miss, so a layout that reuses the
- * tail of the previous one never shows an old one.
+ * the same marker at the same indent and tab stops — a marker draws on its
+ * block and can move its first line. A changed marker is a miss, so a layout
+ * that reuses the tail of the previous one never shows an old one.
  */
 function isCacheHitFor(entry: MeasureCacheEntry, blockWidth: number, marker: MarkerPlacement | undefined): boolean {
   const cached = entry.marker;
@@ -1382,6 +1382,7 @@ function isCacheHitFor(entry: MeasureCacheEntry, blockWidth: number, marker: Mar
     && cached?.marker.painter === marker?.marker.painter
     && cached?.marker.data === marker?.marker.data
     && cached?.hanging === marker?.hanging
+    && cached?.marker.tabStop === marker?.marker.tabStop
     && cached?.indentLeft === marker?.indentLeft;
 }
 

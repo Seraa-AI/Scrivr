@@ -1,9 +1,9 @@
 {"op":"page","page":1,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":72,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":[" "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":98.8,"width":650,"height":116,"spaceBefore":0,"spaceAfter":10,"lines":["Contact Clerk on"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":72,"width":686,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":[" "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":60,"y":98.8,"width":698,"height":116,"spaceBefore":0,"spaceAfter":10,"lines":["Contact Clerk on"]}
 {"op":"block","page":1,"depth":0,"type":"heading","x":72,"y":234.8,"width":650,"height":20.4,"spaceBefore":20,"spaceAfter":10,"lines":[" Finance, Polici"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":265.2,"width":650,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["meeting at Butts"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":290.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["AGENDA          "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":60,"y":265.2,"width":662,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["meeting at Butts"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":264,"y":290.8,"width":458,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["AGENDA          "]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":317.6,"width":650,"height":115.2,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":30.8,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
@@ -17,13 +17,13 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":30.8,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["    2. Declarati"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":4,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":492,"width":650,"height":59.2,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["    3. Public re"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":174,"y":4,"width":258.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["    3. Public re"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":28.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":4,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":551.2,"width":650,"height":88.4,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["    4. Approval "]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":28.4,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["     (From 25th "]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":52.8,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["  "]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":94.8,"y":4,"width":337.47,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["    4. Approval "]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":94.8,"y":28.4,"width":337.47,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["     (From 25th "]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":94.8,"y":52.8,"width":337.47,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["  "]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":4,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":30.8,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":57.6,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
@@ -32,10 +32,10 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":28.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":55.2,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["     Action poin"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":79.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":106.4,"width":354.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["FINANCE"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":126,"y":106.4,"width":306.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["FINANCE"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":134.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":126,"y":161.2,"width":306.27,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["REVIEW ACCOUNTS"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":179.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":126,"y":179.6,"width":306.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":4,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":444.27,"y":30.8,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"page","page":2,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
@@ -44,10 +44,10 @@
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":42.8,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":69.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":126,"y":96.4,"width":306.27,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["VOTE ON EXPENDIT"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":114.8,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":141.6,"width":354.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["6. Grant request","Incubator appeal"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":180.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":207.2,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":126,"y":114.8,"width":306.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":81,"y":141.6,"width":351.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["6. Grant request","Incubator appeal"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":81,"y":180.4,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":126,"y":207.2,"width":306.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":444.27,"y":4,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"page","page":3,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
 {"op":"block","page":3,"depth":0,"type":"tableRow","x":72,"y":72,"width":650,"height":1229.2,"spaceBefore":0,"spaceAfter":0,"lines":[]}
@@ -55,32 +55,32 @@
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":30.8,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["7. EGPA APPROVED"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":55.2,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":82,"width":306.27,"height":28.8,"spaceBefore":0,"spaceAfter":4,"lines":["Purchase of matt","installation cos"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":114.8,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Costs approved o"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":139.2,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["£102.00 for matt"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":163.6,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["£175.00 plus VAT"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":188,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":114.8,"width":306.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Costs approved o"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":139.2,"width":306.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["£102.00 for matt"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":163.6,"width":306.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["£175.00 plus VAT"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":188,"width":306.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":214.8,"width":306.27,"height":14.4,"spaceBefore":0,"spaceAfter":4,"lines":["Tommie Statue ba"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":233.2,"width":354.27,"height":43.2,"spaceBefore":0,"spaceAfter":10,"lines":["Approved £70.00 ","donation & reque","Fund (Clerk to a"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":286.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":313.2,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":340,"width":354.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["8. REVIEW ASSET ","audit requiremen"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":378.8,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":233.2,"width":306.27,"height":43.2,"spaceBefore":0,"spaceAfter":10,"lines":["Approved £70.00 ","anonymous donati","Calley Memorial "]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":286.4,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":313.2,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":340,"width":367.937,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["8. REVIEW ASSET ","audit requiremen"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":378.8,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":405.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":432.4,"width":354.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["9. Invoice issue","Clerk to advise "]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":471.2,"width":354.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Committee to vot"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":495.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":522.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":549.2,"width":354.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["PRECEPT & BUDGET"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":577.2,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":432.4,"width":351.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["9. Invoice issue","Clerk to advise "]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":471.2,"width":351.27,"height":14.4,"spaceBefore":0,"spaceAfter":10,"lines":["Committee to vot"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":495.6,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":522.4,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":549.2,"width":351.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["PRECEPT & BUDGET"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":577.2,"width":351.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":604,"width":354.27,"height":30,"spaceBefore":0,"spaceAfter":10,"lines":["10. Review any f","Discuss & vote o"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":644,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":670.8,"width":354.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["11. Vote on Fina","approval at Dece"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":709.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":736.4,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":763.2,"width":354.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["POLICIES & LEASE"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":81,"y":763.2,"width":351.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["POLICIES & LEASE"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":791.2,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":818,"width":354.27,"height":28.8,"spaceBefore":0,"spaceAfter":10,"lines":["12. Review draft","document for use"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":856.8,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":126,"y":856.8,"width":306.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":883.6,"width":354.27,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["STAFF & HR"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":911.6,"width":354.27,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":78,"y":938.4,"width":354.27,"height":57.6,"spaceBefore":0,"spaceAfter":10,"lines":["13.  Review divi","Unskilled Admin ","needs to be crea","employ a Clerks "]}
@@ -96,10 +96,10 @@
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":444.27,"y":30.8,"width":271.73,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"page","page":4,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
 {"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":72,"width":650,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["Signed by Clerk:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":97.6,"width":650,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["C. Wilkinson"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":123.2,"width":650,"height":63,"spaceBefore":0,"spaceAfter":10,"lines":[""]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":196.2,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":223,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":204.333,"y":97.6,"width":517.667,"height":15.6,"spaceBefore":0,"spaceAfter":10,"lines":["C. Wilkinson"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":204.333,"y":123.2,"width":517.667,"height":63,"spaceBefore":0,"spaceAfter":10,"lines":[""]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":204.333,"y":196.2,"width":517.667,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":204.333,"y":223,"width":517.667,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":249.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":276.6,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":303.4,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}

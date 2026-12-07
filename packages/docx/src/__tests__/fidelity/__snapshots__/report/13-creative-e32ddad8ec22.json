@@ -248,7 +248,7 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
+        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
         "outcome": "unread",
         "count": 1
       },
@@ -339,12 +339,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:proofState",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },

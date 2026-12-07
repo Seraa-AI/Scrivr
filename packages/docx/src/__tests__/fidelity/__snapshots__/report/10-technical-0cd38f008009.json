@@ -239,12 +239,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 21
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:rFonts",
         "outcome": "unread",
         "count": 99
@@ -302,12 +296,6 @@
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:kern",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 52
       },
       {
         "part": "word/document.xml",
@@ -425,20 +413,20 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:b",
         "outcome": "unread",
-        "count": 87
+        "count": 1
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:i",
+        "outcome": "unread",
+        "count": 1
       },
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -563,12 +551,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:autoRedefine",
         "outcome": "unread",
         "count": 1
@@ -606,12 +588,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:stylePaneFormatFilter",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },

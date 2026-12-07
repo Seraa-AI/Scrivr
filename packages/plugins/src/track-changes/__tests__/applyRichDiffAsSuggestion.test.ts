@@ -190,6 +190,23 @@ describe("applyRichDiffAsSuggestion — block attrs", () => {
     expect(attrChanges[0]!.dataTracked.operation).toBe("set_attrs");
   });
 
+  it("sets an indent as the lengths the agent reads, a saved step indent folded away", () => {
+    const ed = editor(para("p", [{ type: "text", text: "x" }], { indent: 2 }));
+    expect(apply(ed, [{ nodeId: "p", attrs: { indentLeft: 0, indentRight: 24, textIndent: -24 } }]).applied).toBe(true);
+    expect(ed.getState().doc.firstChild?.attrs).toMatchObject({ indent: 0, indentLeft: 0, indentRight: 24, textIndent: -24 });
+  });
+
+  it("records nothing when the agent sends back the indent a block already draws at", () => {
+    const ed = editor(para("p", [{ type: "text", text: "x" }], { indent: 2 }));
+    expect(apply(ed, [{ nodeId: "p", attrs: { indentLeft: 48 } }]).applied).toBe(false);
+    expect(changes(ed)).toHaveLength(0);
+  });
+
+  it("ignores the legacy step indent and an indent that is not a length", () => {
+    const ed = editor(para("p", [{ type: "text", text: "x" }]));
+    expect(apply(ed, [{ nodeId: "p", attrs: { indent: 3, indentLeft: Number.NaN } }]).applied).toBe(false);
+  });
+
   it("ignores an invalid align value (untrusted attr)", () => {
     const ed = editor(para("p", [{ type: "text", text: "x" }]));
     const res = apply(ed, [{ nodeId: "p", attrs: { align: "diagonal" } }]);

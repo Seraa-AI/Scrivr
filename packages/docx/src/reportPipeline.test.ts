@@ -834,14 +834,13 @@ describe("exportDocx — what each extension says it could not write", () => {
       { type: "heading", attrs: { level: 2, ...attrs }, content: [{ type: "text", text: "h" }] },
     ]);
 
-    const unwritten = ["indent not written", "first-line indent not written", "font not written"];
-    expect(changesBy(report, "paragraph")).toEqual(unwritten.map((reason) => `paragraph: ${reason}`));
-    expect(changesBy(report, "heading")).toEqual(unwritten.map((reason) => `heading: ${reason}`));
+    expect(changesBy(report, "paragraph")).toEqual(["paragraph: font not written"]);
+    expect(changesBy(report, "heading")).toEqual(["heading: font not written"]);
   });
 
-  it("names a hanging first-line indent Word is not given", async () => {
-    const report = await exportOf([{ type: "paragraph", attrs: { textIndent: -24 }, content: [{ type: "text", text: "p" }] }]);
-    expect(changesBy(report, "paragraph")).toEqual(["paragraph: first-line indent not written"]);
+  it("says nothing about indents, which Word is given, hanging ones too", async () => {
+    const report = await exportOf([{ type: "paragraph", attrs: { indentLeft: 48, indentRight: 24, textIndent: -24 }, content: [{ type: "text", text: "p" }] }]);
+    expect(changesBy(report, "paragraph")).toEqual([]);
   });
 
   it("says nothing about a paragraph whose attributes are all written", async () => {

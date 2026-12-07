@@ -85,11 +85,11 @@ describe("spans — a line break declared outside core", () => {
 });
 
 describe("attrs — block styling markdown can't express", () => {
-  it("surfaces non-default alignment and indent", () => {
+  it("surfaces non-default alignment and indent, a saved step indent as the length it draws at", () => {
     const u = only([
       { type: "paragraph", attrs: { align: "center", indent: 2 }, content: [mk("centered")] },
     ]);
-    expect(u.attrs).toMatchObject({ align: "center", indent: 2 });
+    expect(u.attrs).toEqual({ align: "center", indentLeft: 48 });
   });
 
   it("omits attrs for a default-styled block", () => {

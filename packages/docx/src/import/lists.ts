@@ -19,9 +19,11 @@
 import type {
   DocxBlock,
   DocxImportModel,
+  DocxIndent,
   DocxListItem,
   DocxParagraphAttrs,
 } from "@scrivr/core";
+import { layerIndent } from "./indent";
 import type { NumberingResolver } from "./numbering";
 import type { ParserDiagnostics } from "./parser";
 import type { DocxStyleSheet } from "./styles";
@@ -135,7 +137,7 @@ function buildLists(slice: DocxBlock[], expectedIlvl: number, sequences: Sequenc
     const built = buildList(slice.slice(start), expectedIlvl, sequences);
     if (!built || built.consumed === 0) {
       // Nothing more makes a list: what is left stays as paragraphs, never lost.
-      lists.push(...slice.slice(start).map((b) => (isListParagraph(b) ? stripNumberingMarker(b) : b)));
+      lists.push(...slice.slice(start).map((b) => (isListParagraph(b) ? unnumbered(b) : b)));
       break;
     }
     lists.push(built.list);
@@ -164,8 +166,9 @@ function buildList(
   const listType = numbering.resolve(numId, targetIlvl);
   const format = numbering.format(numId, targetIlvl);
   const levelOffset = targetIlvl - expectedIlvl;
-  const definition = listType === "ordered" ? numbering.definition(numId) : undefined;
-  const restartAt = definition?.restartAt && sequences.claimsRestart(numId) ? definition.restartAt : null;
+  const definition = numbering.definition(numId);
+  const ordered = listType === "ordered";
+  const restartAt = ordered && definition?.restartAt && sequences.claimsRestart(numId) ? definition.restartAt : null;
 
   const items: DocxListItem[] = [];
   let i = 0;
@@ -197,7 +200,7 @@ function buildList(
       continue;
     }
     // ilvl === targetIlvl — new item.
-    items.push({ content: [stripNumberingMarker(b)], ...(levelOffset > 0 ? { levelOffset } : {}) });
+    items.push(itemOf(b, levelOffset));
     i++;
   }
 
@@ -207,9 +210,11 @@ function buildList(
     items,
     level: targetIlvl,
     ...(format !== undefined ? { format } : {}),
-    ...(definition
+    // A bullet list keeps its numbering for where it puts each level; only
+    // numbers count in a sequence.
+    ...(definition ? { numbering: definition.numbering } : {}),
+    ...(definition && ordered
       ? {
-          numbering: definition.numbering,
           sequence: sequences.idOf(definition.abstractNumId),
           // The list's items sit `levelOffset` past it, at their own `ilvl`.
           numberingLevel: expectedIlvl,
@@ -235,30 +240,55 @@ function withResolvedNumbering(b: DocxBlock, { numbering, styles, diagnostics }:
   const styleId = named !== undefined && styles.raw(named) ? named : styles.defaultParagraphStyle;
   const own = b.attrs.numbering ?? {};
   const fromStyle: { numId?: number; ilvl?: number } = styleId === undefined ? {} : styles.numbering(styleId);
+  const styleIndent = styles.paragraphIndent(styleId);
+  const direct = b.attrs.indent ?? {};
   const numId = own.numId ?? fromStyle.numId;
-  if (numId === undefined || numId === 0) return withoutNumbering(b);
+  // Turning numbering off with numId 0 also takes away the indent the style hangs, as in Word.
+  if (numId === undefined || numId === 0) return withoutNumbering(b, layerIndent(styleIndent, own.numId === 0 ? NUMBERING_OFF : {}, direct));
   if (!numbering.defines(numId)) {
     diagnostics.dropped("w:numPr", "names numbering the document does not define; Word draws no number");
-    return withoutNumbering(b);
+    return withoutNumbering(b, layerIndent(styleIndent, direct));
   }
   const ilvl = Math.min(own.ilvl ?? fromStyle.ilvl ?? (styleId === undefined ? undefined : numbering.levelOfStyle(numId, styleId)) ?? 0, 8);
-  return { ...b, attrs: { ...b.attrs, numbering: { numId, ilvl } } };
+  // The level's indent is its list's. Above it sits the paragraph's own, and
+  // its style's too when the style is what numbers it. A level sets no right
+  // indent, so the style's always reaches the paragraph.
+  const styleRight: DocxIndent = styleIndent.right !== undefined ? { right: styleIndent.right } : {};
+  const indent = own.numId !== undefined ? layerIndent(styleRight, direct) : layerIndent(styleIndent, direct);
+  return { ...b, attrs: { ...b.attrs, numbering: { numId, ilvl }, indent } };
 }
 
-function withoutNumbering(b: DocxBlock & { type: "paragraph" }): DocxBlock {
-  if (b.attrs.numbering === undefined) return b;
-  const attrs: DocxParagraphAttrs = { ...b.attrs };
+/** What `numId` 0 sets: left and first line at the margin. */
+const NUMBERING_OFF: DocxIndent = { left: 0, firstLine: 0 };
+
+function withoutNumbering(b: DocxBlock & { type: "paragraph" }, indent: DocxIndent): DocxBlock {
+  const attrs: DocxParagraphAttrs = { ...b.attrs, indent };
   delete attrs.numbering;
   return { ...b, attrs };
 }
 
-/**
- * Drop the `numbering` attr from a paragraph before it lands inside an
- * item — once it's nested in a `listItem`, the indent + bullet come from
- * the list structure, not from the now-redundant numPr metadata.
- */
-function stripNumberingMarker(p: ListParagraph): DocxBlock {
-  const attrs: DocxParagraphAttrs = { ...p.attrs };
-  delete attrs.numbering;
+/** A list paragraph no list holds, as a plain paragraph. */
+function unnumbered(p: ListParagraph): DocxBlock {
+  const { numbering: _numbering, ...attrs } = p.attrs;
   return { type: "paragraph", attrs, content: p.content };
+}
+
+/**
+ * A list paragraph as the item that holds it: the numbering is the list's,
+ * and where its own indent puts its text and hangs its number is the item's.
+ * The paragraph keeps only its right indent.
+ */
+function itemOf(p: ListParagraph, levelOffset: number): DocxListItem {
+  const { numbering: _numbering, indent = {}, ...rest } = p.attrs;
+  const attrs: DocxParagraphAttrs = { ...rest, ...(indent.right !== undefined ? { indent: { right: indent.right } } : {}) };
+  const own = {
+    ...(indent.left !== undefined ? { left: indent.left } : {}),
+    // 0 - x, not -x: a first line of 0 is a hang of 0, never -0.
+    ...(indent.firstLine !== undefined ? { hanging: 0 - indent.firstLine } : {}),
+  };
+  return {
+    content: [{ type: "paragraph", attrs, content: p.content }],
+    ...(levelOffset > 0 ? { levelOffset } : {}),
+    ...(own.left !== undefined || own.hanging !== undefined ? { ownIndent: own } : {}),
+  };
 }

@@ -4,20 +4,23 @@ import type { Command, EditorState } from "prosemirror-state";
 import { splitBlockAs } from "prosemirror-commands";
 import { TextBlockStrategy } from "../../layout/TextBlockStrategy";
 import {
+  pxToTwips,
   xml,
   type DocxContext,
   type DocxNodeHandler,
   type DocxBlockTransform,
+  type DocxIndent,
+  type XmlNode,
 } from "../../exports/docx";
 import { semanticImage, type SemanticNodeHandler } from "../../exports/semantic";
 import type { PdfNodeHandler } from "../../exports/pdf";
 import { HTML_BLOCK_TAGS, htmlShows } from "../../model/htmlElements";
 import type { Node as PmNode } from "prosemirror-model";
 import { floats } from "../../layout/AnchoredObjects";
-import { blockStyleAttrs } from "./blockStyleAttrs";
-import { INDENT_STEP } from "./Indent";
+import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
+import { textblockIndent } from "../../model/textblockIndent";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -51,17 +54,31 @@ export function alignToJc(align: unknown): string | null {
  * reported so a file that loses them says so.
  */
 export function reportUnwrittenTextblockAttrs(node: PmNode, ctx: DocxContext): void {
-  const kind = node.type.name;
-  if (typeof node.attrs["indent"] === "number" && node.attrs["indent"] !== 0) {
-    ctx.report.changed(kind, "indent not written");
-  }
-  // A negative first-line indent is a hanging one, just as unwritten.
-  if (typeof node.attrs["textIndent"] === "number" && node.attrs["textIndent"] !== 0) {
-    ctx.report.changed(kind, "first-line indent not written");
-  }
   if (typeof node.attrs["fontFamily"] === "string" && node.attrs["fontFamily"].length > 0) {
-    ctx.report.changed(kind, "font not written");
+    ctx.report.changed(node.type.name, "font not written");
   }
+}
+
+/** A text block's own indents as Word's `<w:ind>`, in twips, or null for none. */
+export function indentProperty(node: PmNode): XmlNode | null {
+  const { left, right, firstLine } = textblockIndent(node);
+  if (!left && !right && !firstLine) return null;
+  return xml("w:ind", {
+    ...(left ? { "w:left": String(pxToTwips(left)) } : {}),
+    ...(right ? { "w:right": String(pxToTwips(right)) } : {}),
+    ...(firstLine > 0 ? { "w:firstLine": String(pxToTwips(firstLine)) } : {}),
+    ...(firstLine < 0 ? { "w:hanging": String(pxToTwips(-firstLine)) } : {}),
+  });
+}
+
+/** The indent attrs of an imported paragraph or heading. */
+export function importedIndentAttrs(indent: DocxIndent | undefined): Record<string, number> {
+  const { left = 0, right = 0, firstLine = 0 } = indent ?? {};
+  return {
+    ...(left !== 0 ? { indentLeft: left } : {}),
+    ...(right !== 0 ? { indentRight: right } : {}),
+    ...(firstLine !== 0 ? { textIndent: firstLine } : {}),
+  };
 }
 
 /**
@@ -94,10 +111,9 @@ const splitParagraph = splitBlockAs((parent, _atEnd, $from) => {
   }
   if ("align" in (newType.spec.attrs ?? {}))
     attrs["align"] = parent.attrs["align"] ?? "left";
-  if ("indent" in (newType.spec.attrs ?? {}))
-    attrs["indent"] = parent.attrs["indent"] ?? 0;
-  if ("textIndent" in (newType.spec.attrs ?? {}))
-    attrs["textIndent"] = parent.attrs["textIndent"] ?? 0;
+  for (const name of ["indent", "indentLeft", "indentRight", "textIndent"]) {
+    if (name in (newType.spec.attrs ?? {})) attrs[name] = parent.attrs[name] ?? 0;
+  }
 
   return { type: newType, attrs };
 });
@@ -159,7 +175,11 @@ export const Paragraph = Extension.create({
         content: "inline*",
         attrs: {
           align: { default: "left" },
+          // Steps of 24px, from before indents were lengths; read only through textblockIndent.
           indent: { default: 0 },
+          indentLeft: { default: 0 },
+          indentRight: { default: 0 },
+          // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
           fontFamily: { default: null },
           // Word's hidden paragraph mark: an empty paragraph with one takes no space; in a list it still counts.
@@ -177,11 +197,7 @@ export const Paragraph = Extension.create({
           { tag: "div", priority: 0, getAttrs: (el) => isParagraphDiv(el) && blockStyleAttrs(el) },
         ],
         toDOM: (node) => {
-          let style = `text-align:${node.attrs.align as string}`;
-          if (node.attrs.indent)
-            style += `;margin-left:${(node.attrs.indent as number) * INDENT_STEP}px`;
-          if (node.attrs.textIndent)
-            style += `;text-indent:${node.attrs.textIndent as number}px`;
+          let style = [`text-align:${node.attrs.align as string}`, ...indentStyles(node)].join(";");
           if (node.attrs.fontFamily)
             style += `;font-family:${node.attrs.fontFamily as string}`;
           const attrs: Record<string, string> = { style };
@@ -223,7 +239,9 @@ export const Paragraph = Extension.create({
     const handler: DocxNodeHandler = (node, children, ctx) => {
       reportUnwrittenTextblockAttrs(node, ctx);
       const jc = alignToJc(node.attrs["align"]);
+      const ind = indentProperty(node);
       const properties = [
+        ...(ind ? [ind] : []),
         ...(jc ? [xml("w:jc", { "w:val": jc })] : []),
         ...(isHiddenParagraph(node) ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
       ];
@@ -250,7 +268,7 @@ export const Paragraph = Extension.create({
       if (block.type !== "paragraph") return null;
       const t = ctx.schema.nodes["paragraph"];
       if (!t) return null;
-      const attrs: Record<string, unknown> = {};
+      const attrs: Record<string, unknown> = importedIndentAttrs(block.attrs.indent);
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }
@@ -288,6 +306,14 @@ declare module "@scrivr/core" {
       align?: "left" | "center" | "right" | "justify";
       /** Font family override. */
       fontFamily?: string | null;
+      /** Left indent in px; read with `textblockIndent`, which folds in a saved step `indent`. */
+      indentLeft?: number;
+      /** Right indent in px. */
+      indentRight?: number;
+      /** First-line indent in px, from `indentLeft`; negative hangs. */
+      textIndent?: number;
+      /** Legacy step indent, 24px a step, from before indents were lengths. */
+      indent?: number;
     };
   }
 }

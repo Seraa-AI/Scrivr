@@ -1,4 +1,5 @@
-import type { DocxMark } from "@scrivr/core";
+import type { DocxIndent, DocxMark } from "@scrivr/core";
+import { layerIndent, readIndent } from "./indent";
 import { attr, findChild, findChildren, parsePart, type OoxmlElement, type ReadTracker } from "./xml";
 import { parseRunProperties } from "./parser";
 
@@ -32,6 +33,11 @@ export interface DocxStyleSheet {
    * `numId` 0 is the style turning numbering off.
    */
   numbering(styleId: string): { numId?: number; ilvl?: number };
+  /**
+   * The indents a paragraph style sets, with `docDefaults` and the whole
+   * `basedOn` ancestry folded in, each length on its own.
+   */
+  paragraphIndent(styleId: string | undefined): DocxIndent;
   /** The paragraph style a paragraph naming none has (`w:default="1"`). */
   defaultParagraphStyle: string | undefined;
 }
@@ -40,6 +46,7 @@ const EMPTY: DocxStyleSheet = {
   runMarks: () => [],
   raw: () => undefined,
   numbering: () => ({}),
+  paragraphIndent: () => ({}),
   defaultParagraphStyle: undefined,
 };
 
@@ -57,14 +64,10 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
   const defaults = documentDefaults(root);
   const resolved = new Map<string, readonly DocxMark[]>();
 
-  const runMarks = (styleId: string | undefined): readonly DocxMark[] => {
-    if (styleId === undefined) return defaults;
-    const cached = resolved.get(styleId);
-    if (cached) return cached;
-
-    // Outermost ancestor first, so each style layers over the one it is based
-    // on. `seen` stops a `basedOn` cycle — malformed, but a document we are
-    // reading is not a document we control.
+  // Outermost ancestor first, so each style layers over the one it is based
+  // on. `seen` stops a `basedOn` cycle — malformed, but a document we are
+  // reading is not a document we control.
+  const chainOf = (styleId: string): OoxmlElement[] => {
     const chain: OoxmlElement[] = [];
     const seen = new Set<string>();
     let id: string | undefined = styleId;
@@ -75,9 +78,16 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
       chain.unshift(style);
       id = attr(findChild(style, "w:basedOn") ?? emptyElement, "w:val");
     }
+    return chain;
+  };
+
+  const runMarks = (styleId: string | undefined): readonly DocxMark[] => {
+    if (styleId === undefined) return defaults;
+    const cached = resolved.get(styleId);
+    if (cached) return cached;
 
     let marks = defaults;
-    for (const style of chain) {
+    for (const style of chainOf(styleId)) {
       const rPr = findChild(style, "w:rPr");
       if (rPr) marks = layer(marks, parseRunProperties(rPr));
     }
@@ -102,6 +112,10 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
     return { ...(numId !== undefined ? { numId } : {}), ...(ilvl !== undefined ? { ilvl } : {}) };
   };
 
+  const defaultIndent = indentOf(findChild(findChild(root, "w:docDefaults") ?? emptyElement, "w:pPrDefault"));
+  const paragraphIndent = (styleId: string | undefined): DocxIndent =>
+    layerIndent(defaultIndent, ...(styleId === undefined ? [] : chainOf(styleId).map(indentOf)));
+
   const defaultParagraphStyle = findChildren(root, "w:style").find(
     (style) => attr(style, "w:type") === "paragraph" && attr(style, "w:default") === "1",
   );
@@ -110,8 +124,15 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
     runMarks,
     raw: (styleId) => byId.get(styleId),
     numbering,
+    paragraphIndent,
     defaultParagraphStyle: defaultParagraphStyle && attr(defaultParagraphStyle, "w:styleId"),
   };
+}
+
+/** The `<w:pPr><w:ind>` an element (a style, `w:pPrDefault`) sets. */
+function indentOf(el: OoxmlElement | undefined): DocxIndent {
+  const ind = findChild(findChild(el ?? emptyElement, "w:pPr") ?? emptyElement, "w:ind");
+  return ind ? readIndent(ind) : {};
 }
 
 /** An element's `w:val` as a whole number of 0 or more, or undefined. */

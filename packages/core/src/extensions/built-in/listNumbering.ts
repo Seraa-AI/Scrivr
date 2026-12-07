@@ -10,6 +10,7 @@ import type { Node } from "prosemirror-model";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { listKind } from "../../model/lists";
 import { opensHidden } from "../../model/hiddenParagraph";
+import { boundedIndent } from "../../model/textblockIndent";
 import {
   boundedStart,
   formatNumber,
@@ -39,8 +40,11 @@ export interface ListLevelNumbering {
    */
   readonly restart?: number;
   readonly indent?: { readonly left: number; readonly hanging: number };
-  /** A Word format or text this level draws approximately, kept to be written back. */
-  readonly source?: { readonly format: string; readonly text: string };
+  /**
+   * A Word format or text this level draws approximately, kept to be written
+   * back: a bullet's glyph with the font that gives it its shape.
+   */
+  readonly source?: { readonly format: string; readonly text: string; readonly font?: string };
 }
 
 /**
@@ -70,6 +74,27 @@ export interface ResolvedListItem {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isLength = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+/**
+ * What an item sets for itself in place of its level's indent, in px: Word's
+ * direct indent on a numbered paragraph. A negative `hanging` sets the number
+ * in past the text's edge.
+ */
+export interface ItemIndent {
+  readonly left?: number;
+  readonly hanging?: number;
+}
+
+/** The indent an item sets for itself; each length it leaves unset is its level's. */
+export function itemIndent(item: Node): ItemIndent {
+  const indent = item.attrs["ownIndent"];
+  if (!isRecord(indent)) return {};
+  const { left, hanging } = indent;
+  return {
+    ...(isLength(left) ? { left: boundedIndent(left) } : {}),
+    ...(isLength(hanging) ? { hanging: boundedIndent(hanging) } : {}),
+  };
+}
+
 /** Word caps a level's text at 255 characters; a longer one is not a level. */
 const MAX_LEVEL_TEXT = 255;
 
@@ -87,7 +112,13 @@ function levelNumberingOf(value: unknown): ListLevelNumbering | null {
       ? { indent: { left: indent["left"], hanging: indent["hanging"] } }
       : {}),
     ...(isRecord(source) && typeof source["format"] === "string" && typeof source["text"] === "string"
-      ? { source: { format: source["format"], text: source["text"] } }
+      ? {
+          source: {
+            format: source["format"],
+            text: source["text"],
+            ...(typeof source["font"] === "string" ? { font: source["font"] } : {}),
+          },
+        }
       : {}),
   };
 }

@@ -145,8 +145,10 @@ describe("importDocx — trackUnread on a real Word letter", () => {
     const { report } = await importDocx(new ServerEditor(), administrative(), { trackUnread: true });
     const unread = report.unread ?? [];
 
-    // Read: alignment, and a run's tab.
+    // Read: alignment, indents and the paragraph defaults they start from, and a run's tab.
     expect(outcomesOf(unread, "w:jc")).toEqual([]);
+    expect(outcomesOf(unread, "w:ind")).toEqual([]);
+    expect(outcomesOf(unread, "w:pPrDefault")).toEqual([]);
     expect(outcomesOf(unread, "w:tab")).toEqual([]);
     // Matched by name, nothing in them read: the page size and margins.
     expect(outcomesOf(unread, "w:pgSz")).toEqual(["examined"]);
@@ -155,7 +157,7 @@ describe("importDocx — trackUnread on a real Word letter", () => {
     expect(outcomesOf(unread, "w:szCs")).toEqual(["ignored"]);
     expect(outcomesOf(unread, "w:proofErr")).toEqual(["ignored"]);
     // Never looked at.
-    for (const name of ["w:ind", "w:keepNext", "w:tabs", "w:pPrDefault"]) {
+    for (const name of ["w:keepNext", "w:tabs"]) {
       expect(outcomesOf(unread, name), name).toEqual(["unread"]);
     }
   });
