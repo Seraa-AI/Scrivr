@@ -27,7 +27,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const spaceOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
-function lineSpacingOf(value: unknown): LineSpacing | null {
+/** A line spacing, or null for anything that is not one. */
+export function lineSpacingOf(value: unknown): LineSpacing | null {
   if (!isRecord(value)) return null;
   const { rule, value: amount } = value;
   if (!isLineSpacingRule(rule) || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null;

@@ -21,7 +21,7 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { HTML_BLOCK_TAGS, htmlShows } from "../../model/htmlElements";
 import type { Node as PmNode } from "prosemirror-model";
 import { floats } from "../../layout/AnchoredObjects";
-import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
+import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
@@ -250,10 +250,11 @@ export const Paragraph = Extension.create({
           { tag: "div", priority: 0, getAttrs: (el) => isParagraphDiv(el) && blockStyleAttrs(el) },
         ],
         toDOM: (node) => {
-          let style = [`text-align:${node.attrs.align as string}`, ...indentStyles(node)].join(";");
+          const spacing = spacingDomAttrs(node);
+          let style = [`text-align:${node.attrs.align as string}`, ...indentStyles(node), ...spacing.styles].join(";");
           if (node.attrs.fontFamily)
             style += `;font-family:${node.attrs.fontFamily as string}`;
-          const attrs: Record<string, string> = { style };
+          const attrs: Record<string, string> = { style, ...spacing.attrs };
           if (node.attrs.nodeId)
             attrs["data-node-id"] = node.attrs.nodeId as string;
           if (isHiddenParagraph(node)) attrs["data-hidden-mark"] = "";
