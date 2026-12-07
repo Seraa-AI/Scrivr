@@ -6,6 +6,7 @@ import { StarterKit } from "../extensions/StarterKit";
 import { serializeSelectionToHtml, serializeSelectionToText } from "./ClipboardSerializer";
 import { PasteTransformer } from "./PasteTransformer";
 import type { CopyHtmlTransform } from "../extensions/types";
+import { resolveListNumbering } from "../extensions/built-in/listNumbering";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -450,5 +451,56 @@ describe("clipboard round-trip — tables", () => {
     const pasted = paste(transformer, stateWith(schema, plugins, [para(schema, "")]), data);
 
     expect(tableShape(pasted)).toEqual(tableShape(original.doc));
+  });
+});
+
+describe("a copied list pasted back, numbered as the page drew it", () => {
+  /** Copy `from`..`to` of `list` with the editor's own transforms, paste into an empty document, and read each item's marker. */
+  function pastedMarkers(list: (schema: Schema) => PMNode, textFrom: string, fromAt: number, textTo: string, toAt: number): string[] {
+    const manager = new ExtensionManager([StarterKit]);
+    const { schema, plugins, transformer } = makeContext();
+    const source = stateWith(schema, plugins, [list(schema), para(schema, "")]);
+    const posOf = (text: string, offset: number) => {
+      let found = -1;
+      source.doc.descendants((node, pos) => {
+        if (found < 0 && node.isTextblock && node.textContent === text) found = pos + 1 + offset;
+        return found < 0;
+      });
+      return found;
+    };
+    const data = copy(select(source, posOf(textFrom, fromAt), posOf(textTo, toAt)), schema, manager.buildCopyHtmlTransforms());
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), data);
+    const resolved = resolveListNumbering(doc);
+    const markers: string[] = [];
+    doc.descendants((node, pos, parent) => {
+      if (parent?.type.name === "orderedList") {
+        const text = node.textContent;
+        if (text) markers.push(`${resolved.get(pos)?.marker ?? ""}${text}`);
+      }
+      return true;
+    });
+    return markers;
+  }
+  const item = (schema: Schema, text: string, attrs: Record<string, unknown> | null = null) => schema.node("listItem", attrs, [para(schema, text)]);
+
+  it("joins a counter's own line onto the line it is pasted into, as any copy that starts mid-line does", () => {
+    const manager = new ExtensionManager([StarterKit]);
+    const { schema, plugins, transformer } = makeContext();
+    const list = schema.node("orderedList", null, [
+      item(schema, "a"),
+      schema.node("listItem", null, [para(schema, "", { hiddenMark: true }), para(schema, "own")]),
+      item(schema, "b"),
+    ]);
+    const source = stateWith(schema, plugins, [list, para(schema, "")]);
+    const own = 1 + list.child(0).nodeSize + 1 + 2 + 1;
+    const data = copy(select(source, own + 1, list.nodeSize - 3), schema, manager.buildCopyHtmlTransforms());
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "xy")]), 2), data);
+    expect(doc.child(0).type.name).toBe("paragraph");
+    expect(doc.child(0).textContent).toBe("xwn");
+  });
+
+  it("keeps the number after a deeper item the copy starts on", () => {
+    const list = (schema: Schema) => schema.node("orderedList", null, [item(schema, "a"), item(schema, "b", { levelOffset: 1 }), item(schema, "c")]);
+    expect(pastedMarkers(list, "b", 0, "c", 1).at(-1)).toBe("2.c");
   });
 });

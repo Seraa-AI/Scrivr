@@ -277,41 +277,37 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
 }
 
 /**
- * Each copied `<ol>` starts at the number its first copied item is drawn
- * with, and each item carries the number it is drawn with, so another editor
- * counts as the page does: a list in a sequence counts across lists, which its
- * own `order` does not say, and a hidden counter between items is not in the
- * markup to count. The copied lists are the ones the markup holds, in
- * document order, each holding its copied items.
+ * Each copied `<ol>` starts, and each copied item is numbered, so another
+ * editor counts as the page does: a list in a sequence counts across lists,
+ * which its own `order` does not say. The copied lists are the ones the markup
+ * holds, in document order, each holding its copied items.
+ *
+ * A counter's item is in the markup and counts there too, so it carries no
+ * number and draws none, even where the copy began after its hidden
+ * paragraph. An item a level deeper than its list sits flat in the markup, which cannot say
+ * so: it carries no number, and the list starts where its own-level items
+ * keep theirs.
  */
 const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
   const resolved = resolveListNumbering(doc);
-  // A counter's item is in the markup and counts there too, so it gives the
-  // list its start but carries no number of its own, and draws none even
-  // where the copy began after its hidden paragraph. An item a level deeper
-  // than its list sits flat in the markup, which cannot say so: it carries
-  // none either, and does not start the list.
-  const copied: { start: number | null; items: { value: number | null; hidden: boolean }[] }[] = [];
+  const copied: { start: number | null; items: CopiedItem[] }[] = [];
   for (const { from, to } of ranges) {
     doc.nodesBetween(from, to, (node, pos) => {
       // A list around what was copied is not in the markup.
       if (pos < within.from || listKind(node) !== "ordered") return true;
-      let start: number | null | undefined;
-      const items: { value: number | null; hidden: boolean }[] = [];
+      let start: number | null = null;
+      const items: CopiedItem[] = [];
       node.forEach((item, offset) => {
         const itemPos = pos + 1 + offset;
         if (itemPos + item.nodeSize <= from || itemPos >= to) return;
         const resolvedItem = resolved.get(itemPos);
         const hidden = resolvedItem?.hidden ?? false;
-        if (!resolvedItem || itemLevelOffset(item) > 0) {
-          items.push({ value: null, hidden });
-          return;
-        }
-        const number = resolvedItem.path[resolvedItem.level] ?? null;
-        if (start === undefined) start = number;
+        const ownLevel = resolvedItem !== undefined && itemLevelOffset(item) === 0;
+        const number = ownLevel ? (resolvedItem.path[resolvedItem.level] ?? null) : null;
+        if (start === null && number !== null) start = number - items.length;
         items.push({ value: hidden ? null : number, hidden });
       });
-      copied.push({ start: start ?? null, items });
+      copied.push({ start, items });
       return true;
     });
   }
@@ -328,6 +324,12 @@ const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => 
     });
   });
 };
+
+/** A copied list item: the number it carries, and whether it is a counter. */
+interface CopiedItem {
+  value: number | null;
+  hidden: boolean;
+}
 
 /**
  * Toggle a list type — mirrors Google Docs behaviour:
