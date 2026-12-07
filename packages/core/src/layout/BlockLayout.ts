@@ -4,7 +4,7 @@ import { parseFontSizePx } from "../fonts/activeFontSize";
 import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolver";
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
-import { breakOf, type CompositeLayout, type CompositeUnit, type InlineRegistry, type RegionInset, type UnitItem } from "./BlockRegistry";
+import { breakOf, type InlineRegistry, type RegionInset, type UnitItem } from "./BlockRegistry";
 import { anchoredOf, type WrapMode } from "./AnchoredObjects";
 import { LineBreaker, LayoutLine, InputSpan, indentFirstSegment, spanEndDocPos, computeObjectRenderY, type InlineObjectVerticalAlign, type LineSpaceProvider } from "./LineBreaker";
 import { CharacterMap } from "./CharacterMap";

@@ -23,7 +23,10 @@ import { isHiddenParagraph } from "../../model/hiddenParagraph";
 /** The key List's markers are painted under. */
 export const LIST_MARKER_PAINTER = "list";
 
-/** What the list wrappers read from the document: every numbered item, by position. */
+/**
+ * What the list wrappers read from the document: every numbered item, by
+ * position. A class, so a wrapper can tell it from anything else in its scope.
+ */
 class DocumentNumbering {
   constructor(readonly items: ReadonlyMap<number, ResolvedListItem>) {}
 }

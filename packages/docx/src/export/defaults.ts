@@ -270,7 +270,8 @@ function buildNumberingRoot(entries: NumberingEntry[]): XmlNode {
     children.push(buildAbstractNum(entry.abstractId, entry));
   }
   for (const entry of entries) {
-    // A list's own numbering says where it starts, so it never continues another.
+    // Each override restarts its level at the num's first paragraph; the
+    // other levels count on with the definition.
     const override = [...(entry.overrides ?? [])].map(([level, start]) =>
       xml("w:lvlOverride", { "w:ilvl": String(level) }, [xml("w:startOverride", { "w:val": String(start) })]));
     children.push(

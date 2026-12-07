@@ -18,12 +18,12 @@ def legal3(restart2=None, start0=1, start1=1):
 
 abstracts = {
     10: lvl(0, text="%1."),                      # P1: two nums share it
-    21: legal3(restart2=1),                      # P2a: level 2 restarts after ilvl 0 only
-    22: legal3(restart2=2),                      # P2b: level 2 restarts after ilvl 1 (does ilvl 0 also restart it?)
-    23: legal3(restart2=0),                      # P2c: level 2 never restarts
-    30: lvl(0, text="%1.", start=None),          # P3: no w:start
-    40: legal3(start0=5, start1=3),              # P4: unused levels print their start?
-    50: legal3(),                                # P5: hidden counter paragraph
+    21: legal3(restart2=1),                      # P2a: lvlRestart 1 on level 2: restarts after ilvl 0 only
+    22: legal3(restart2=2),                      # P2b: lvlRestart 2 on level 2: Word draws no number there
+    23: legal3(restart2=0),                      # P2c: lvlRestart 0: level 2 never restarts
+    30: lvl(0, text="%1.", start=None),          # P3: no w:start: Word starts at 0
+    40: legal3(start0=5, start1=3),              # P4: a level not counted yet shows its start, and counts at it
+    50: legal3(),                                # P5: a hidden counter counts and draws nothing
 }
 nums = {11: 10, 12: 10, 21: 21, 22: 22, 23: 23, 30: 30, 40: 40, 50: 50}
 

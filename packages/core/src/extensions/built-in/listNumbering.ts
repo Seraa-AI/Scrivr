@@ -32,9 +32,10 @@ export interface ListLevelNumbering {
   readonly legal: boolean;
   readonly start: number;
   /**
-   * When the level starts over. Absent: after any shallower item. 0: never.
-   * r: after an item at any level shallower than r. Word draws no number at a
-   * level whose r is its own level or deeper.
+   * When the level starts over, as Word's `w:lvlRestart` says it. Absent:
+   * after any shallower item. 0: never. r: after an item at a level below r,
+   * levels counted from 0 — so Word draws no number at a level whose r is its
+   * own level or more.
    */
   readonly restart?: number;
   readonly indent?: { readonly left: number; readonly hanging: number };
@@ -42,12 +43,18 @@ export interface ListLevelNumbering {
   readonly source?: { readonly format: string; readonly text: string };
 }
 
+/**
+ * How a sequence's numbers look, by level (0–8): what an ordered list's
+ * `numbering` holds and `setListNumbering` takes. A null level is one the
+ * numbering does not define, which draws no number, as in Word.
+ */
 export interface ListNumbering {
   readonly levels: readonly (ListLevelNumbering | null)[];
 }
 
 /** One numbered item, as the document's counters leave it. */
 export interface ResolvedListItem {
+  /** The sequence it counts in. A list that counts on its own has a name for this reading only. */
   readonly sequence: string;
   readonly level: number;
   /** The count at each level up to the item's own. */
@@ -104,7 +111,7 @@ export function listSequenceOf(list: Node): string | null {
 }
 
 /** The sequence level a list's own items sit at. */
-function numberingLevelOf(list: Node): number {
+export function numberingLevelOf(list: Node): number {
   const level: unknown = list.attrs["numberingLevel"];
   return isCount(level) ? Math.min(level, LIST_LEVEL_COUNT - 1) : 0;
 }

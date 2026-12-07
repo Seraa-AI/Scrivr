@@ -11,7 +11,7 @@ import {
   applyPageFont,
 } from "./FontConfig";
 import { layoutBlock, LayoutBlock, type LayoutBlockKind, type LaidRegion } from "./BlockLayout";
-import type { CompositeLayout, CompositeUnit, InlineRegistry, UnitItem } from "./BlockRegistry";
+import type { InlineRegistry, UnitItem } from "./BlockRegistry";
 import { isSpacerLine, type LayoutLine } from "./LineBreaker";
 import type { MarkerLine } from "./BlockLayout";
 import type { LaidMarker, MarkerFace } from "./markers";

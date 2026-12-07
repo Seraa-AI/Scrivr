@@ -1,5 +1,7 @@
 /**
- * Resolve `numId → list type` from `word/numbering.xml`.
+ * Read `word/numbering.xml`: each `numId`'s list type, its numbering (every
+ * level's format, text, start, restart, legal and indent) and the
+ * `abstractNum` it counts with, which is its sequence.
  *
  * Word's numbering model:
  *   <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
@@ -8,13 +10,14 @@
  *     ...
  *   </w:abstractNum>
  *
- * Each level has its own format (`w:numFmt`): decimal / lowerLetter /
- * lowerRoman / upperLetter / upperRoman / ordinal-style formats are
- * `"ordered"`, everything else `"bullet"`. The format itself is kept, so the
- * list's extension can say when it draws that level differently.
+ * A level whose format (`w:numFmt`) counts — every number format, and
+ * `none`, which counts and draws nothing — makes an ordered list; anything
+ * else a bullet list. A format the editor has no drawing for is drawn in
+ * decimal and kept as the level's `source`, so the list's extension can say
+ * so and export writes it back.
  */
 
-import { twipsToPx, type ListLevelNumbering, type ListNumbering } from "@scrivr/core";
+import { isNumberFormat, twipsToPx, type ListLevelNumbering, type ListNumbering } from "@scrivr/core";
 import { isOoxmlOn } from "./parser";
 import { parsePart, findChild, findChildren, attr, type OoxmlElement, type ReadTracker } from "./xml";
 
@@ -53,12 +56,6 @@ const NONE: NumberingResolver = {
 /** Word numbers nine levels, 0–8. */
 const LEVEL_COUNT = 9;
 
-/** Word's formats Scrivr draws as they are. */
-const DRAWN_FORMATS = new Set<string>(["decimal", "decimalZero", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"]);
-
-function isDrawnFormat(format: string): format is ListLevelNumbering["format"] {
-  return DRAWN_FORMATS.has(format);
-}
 
 /**
  * One `w:lvl` as Scrivr numbers it. A missing `w:start` is 0, as Word reads
@@ -77,7 +74,7 @@ function readLevel(lvl: OoxmlElement): ListLevelNumbering {
   const isLgl = findChild(lvl, "w:isLgl");
   const left = intAttr(ind, "w:left") ?? intAttr(ind, "w:start");
   const hanging = intAttr(ind, "w:hanging");
-  const format = isDrawnFormat(wordFormat) ? wordFormat : "decimal";
+  const format = isNumberFormat(wordFormat) ? wordFormat : "decimal";
   const text = wordFormat === "none" ? "" : wordText;
   return {
     format,

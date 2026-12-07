@@ -122,7 +122,6 @@ const FORMATTERS: Record<NumberFormat, (n: number) => string> = {
   upperRoman: (n) => (n > 0 ? toRoman(n).toUpperCase() : String(n)),
 };
 
-/** `n` written in `format`. */
 export function formatNumber(format: NumberFormat, n: number): string {
   return FORMATTERS[format](n);
 }

@@ -203,6 +203,7 @@ export interface WrapperLayout {
   /**
    * What this wrapper hands down, from what it received. Spread `outer` into
    * the result so wrappers inside still see what wrappers outside handed down.
+   * `pos` is the node's position in the document.
    */
   enter(node: Node, outer: WrapScope, pos: number): WrapScope;
   /**

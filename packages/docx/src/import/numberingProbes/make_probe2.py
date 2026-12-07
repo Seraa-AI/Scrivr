@@ -9,11 +9,11 @@ TXT = ["%1.", "%1.%2.", "%1.%2.%3.", "%1.%2.%3.%4."]
 def levels(restarts):  # restarts: {ilvl: val}
     return "".join(lvl(i, TXT[i], restarts.get(i)) for i in range(4))
 abstracts = {
-    24: levels({3: 2}),   # Q: does ilvl 0 restart ilvl 3 when lvlRestart=2 (i.e. names ilvl 1)?
-    25: levels({1: 1}),   # val == ilvl on ilvl 1
-    26: levels({2: 3}),   # val > ilvl on ilvl 2
-    27: levels({2: 2}),   # repeat of P2b, val == ilvl
-    10: levels({}),       # shared by nums 11, 12, 13(override)
+    24: levels({3: 2}),   # Q24: lvlRestart 2 on ilvl 3: ilvl 0 and 1 both restart it
+    25: levels({1: 1}),   # Q25: lvlRestart equal to the level: no number drawn
+    26: levels({2: 3}),   # Q26: lvlRestart past the level: no number drawn
+    27: levels({2: 2}),   # Q27: P2b again: no number drawn
+    10: levels({}),       # S: nums 11, 12 and 13 (startOverride) count as one
 }
 nums = {24: (24, None), 25: (25, None), 26: (26, None), 27: (27, None), 11: (10, None), 12: (10, None), 13: (10, 1)}
 def p(text, num=None, ilvl=0):

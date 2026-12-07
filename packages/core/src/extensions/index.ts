@@ -83,6 +83,7 @@ export {
   type ListNumbering,
   type ResolvedListItem,
 } from "./built-in/listNumbering";
+export { isNumberFormat, type NumberFormat } from "./built-in/listLevels";
 export { Pagination } from "./built-in/Pagination";
 export { Image, prepareDocxImages, IMAGE_PLACEMENT_ATTRS } from "./built-in/Image";
 export { CodeBlock } from "./built-in/CodeBlock";

@@ -509,7 +509,8 @@ export const List = Extension.create({
       sinkListItem: () => sinkListItem(listItem!),
       restartNumbering: () => restartNumbering,
       continueNumbering: () => continueNumbering,
-      // A definition read as far as it is well formed: a level that is not one is the built-in level.
+      // Callers may pass anything: it is read as far as it is a numbering, and
+      // a level that is not one is a level the numbering does not define.
       setListNumbering: (numbering: unknown) => {
         const definition = numberingFrom(numbering);
         return definition ? setListNumbering(definition) : () => false;
@@ -611,14 +612,19 @@ export const List = Extension.create({
         ...(block.numberingLevel !== undefined && ordered ? { numberingLevel: block.numberingLevel } : {}),
         ...(block.restartAt && ordered ? { restartAt: block.restartAt } : {}),
       };
-      // An ordered list draws its level as its numbering defines it, in the
-      // nearest format where Scrivr has no drawing for Word's; any other list
-      // in Word's built-in style for its depth.
-      if (items.length > 0 && block.format !== undefined) {
-        const own = block.numbering?.levels[block.level ?? 0];
-        const drawn = !ordered ? "bullet" : own ? own.format : listLevel(block.level ?? 0).ordered.format;
-        const counted = ordered && block.format === "none";
-        if (block.format !== drawn && !counted) ctx.report.changed(block.type, `"${block.format}" numbering drawn as ${drawn}`);
+      // An ordered list draws its level as its numbering defines it: a Word
+      // format Scrivr has no drawing for is drawn in decimal and kept as the
+      // level's `source`, and `none` draws nothing, as in Word. Any other
+      // list draws bullets.
+      if (items.length > 0) {
+        const own = ordered ? block.numbering?.levels[block.level ?? 0] : undefined;
+        const word = own?.source?.format;
+        if (own && word !== undefined && word !== "none" && word !== own.format) {
+          ctx.report.changed(block.type, `"${word}" numbering drawn as ${own.format}`);
+        }
+        if (!ordered && block.format !== undefined && block.format !== "bullet") {
+          ctx.report.changed(block.type, `"${block.format}" numbering drawn as bullet`);
+        }
       }
       return items.length === 0 ? null : listType.create(attrs, items);
     };
@@ -632,7 +638,8 @@ export const List = Extension.create({
     // bulletList/orderedList type isn't visible when each listItem is
     // walked. Pre-compute the per-listItem (numId, ilvl) in
     // onBeforeExport by walking the doc, then the listItem handler reads
-    // from that map. The levels come from listLevel, as layout's do, so each
+    // from that map. A list in a sequence takes its levels from the
+    // sequence's numbering, any other from listLevel, as layout does, so each
     // level's format, glyph and indent match the screen.
     const onBeforeExport = (ctx: DocxContext) => {
       const itemMap = ctx.shared.getOrInit<Map<PmNode, ListItemDocxInfo>>(
@@ -640,7 +647,7 @@ export const List = Extension.create({
         () => new Map(),
       );
 
-      // Each top-level list counts on its own, as on screen. A list nested in
+      // A list outside any sequence counts on its own, as on screen. A list nested in
       // one of the same kind numbers at its level in that list's numbering,
       // which Word restarts under each parent item; any other has its own,
       // since Word restarts a level only under its own numbering's items; it
@@ -810,7 +817,7 @@ declare module "@scrivr/core" {
       restartNumbering: () => ReturnType;
       /** Word's "Continue numbering": the caret's list counts on from the one before it that looks the same. */
       continueNumbering: () => ReturnType;
-      /** How the numbers of the caret's sequence look, on every list of the sequence. */
+      /** Sets how the caret's sequence is numbered, on every list in it. */
       setListNumbering: (numbering: ListNumbering) => ReturnType;
     };
   }

@@ -162,7 +162,7 @@ export const Paragraph = Extension.create({
           indent: { default: 0 },
           textIndent: { default: 0 },
           fontFamily: { default: null },
-          // Word's hidden paragraph mark: an empty list item that only counts.
+          // Word's hidden paragraph mark: an empty paragraph with one takes no space; in a list it still counts.
           hiddenMark: { default: false },
           nodeId: { default: null },
           dataTracked: { default: [] },

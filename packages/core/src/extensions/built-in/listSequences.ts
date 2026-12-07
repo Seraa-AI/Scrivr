@@ -13,6 +13,7 @@ import {
   listCountAt,
   listNumberingOf,
   listSequenceOf,
+  numberingLevelOf,
   resolveListNumbering,
   restartAtOf,
   type ListLevelNumbering,
@@ -21,10 +22,13 @@ import {
 
 const isOrderedList = (node: Node): boolean => node.type.name === "orderedList";
 
-/** Whether two ordered lists may become one: they count in one sequence, from one level, and look alike. */
-export function countTogether(a: Node, b: Node): boolean {
+/**
+ * Whether two adjacent ordered lists may become one: they count in one
+ * sequence, from one level, and look alike, so no item's number changes.
+ */
+export function mayMerge(a: Node, b: Node): boolean {
   return listSequenceOf(a) === listSequenceOf(b)
-    && a.attrs["numberingLevel"] === b.attrs["numberingLevel"]
+    && numberingLevelOf(a) === numberingLevelOf(b)
     && JSON.stringify(listNumberingOf(a)) === JSON.stringify(listNumberingOf(b));
 }
 
@@ -64,7 +68,7 @@ function mergesIn(transactions: readonly Transaction[]): Merge[] {
       const first = orderedListAround(before.resolve(step.from));
       const second = orderedListAround(before.resolve(step.to));
       if (!first || !second || first.depth !== second.depth || first.node === second.node) return;
-      if (countTogether(first.node, second.node)) return;
+      if (mayMerge(first.node, second.node)) return;
       // The second list's rest begins where what the step put in ends.
       merges.push({ pos: toEnd(step.to, 1), depth: first.depth, attrs: second.node.attrs });
     });
@@ -94,6 +98,7 @@ function splitMerge(tr: Transaction, merge: Merge, orderedList: NodeType): void 
 export function keepSequencesApart(orderedList: NodeType): Plugin {
   return new Plugin({
     appendTransaction(transactions, _old, state) {
+      // A peer's change was kept apart where it was made; splitting it here too would split it twice.
       if (transactions.some((tr) => tr.docChanged && tr.getMeta(COLLAB_SYNC_META))) return null;
       const merges = mergesIn(transactions);
       if (merges.length === 0) return null;
@@ -119,7 +124,7 @@ export function liftAtSequenceBoundary(itemType: NodeType): Command {
     const list = $from.node(listDepth);
     const index = $from.index(listDepth - 1);
     const above = index > 0 ? $from.node(listDepth - 1).child(index - 1) : null;
-    if (!isOrderedList(list) || !above || !isOrderedList(above) || countTogether(above, list)) return false;
+    if (!isOrderedList(list) || !above || !isOrderedList(above) || mayMerge(above, list)) return false;
     return liftListItem(itemType)(state, dispatch);
   };
 }
