@@ -1016,6 +1016,12 @@ describe("incremental layout agrees with a fresh one", () => {
 
   const shown = (blocks: LayoutBlock[]) =>
     blocks.map((block) => `${block.node.textContent}:${block.marker?.data ?? ""}@${block.x}+${firstLineStart(block)}`);
+
+  it("moves a number's text when only the document's default tab stop changes", () => {
+    const before = schema.nodeFromJSON({ type: "doc", content: [ol({ type: "listItem", attrs: { indent: { left: 96, hanging: 0 } }, content: [p("text")] })] });
+    const after = before.type.create({ ...before.attrs, defaultTabStop: 100 / 3 }, before.content);
+    expect(shown(incremental([{ doc: before }, { doc: after }]))).toEqual(shown(laidOut(after)));
+  });
   const longList = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => item(`${prefix} ${i}`));
 
   /**
