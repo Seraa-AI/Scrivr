@@ -8,7 +8,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
-import { itemIndent, resolveListNumbering, ServerEditor, textblockIndent, type TextblockIndent } from "@scrivr/core";
+import {
+  defaultTabStop,
+  itemIndent,
+  resolveListNumbering,
+  ServerEditor,
+  textblockIndent,
+  WORD_DEFAULT_TAB_STOP,
+  type ItemIndent,
+  type TextblockIndent,
+} from "@scrivr/core";
+import type { DocxIndent, DocxListItem } from "../index";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { editorWith, fidelityExtensions, importBytes } from "../__tests__/fidelity/fixtures";
 import { layOut, pinnedFaceMeasurer } from "../__tests__/fidelity/layoutLog";
@@ -125,6 +135,7 @@ describe("a document's default tab stop", () => {
     const own = await importBytes(new Uint8Array(readFileSync(join(PROBES, "probe5.docx"))));
     const none = await importBytes(new Uint8Array(readFileSync(join(PROBES, "probe4.docx"))));
     expect([own.doc.attrs["defaultTabStop"], none.doc.attrs["defaultTabStop"]]).toEqual([500 / 15, null]);
+    expect([defaultTabStop(own.doc), defaultTabStop(none.doc)]).toEqual([500 / 15, WORD_DEFAULT_TAB_STOP]);
   });
 
   it("is written back to settings.xml", async () => {
@@ -208,6 +219,16 @@ describe("a bullet item with Word numbering, written to Word", () => {
       inds.set(/<w:t[^>]*>([^<]*)<\/w:t>/.exec(body)?.[1] ?? "", /<w:ind [^>]*\/>/.exec(body)?.[0] ?? "");
     }
     expect([inds.get("lead"), inds.get("more")]).toEqual(['<w:ind w:hanging="360" w:left="1440"/>', '<w:ind w:left="1080"/>']);
+  });
+});
+
+describe("the indent types, from the packages' barrels", () => {
+  it("describe what import produces and what an item reads back", () => {
+    const paragraph: DocxIndent = { left: 47.6, firstLine: -23.8 };
+    expect(paragraph.firstLine).toBe(-23.8);
+    const item: DocxListItem = { content: [], indent: { left: 47.6, hanging: 23.8 } };
+    const read: ItemIndent | undefined = item.indent;
+    expect(read).toEqual({ left: 47.6, hanging: 23.8 });
   });
 });
 

@@ -22,5 +22,13 @@ What changes for documents already in use:
 - A first-line indent on a list item's first paragraph now moves the number with the text, where it used to move only the text.
 - DOCX export writes the indents it used to report as not written.
 - Track changes names a left or right indent change, and reads a step indent as the length it draws at.
+- Tab and Shift-Tab on a list item clear its own indent, as Word's list level change does, so the item moves to its new level's place.
+- Paste keeps a paragraph's left and right margins as its indent, from Scrivr, Word and Google Docs alike; only top and bottom margins are dropped.
 
-New public API: `textblockIndent`, `TextblockIndent`, `itemIndent`, `ItemIndent`, `defaultTabStop`, `WORD_DEFAULT_TAB_STOP`, `DocxIndent`, `DocxParagraphAttrs.indent`, `DocxListItem.indent`, `DocxNumberingLevel.font`, `DocxImportContext.settings`, `DocxContext.settings.setDefaultTabStop`, the Document extension's `defaultTabStop` doc attr, and `bulletList`'s `numbering` attr.
+New public API:
+
+- Readers: `textblockIndent`, `TextblockIndent`, `itemIndent`, `ItemIndent`, `defaultTabStop`, `WORD_DEFAULT_TAB_STOP`.
+- Node attrs: `indentLeft` and `indentRight` on paragraph and heading; `listItem`'s `indent`; `bulletList`'s `numbering`; the Document extension's `defaultTabStop` doc attr. All are declared in `NodeAttributes`, whose list entries now use the real node names (`bulletList`, `orderedList`, `listItem`) instead of `bullet_list` / `ordered_list`.
+- DOCX: `DocxIndent` (also from `@scrivr/docx`, with `DocxListItem`), `DocxParagraphAttrs.indent`, `DocxListItem.indent`, `DocxNumberingLevel.font`.
+- Two new required members, for anyone who builds a DOCX context by hand: `DocxImportContext.settings` and `DocxContext.settings.setDefaultTabStop`.
+- Agents set `indentLeft`, `indentRight` and a signed `textIndent` through `applyRichDiffAsSuggestion` / `pickAgentAttrs`; the legacy step `indent` is no longer accepted.

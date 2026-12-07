@@ -412,6 +412,14 @@ declare module "@scrivr/core" {
       align?: "left" | "center" | "right" | "justify";
       /** Font family override. */
       fontFamily?: string | null;
+      /** Left indent in px; read with `textblockIndent`, which folds in a saved step `indent`. */
+      indentLeft?: number;
+      /** Right indent in px. */
+      indentRight?: number;
+      /** First-line indent in px, from `indentLeft`; negative hangs. */
+      textIndent?: number;
+      /** Legacy step indent, 24px a step, from before indents were lengths. */
+      indent?: number;
     };
   }
 }

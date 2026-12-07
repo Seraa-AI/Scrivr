@@ -997,15 +997,21 @@ declare module "@scrivr/core" {
   }
 
   interface NodeAttributes {
-    bullet_list: {
-      /** Node ID assigned by UniqueId extension. */
-      id?: string;
+    bulletList: {
+      /** Where each level puts its items, as its Word numbering defines it. */
+      numbering?: ListNumbering | null;
     };
-    ordered_list: {
-      /** Node ID assigned by UniqueId extension. */
-      id?: string;
+    orderedList: {
       /** Starting number for the ordered list. */
       order?: number;
+      /** How its numbers look; read with `resolveListNumbering`. */
+      numbering?: ListNumbering | null;
+    };
+    listItem: {
+      /** Levels deeper than its list it sits. */
+      levelOffset?: number;
+      /** Its own indent in place of its level's; read with `itemIndent`. */
+      indent?: ItemIndent | null;
     };
   }
 }

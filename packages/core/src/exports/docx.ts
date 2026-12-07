@@ -12,7 +12,7 @@
 
 import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { IBaseEditor } from "../extensions/types";
-import type { ListNumbering } from "../extensions/built-in/listNumbering";
+import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
 
 // ── XML ─────────────────────────────────────────────────────────────────────
@@ -690,7 +690,7 @@ export interface DocxListItem {
   /** Levels deeper than its list, where Word's levels skip one. */
   levelOffset?: number;
   /** Where its paragraph's own indent puts its text and hangs its marker, in px, in place of its level's. */
-  indent?: { left?: number; hanging?: number };
+  indent?: ItemIndent;
 }
 
 /** One reconstructed `<w:tc>`. Cell content is `DocxBlock[]` (cells hold block content). */
