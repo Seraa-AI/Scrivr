@@ -9,6 +9,7 @@ import { liftListItem } from "prosemirror-schema-list";
 import { COLLAB_SYNC_META } from "./UniqueId";
 import { itemLevelOffset, listStart } from "./listLevels";
 import { listKind } from "../../model/lists";
+import { nodeLayout } from "../../layout/BlockRegistry";
 import {
   listCountAt,
   listNumberingOf,
@@ -131,11 +132,13 @@ export function liftAtSequenceBoundary(itemType: NodeType): Command {
 
 /**
  * The ordered list item the caret is in, and its list: the innermost list
- * around the caret, so a bullet list nested in a numbered item has none.
+ * around the caret, so a bullet list nested in a numbered item has none, and
+ * none past a table cell, which starts its lists over.
  */
 function orderedItemAt($pos: ResolvedPos): { list: Node; listPos: number; depth: number; index: number; itemPos: number } | null {
   for (let depth = $pos.depth - 1; depth > 0; depth--) {
     const list = $pos.node(depth);
+    if (nodeLayout(list.type).kind === "composite") return null;
     if (listKind(list) === null) continue;
     if (!isOrderedList(list)) return null;
     const index = $pos.index(depth);

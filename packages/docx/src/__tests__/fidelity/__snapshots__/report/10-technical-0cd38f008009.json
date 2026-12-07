@@ -27,7 +27,7 @@
         "changed": 0
       },
       "list": {
-        "kept": 16,
+        "kept": 26,
         "dropped": 0,
         "changed": 0
       },
@@ -739,7 +739,7 @@
         "changed": 0
       },
       "bulletList": {
-        "kept": 3,
+        "kept": 13,
         "dropped": 0,
         "changed": 0
       },
@@ -754,7 +754,7 @@
         "changed": 86
       },
       "listItem": {
-        "kept": 22,
+        "kept": 37,
         "dropped": 0,
         "changed": 0
       },

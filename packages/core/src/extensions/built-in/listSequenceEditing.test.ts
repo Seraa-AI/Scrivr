@@ -306,3 +306,16 @@ describe("a replacement across two lists that count apart", () => {
     expect(lists(editor.getState().doc)).toEqual([["i. a1", "ii. aX", "iii. Y1"], ["1. b2", "2. b3"]]);
   });
 });
+
+describe("the numbering commands in a table cell inside a numbered item", () => {
+  it("do nothing to the list around the table: Word numbers nothing there", () => {
+    const table = { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [p("in a cell")] }] }] };
+    const editor = new KeyEditor({
+      extensions: [StarterKit.configure({ table: true })],
+      content: { type: "doc", content: [ol(null, null, li("a1"), { type: "listItem", content: [p("a2"), table] }, li("a3"))] },
+    });
+    editor.select(editor.posOf("in a cell"));
+    expect(editor.runCommand("restartNumbering")).toBe(false);
+    expect(editor.runCommand("continueNumbering")).toBe(false);
+  });
+});

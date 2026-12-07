@@ -488,7 +488,7 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:spacing",
         "outcome": "unread",
-        "count": 17
+        "count": 18
       },
       {
         "part": "word/styles.xml",
@@ -524,7 +524,7 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr",
         "outcome": "unread",
-        "count": 166
+        "count": 165
       },
       {
         "part": "word/styles.xml",
@@ -566,7 +566,7 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:keepNext",
         "outcome": "unread",
-        "count": 6
+        "count": 7
       },
       {
         "part": "word/styles.xml",

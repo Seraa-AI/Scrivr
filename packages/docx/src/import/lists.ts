@@ -62,22 +62,40 @@ class Sequences {
 }
 
 export function reconstructLists(model: DocxImportModel, sources: ListSources): DocxImportModel {
-  const sequences = new Sequences(sources.numbering);
+  return { blocks: listsIn(model.blocks, sources, new Sequences(sources.numbering)) };
+}
+
+/**
+ * `blocks` with their runs of list paragraphs made lists, and those in every
+ * table cell and content control too, in document order: a list in a cell
+ * counts in its sequence like any other.
+ */
+function listsIn(blocks: DocxBlock[], sources: ListSources, sequences: Sequences): DocxBlock[] {
   const out: DocxBlock[] = [];
-  const blocks = model.blocks.map((b) => withResolvedNumbering(b, sources));
+  const resolved = blocks.map((b) => withResolvedNumbering(b, sources));
   let i = 0;
-  while (i < blocks.length) {
-    const b = blocks[i]!;
+  while (i < resolved.length) {
+    const b = resolved[i]!;
     if (isListParagraph(b)) {
-      const endIdx = findListEnd(blocks, i, b.attrs.numbering.numId);
-      out.push(...buildLists(blocks.slice(i, endIdx), 0, sequences));
+      const endIdx = findListEnd(resolved, i, b.attrs.numbering.numId);
+      out.push(...buildLists(resolved.slice(i, endIdx), 0, sequences));
       i = endIdx;
+      continue;
+    }
+    if (b.type === "table") {
+      const rows = b.rows.map((row) => ({
+        ...row,
+        cells: row.cells.map((cell) => ({ ...cell, content: listsIn(cell.content, sources, sequences) })),
+      }));
+      out.push({ ...b, rows });
+    } else if (b.type === "sdt") {
+      out.push({ ...b, content: listsIn(b.content, sources, sequences) });
     } else {
       out.push(b);
-      i++;
     }
+    i++;
   }
-  return { blocks: out };
+  return out;
 }
 
 interface ListParagraph {

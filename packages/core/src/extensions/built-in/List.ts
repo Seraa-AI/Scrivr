@@ -6,6 +6,7 @@ import { wrappingInputRule } from "prosemirror-inputrules";
 import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
+import { nodeLayout } from "../../layout/BlockRegistry";
 import { isListType, listKind, type ListKind } from "../../model/lists";
 import {
   LIST_LEVEL_COUNT,
@@ -651,15 +652,17 @@ export const List = Extension.create({
       // one of the same kind numbers at its level in that list's numbering,
       // which Word restarts under each parent item; any other has its own,
       // since Word restarts a level only under its own numbering's items; it
-      // starts at the list's own first number, at the level it sits at.
-      const numIdFor = (list: PmNode, kind: ListKind, parent: { kind: ListKind; numId: number } | null, level: number): number =>
+      // starts at the list's own first number, at the level it sits at. An
+      // ordered one is a sequence of its own, with its own definition: Word
+      // counts every list on one definition together.
+      const numIdFor = (list: PmNode, listPos: number, kind: ListKind, parent: { kind: ListKind; numId: number } | null, level: number): number =>
         parent && parent.kind === kind
           ? parent.numId
           : ctx.numbering.getOrCreate({
               type: kind,
               levels: docxLevels(kind),
               instance: list,
-              ...(kind === "ordered" ? { start: listStart(list), level } : {}),
+              ...(kind === "ordered" ? { start: listStart(list), level, sequence: `list:${listPos}` } : {}),
             }).numId;
 
       // A list in a sequence takes the sequence's numbering, at the level the
@@ -688,7 +691,7 @@ export const List = Extension.create({
         if (count) {
           inside = { parent: null, listLevel: ownLevel, listNumId: sequencedNumId(node, count) };
         } else if (kind) {
-          const numId = numIdFor(node, kind, scope.parent, Math.min(ownLevel, LIST_LEVEL_COUNT - 1));
+          const numId = numIdFor(node, pos, kind, scope.parent, Math.min(ownLevel, LIST_LEVEL_COUNT - 1));
           inside = { parent: { kind, numId }, listLevel: ownLevel, listNumId: numId };
         } else if (scope.listNumId !== null && scope.listLevel !== null && node.type.name === "listItem") {
           const numbered = resolved.get(pos);
@@ -696,6 +699,9 @@ export const List = Extension.create({
           itemMap.set(node, { numId: scope.listNumId, ilvl, textIndent: numbered?.indent.left ?? listLevel(ilvl).textIndent });
           inside = { ...scope, listNumId: null };
         }
+        // A region of a composite (a table's cell) starts its lists over, as
+        // layout and the numbering do.
+        if (nodeLayout(node.type).kind === "composite") inside = { parent: null, listLevel: null, listNumId: null };
         node.forEach((child, offset) => walk(child, pos + 1 + offset, inside));
       };
       doc.forEach((child, offset) => walk(child, offset, { parent: null, listLevel: null, listNumId: null }));

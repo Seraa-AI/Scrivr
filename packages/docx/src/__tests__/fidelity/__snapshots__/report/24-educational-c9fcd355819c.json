@@ -11,6 +11,11 @@
         "dropped": 153,
         "changed": 0
       },
+      "list": {
+        "kept": 14,
+        "dropped": 0,
+        "changed": 0
+      },
       "noProof": {
         "kept": 0,
         "dropped": 5,
@@ -353,7 +358,19 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr",
         "outcome": "unread",
-        "count": 2
+        "count": 1
+      },
+      {
+        "part": "word/styles.xml",
+        "path": "w:styles/w:style/w:pPr/w:ind",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/styles.xml",
+        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
+        "outcome": "unread",
+        "count": 1
       },
       {
         "part": "word/styles.xml",
@@ -466,6 +483,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "bulletList": {
+        "kept": 14,
+        "dropped": 0,
+        "changed": 0
+      },
       "fontFamily": {
         "kept": 1,
         "dropped": 0,
@@ -475,6 +497,11 @@
         "kept": 91,
         "dropped": 0,
         "changed": 88
+      },
+      "listItem": {
+        "kept": 43,
+        "dropped": 0,
+        "changed": 0
       },
       "paragraph": {
         "kept": 96,

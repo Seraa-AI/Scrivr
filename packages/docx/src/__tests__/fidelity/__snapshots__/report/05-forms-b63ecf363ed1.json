@@ -21,6 +21,11 @@
         "dropped": 112,
         "changed": 0
       },
+      "list": {
+        "kept": 1,
+        "dropped": 0,
+        "changed": 0
+      },
       "paragraph": {
         "kept": 125,
         "dropped": 0,
@@ -524,6 +529,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "bulletList": {
+        "kept": 1,
+        "dropped": 0,
+        "changed": 0
+      },
       "fontFamily": {
         "kept": 84,
         "dropped": 0,
@@ -536,6 +546,11 @@
       },
       "italic": {
         "kept": 5,
+        "dropped": 0,
+        "changed": 0
+      },
+      "listItem": {
+        "kept": 2,
         "dropped": 0,
         "changed": 0
       },

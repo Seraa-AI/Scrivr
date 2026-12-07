@@ -161,3 +161,19 @@ describe("a sequence whose first list restarts it, written to Word", () => {
     expect(numbering.match(/<w:num /g)).toHaveLength(2);
   });
 });
+
+describe("a list in a table cell inside a numbered item, there and back", () => {
+  it("counts on its own in Word, as the editor draws it", async () => {
+    const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const li = (text: string, ...more: unknown[]) => ({ type: "listItem", content: [p(text), ...more] });
+    const table = { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [{ type: "orderedList", content: [li("a"), li("b")] }] }] }] };
+    const editor = new ServerEditor({
+      extensions: fidelityExtensions(),
+      content: { type: "doc", content: [{ type: "orderedList", content: [li("outer1", table), li("outer2")] }] },
+    });
+    const before = Object.fromEntries(scrivrLabels(editor.getState().doc));
+    expect(before).toEqual({ outer1: "1.", a: "1.", b: "2.", outer2: "2." });
+    const { doc } = await importBytes(await exportDocxBytes(editor));
+    expect(Object.fromEntries(scrivrLabels(doc))).toEqual(before);
+  });
+});
