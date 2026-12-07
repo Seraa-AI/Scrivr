@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DOMSerializer } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import { serializeSelectionToHtml } from "../../input/ClipboardSerializer";
+import { CellSelection } from "../../table/cellSelection";
 import { ServerEditor } from "../../ServerEditor";
 import { StarterKit } from "../StarterKit";
 import { Heading } from "./Heading";
@@ -104,5 +105,34 @@ describe("a list in a sequence, copied out as HTML", () => {
     editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(doc, second + 3, second + doc.child(2).nodeSize - 3)));
     const html = serializeSelectionToHtml(editor.getState(), editor.getState().schema, editor.getCopyHtmlTransforms()) ?? "";
     expect(html).toMatch(/<ol start="3"/);
+  });
+});
+
+describe("lists in copied table cells", () => {
+  it("start at the numbers Word draws, in the cells' order, whatever cell the selection began in", () => {
+    const level = { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1 }] };
+    const item = (text: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const cellList = (...texts: string[]) =>
+      ({ type: "tableCell", content: [{ type: "orderedList", attrs: { sequence: "s", numbering: level, numberingLevel: 0 }, content: texts.map(item) }] });
+    const table = { type: "table", content: [{ type: "tableRow", content: [cellList("a", "b"), cellList("c", "d")] }] };
+    const editor = new ServerEditor({
+      extensions: [StarterKit.configure({ table: true })],
+      content: { type: "doc", content: [{ type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "clause" }] }, table] }] }] },
+    });
+    const doc = editor.getState().doc;
+    const cells: number[] = [];
+    doc.descendants((node, pos) => {
+      if (node.type.name === "tableCell") cells.push(pos);
+      return true;
+    });
+    const [first, second] = cells;
+    if (first === undefined || second === undefined) throw new Error("expected two cells");
+    const drags: [number, number][] = [[first, second], [second, first]];
+    for (const [anchor, head] of drags) {
+      const current = editor.getState().doc;
+      editor.applyTransaction(editor.getState().tr.setSelection(new CellSelection(current.resolve(anchor), current.resolve(head))));
+      const html = serializeSelectionToHtml(editor.getState(), editor.getState().schema, editor.getCopyHtmlTransforms()) ?? "";
+      expect([...html.matchAll(/<ol start="(\d+)"/g)].map((match) => match[1])).toEqual(["1", "3"]);
+    }
   });
 });

@@ -547,10 +547,16 @@ export type PasteHtmlTransform = (root: HTMLElement) => void;
  */
 export type CopyHtmlTransform = (root: HTMLElement, copied: CopiedRange) => void;
 
-/** Where copied markup came from: the document, and the ranges of it the selection covered, in order. */
+/**
+ * Where copied markup came from: the document, the ranges of it the
+ * selection covered, in document order, and the span of the document the
+ * markup's outermost node covers: the whole document for a copied slice,
+ * which carries the selection's parents, or a table for copied cells.
+ */
 export interface CopiedRange {
   readonly doc: Node;
   readonly ranges: readonly { readonly from: number; readonly to: number }[];
+  readonly within: { readonly from: number; readonly to: number };
 }
 
 /**

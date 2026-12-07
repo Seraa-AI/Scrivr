@@ -235,15 +235,16 @@ function writeSequencedList(state: MarkdownSerializerState, list: PmNode): boole
 /**
  * Each copied `<ol>` starts at the number its first copied item is drawn
  * with, so another editor counts on from there: a list in a sequence counts
- * across lists, which its own `order` does not say. The copied lists come in
- * the order the selection's ranges hold them.
+ * across lists, which its own `order` does not say. The copied lists are the
+ * ones the markup holds, in document order.
  */
-const startCopiedLists: CopyHtmlTransform = (root, { doc, ranges }) => {
+const startCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
   const resolved = resolveListNumbering(doc);
   const starts: (number | null)[] = [];
   for (const { from, to } of ranges) {
     doc.nodesBetween(from, to, (node, pos) => {
-      if (listKind(node) !== "ordered") return true;
+      // A list around what was copied is not in the markup.
+      if (pos < within.from || listKind(node) !== "ordered") return true;
       let first: number | null = null;
       node.forEach((item, offset) => {
         const itemPos = pos + 1 + offset;
