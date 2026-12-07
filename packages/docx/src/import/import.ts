@@ -37,6 +37,7 @@ import type {
   DocxReport,
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
+import { documentIdOf } from "./documentId";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -84,6 +85,11 @@ export interface DocxImportResult {
    * or `FieldCompletion`, or record it as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
+  /**
+   * The id `exportDocx` wrote into the file, or `null` for a file without
+   * one. `readDocumentId` reads it without importing.
+   */
+  documentId: string | null;
 }
 
 export interface DocxImportCallOptions extends DocxImportOptions {
@@ -350,6 +356,7 @@ export async function importDocx(
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
+      documentId: documentIdOf((path) => pkg.readText(path)),
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;
