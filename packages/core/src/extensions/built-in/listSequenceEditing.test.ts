@@ -394,11 +394,11 @@ describe("round three: joins that must keep their counts", () => {
     expect(all(editor.getState().doc)).toEqual(["1.|onetwo", "|", "|"]);
   });
 
-  it("Delete does nothing where the counter ends its list, rather than consume it", () => {
+  it("Delete joins the line past a counter that ends its list, rather than consume the counter", () => {
     const editor = editorWith(ol("s", legal, at(0, "one"), counter), p("between"), ol("s", legal, at(0, "next")));
     editor.select(editor.posOf("one", 3));
     editor.press("Delete");
-    expect(all(editor.getState().doc)).toEqual(["1.|one", "|", "3.|next"]);
+    expect(all(editor.getState().doc)).toEqual(["1.|onebetween", "|", "3.|next"]);
   });
 
   it("Delete at the end of a nested item joins past the outer counter", () => {
@@ -409,19 +409,66 @@ describe("round three: joins that must keep their counts", () => {
     expect(all(editor.getState().doc)).toEqual(["1.|one", "1.1|n1two", "|"]);
   });
 
-  it("Backspace does nothing at a line just below a list that ends in a counter", () => {
-    const editor = editorWith(ol("s", legal, at(0, "one"), counter), p("after"));
-    editor.select(editor.posOf("after"));
-    editor.press("Backspace");
-    expect(all(editor.getState().doc)).toEqual(["1.|one", "|"]);
-    expect(editor.getState().doc.child(1).textContent).toBe("after");
-  });
-
   it("writes nothing in markdown for the counter itself when it holds a nested list", () => {
     const sub = { type: "bulletList", content: [li("x")] };
     const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [
       { type: "orderedList", content: [li("a"), { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, sub] }] },
     ] } });
     expect(e.getMarkdown()).not.toMatch(/2\. /);
+  });
+});
+
+describe("round four: every pair kept apart, and no line stuck behind a counter", () => {
+  const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+  const all = (doc: Node) => {
+    const resolved = resolveListNumbering(doc);
+    const out: string[] = [];
+    doc.descendants((node, pos, parent) => {
+      if (parent?.type.name === "orderedList") out.push(`${resolved.get(pos)?.marker}|${node.firstChild?.textContent}`);
+      return true;
+    });
+    return out;
+  };
+
+  it("keeps the nested pair apart too when the outer lists count apart", () => {
+    const upperLetter = { levels: [{ format: "upperLetter", text: "%1.", legal: false, start: 1 }] };
+    const upper = { levels: [{ format: "upperRoman", text: "%1.", legal: false, start: 1 }] };
+    const n = { type: "orderedList", content: [li("n1"), li("n2")] };
+    const x = ol("x", upper, li("m1"), li("m2"), li("m3"));
+    const editor = editorWith(ol("s", decimal, { type: "listItem", content: [p("a1"), n] }), ol("t", upperLetter, { type: "listItem", content: [p("b1"), x] }));
+    editor.select(editor.posOf("n2", 1), editor.posOf("m1", 1));
+    editor.press("Backspace");
+    expect(all(editor.getState().doc).filter((entry) => /\|m[23]$/.test(entry))).toEqual(["I.|m2", "II.|m3"]);
+  });
+
+  it("Backspace joins a line below a list that ends in a counter onto the last visible text, keeping the counter", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter), p("after"));
+    editor.select(editor.posOf("after"));
+    editor.press("Backspace");
+    expect(all(editor.getState().doc)).toEqual(["1.|oneafter", "|"]);
+  });
+
+  it("Delete joins the next visible line past a counter that ends its list", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter), p(""), p("tail"));
+    editor.select(editor.posOf("one", 3));
+    editor.press("Delete");
+    expect(all(editor.getState().doc)).toEqual(["1.|one", "|"]);
+    expect(editor.getState().doc.content.content.slice(0, 2).map((node) => node.textContent)).toEqual(["one", "tail"]);
+  });
+
+  it("Backspace at the first visible item of a list that opens with a counter takes the item out of the list", () => {
+    const editor = editorWith(ol("s", legal, counter, at(0, "two"), at(0, "three")));
+    editor.select(editor.posOf("two"));
+    editor.press("Backspace");
+    const doc = editor.getState().doc;
+    expect(doc.content.content.some((node) => node.type.name === "paragraph" && node.textContent === "two")).toBe(true);
+    // "two" no longer counts, as when Word takes its number away.
+    expect(all(doc)).toEqual(["|", "2.|three"]);
+  });
+
+  it("does not write a hidden first item as a code block in markdown, however long the list", () => {
+    const items = [{ type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, p("unmarked")] }, ...Array.from({ length: 11 }, (_, i) => li(`i${i}`))];
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [p("intro"), { type: "orderedList", content: items }] } });
+    expect(e.getMarkdown()).not.toMatch(/^ {4}unmarked/m);
   });
 });

@@ -221,11 +221,33 @@ function writeSequencedList(state: MarkdownSerializerState, list: PmNode): boole
   const listPos = doc ? orderedListPosition(doc, list) : null;
   if (!doc || listPos === null || !listCountAt(doc, listPos)) return false;
   const resolved = resolveListNumbering(doc);
-  const { shown, offsets } = itemsShown(list);
+  const { shown, offsets, unmarked } = itemsShown(list);
   const markers = offsets.map((offset) => resolved.get(listPos + 1 + offset)?.marker ?? "");
   const width = Math.max(0, ...markers.map((marker) => marker.length));
-  state.renderList(shown, " ".repeat(width + 1), (i) => (markers[i] ?? "").padEnd(width) + " ");
+  renderShownList(state, shown, unmarked, " ".repeat(width + 1), (i) => (markers[i] ?? "").padEnd(width) + " ");
   return true;
+}
+
+/**
+ * Writes the items a list shows. An unmarked first item, one whose paragraph
+ * is hidden, opens no list item: it is written before the list, since
+ * indented as an item's continuation it would read as code.
+ */
+function renderShownList(
+  state: MarkdownSerializerState,
+  shown: PmNode,
+  unmarked: readonly boolean[],
+  delim: string,
+  marker: (index: number) => string,
+): void {
+  const first = shown.firstChild;
+  const skip = first && unmarked[0] ? 1 : 0;
+  if (first && skip) state.renderContent(first);
+  const rest: PmNode[] = [];
+  shown.forEach((item, _offset, index) => {
+    if (index >= skip) rest.push(item);
+  });
+  if (rest.length > 0) state.renderList(shown.copy(Fragment.from(rest)), delim, (i) => marker(i + skip));
 }
 
 /**
@@ -814,7 +836,7 @@ export const List = Extension.create({
       nodes: {
         bulletList(state, node) {
           const { shown, unmarked } = itemsShown(node);
-          state.renderList(shown, "  ", (i) => (unmarked[i] ? "  " : "- "));
+          renderShownList(state, shown, unmarked, "  ", (i) => (unmarked[i] ? "  " : "- "));
         },
         orderedList(state, node) {
           if (writeSequencedList(state, node)) return;
@@ -822,7 +844,7 @@ export const List = Extension.create({
           const { shown, places, unmarked } = itemsShown(node);
           const maxW = String(start + node.childCount - 1).length;
           const pad = " ".repeat(maxW + 2);
-          state.renderList(shown, pad, (i) => {
+          renderShownList(state, shown, unmarked, pad, (i) => {
             if (unmarked[i]) return pad;
             const n = String(start + (places[i] ?? i));
             return " ".repeat(maxW - n.length) + n + ". ";

@@ -34,18 +34,18 @@ export function mayMerge(a: Node, b: Node): boolean {
 }
 
 /**
- * The shallowest two ordered lists a step from `$from` to `$to` joins that
- * may not merge. A step closes what lies between its ends and joins what is
- * left open on both sides, depth by depth, so lists that may merge at one
- * depth can hold, deeper, lists that may not.
+ * Every pair of ordered lists a step from `$from` to `$to` joins that may not
+ * merge, one per depth. A step closes what lies between its ends and joins
+ * what is left open on both sides, depth by depth.
  */
-function listsJoinedApart($from: ResolvedPos, $to: ResolvedPos): { second: Node; depth: number } | null {
+function listsJoinedApart($from: ResolvedPos, $to: ResolvedPos): { second: Node; depth: number }[] {
+  const pairs: { second: Node; depth: number }[] = [];
   for (let depth = $from.sharedDepth($to.pos) + 1; depth <= Math.min($from.depth, $to.depth); depth++) {
     const first = $from.node(depth);
     const second = $to.node(depth);
-    if (first !== second && isOrderedList(first) && isOrderedList(second) && !mayMerge(first, second)) return { second, depth };
+    if (first !== second && isOrderedList(first) && isOrderedList(second) && !mayMerge(first, second)) pairs.push({ second, depth });
   }
-  return null;
+  return pairs;
 }
 
 /** Where an edit merged a list that counts apart into the one before it. */
@@ -73,10 +73,10 @@ function mergesIn(transactions: readonly Transaction[]): Merge[] {
         for (const next of transactions.slice(t + 1)) mapped = next.mapping.map(mapped, assoc);
         return mapped;
       };
-      const joined = listsJoinedApart(before.resolve(step.from), before.resolve(step.to));
-      if (!joined) return;
       // The second list's rest begins where what the step put in ends.
-      merges.push({ pos: toEnd(step.to, 1), depth: joined.depth, attrs: joined.second.attrs });
+      for (const joined of listsJoinedApart(before.resolve(step.from), before.resolve(step.to))) {
+        merges.push({ pos: toEnd(step.to, 1), depth: joined.depth, attrs: joined.second.attrs });
+      }
     });
   });
   return merges;
