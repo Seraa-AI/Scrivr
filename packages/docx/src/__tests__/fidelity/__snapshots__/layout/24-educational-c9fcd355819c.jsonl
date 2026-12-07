@@ -26,10 +26,10 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":203.938,"y":4,"width":73.313,"height":126,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.A, ","12.1.B ","12.1 C, ","12.1.D, ","12.1.1..A",", ","12.1.1.B,"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":203.938,"y":140,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.C,"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":203.938,"y":168,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.D"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":335.625,"y":4,"width":96,"height":36,"spaceBefore":0,"spaceAfter":4,"lines":["dialogue ","vocabulary"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":335.625,"y":44,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["vocabulary ","for common ","clothing ","items"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":335.625,"y":120,"width":96,"height":18,"spaceBefore":0,"spaceAfter":4,"lines":["colors"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":335.625,"y":142,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["verbs ","“bekommen,” ","“brauchen,” ","“suchen”"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":313.25,"y":4,"width":118.375,"height":36,"spaceBefore":0,"spaceAfter":4,"lines":["dialogue ","vocabulary"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":313.25,"y":44,"width":118.375,"height":54,"spaceBefore":0,"spaceAfter":4,"lines":["vocabulary for ","common ","clothing items"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":313.25,"y":102,"width":118.375,"height":18,"spaceBefore":0,"spaceAfter":4,"lines":["colors"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":313.25,"y":124,"width":118.375,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["verbs ","“bekommen,” ","“brauchen,” ","“suchen”"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":490,"y":4,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["write out ","new ","vocabulary ","from ","dialogue"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":490,"y":98,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["practice ","reading and ","speaking ","about ","dialogue"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":490,"y":192,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["learn ","vocabulary ","for common ","items of ","clothing"]}
@@ -47,9 +47,9 @@
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":203.938,"y":32,"width":73.313,"height":126,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.B, ","12.1.C, ","12.1.D ",",12.1.1.A",", ","12.1.1.B ","12.1.1.C,"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":203.938,"y":168,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.D"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":289.25,"y":4,"width":142.375,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":335.625,"y":30.8,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["phrases to ","give ","compliments ","and respond ","to them"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":335.625,"y":124.8,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["adjectives ","to describe ","how ","clothing ","looks"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":335.625,"y":218.8,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["verbs ","“gefallen” ","and ","“aussehen”"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":313.25,"y":30.8,"width":118.375,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["phrases to ","give ","compliments ","and respond to ","them"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":313.25,"y":124.8,"width":118.375,"height":54,"spaceBefore":0,"spaceAfter":4,"lines":["adjectives to ","describe how ","clothing looks"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":313.25,"y":182.8,"width":118.375,"height":54,"spaceBefore":0,"spaceAfter":4,"lines":["verbs ","“gefallen” and ","“aussehen”"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":490,"y":4,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["learn ","adjectives ","to tell how ","clothing ","looks"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":490,"y":98,"width":96,"height":144,"spaceBefore":0,"spaceAfter":4,"lines":["learn use ","of ","“gefallen” ","to indicate ","liking of ","not liking ","certain ","items"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":490,"y":246,"width":96,"height":126,"spaceBefore":0,"spaceAfter":4,"lines":["learn use ","of ","“aussehen” ","to talk ","about how ","something ","looks"]}
@@ -66,8 +66,8 @@
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":203.938,"y":32,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.B,"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":203.938,"y":60,"width":73.313,"height":36,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.C, ","12.1.D,"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":203.938,"y":106,"width":73.313,"height":108,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.A,"," ","12.1.1.B,"," ","12.1.1.C,"," 12.1.1D"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":335.625,"y":4,"width":96,"height":36,"spaceBefore":0,"spaceAfter":4,"lines":["accusative ","case"]}
-{"op":"block","page":3,"depth":1,"type":"paragraph","x":335.625,"y":44,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["definite ","and ","indefinite ","articles ","and pronouns"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":313.25,"y":4,"width":118.375,"height":18,"spaceBefore":0,"spaceAfter":4,"lines":["accusative case"]}
+{"op":"block","page":3,"depth":1,"type":"paragraph","x":313.25,"y":26,"width":118.375,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["definite and ","indefinite ","articles and ","pronouns"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":490,"y":4,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["learn use ","of ","accusative ","case"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":490,"y":80,"width":96,"height":126,"spaceBefore":0,"spaceAfter":4,"lines":["learn ","definite ","and ","indefinite ","articles in ","accusative ","case"]}
 {"op":"block","page":3,"depth":1,"type":"paragraph","x":490,"y":210,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["learn ","accusative ","case ","pronouns"]}
@@ -85,23 +85,23 @@
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":203.938,"y":114,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.B,"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":203.938,"y":142,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.C,"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":203.938,"y":170,"width":73.313,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["12.1.1.D"]}
-{"op":"block","page":4,"depth":1,"type":"paragraph","x":335.625,"y":4,"width":96,"height":198,"spaceBefore":0,"spaceAfter":4,"lines":["separable ","prefix ","verbs of ","“anziehen,” ","“anprobieren",",” ","“aussehen,” ","and the ","irregular ","verb ","“nehmen”"]}
+{"op":"block","page":4,"depth":1,"type":"paragraph","x":313.25,"y":4,"width":118.375,"height":144,"spaceBefore":0,"spaceAfter":4,"lines":["separable ","prefix verbs ","of “anziehen,” ","“anprobieren,” ","“aussehen,” ","and the ","irregular verb ","“nehmen”"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":490,"y":4,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["learn ","irregular ","verb ","“nehmen” ","(to take) "]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":490,"y":98,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["learn how ","to use ","separable ","verbs "]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":490,"y":174,"width":96,"height":108,"spaceBefore":0,"spaceAfter":4,"lines":["practice ","saying what ","you would ","like to ","wear, try ","on,"]}
-{"op":"block","page":4,"depth":1,"type":"paragraph","x":443.625,"y":286,"width":142.375,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["and take"]}
+{"op":"block","page":4,"depth":1,"type":"paragraph","x":490,"y":286,"width":96,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["and take"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":490,"y":314,"width":96,"height":90,"spaceBefore":0,"spaceAfter":4,"lines":["practice ","writing ","with ","separable ","verbs"]}
-{"op":"block","page":4,"depth":1,"type":"paragraph","x":443.625,"y":408,"width":142.375,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":4,"depth":1,"type":"paragraph","x":490,"y":408,"width":96,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":620,"y":4,"width":96,"height":72,"spaceBefore":0,"spaceAfter":4,"lines":["formative ","and ","summative ","assessments"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":620,"y":80,"width":96,"height":216,"spaceBefore":0,"spaceAfter":4,"lines":["students ","demonstrate ","oral ","proficiency ","using ","separable ","and ","irregular ","verbs when ","talking ","about ","clothing"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":620,"y":300,"width":96,"height":216,"spaceBefore":0,"spaceAfter":4,"lines":["students ","can ","understand ","spoken and ","written ","passages ","incorporatin","g all ","elements of ","this unit ","regarding ","clothing"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":620,"y":520,"width":96,"height":198,"spaceBefore":0,"spaceAfter":4,"lines":["quiz ","requiring ","written ","sentences ","with ","clothing ","vocabulary, ","irregular ","and ","separable ","verbs"]}
-{"op":"block","page":4,"depth":1,"type":"paragraph","x":598,"y":722,"width":118,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":4,"depth":1,"type":"paragraph","x":620,"y":722,"width":96,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":824.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":4,"depth":0,"type":"tableRow","x":72,"y":851.6,"width":650,"height":72,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":78,"y":4,"width":113.938,"height":36,"spaceBefore":0,"spaceAfter":10,"lines":["Type Concept ","#5 here"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":203.938,"y":4,"width":73.313,"height":54,"spaceBefore":0,"spaceAfter":10,"lines":["Enter ","standard(","s) here"]}
-{"op":"block","page":4,"depth":1,"type":"paragraph","x":335.625,"y":4,"width":96,"height":18,"spaceBefore":0,"spaceAfter":4,"lines":["Enter here"]}
+{"op":"block","page":4,"depth":1,"type":"paragraph","x":313.25,"y":4,"width":118.375,"height":18,"spaceBefore":0,"spaceAfter":4,"lines":["Enter here"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":443.625,"y":4,"width":142.375,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["Enter here"]}
 {"op":"block","page":4,"depth":1,"type":"paragraph","x":598,"y":4,"width":118,"height":18,"spaceBefore":0,"spaceAfter":10,"lines":["Enter here"]}
 {"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":923.6,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}

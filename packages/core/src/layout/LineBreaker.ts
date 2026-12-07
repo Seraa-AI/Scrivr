@@ -855,15 +855,16 @@ type Token = TextToken | ObjectToken | BreakToken;
 const noIndent = (): number => 0;
 
 /**
- * Moves a first line's first segment in by its indent, which may depend on
- * where a float starts the line. An indent wider than the line still moves
- * the text: a marker that runs past the line keeps its text after it,
- * overflowing, rather than drawn over it at the line's start.
+ * Moves a first line's first segment in by its indent, or out by a hanging
+ * one, which may depend on where a float starts the line. An indent wider
+ * than the line still moves the text: a marker that runs past the line
+ * keeps its text after it, overflowing, rather than drawn over it at the
+ * line's start.
  */
 export function indentFirstSegment(segments: AvailableSegment[], indentAt: (lineStart: number) => number): AvailableSegment[] {
   return segments.map((segment, index) => {
     const indent = index === 0 ? indentAt(segment.x) : 0;
-    return indent > 0 ? { x: segment.x + indent, width: Math.max(1, segment.width - indent), indentFrom: segment.x } : segment;
+    return indent !== 0 ? { x: segment.x + indent, width: Math.max(1, segment.width - indent), indentFrom: segment.x } : segment;
   });
 }
 

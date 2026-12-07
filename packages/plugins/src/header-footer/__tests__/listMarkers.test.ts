@@ -16,6 +16,7 @@ import {
 } from "@scrivr/core";
 import { drawPageChrome } from "../drawPageChrome";
 import { HeaderFooter } from "../HeaderFooter";
+import { HeaderFooterSurfaceCache } from "../surfaces";
 import { resolveChrome, isResolvedHeaderFooter } from "../resolveChrome";
 import type { HeaderFooterPolicy } from "../types";
 
@@ -102,3 +103,83 @@ describe("a list in a header", () => {
     expect(drawn.filter((call) => call.startsWith("arc:"))).toHaveLength(1);
   });
 });
+
+describe("a numbered list in a header, past its text", () => {
+  /** Where the header's numbered paragraph starts its first line, from the content edge, in a body whose default tab stop is `tabStop`. */
+  function textStart(tabStop: number | null): number {
+    const header: HeaderFooterPolicy = {
+      enabled: true, differentFirstPage: false, differentOddEven: false,
+      defaultHeader: { content: { type: "doc", content: [{ type: "orderedList", content: [
+        { type: "listItem", attrs: { ownIndent: { left: 96, hanging: 0 } }, content: [{ type: "paragraph", content: [{ type: "text", text: "Clause" }] }] },
+      ] }] } },
+    };
+    const { doc: body } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
+    const doc = body.type.create({ ...body.attrs, defaultTabStop: tabStop }, body.content);
+    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration, 0);
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
+    const block = contribution.payload.slots.defaultHeader?.layout.pages[0]?.blocks[0];
+    if (!block) throw new Error("no header block");
+    return block.x + (block.lines[0]?.spans[0]?.x ?? 0) - pageConfig.margins.left;
+  }
+
+  it("goes on to the document's default tab stop, as the body's does", () => {
+    expect(textStart(null)).toBe(144);
+    expect(textStart(100)).toBe(200);
+  });
+
+  it.each([false, true])("is painted on the document's tab stops (while edited: %s)", (edited) => {
+    const header: HeaderFooterPolicy = {
+      enabled: true, differentFirstPage: false, differentOddEven: false,
+      defaultHeader: { content: { type: "doc", content: [{ type: "orderedList", content: [
+        { type: "listItem", attrs: { ownIndent: { left: 96, hanging: 0 } }, content: [{ type: "paragraph", content: [{ type: "text", text: "Clause" }] }] },
+      ] }] } },
+    };
+    const { doc: body } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
+    const doc = body.type.create({ ...body.attrs, defaultTabStop: 100 }, body.content);
+    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration, 0);
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
+    const resolved = contribution.payload;
+    const slot = resolved.slots.defaultHeader;
+    const def = header.defaultHeader;
+    if (!slot || !def) throw new Error("no header slot");
+    const surface = edited ? new HeaderFooterSurfaceCache(doc.type.schema).getOrCreate("defaultHeader", def) : null;
+    const texts: Array<{ text: string; x: number }> = [];
+    drawPageChrome({
+      ctx: {
+        ctx: positionsContext(texts),
+        pageNumber: 1, totalPages: 1, pageConfig, payload: resolved, measurer,
+        blockRegistry: new ExtensionManager([StarterKit, HeaderFooter]).buildBlockRegistry(),
+        theme: defaultEditorTheme,
+        metrics: {
+          pageNumber: 1, contentTop: 150, contentBottom: 900, contentHeight: 750, contentWidth: 624,
+          headerTop: pageConfig.margins.top, headerHeight: slot.reservedHeight, footerTop: 900, footerHeight: 0,
+        },
+      },
+      resolved, activeSurface: surface, activePage: 1,
+    });
+    expect((texts.find((call) => call.text.startsWith("Clause"))?.x ?? NaN) - pageConfig.margins.left).toBe(200);
+  });
+});
+
+/** A stand-in 2D context recording each run of text and the x it is drawn at. */
+function positionsContext(texts: Array<{ text: string; x: number }>): CanvasRenderingContext2D {
+  const state: Record<string, unknown> = {};
+  const isContext = (value: unknown): value is CanvasRenderingContext2D => typeof value === "object" && value !== null;
+  const context: unknown = new Proxy(state, {
+    get(target, key) {
+      if (typeof key !== "string") return undefined;
+      if (key in target) return target[key];
+      if (key === "measureText") return (text: string) => ({ width: widthOf(text) });
+      return (...args: unknown[]) => {
+        if (key === "fillText" && typeof args[0] === "string" && typeof args[1] === "number") texts.push({ text: args[0], x: args[1] });
+      };
+    },
+    set(target, key, value) {
+      if (typeof key === "string") target[key] = value;
+      return true;
+    },
+  });
+  if (!isContext(context)) throw new Error("no context");
+  return context;
+}
+

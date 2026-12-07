@@ -230,12 +230,6 @@
         "count": 54
       },
       {
-        "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
-        "outcome": "unread",
-        "count": 54
-      },
-      {
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:szCs",
         "outcome": "ignored",
@@ -249,7 +243,7 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
+        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
         "outcome": "unread",
         "count": 1
       },
@@ -340,12 +334,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:proofState",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },

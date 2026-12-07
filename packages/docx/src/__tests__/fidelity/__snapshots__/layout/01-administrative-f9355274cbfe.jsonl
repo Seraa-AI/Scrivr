@@ -27,7 +27,7 @@
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":811.6,"width":607,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":[" Southern Region"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":834.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":861.6,"width":607,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":[" EMA Report"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":884.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":884.8,"width":602,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":911.6,"width":607,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":[" Public Works Re"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":934.8,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":961.6,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":["OTHER REPORTS"]}
@@ -41,7 +41,7 @@
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":174.4,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":168,"y":201.2,"width":554,"height":38.4,"spaceBefore":0,"spaceAfter":4,"lines":[" Heathcote Glen ","trees - Lot 10(2"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":168,"y":243.6,"width":554,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":[" Snow plow bids"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":266.8,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":[" "]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":168,"y":266.8,"width":554,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":[" "]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":296,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":120,"y":322.8,"width":602,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":["Public Lands & B"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":346,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
@@ -63,7 +63,7 @@
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":120,"y":766.4,"width":602,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":["York Adams Tax B"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":789.6,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":816.4,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":["UNFINISHED BUSIN"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":845.6,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":120,"y":845.6,"width":602,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":149,"y":872.4,"width":573,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":["Issue Control Sh"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":895.6,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":922.4,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":["NEW BUSINESS"]}
@@ -73,7 +73,7 @@
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":144,"y":1024.8,"width":578,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":["2023 Agreement w"]}
 {"op":"page","page":3,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":144,"y":72,"width":578,"height":19.2,"spaceBefore":0,"spaceAfter":4,"lines":["Trick or Treat O"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":95.2,"width":650,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":144,"y":95.2,"width":578,"height":16.8,"spaceBefore":0,"spaceAfter":10,"lines":["​"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":122,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":["COMMUNICATIONS"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":151.2,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":["EXECUTIVE SESSIO"]}
 {"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":180.4,"width":650,"height":19.2,"spaceBefore":0,"spaceAfter":10,"lines":["ADJOURNMENT"]}

@@ -279,12 +279,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:bookmarkStart",
         "outcome": "ignored",
         "count": 13
@@ -465,12 +459,6 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
-        "outcome": "unread",
-        "count": 23
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:styleLink",
         "outcome": "unread",
         "count": 3
@@ -479,12 +467,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -597,12 +579,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 12
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:outlineLvl",
         "outcome": "unread",
         "count": 3
@@ -712,12 +688,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:stylePaneSortMethod",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },

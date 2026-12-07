@@ -423,7 +423,7 @@ describe("ExtensionManager", () => {
       // Control case: existing extensions (Bold, Italic, etc.) don't contribute
       // doc attrs. The manager should build a schema without any attrs on the
       // doc node (or only whatever attrs the extensions happen to contribute).
-      const manager = new ExtensionManager([Document, Paragraph, Bold]);
+      const manager = new ExtensionManager([Paragraph, Bold]);
       const docAttrs = manager.schema.nodes["doc"]!.spec.attrs;
       // Either undefined or an empty object — both are acceptable "nothing contributed"
       if (docAttrs !== undefined) {
@@ -497,7 +497,7 @@ describe("ExtensionManager", () => {
       });
 
     it("returns an empty list when no extension contributes doc attrs", () => {
-      const manager = new ExtensionManager([Document, Paragraph, Bold]);
+      const manager = new ExtensionManager([Paragraph, Bold]);
       expect(manager.getDocAttrNames()).toEqual([]);
       expect(manager.getDocAttrOwners()).toEqual({});
     });
@@ -505,9 +505,10 @@ describe("ExtensionManager", () => {
     it("returns the attr name and owner when one extension contributes", () => {
       const HeaderFooter = makeDocAttrContributor("headerFooter", "headerFooter", null);
       const manager = new ExtensionManager([StarterKit, HeaderFooter]);
-      // StarterKit itself contributes `finalSection` (the Sections extension).
-      expect(manager.getDocAttrNames().sort()).toEqual(["finalSection", "headerFooter"]);
+      // StarterKit itself contributes `finalSection` (Sections) and `defaultTabStop` (Document).
+      expect(manager.getDocAttrNames().sort()).toEqual(["defaultTabStop", "finalSection", "headerFooter"]);
       expect(manager.getDocAttrOwners()).toEqual({
+        defaultTabStop: "document",
         finalSection: "sections",
         headerFooter: "headerFooter",
       });
@@ -520,9 +521,10 @@ describe("ExtensionManager", () => {
       const manager = new ExtensionManager([StarterKit, HeaderFooter, Footnotes, TrackChanges]);
 
       expect(manager.getDocAttrNames().sort()).toEqual(
-        ["finalSection", "footnotes", "headerFooter", "trackChanges"].sort(),
+        ["defaultTabStop", "finalSection", "footnotes", "headerFooter", "trackChanges"].sort(),
       );
       expect(manager.getDocAttrOwners()).toEqual({
+        defaultTabStop: "document",
         finalSection: "sections",
         headerFooter: "headerFooter",
         footnotes: "footnotes",
@@ -536,6 +538,7 @@ describe("ExtensionManager", () => {
       const Headered = makeDocAttrContributor("myHeaderPlugin", "headerFooter", null);
       const manager = new ExtensionManager([StarterKit, Headered]);
       expect(manager.getDocAttrOwners()).toEqual({
+        defaultTabStop: "document",
         finalSection: "sections",
         headerFooter: "myHeaderPlugin",
       });
@@ -567,12 +570,12 @@ describe("ExtensionManager", () => {
     it("ServerEditor.getDocAttrNames() returns names declared by extensions", () => {
       const HeaderFooter = makeDocAttrContributor("headerFooter", "headerFooter", null);
       const editor = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
-      expect(editor.getDocAttrNames().sort()).toEqual(["finalSection", "headerFooter"]);
+      expect(editor.getDocAttrNames().sort()).toEqual(["defaultTabStop", "finalSection", "headerFooter"]);
     });
 
     it("ServerEditor.getDocAttrNames() is empty when no extension contributes", () => {
       const editor = new ServerEditor({
-        extensions: [StarterKit.configure({ sections: false })],
+        extensions: [StarterKit.configure({ sections: false, document: false })],
       });
       expect(editor.getDocAttrNames()).toEqual([]);
     });

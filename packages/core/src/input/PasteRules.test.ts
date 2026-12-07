@@ -114,9 +114,9 @@ describe("pasted formatting", () => {
     ]);
   });
 
-  it("maps logical alignment keywords; margins are the source page's and are cleaned away", () => {
-    const doc = paste(`<p style="margin-left:3em;text-align:end">a</p>`);
-    expect(doc.child(0).attrs).toMatchObject({ indent: 0, align: "right" });
+  it("maps logical alignment keywords; a paragraph's side margins are its indent", () => {
+    const doc = paste(`<p style="margin-left:3em;margin-right:12px;text-align:end">a</p>`);
+    expect(doc.child(0).attrs).toMatchObject({ indentLeft: 48, indentRight: 12, align: "right" });
   });
 
   it("keeps a fractional pixel font size", () => {

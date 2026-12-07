@@ -330,9 +330,15 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:color",
         "outcome": "unread",
-        "count": 117
+        "count": 8
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:u",
+        "outcome": "unread",
+        "count": 7
       },
       {
         "part": "word/styles.xml",
@@ -348,7 +354,7 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
+        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
         "outcome": "unread",
         "count": 1
       },
@@ -432,12 +438,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
         "outcome": "unread",
         "count": 1
@@ -463,12 +463,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:zoom",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },

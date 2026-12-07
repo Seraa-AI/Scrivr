@@ -6,7 +6,8 @@
  */
 import type { Node } from "prosemirror-model";
 import { coerceSectionSettings, isSectionBreak, type SectionBreakType } from "../model/sections";
-import { layoutBlock, ownFirstLineIndent, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
+import { textblockIndent } from "../model/textblockIndent";
+import { layoutBlock, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
 import { breakOf, nodeLayout, type UnitItem, type WrapperLayout, type WrapScope } from "./BlockRegistry";
 import { getBlockStyle, type BlockStyle, type FontConfig } from "./FontConfig";
 import type { LayoutLine, LineSpaceProvider } from "./LineBreaker";
@@ -46,14 +47,6 @@ export interface LayoutItem {
   /** True for the last unit of its composite. */
   lastUnit?: true;
 }
-
-/** Width of one step of a block's own `indent` attr. */
-const BLOCK_INDENT_STEP = 24;
-
-const blockIndentOf = (node: Node): number => {
-  const indent = node.attrs["indent"];
-  return typeof indent === "number" && Number.isFinite(indent) && indent > 0 ? indent * BLOCK_INDENT_STEP : 0;
-};
 
 /** A wrapper the walk is inside: its layout, what it handed down, and how many blocks it has placed. */
 interface WrapFrame {
@@ -149,7 +142,7 @@ export function collectChildItems(parent: Node, base: number, documentScope: Wra
     }
 
     const placed = placeInWrappers(node);
-    items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + blockIndentOf(node) });
+    items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + textblockIndent(node).left });
   };
 
   walk(parent, base, documentScope);
@@ -181,8 +174,9 @@ export interface MarkerPlacement {
   marker: BlockMarker;
   indentLeft: number;
   /**
-   * How far the marker's left edge sits before the text: its own hanging, or
-   * less where the content box leaves less, so the marker never leaves it.
+   * How far the marker's left edge sits before the text: its own hanging,
+   * which may reach into the margin as in Word, or less where a box too narrow
+   * for the indent squeezed it, so the marker squeezes with it.
    */
   hanging: number;
 }
@@ -208,7 +202,7 @@ function markerStartOf(placement: MarkerPlacement, lineStart: number): number {
 
 /** An item placed in a content box: where its text goes, its marker, and the style it is spaced by. */
 export interface ResolvedItem {
-  /** The item's indent, bounded so an inch of the box is left for its text. */
+  /** The item's left indent, bounded so an inch of the box is left for its text, as is its right indent. */
   indentLeft: number;
   /** Absolute x of the item's text. */
   x: number;
@@ -219,19 +213,22 @@ export interface ResolvedItem {
 
 /**
  * Resolves an item against the content box it is laid out in — the page body
- * or a composite's region — so both lay a wrapped block out by the same rules: the
- * indent fits the box, the marker stays inside it, and the block takes the
- * style its wrapper names (`styleKey`) rather than its own.
+ * or a composite's region — so both lay a wrapped block out by the same rules.
+ * The indents leave an inch of the box for text. The marker hangs as far as it
+ * asks, into the margin as in Word, unless the box squeezed the indent. The
+ * block takes the style its wrapper names (`styleKey`) rather than its own.
  */
 export function resolveItem(item: LayoutItem, box: { x: number; width: number }, fontConfig: FontConfig): ResolvedItem {
   const indentLeft = Math.min(item.indentLeft, Math.max(0, box.width - MIN_TEXT_WIDTH));
+  const squeezed = indentLeft < item.indentLeft;
+  const indentRight = Math.min(textblockIndent(item.node).right, Math.max(0, box.width - indentLeft - MIN_TEXT_WIDTH));
   const level = item.node.attrs["level"];
   const style = getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined);
   return {
     indentLeft,
     x: box.x + indentLeft,
-    width: box.width - indentLeft,
-    ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: Math.min(item.marker.hanging, indentLeft) } } : {}),
+    width: box.width - indentLeft - indentRight,
+    ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: squeezed ? Math.min(item.marker.hanging, indentLeft) : item.marker.hanging } } : {}),
     style,
   };
 }
@@ -263,20 +260,22 @@ export function itemSpacing(
 
 /**
  * How far a marker pushes the block's first line of text: not at all unless
- * the marker reaches the text, and then to where the marker ends, as Word
- * does. A float that moves the line `lineStart` in moves the marker with it.
+ * the marker reaches the text, and then to the next of its tab stops past
+ * where it ends, as Word does, or to where it ends when it has none. A float
+ * that moves the line `lineStart` in moves the marker with it.
  */
 function markerFirstLineOffset(
   placement: MarkerPlacement,
   lines: readonly LayoutLine[],
   measurer: TextMeasurerLike,
-  ownIndent: number,
   lineStart: number,
 ): number {
   const face = markerFaceOf(lines);
-  const textStart = placement.indentLeft + lineStart + ownIndent;
+  const textStart = placement.indentLeft + lineStart;
   const markerEnd = markerStartOf(placement, lineStart) + placement.marker.width(face, measurer);
-  return Math.max(0, markerEnd - textStart);
+  if (markerEnd <= textStart) return 0;
+  const { tabStop } = placement.marker;
+  return (tabStop ? (Math.floor(markerEnd / tabStop) + 1) * tabStop : markerEnd) - textStart;
 }
 
 /**
@@ -295,7 +294,7 @@ export function measureWithMarker(
   if (!placement) return { block: layoutBlock(node, options) };
   const first = layoutBlock(node, { ...options, marker: {} });
   const offsetAt = (lineStart: number) =>
-    markerFirstLineOffset(placement, first.lines, options.measurer, ownFirstLineIndent(node), lineStart);
+    markerFirstLineOffset(placement, first.lines, options.measurer, lineStart);
   const offset = offsetAt(0);
   const markerLine: MarkerLine = { offsetAt, ...(offset > 0 ? { offset } : {}) };
   // A float beside the block can move its first line, and the push with it.

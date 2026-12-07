@@ -1,6 +1,7 @@
 import { Node } from "prosemirror-model";
 import type { LaidMarker } from "./markers";
 import { parseFontSizePx } from "../fonts/activeFontSize";
+import { textblockIndent } from "../model/textblockIndent";
 import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolver";
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
@@ -182,12 +183,6 @@ export interface LayoutBlock {
   unitData?: unknown;
   /** True for the last unit of its composite: a table's last row. */
   lastUnit?: true;
-}
-
-/** The first-line indent a node asks for itself, through its `textIndent` attr. */
-export function ownFirstLineIndent(node: Node): number {
-  const indent = node.attrs["textIndent"];
-  return typeof indent === "number" && Number.isFinite(indent) && indent > 0 ? indent : 0;
 }
 
 export function isHiddenAnchorLine(line: LayoutLine): boolean {
@@ -529,13 +524,15 @@ export function layoutBlock(
   // ── 3. Break into lines ───────────────────────────────────────────────────
   const breaker = new LineBreaker(measurer);
 
-  // First-line indent: reduce first line's width so text wraps earlier.
-  const ownIndent = ownFirstLineIndent(node);
+  // First-line indent: narrows the first line, or widens it for a hang. A
+  // marker's block starts its first line where the marker leaves it: its own
+  // first-line indent placed the marker.
+  const ownFirstLine = marker ? 0 : textblockIndent(node).firstLine;
   const markerOffset = marker?.offset ?? 0;
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>
-    ownIndent + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
-  const indentsFirstLine = ownIndent + markerOffset > 0 || markerOffsetAt !== undefined;
+    ownFirstLine + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
+  const indentsFirstLine = ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined;
 
   // Wrap the line-space provider to apply the indent on the first line.
   let firstLineConsumed = false;

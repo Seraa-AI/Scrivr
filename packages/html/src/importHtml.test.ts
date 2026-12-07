@@ -41,7 +41,7 @@ describe("importHtml — on the server", () => {
     expect(heading.attrs).toMatchObject({ level: 2, align: "center" });
     expect(paragraph.attrs).toMatchObject({
       align: "right",
-      indent: 2,
+      indentLeft: 48,
       textIndent: 24,
       fontFamily: "Georgia",
     });

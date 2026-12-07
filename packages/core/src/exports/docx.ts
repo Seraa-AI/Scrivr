@@ -12,7 +12,7 @@
 
 import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { IBaseEditor } from "../extensions/types";
-import type { ListNumbering } from "../extensions/built-in/listNumbering";
+import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
 
 // ── XML ─────────────────────────────────────────────────────────────────────
@@ -163,6 +163,8 @@ export interface DocxNumberingLevel {
   left?: number;
   /** How far the number hangs before the text, in twips. Defaults to a quarter inch. */
   hanging?: number;
+  /** The font `text` is drawn in (`w:rPr/w:rFonts`): a bullet's Symbol or Wingdings. */
+  font?: string;
 }
 
 /** A binary media file (image, embedded object) registered in `word/media/`. */
@@ -415,6 +417,8 @@ export interface DocxContext {
   settings: {
     /** Emit `<w:evenAndOddHeaders/>` so even and odd pages use distinct chrome. */
     enableEvenAndOddHeaders(): void;
+    /** Emit `<w:defaultTabStop>`: how far apart the default tab stops are, in px. */
+    setDefaultTabStop(px: number): void;
   };
 
   /** Collaborative cross-plugin storage. */
@@ -668,6 +672,20 @@ export interface DocxParagraphAttrs {
   pageBreakBefore?: boolean;
   /** Its paragraph mark is hidden (`<w:pPr><w:rPr><w:vanish/>`). */
   hiddenMark?: boolean;
+  /**
+   * Its indents, as Word resolves them from `docDefaults`, its style, its
+   * numbering level and its own `<w:ind>`, each length on its own. A numbered
+   * paragraph keeps only what sits above its level: the rest is the level's,
+   * which its list carries.
+   */
+  indent?: DocxIndent;
+}
+
+/** A paragraph's indents in px: `firstLine` is from `left`, and negative hangs. Each is absent where nothing sets it. */
+export interface DocxIndent {
+  left?: number;
+  right?: number;
+  firstLine?: number;
 }
 
 /**
@@ -681,6 +699,8 @@ export interface DocxListItem {
   content: DocxBlock[];
   /** Levels deeper than its list, where Word's levels skip one. */
   levelOffset?: number;
+  /** Where its paragraph's own indent puts its text and hangs its marker, in px, in place of its level's. */
+  ownIndent?: ItemIndent;
 }
 
 /** One reconstructed `<w:tc>`. Cell content is `DocxBlock[]` (cells hold block content). */
@@ -717,7 +737,7 @@ export type DocxBlock =
       level?: number;
       /** Word's numbering format at that level (`w:numFmt`): `decimal`, `upperRoman`, `bullet`, … */
       format?: string;
-      /** An ordered list's numbering: how its numbers look, as its `w:abstractNum` defines them. */
+      /** The list's numbering, as its `w:abstractNum` defines it: how an ordered list's numbers look, and where any list puts each level. */
       numbering?: ListNumbering;
       /** The sequence its items count in: one per `w:abstractNum`. */
       sequence?: string;
@@ -812,6 +832,10 @@ export interface DocxImportContext {
     titlePg: boolean;
     /** `<w:evenAndOddHeaders/>` in settings.xml — activates even-page slots. */
     evenAndOdd: boolean;
+  };
+  settings: {
+    /** `<w:defaultTabStop>` in px, or null where the document leaves Word's own. */
+    defaultTabStop: number | null;
   };
   /**
    * Resolve a header/footer relationship id to its OPC part, parse it, and

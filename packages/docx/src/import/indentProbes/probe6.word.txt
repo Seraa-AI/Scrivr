@@ -1,0 +1,6 @@
+99.0	o B0x lorem ipsum dolor s
+157.0	o B1x lorem ipsum dolor 
+65.0	o B2x lorem ipsum dolor s
+LABEL B0x	126.0	705.3
+LABEL B1x	172.0	612.5
+LABEL B2x	92.0	519.6
