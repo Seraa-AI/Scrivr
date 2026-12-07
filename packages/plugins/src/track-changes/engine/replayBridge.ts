@@ -1,4 +1,4 @@
-import { Mapping, type Step, type Transaction } from "@scrivr/core/pm";
+import { Mapping, type Step, type StepMap, type Transaction } from "@scrivr/core/pm";
 
 /**
  * Entering an iteration the bridge maps `docs[i+1]` into the replayed document;
@@ -22,4 +22,56 @@ export function advanceBridge(
     }
   }
   return bridge;
+}
+
+type Range = { from: number; to: number; newFrom: number; newTo: number };
+
+/** The ranges a map replaces, each with where it lands. */
+function rangesOf(map: StepMap): Range[] {
+  const ranges: Range[] = [];
+  map.forEach((from, to, newFrom, newTo) => ranges.push({ from, to, newFrom, newTo }));
+  return ranges;
+}
+
+/**
+ * Does map `writeBack` put back exactly what map `undo` took away, at the same
+ * place? Only then are the two mirrors. A mirror carries a position inside what
+ * the undo took away across to the write-back, so the write-back must start
+ * where that was and insert as much of it; what the undo put back in its place,
+ * such as text the key replaced, doesn't enter into it. `diffChangeSteps` can
+ * trim or reopen a write-back after it was paired, and pairing a map with an
+ * undo of another size moves positions near it: history would then group a
+ * paste with the key typed after it, and undo both at once.
+ */
+export function mirrorsUndo(mapping: Mapping, writeBack: number, undo: number): boolean {
+  const written = rangesOf(mapping.maps[writeBack]!);
+  const undone = rangesOf(mapping.maps[undo]!);
+  if (written.length !== 1 || undone.length !== 1) return false;
+  const [w, u] = [written[0]!, undone[0]!];
+  const at = mapping.slice(undo + 1, writeBack).map(u.newFrom, -1);
+  const insertsOnly = w.to === w.from;
+  return w.from === at && insertsOnly && w.newTo - w.newFrom === u.to - u.from;
+}
+
+/**
+ * `Mapping.setMirror`, which `appendMap(map, mirrors)` calls. prosemirror-transform
+ * leaves it out of its typings, and nothing public adds a mirror to a map a step
+ * already wrote.
+ */
+type MirrorableMapping = Mapping & { setMirror(n: number, m: number): void };
+
+const canSetMirror = (mapping: Mapping): mapping is MirrorableMapping =>
+  "setMirror" in mapping && typeof mapping.setMirror === "function";
+
+/**
+ * Declares each write-back the mirror of the undo it follows, on the
+ * transaction's own mapping. Mapped through the undo alone, typed text comes out
+ * empty; with its mirror it comes out where it was written back. History maps
+ * the range it groups keys by through this mapping, so without mirrors each
+ * tracked key starts a new undo step.
+ */
+export function mirrorWriteBacks(tr: Transaction, restamps: ReadonlyMap<number, number>) {
+  const mapping = tr.mapping;
+  if (!canSetMirror(mapping)) return;
+  for (const [writeBack, undo] of restamps) mapping.setMirror(writeBack, undo);
 }
