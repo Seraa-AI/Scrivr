@@ -73,6 +73,7 @@ export { buildDocxPackage } from "./export/defaults";
 // ── Import side ─────────────────────────────────────────────────────────────
 
 export { importDocx } from "./import/import";
+export { readDocumentId } from "./import/documentId";
 export type { DocxImportResult, DocxImportOptions } from "./import/import";
 
 export { DocxImport } from "./import/DocxImport";
