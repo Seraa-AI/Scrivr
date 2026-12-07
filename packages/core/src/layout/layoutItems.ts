@@ -9,7 +9,7 @@ import { coerceSectionSettings, isSectionBreak, type SectionBreakType } from "..
 import { textblockIndent } from "../model/textblockIndent";
 import { layoutBlock, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
 import { breakOf, nodeLayout, type UnitItem, type WrapperLayout, type WrapScope } from "./BlockRegistry";
-import { getBlockStyle, type BlockStyle, type FontConfig } from "./FontConfig";
+import { getBlockStyle, withOwnSpacing, type BlockStyle, type FontConfig } from "./FontConfig";
 import type { LayoutLine, LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { markerFaceOf, type BlockMarker, type LaidMarker, type MarkerFace } from "./markers";
@@ -223,7 +223,7 @@ export function resolveItem(item: LayoutItem, box: { x: number; width: number },
   const squeezed = indentLeft < item.indentLeft;
   const indentRight = Math.min(textblockIndent(item.node).right, Math.max(0, box.width - indentLeft - MIN_TEXT_WIDTH));
   const level = item.node.attrs["level"];
-  const style = getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined);
+  const style = withOwnSpacing(getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined), item.node);
   return {
     indentLeft,
     x: box.x + indentLeft,

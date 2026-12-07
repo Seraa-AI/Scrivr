@@ -46,12 +46,16 @@ import {
 import { fitLinesInCapacity } from "./splitLines";
 import {
   assignGlobalY,
-  collapseMargins,
+  KEEPS_SPACE_BEFORE,
+  gapAbove,
   lineFitsAt,
   flowCursorAfter,
   pageLocalYForGlobalY,
+  spaceAboveAfter,
+  spaceAboveAfterFlowAt,
   targetPageNumber,
   type FlowCursor,
+  type SpaceAbove,
 } from "./FlowPlacement";
 export { collapseMargins } from "./FlowPlacement";
 import { resolveAnchoredObjects } from "./AnchoredObjectSolver";
@@ -238,8 +242,8 @@ export interface LayoutResumption {
   flowCursor?: FlowCursor;
   /** Y cursor position on currentPage. */
   currentY: number;
-  /** spaceAfter of the last placed block, for margin collapsing. */
-  prevSpaceAfter: number;
+  /** What the next block's space before collapses against. */
+  above?: SpaceAbove;
   /** The floats placed so far, those in composite regions aside. */
   floats: readonly AnchoredObjectPlacement[];
   /** Version of the pages so far. */
@@ -345,6 +349,8 @@ export interface FlowBlock {
   inputHash: number;
   /** Set on a boundary that moves the flow: the page the next block starts on. */
   pageStart?: PageStart;
+  /** The boundary is a section's, past which a block keeps only the space the block before did not take. */
+  startsSection?: true;
   /** True when the block measurement was a cache hit. */
   wasCacheHit: boolean;
   partKind?: "block" | "fragment";
@@ -649,21 +655,21 @@ interface FlowStart {
   /** Pages finished before it. */
   pages: LayoutPage[];
   page: LayoutPage;
-  /** The paginated cursor `paginateFlow` goes on from; at a page top `prevSpaceAfter` is 0. */
+  /** The paginated cursor `paginateFlow` goes on from. */
   y: number;
-  prevSpaceAfter: number;
+  above: SpaceAbove | undefined;
   /** The flow cursor. */
   flowCursor: FlowCursor;
 }
 
-function startOfPage(pageNumber: number, itemIndex: number, pages: LayoutPage[], geometry: PageGeometry): FlowStart {
+function startOfPage(pageNumber: number, itemIndex: number, pages: LayoutPage[], geometry: PageGeometry, above: SpaceAbove | undefined): FlowStart {
   return {
     itemIndex,
     pages,
     page: newPage(pageNumber),
     y: geometry.metricsFor(pageNumber).contentTop,
-    prevSpaceAfter: 0,
-    flowCursor: { y: geometry.startOf(pageNumber), page: pageNumber },
+    above,
+    flowCursor: { y: geometry.startOf(pageNumber), page: pageNumber, ...(above ? { above } : {}) },
   };
 }
 
@@ -674,7 +680,7 @@ function afterSnapshot(snapshot: LayoutResumption, flowCursor: FlowCursor): Flow
     pages: [...snapshot.completedPages],
     page: { ...snapshot.currentPage, blocks: [...snapshot.currentPage.blocks] },
     y: snapshot.currentY,
-    prevSpaceAfter: snapshot.prevSpaceAfter,
+    above: snapshot.above,
     flowCursor,
   };
 }
@@ -690,9 +696,23 @@ function lastPageStartingABlock(snapshot: LayoutResumption, geometry: PageGeomet
     if (!first || first.isContinuation) continue;
     const itemIndex = snapshot.items.findIndex((item) => item.nodePos === first.nodePos);
     if (itemIndex < 0) continue;
-    return startOfPage(page.pageNumber, itemIndex, snapshot.completedPages.slice(0, page.pageNumber - 1), geometry);
+    const pagesBefore = snapshot.completedPages.slice(0, page.pageNumber - 1);
+    return startOfPage(page.pageNumber, itemIndex, pagesBefore, geometry, spaceAboveFirstOnPage(snapshot.items, itemIndex, pagesBefore));
   }
-  return startOfPage(1, 0, [], geometry);
+  return startOfPage(1, 0, [], geometry, KEEPS_SPACE_BEFORE);
+}
+
+/**
+ * What a page's first block, laid again from, collapses its space before
+ * against: the document's start or a break just before it, or nothing where
+ * an overflow put it there.
+ */
+function spaceAboveFirstOnPage(items: readonly LayoutItem[], itemIndex: number, pagesBefore: readonly LayoutPage[]): SpaceAbove | undefined {
+  if (itemIndex === 0) return KEEPS_SPACE_BEFORE;
+  const boundary = items[itemIndex - 1]?.boundary;
+  if (!boundary || pageStartPast(boundary) === null) return undefined;
+  if (boundary.kind !== "section") return KEEPS_SPACE_BEFORE;
+  return { kind: "pageTop", taken: pagesBefore.at(-1)?.blocks.at(-1)?.spaceAfter ?? 0 };
 }
 
 const wrapsText = (float: AnchoredObjectPlacement): boolean => float.wrapMode === "square" || float.wrapMode === "top-bottom";
@@ -770,7 +790,7 @@ export function runFlowPipeline(
   // A chunk appends to what is laid out, unless a float crosses its cutoff: then
   // it lays out again from an earlier page. Without pages every restart would be
   // from the start of the document.
-  let start = resumed ?? startOfPage(1, 0, [], geometry);
+  let start = resumed ?? startOfPage(1, 0, [], geometry, KEEPS_SPACE_BEFORE);
   let laid = layFrom(start);
   let restarted = false;
   if (resumed && snapshot && !pageConfig.pageless && floatCrossesCutoff(snapshot, resumed.flowCursor.y, laid.anchoredFlow.placements)) {
@@ -811,7 +831,7 @@ export function runFlowPipeline(
       tail: canReuseTail ? findReusableTail(items, previousLayout) : undefined,
       measureCache,
       pageless: pageConfig.pageless,
-      init: { pages: start.pages, page: start.page, y: start.y, prevSpaceAfter: start.prevSpaceAfter },
+      init: { pages: start.pages, page: start.page, y: start.y, above: start.above },
     },
   );
 
@@ -827,7 +847,8 @@ export function runFlowPipeline(
     const lastFlow = anchoredFlow.flows.at(-1);
     const flowCursor = lastFlow
       // `globalY` is optional on the type; assignGlobalY above always sets it.
-      ? flowCursorAfter(lastFlow, lastFlow.globalY ?? start.flowCursor.y, pageConfig, geometry)
+      ? flowCursorAfter(lastFlow, lastFlow.globalY ?? start.flowCursor.y, pageConfig, geometry,
+        spaceAboveAfterFlowAt(anchoredFlow.flows, anchoredFlow.flows.length - 2, pageConfig.pageless))
       : snapshot?.flowCursor;
     const resumption: LayoutResumption = {
       items,
@@ -837,7 +858,7 @@ export function runFlowPipeline(
       completedPages: pr.pages,
       currentPage: { ...pr.currentPage, blocks: [...pr.currentPage.blocks] },
       currentY: pr.y,
-      prevSpaceAfter: pr.prevSpaceAfter,
+      ...(pr.above ? { above: pr.above } : {}),
       floats: mergedPlacements,
       version: chunkVersion,
     };
@@ -956,7 +977,7 @@ export interface PaginateFlowOptions {
     pages: LayoutPage[];
     page: LayoutPage;
     y: number;
-    prevSpaceAfter: number;
+    above: SpaceAbove | undefined;
   };
 }
 
@@ -969,7 +990,7 @@ export interface PaginateFlowResult {
   /** Y cursor at the end: the bottom of the last block placed or copied. */
   y: number;
   /** Spacing state at end — only valid when earlyTerminated === false. */
-  prevSpaceAfter: number;
+  above: SpaceAbove | undefined;
   /** True when the rest of the pages were copied from the previous layout's tail. */
   earlyTerminated: boolean;
   /**
@@ -999,7 +1020,7 @@ export function paginateFlow(
   const pages = init.pages;
   let currentPage = init.page;
   let y = init.y;
-  let prevSpaceAfter = init.prevSpaceAfter;
+  let above = init.above;
 
   // Metrics aligned with [...pages, currentPage]. When early-term pushes
   // currentPage into pages, this invariant still holds because the trailing
@@ -1033,7 +1054,7 @@ export function paginateFlow(
         metrics.push(metricsFor(currentPage.pageNumber));
       }
       y = metricsFor(currentPage.pageNumber).contentTop;
-      prevSpaceAfter = 0;
+      above = spaceAboveAfter(flow, above, pageless);
       continue;
     }
 
@@ -1050,15 +1071,13 @@ export function paginateFlow(
         currentPage = newPage(pages.length + 1);
         y = metricsFor(currentPage.pageNumber).contentTop;
         metrics.push(metricsFor(currentPage.pageNumber));
-        prevSpaceAfter = 0;
+        above = undefined;
       }
     }
 
     // ── Margin collapsing ────────────────────────────────────────────────────
     const isFirstOnPage = currentPage.blocks.length === 0;
-    const gap = isFirstOnPage
-      ? 0
-      : collapseMargins(prevSpaceAfter, flow.spaceBefore);
+    const gap = isFirstOnPage && above?.kind !== "pageTop" ? 0 : gapAbove(above, flow);
 
     const naturalY = y + gap;
     const pageLocalGlobalY =
@@ -1130,7 +1149,7 @@ export function paginateFlow(
       }
       currentPage.blocks.push(block);
       y = targetY + block.height;
-      prevSpaceAfter = flow.spaceAfter;
+      above = spaceAboveAfter(flow, above, pageless);
     } else if (isAtomicBlock) {
       // ── Leaf or composite: move the whole block to the next page ───────────
       if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
@@ -1143,14 +1162,14 @@ export function paginateFlow(
       const newPageContentTop = metricsFor(currentPage.pageNumber).contentTop;
       metrics.push(metricsFor(currentPage.pageNumber));
       y = newPageContentTop;
-      prevSpaceAfter = 0;
+      above = undefined;
 
       const reflow = buildBlock(blockX, newPageContentTop);
       Object.assign(reflow, markerFields(flow));
 
       currentPage.blocks.push(reflow);
       y = newPageContentTop + reflow.height;
-      prevSpaceAfter = flow.spaceAfter;
+      above = spaceAboveAfter(flow, above, pageless);
     } else {
       // ── Text block: split lines across page boundaries ─────────────────────
       if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
@@ -1200,7 +1219,7 @@ export function paginateFlow(
             pages.push(currentPage);
             currentPage = newPage(pages.length + 1);
             metrics.push(metricsFor(currentPage.pageNumber));
-            prevSpaceAfter = 0;
+            above = undefined;
             currentPartStartY = metricsFor(currentPage.pageNumber).contentTop;
             continue;
           }
@@ -1254,12 +1273,12 @@ export function paginateFlow(
           pages.push(currentPage);
           currentPage = newPage(pages.length + 1);
           metrics.push(metricsFor(currentPage.pageNumber));
-          prevSpaceAfter = 0;
+          above = undefined;
           currentPartStartY = metricsFor(currentPage.pageNumber).contentTop;
           remainingLines = remainingLines.slice(linesFit);
         } else {
           y = partStartY + partHeight;
-          prevSpaceAfter = flow.spaceAfter;
+          above = spaceAboveAfter(flow, above, pageless);
           break;
         }
       }
@@ -1331,7 +1350,7 @@ export function paginateFlow(
     }
   }
 
-  return { pages, currentPage, y, prevSpaceAfter, earlyTerminated, metrics };
+  return { pages, currentPage, y, above, earlyTerminated, metrics };
 }
 
 /**
@@ -1420,6 +1439,7 @@ export function buildBlockFlow(
         hasAnchoredObject: false,
         inputHash: 0,
         pageStart,
+        ...(item.boundary.kind === "section" ? { startsSection: true } : {}),
         wasCacheHit: false,
       });
       continue;

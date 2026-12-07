@@ -1,5 +1,6 @@
 import type { Node } from "prosemirror-model";
 import { substituteFamily } from "./StyleResolver";
+import { paragraphSpacing } from "../model/paragraphSpacing";
 
 /**
  * FontConfig — maps block node types to their base font and spacing.
@@ -80,7 +81,14 @@ export function getBlockStyle(
 export function blockStyleOf(node: Node, config: FontConfig): BlockStyle {
   const raw = node.attrs["level"];
   const level = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
-  return getBlockStyle(config, node.type.name, typeof level === "number" && Number.isFinite(level) ? level : undefined);
+  return withOwnSpacing(getBlockStyle(config, node.type.name, typeof level === "number" && Number.isFinite(level) ? level : undefined), node);
+}
+
+/** A style with the space the block sets itself above and below in place of the style's. */
+export function withOwnSpacing(style: BlockStyle, node: Node): BlockStyle {
+  const { before, after } = paragraphSpacing(node);
+  if (before === null && after === null) return style;
+  return { ...style, spaceBefore: before ?? style.spaceBefore, spaceAfter: after ?? style.spaceAfter };
 }
 
 /**

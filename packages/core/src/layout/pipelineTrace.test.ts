@@ -283,7 +283,7 @@ function pressurePagination(blocks: number): {
     pages: [],
     page: { pageNumber: 1, blocks: [] },
     y: geometry.metricsFor(1).contentTop,
-    prevSpaceAfter: 0,
+    above: undefined,
   });
 
   const result = paginateFlow(

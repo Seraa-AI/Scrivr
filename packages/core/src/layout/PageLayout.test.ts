@@ -2643,7 +2643,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, prevSpaceAfter: 0 } },
+      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: undefined } },
     );
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(1);
@@ -2662,7 +2662,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, prevSpaceAfter: 0 } },
+      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: undefined } },
     );
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(2);
@@ -2679,7 +2679,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, prevSpaceAfter: 0 } },
+      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: undefined } },
     );
     expect(pr.earlyTerminated).toBe(false);
   });
@@ -2707,7 +2707,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, prevSpaceAfter: 0 } },
+      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: undefined } },
     );
     expect(pr.earlyTerminated).toBe(false);
     expect(pr.pages.length).toBeGreaterThanOrEqual(1);

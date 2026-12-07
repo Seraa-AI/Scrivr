@@ -18,7 +18,7 @@ import {
   type AnchorRef,
 } from "./AnchoredObjects";
 import type { PageGeometry } from "./PageMetrics";
-import { advanceFlowGlobalY, flowCursorAfter, gapAfter, landingAfter, pageLocalYForGlobalY } from "./FlowPlacement";
+import { advanceFlowGlobalY, flowCursorAfter, gapAbove, landingAfter, pageLocalYForGlobalY, spaceAboveAfterFlowAt } from "./FlowPlacement";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
 
 /** Where flow `index` starts when only its predecessor decides. */
@@ -32,8 +32,8 @@ function naturalStartOf(
   const prev = flows[index - 1];
   if (!flow) return 0;
   if (!prev) return flow.originalGlobalY ?? flow.globalY ?? 0;
-  const cursor = flowCursorAfter(prev, prev.globalY ?? 0, pageConfig, geometry);
-  return landingAfter(flow, cursor, gapAfter(cursor, flow.spaceBefore), pageConfig, geometry);
+  const cursor = flowCursorAfter(prev, prev.globalY ?? 0, pageConfig, geometry, spaceAboveAfterFlowAt(flows, index - 2, pageConfig.pageless));
+  return landingAfter(flow, cursor, gapAbove(cursor.above, flow), pageConfig, geometry);
 }
 
 /** Where flow `index` must start, given where it would start on its own. */

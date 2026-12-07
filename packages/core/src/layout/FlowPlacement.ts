@@ -6,6 +6,7 @@ import type { PageGeometry } from "./PageMetrics";
 import { fitLinesInCapacity } from "./splitLines";
 import type { FlowBlock, PageConfig } from "./PageLayout";
 import type { PageStart } from "./layoutItems";
+import { paragraphSpacing } from "../model/paragraphSpacing";
 
 export function targetPageNumber(
   currentPage: number,
@@ -93,11 +94,57 @@ export function advanceFlowGlobalY(
   return { startGlobalY: naturalStart, endGlobalY: cursor };
 }
 
+/**
+ * What the next block's space before collapses against: the block above it,
+ * or a page top that keeps a space the block sets itself — the document's
+ * start, or past a page or section break, less what the block before a
+ * section break already took.
+ * Absent at a page top an overflow reached, where the space is dropped.
+ */
+export type SpaceAbove =
+  | { kind: "block"; after: number; contextual: boolean; style: string }
+  | { kind: "pageTop"; taken: number };
+
+export const KEEPS_SPACE_BEFORE: SpaceAbove = { kind: "pageTop", taken: 0 };
+
+/** What contextualSpacing compares: a heading is never the style of a paragraph. */
+const spacingStyleOf = (flow: FlowBlock): string => `${flow.node.type.name}\0${paragraphSpacing(flow.node).style ?? ""}`;
+
+/** What a flow leaves the block after it to collapse against, given what was above it. */
+export function spaceAboveAfter(flow: FlowBlock, above: SpaceAbove | undefined, pageless: boolean | undefined): SpaceAbove {
+  if (flow.pageStart && !pageless) {
+    return flow.startsSection ? { kind: "pageTop", taken: above?.kind === "block" ? above.after : 0 } : KEEPS_SPACE_BEFORE;
+  }
+  return { kind: "block", after: flow.spaceAfter, contextual: paragraphSpacing(flow.node).contextual, style: spacingStyleOf(flow) };
+}
+
+/**
+ * The gap above a block, as Word collapses it: the larger of the space after
+ * the block above and its own space before, each dropped by a block that sets
+ * contextualSpacing against one of the same style.
+ */
+export function gapAbove(above: SpaceAbove | undefined, flow: FlowBlock): number {
+  if (!above) return 0;
+  // A page top keeps only a space the block sets itself, as Word's documents
+  // do; a block style's is dropped there as it always was.
+  if (above.kind === "pageTop") return paragraphSpacing(flow.node).before === null ? 0 : Math.max(0, flow.spaceBefore - above.taken);
+  const sameStyle = above.style === spacingStyleOf(flow);
+  const after = above.contextual && sameStyle ? 0 : above.after;
+  const before = paragraphSpacing(flow.node).contextual && sameStyle ? 0 : flow.spaceBefore;
+  return collapseMargins(after, before);
+}
+
+/** What the flow at `index` leaves the one after it, walking back past the breaks that need what came before. */
+export function spaceAboveAfterFlowAt(flows: readonly FlowBlock[], index: number, pageless: boolean | undefined): SpaceAbove | undefined {
+  const flow = flows[index];
+  if (!flow) return undefined;
+  return spaceAboveAfter(flow, flow.pageStart ? spaceAboveAfterFlowAt(flows, index - 1, pageless) : undefined, pageless);
+}
+
 /** Where the flow after this one continues from. */
 export interface FlowCursor {
   y: number;
-  /** Absent at the top of a page nothing is on yet, where a leading margin is dropped. */
-  prevSpaceAfter?: number;
+  above?: SpaceAbove;
   /** The page it ended on. A `y` at a page's top does not say whether it filled the page above. */
   page: number;
 }
@@ -111,20 +158,16 @@ export function flowCursorAfter(
   startGlobalY: number,
   pageConfig: PageConfig,
   geometry: PageGeometry,
+  above: SpaceAbove | undefined,
 ): FlowCursor {
   const { endGlobalY } = advanceFlowGlobalY(flow, startGlobalY, pageConfig, geometry);
   const page = geometry.pageAt(endGlobalY);
   const filledThePageAbove = endGlobalY > startGlobalY && geometry.startOf(page) === endGlobalY;
   return {
     y: endGlobalY,
-    ...(flow.pageStart && !pageConfig.pageless ? {} : { prevSpaceAfter: flow.spaceAfter }),
+    above: spaceAboveAfter(flow, above, pageConfig.pageless),
     page: filledThePageAbove ? page - 1 : page,
   };
-}
-
-/** The gap above a block, after what the cursor leaves. */
-export function gapAfter(cursor: FlowCursor, spaceBefore: number): number {
-  return cursor.prevSpaceAfter === undefined ? 0 : collapseMargins(cursor.prevSpaceAfter, spaceBefore);
 }
 
 /** Whether a line `lineHeight` tall starting at `y` fits, within half a pixel. */
@@ -172,9 +215,9 @@ export function assignGlobalY(
   let cursor = from;
 
   return flows.map((flow) => {
-    const gap = gapAfter(cursor, flow.spaceBefore);
+    const gap = gapAbove(cursor.above, flow);
     const startGlobalY = landingAfter(flow, cursor, gap, pageConfig, geometry);
-    cursor = flowCursorAfter(flow, startGlobalY, pageConfig, geometry);
+    cursor = flowCursorAfter(flow, startGlobalY, pageConfig, geometry, cursor.above);
     return { ...flow, globalY: startGlobalY, originalGlobalY: startGlobalY };
   });
 }
