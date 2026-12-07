@@ -159,7 +159,11 @@ export const Paragraph = Extension.create({
         content: "inline*",
         attrs: {
           align: { default: "left" },
+          // Steps of 24px, from before indents were lengths; read only through textblockIndent.
           indent: { default: 0 },
+          indentLeft: { default: 0 },
+          indentRight: { default: 0 },
+          // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
           fontFamily: { default: null },
           // Word's hidden paragraph mark: an empty paragraph with one takes no space; in a list it still counts.

@@ -1,0 +1,7 @@
+T2-num0+style lorem ip | list= | left=0.0 first=0.0 right=0.0
+T3-num0 lorem ipsum do | list= | left=0.0 first=0.0 right=0.0
+T4-num0+left lorem ips | list= | left=50.0 first=0.0 right=0.0
+T5-num0+styleH+left lo | list= | left=50.0 first=0.0 right=0.0
+L2-numstyleH lorem ips | list= | left=32.200000762939 first=-10.0 right=0.0
+K2-numstyle lorem ipsu | list=1. | left=32.200000762939 first=-18.0 right=0.0
+

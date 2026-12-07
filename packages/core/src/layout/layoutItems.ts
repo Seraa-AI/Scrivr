@@ -6,6 +6,7 @@
  */
 import type { Node } from "prosemirror-model";
 import { coerceSectionSettings, isSectionBreak, type SectionBreakType } from "../model/sections";
+import { textblockIndent } from "../model/textblockIndent";
 import { layoutBlock, ownFirstLineIndent, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
 import { breakOf, nodeLayout, type UnitItem, type WrapperLayout, type WrapScope } from "./BlockRegistry";
 import { getBlockStyle, type BlockStyle, type FontConfig } from "./FontConfig";
@@ -46,14 +47,6 @@ export interface LayoutItem {
   /** True for the last unit of its composite. */
   lastUnit?: true;
 }
-
-/** Width of one step of a block's own `indent` attr. */
-const BLOCK_INDENT_STEP = 24;
-
-const blockIndentOf = (node: Node): number => {
-  const indent = node.attrs["indent"];
-  return typeof indent === "number" && Number.isFinite(indent) && indent > 0 ? indent * BLOCK_INDENT_STEP : 0;
-};
 
 /** A wrapper the walk is inside: its layout, what it handed down, and how many blocks it has placed. */
 interface WrapFrame {
@@ -149,7 +142,7 @@ export function collectChildItems(parent: Node, base: number, documentScope: Wra
     }
 
     const placed = placeInWrappers(node);
-    items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + blockIndentOf(node) });
+    items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + textblockIndent(node).left });
   };
 
   walk(parent, base, documentScope);
@@ -208,7 +201,7 @@ function markerStartOf(placement: MarkerPlacement, lineStart: number): number {
 
 /** An item placed in a content box: where its text goes, its marker, and the style it is spaced by. */
 export interface ResolvedItem {
-  /** The item's indent, bounded so an inch of the box is left for its text. */
+  /** The item's left indent, bounded so an inch of the box is left for its text, as is its right indent. */
   indentLeft: number;
   /** Absolute x of the item's text. */
   x: number;
@@ -225,12 +218,13 @@ export interface ResolvedItem {
  */
 export function resolveItem(item: LayoutItem, box: { x: number; width: number }, fontConfig: FontConfig): ResolvedItem {
   const indentLeft = Math.min(item.indentLeft, Math.max(0, box.width - MIN_TEXT_WIDTH));
+  const indentRight = Math.min(textblockIndent(item.node).right, Math.max(0, box.width - indentLeft - MIN_TEXT_WIDTH));
   const level = item.node.attrs["level"];
   const style = getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined);
   return {
     indentLeft,
     x: box.x + indentLeft,
-    width: box.width - indentLeft,
+    width: box.width - indentLeft - indentRight,
     ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: Math.min(item.marker.hanging, indentLeft) } } : {}),
     style,
   };

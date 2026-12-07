@@ -1,6 +1,7 @@
 import { Node } from "prosemirror-model";
 import type { LaidMarker } from "./markers";
 import { parseFontSizePx } from "../fonts/activeFontSize";
+import { textblockIndent } from "../model/textblockIndent";
 import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolver";
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
@@ -184,10 +185,9 @@ export interface LayoutBlock {
   lastUnit?: true;
 }
 
-/** The first-line indent a node asks for itself, through its `textIndent` attr. */
+/** The first-line indent a node asks for itself; negative hangs. */
 export function ownFirstLineIndent(node: Node): number {
-  const indent = node.attrs["textIndent"];
-  return typeof indent === "number" && Number.isFinite(indent) && indent > 0 ? indent : 0;
+  return textblockIndent(node).firstLine;
 }
 
 export function isHiddenAnchorLine(line: LayoutLine): boolean {
@@ -535,7 +535,7 @@ export function layoutBlock(
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>
     ownIndent + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
-  const indentsFirstLine = ownIndent + markerOffset > 0 || markerOffsetAt !== undefined;
+  const indentsFirstLine = ownIndent + markerOffset !== 0 || markerOffsetAt !== undefined;
 
   // Wrap the line-space provider to apply the indent on the first line.
   let firstLineConsumed = false;

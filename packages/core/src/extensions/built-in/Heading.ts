@@ -83,7 +83,11 @@ export const Heading = Extension.create<HeadingOptions>({
         attrs: {
           level: { default: 1 },
           align: { default: "left" },
+          // Steps of 24px, from before indents were lengths; read only through textblockIndent.
           indent: { default: 0 },
+          indentLeft: { default: 0 },
+          indentRight: { default: 0 },
+          // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
           fontFamily: { default: null },
           nodeId: { default: null },
