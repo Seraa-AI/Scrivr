@@ -16,7 +16,7 @@
  *      no text change" case. `diffText`'s char-offset KEEP regions are aligned
  *      to the doc's and the agent's per-character mark sets; where they differ,
  *      the mark is added or removed.
- *   3. block `attrs` (align, indent) — `setNodeMarkup`. `level` sets a
+ *   3. block `attrs` (align, indents) — `setNodeMarkup`. `level` sets a
  *      heading's level; 0 makes it a paragraph, 1–6 makes a paragraph a
  *      heading, which the engine records with the old type so a reject
  *      restores it.
@@ -55,7 +55,7 @@ export interface RichBlockEdit {
   nodeId: string;
   /** New inline content as rich runs. Omit to leave inline content untouched. */
   spans?: InlineSpan[];
-  /** New block styling (`align`, `indent`, `textIndent`, `level`). Omit to leave as-is. */
+  /** New block styling (`align`, `indentLeft`, `indentRight`, `textIndent`, `level`). Omit to leave as-is. */
   attrs?: Record<string, unknown>;
   /**
    * The rich hash of the unit the agent edited. The stale-edit guard lives in
@@ -90,7 +90,7 @@ export interface RichDiffResult {
 }
 
 /** Block styling the agent may set. */
-const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indent", "textIndent"];
+const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
 const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
 
 /**
@@ -226,6 +226,8 @@ function applyAttrsChange(
 
   const typeAttrs = Object.keys(type.spec.attrs ?? {});
   const picked: Record<string, unknown> = { ...pickAgentAttrs(editAttrs), ...(level !== undefined && type.name === "heading" ? { level } : {}) };
+  // A left indent the agent sets is the whole of it: a text block's saved step indent would add to it.
+  if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) picked["indent"] = 0;
   const next = Object.fromEntries(typeAttrs.flatMap((key) =>
     key in picked ? [[key, picked[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
   if (type === node.type && typeAttrs.every((key) => next[key] === node.attrs[key])) return false;
@@ -244,8 +246,8 @@ function typeForLevel(node: PMNode, level: unknown): NodeType | undefined {
 
 function isValidAttr(key: string, value: unknown): boolean {
   if (key === "align") return typeof value === "string" && VALID_ALIGN.has(value);
-  // indent / textIndent — a finite, non-negative number.
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  // An indent is a length in px; any of them may reach into the margin, as in Word.
+  return typeof value === "number" && Number.isFinite(value);
 }
 
 // ── Inline content → tracked insert/delete/mark-change ────────────────────────
