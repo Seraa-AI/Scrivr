@@ -26,6 +26,7 @@ import { createDocxContext } from "./createContext";
 import { buildDocxPackage, buildDocumentRoot } from "./defaults";
 import { zipDocxPackage } from "./package";
 import { DocxExportError } from "./error";
+import { readDocumentId } from "../import/documentId";
 import type {
   DocxDiagnostic,
   DocxHandlers,
@@ -52,6 +53,13 @@ export interface DocxExportOptions {
   unsupported?: DocxUnsupportedPolicy;
   /** Fidelity dial. Default: `"compatible"`. */
   fidelity?: DocxFidelity;
+  /**
+   * The id the file carries, so a copy that comes back — from a drive, signed
+   * in Word — can be matched to the host's record with `readDocumentId`
+   * before it is imported. Without one, a new UUID is written. Copying the
+   * file copies its id; telling such copies apart is the host's.
+   */
+  documentId?: string;
 }
 
 export interface DocxExportResult {
@@ -59,20 +67,27 @@ export interface DocxExportResult {
   diagnostics: DocxDiagnostic[];
   /** What the export wrote and what it could not — see `DocxReporter`. */
   report: DocxReport;
+  /**
+   * The id the file carries — the one given, or the one made — for a host to
+   * store. `null` when an `onFinalize` packager left it out of the file.
+   */
+  documentId: string | null;
 }
 
 /**
  * Export the editor's current document to DOCX format.
  *
- * Returns `{ bytes, diagnostics, report }` so callers can surface fidelity
- * warnings ("exported with 2 warnings: ...") and say what was carried
- * across. Throws `DocxExportError` on fatal failures (e.g. the
- * `unsupported: "throw"` policy hits an unknown node).
+ * Returns `{ bytes, diagnostics, report, documentId }` so callers can
+ * surface fidelity warnings ("exported with 2 warnings: ...") and say what
+ * was carried across. Throws `DocxExportError` on fatal failures (e.g. the
+ * `unsupported: "throw"` policy hits an unknown node, or `documentId` is
+ * blank or holds a character XML cannot).
  */
 export async function exportDocx(
   editor: IBaseEditor,
   options: DocxExportOptions = {},
 ): Promise<DocxExportResult> {
+  const documentId = writableDocumentId(options.documentId);
   const handlers = collectHandlers(editor, options.overrides);
   const walkerHandlers: WalkerHandlers = {
     nodes: handlers.nodes,
@@ -95,6 +110,7 @@ export async function exportDocx(
     contextInit.fidelity = options.fidelity;
   }
   const { ctx, state } = createDocxContext(contextInit);
+  state.documentId = documentId;
   const recorder = reportRecorderOf(ctx);
 
   const lifecycleHooks = collectLifecycleHooks(editor, options.overrides);
@@ -119,16 +135,38 @@ export async function exportDocx(
       ? await recorder.fileUnderAsync(finalize.owner, () => finalize.hook(ctx))
       : buildDocxPackage(ctx.document, state);
 
+    const bytes = zipDocxPackage(pkg);
+    // A host's own packager writes what it chooses; the id is only claimed
+    // when the file it made can be read back with it.
+    const written = !finalize || readDocumentId(bytes) === documentId;
+    if (!written) {
+      ctx.diagnostics.warn({
+        code: "document-id-not-written",
+        message: "The onFinalize packager left the document id out of the file; it cannot be matched to its record",
+      });
+    }
     return {
-      bytes: zipDocxPackage(pkg),
+      bytes,
       diagnostics: ctx.diagnostics.list(),
       report: recorder.snapshot(),
+      documentId: written ? documentId : null,
     };
   } catch (err) {
     if (err instanceof DocxExportError) throw err;
     const message = err instanceof Error ? err.message : String(err);
     throw new DocxExportError(message, ctx.diagnostics.list());
   }
+}
+
+/** Characters XML 1.0 cannot carry: most controls, two noncharacters, and an unpaired surrogate. */
+const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/** The host's id, refused if no file could carry it usefully; a new UUID without one. */
+function writableDocumentId(given: string | undefined): string {
+  if (given === undefined) return crypto.randomUUID();
+  if (given.trim() === "") throw new DocxExportError("documentId is blank; a file with it could not be matched to a record", []);
+  if (NOT_XML.test(given)) throw new DocxExportError("documentId holds a character a .docx cannot store", []);
+  return given;
 }
 
 /**
