@@ -186,6 +186,13 @@ describe("a hidden counter item, which only counts", () => {
     expect(items).toEqual(["1.|onetwo", "|", "2.1|n1"]);
   });
 
+  it("stays when Delete at the end of the item before joins the next item's text on", () => {
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter, at(0, "two"), at(0, "three")));
+    editor.select(editor.posOf("one", 3));
+    editor.press("Delete");
+    expect(lists(editor.getState().doc)).toEqual([["1. onetwo", " ", "3. three"]]);
+  });
+
   it("stays when Backspace at the start of the next item joins it to the text before", () => {
     const editor = editorWith(ol("s", legal, at(0, "one"), counter, at(0, "two"), at(0, "three")));
     editor.select(editor.posOf("two"));

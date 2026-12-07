@@ -4,7 +4,7 @@
  * one, and Backspace never consumes one.
  */
 import type { NodeType, ResolvedPos } from "prosemirror-model";
-import { Plugin, Selection, TextSelection, type Command } from "prosemirror-state";
+import { Plugin, Selection, TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 
 /** The nearest place for the caret outside the hidden paragraph `$pos` is in, going `dir`, or null. */
@@ -33,34 +33,66 @@ export function skipHiddenCounters(): Plugin {
 }
 
 /**
- * Backspace at the start of an item just after a hidden counter joins its
- * text onto the visible text before the counter, and the counter stays, so
- * the numbering after it still matches Word's.
+ * Joins the item whose first text starts at `$start` onto the visible text
+ * before the hidden counter just above it. The item goes; what it held after
+ * its text follows the counter, where Word counts it; the counter stays, so
+ * the numbering after it still matches Word's. False where the item does not
+ * follow a hidden counter.
  */
+function joinAcrossCounter(
+  state: EditorState,
+  $start: ResolvedPos,
+  itemType: NodeType,
+  dispatch: ((tr: Transaction) => void) | undefined,
+): boolean {
+  if ($start.parentOffset !== 0 || !$start.parent.isTextblock || $start.depth < 2) return false;
+  const itemDepth = $start.depth - 1;
+  if ($start.node(itemDepth).type !== itemType || $start.index(itemDepth) !== 0) return false;
+  const listDepth = itemDepth - 1;
+  const index = $start.index(listDepth);
+  const previous = index > 0 ? $start.node(listDepth).child(index - 1) : null;
+  if (!previous?.firstChild || !isHiddenParagraph(previous.firstChild)) return false;
+  const target = pastHidden($start, -1);
+  if (!target || !(target instanceof TextSelection) || target.from >= $start.pos) return false;
+  if (dispatch) {
+    const item = $start.node(itemDepth);
+    const rest = item.content.cut($start.parent.nodeSize);
+    const counterEnd = $start.before(itemDepth) - 1;
+    const tr = state.tr.delete($start.before(itemDepth), $start.after(itemDepth));
+    if (rest.size > 0) tr.insert(counterEnd, rest);
+    tr.insert(target.from, $start.parent.content);
+    tr.setSelection(TextSelection.create(tr.doc, target.from));
+    dispatch(tr.scrollIntoView());
+  }
+  return true;
+}
+
+/** Backspace at the start of an item just after a hidden counter joins it past the counter. */
 export function joinPastHiddenCounter(itemType: NodeType): Command {
   return (state, dispatch) => {
     const { $from, empty } = state.selection;
-    if (!empty || $from.parentOffset !== 0 || !$from.parent.isTextblock || $from.depth < 2) return false;
+    return empty && joinAcrossCounter(state, $from, itemType, dispatch);
+  };
+}
+
+/**
+ * Delete at the end of an item just before a hidden counter joins the item
+ * after the counter onto it, as Backspace there would.
+ */
+export function joinNextPastHiddenCounter(itemType: NodeType): Command {
+  return (state, dispatch) => {
+    const { $from, empty } = state.selection;
+    if (!empty || !$from.parent.isTextblock || $from.parentOffset !== $from.parent.content.size || $from.depth < 3) return false;
     const itemDepth = $from.depth - 1;
-    if ($from.node(itemDepth).type !== itemType || $from.index(itemDepth) !== 0) return false;
+    const item = $from.node(itemDepth);
+    if (item.type !== itemType || $from.index(itemDepth) !== item.childCount - 1) return false;
     const listDepth = itemDepth - 1;
+    const list = $from.node(listDepth);
     const index = $from.index(listDepth);
-    const previous = index > 0 ? $from.node(listDepth).child(index - 1) : null;
-    if (!previous?.firstChild || !isHiddenParagraph(previous.firstChild)) return false;
-    const target = pastHidden($from, -1);
-    if (!target || !(target instanceof TextSelection) || target.from >= $from.pos) return false;
-    if (dispatch) {
-      const item = $from.node(itemDepth);
-      const rest = item.content.cut($from.parent.nodeSize);
-      const counterEnd = $from.before(itemDepth) - 1;
-      // The item goes; what it held after its text follows the counter, where
-      // Word counts it, and its text joins the visible line before.
-      const tr = state.tr.delete($from.before(itemDepth), $from.after(itemDepth));
-      if (rest.size > 0) tr.insert(counterEnd, rest);
-      tr.insert(target.from, $from.parent.content);
-      tr.setSelection(TextSelection.create(tr.doc, target.from));
-      dispatch(tr.scrollIntoView());
-    }
-    return true;
+    const counter = index + 1 < list.childCount ? list.child(index + 1) : null;
+    if (!counter?.firstChild || !isHiddenParagraph(counter.firstChild) || index + 2 >= list.childCount) return false;
+    // The start of the text of the item after the counter.
+    const next = $from.after(itemDepth) + counter.nodeSize;
+    return joinAcrossCounter(state, state.doc.resolve(next + 2), itemType, dispatch);
   };
 }

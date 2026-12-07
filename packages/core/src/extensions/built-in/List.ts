@@ -25,7 +25,7 @@ import {
   restartNumbering,
   setListNumbering,
 } from "./listSequences";
-import { joinPastHiddenCounter } from "./hiddenCounters";
+import { joinNextPastHiddenCounter, joinPastHiddenCounter } from "./hiddenCounters";
 import {
   listCountAt,
   orderedListPosition,
@@ -495,6 +495,7 @@ export const List = Extension.create({
         liftAtSequenceBoundary(listItem!),
         joinOntoListAbove,
       ),
+      Delete: joinNextPastHiddenCounter(listItem!),
       // Mod-Shift-8: toggle bullet list (⌘⇧8 = • on most keyboards)
       "Mod-Shift-8": makeToggleList(bulletList!, listItem!),
       // Mod-Shift-9: toggle ordered list (⌘⇧9 = ( )
