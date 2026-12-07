@@ -411,11 +411,11 @@ function partRelsPath(partPath: string): string {
 function readSettings(settingsXml: string | undefined, tracker?: ReadTracker): { evenAndOdd: boolean; defaultTabStop: number | null } {
   const root = settingsXml === undefined ? undefined : parsePart(settingsXml, "word/settings.xml", tracker);
   if (!root) return { evenAndOdd: false, defaultTabStop: null };
-  const evenAndOdd = findChild(root, "w:evenAndOddHeaders");
+  const evenAndOddEl = findChild(root, "w:evenAndOddHeaders");
   const tabStopEl = findChild(root, "w:defaultTabStop");
   const tabStop = tabStopEl ? Number(attr(tabStopEl, "w:val")) : NaN;
   return {
-    evenAndOdd: evenAndOdd ? isOoxmlOn(attr(evenAndOdd, "w:val")) : false,
+    evenAndOdd: evenAndOddEl ? isOoxmlOn(attr(evenAndOddEl, "w:val")) : false,
     defaultTabStop: Number.isInteger(tabStop) && tabStop > 0 ? twipsToPx(tabStop) : null,
   };
 }

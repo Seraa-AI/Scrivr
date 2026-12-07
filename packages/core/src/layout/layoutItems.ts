@@ -7,7 +7,7 @@
 import type { Node } from "prosemirror-model";
 import { coerceSectionSettings, isSectionBreak, type SectionBreakType } from "../model/sections";
 import { textblockIndent } from "../model/textblockIndent";
-import { layoutBlock, ownFirstLineIndent, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
+import { layoutBlock, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
 import { breakOf, nodeLayout, type UnitItem, type WrapperLayout, type WrapScope } from "./BlockRegistry";
 import { getBlockStyle, type BlockStyle, type FontConfig } from "./FontConfig";
 import type { LayoutLine, LineSpaceProvider } from "./LineBreaker";
@@ -213,9 +213,10 @@ export interface ResolvedItem {
 
 /**
  * Resolves an item against the content box it is laid out in — the page body
- * or a composite's region — so both lay a wrapped block out by the same rules: the
- * indent fits the box, the marker stays inside it, and the block takes the
- * style its wrapper names (`styleKey`) rather than its own.
+ * or a composite's region — so both lay a wrapped block out by the same rules:
+ * the indents leave an inch of the box for text, the marker hangs as far as it
+ * asks, into the margin as in Word, unless the box squeezed the indent, and the
+ * block takes the style its wrapper names (`styleKey`) rather than its own.
  */
 export function resolveItem(item: LayoutItem, box: { x: number; width: number }, fontConfig: FontConfig): ResolvedItem {
   const indentLeft = Math.min(item.indentLeft, Math.max(0, box.width - MIN_TEXT_WIDTH));

@@ -28,9 +28,9 @@ export const LIST_MARKER_PAINTER = "list";
 
 /**
  * What the list wrappers read from the document: every numbered item, by
- * position. A class, so a wrapper can tell it from anything else in its scope.
+ * position, and the default tab stops a number's text goes on to. A class, so
+ * a wrapper can tell it from anything else in its scope.
  */
-/** The document's numbered items, and the default tab stops a number's text goes on to. */
 class DocumentNumbering {
   constructor(
     readonly items: ReadonlyMap<number, ResolvedListItem>,
@@ -45,7 +45,7 @@ class ListFrame {
     readonly kind: ListKind,
     /** How far in the item holding this list sits its text; 0 for a top-level list. */
     readonly at: number,
-    /** Where its numbering puts each level; a bullet list's own, as an ordered list's sequence counts it. */
+    /** Where a bullet list's numbering puts each level; an ordered list's places come from its sequence instead. */
     readonly numbering: ListNumbering | null,
   ) {}
 }

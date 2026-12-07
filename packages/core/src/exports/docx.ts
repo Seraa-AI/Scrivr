@@ -823,7 +823,6 @@ export interface DocxImportContext {
     /** `<w:evenAndOddHeaders/>` in settings.xml — activates even-page slots. */
     evenAndOdd: boolean;
   };
-  /** Document-wide settings from settings.xml. */
   settings: {
     /** `<w:defaultTabStop>` in px, or null where the document leaves Word's own. */
     defaultTabStop: number | null;

@@ -185,10 +185,6 @@ export interface LayoutBlock {
   lastUnit?: true;
 }
 
-/** The first-line indent a node asks for itself; negative hangs. */
-export function ownFirstLineIndent(node: Node): number {
-  return textblockIndent(node).firstLine;
-}
 
 export function isHiddenAnchorLine(line: LayoutLine): boolean {
   return (
@@ -529,9 +525,10 @@ export function layoutBlock(
   // ── 3. Break into lines ───────────────────────────────────────────────────
   const breaker = new LineBreaker(measurer);
 
-  // First-line indent: reduce first line's width so text wraps earlier.
-  // A marker's block starts its first line where the marker leaves it: its own first-line indent placed the marker.
-  const ownIndent = marker ? 0 : ownFirstLineIndent(node);
+  // First-line indent: narrows the first line, or widens it for a hang. A
+  // marker's block starts its first line where the marker leaves it: its own
+  // first-line indent placed the marker.
+  const ownIndent = marker ? 0 : textblockIndent(node).firstLine;
   const markerOffset = marker?.offset ?? 0;
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>

@@ -1,6 +1,6 @@
 import type { Node } from "prosemirror-model";
 
-/** Width of one step of the legacy `indent` attr, which saved documents may still carry. */
+/** One indent step, 24px: Increase and Decrease Indent's step, and the unit of the legacy `indent` attr saved documents still carry. */
 export const INDENT_STEP = 24;
 
 /** A text block's own indents in px, as Word sets them: `firstLine` is from `left`, and negative hangs. */

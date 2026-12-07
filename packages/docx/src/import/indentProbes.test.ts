@@ -135,9 +135,9 @@ describe("a document's default tab stop", () => {
 });
 
 describe("a numbered paragraph's first line, written to Word", () => {
-  type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[] };
+  type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
   const ind = async (item: Record<string, unknown>, lead: Record<string, unknown> = {}) => {
-    const content: Json[] = [{ type: "orderedList", content: [{ type: "listItem", attrs: item, content: [{ type: "paragraph", attrs: lead, content: [{ type: "text", text: "x" } as Json] }] }] }];
+    const content: Json[] = [{ type: "orderedList", content: [{ type: "listItem", attrs: item, content: [{ type: "paragraph", attrs: lead, content: [{ type: "text", text: "x" }] }] }] }];
     const editor = new ServerEditor({ extensions: fidelityExtensions(), content: { type: "doc", content } });
     const xml = strFromU8(unzipSync(await exportDocxBytes(editor))["word/document.xml"] ?? new Uint8Array());
     return /<w:ind [^>]*\/>/.exec(xml)?.[0] ?? "";

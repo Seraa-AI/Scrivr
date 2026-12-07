@@ -76,7 +76,8 @@ function readLevel(lvl: OoxmlElement): ListLevelNumbering {
   const hanging = intAttr(ind, "w:hanging");
   const format = isNumberFormat(wordFormat) ? wordFormat : "decimal";
   const text = wordFormat === "none" ? "" : wordText;
-  const rFonts = findChild(findChild(lvl, "w:rPr") ?? lvl, "w:rFonts");
+  const rPr = findChild(lvl, "w:rPr");
+  const rFonts = rPr && findChild(rPr, "w:rFonts");
   const font = rFonts && (attr(rFonts, "w:ascii") ?? attr(rFonts, "w:hAnsi"));
   return {
     format,

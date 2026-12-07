@@ -232,9 +232,9 @@ describe("Indent commands", () => {
     const { schema, state } = makeContext();
     const para = schema.nodes["paragraph"]!.create(attrs, schema.text("Indented"));
     const s1 = moveTo(state.apply(state.tr.replaceWith(0, state.doc.content.size, para)), 2);
-    let next: EditorState | null = null;
-    const handled = new ExtensionManager([StarterKit]).buildCommands()[command]!(...args)(s1, (tr) => { next = s1.apply(tr); });
-    return { handled, attrs: next ? (next as EditorState).doc.firstChild!.attrs : null };
+    const applied: EditorState[] = [];
+    const handled = new ExtensionManager([StarterKit]).buildCommands()[command]!(...args)(s1, (tr) => { applied.push(s1.apply(tr)); });
+    return { handled, attrs: applied[0]?.doc.firstChild?.attrs ?? null };
   };
 
   it("increaseIndent moves the left indent to the next 24px step", () => {
