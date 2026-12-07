@@ -17,7 +17,7 @@ import {
   nestedListLevel,
   type BulletShape,
 } from "./listLevels";
-import { resolveListNumbering, type ResolvedListItem } from "./listNumbering";
+import { itemIndent, resolveListNumbering, type ResolvedListItem } from "./listNumbering";
 import { opensHidden } from "../../model/hiddenParagraph";
 
 /** The key List's markers are painted under. */
@@ -65,16 +65,22 @@ function listBlockMarker(text: string, hanging: number): BlockMarker {
   };
 }
 
+/** Where a level puts an item's text, how far before it the marker hangs, and the marker's text. */
+interface LevelPlace {
+  at: number;
+  hanging: number;
+  marker: string;
+}
+
 /** Where a bullet item's text sits and the bullet it hangs, by its depth. */
-function bulletItem(depth: number): { at: number; marker: BlockMarker } {
-  return { at: listLevel(depth).textIndent, marker: listBlockMarker(bulletMarker(depth), LIST_MARKER_HANGING) };
+function bulletItem(depth: number): LevelPlace {
+  return { at: listLevel(depth).textIndent, hanging: LIST_MARKER_HANGING, marker: bulletMarker(depth) };
 }
 
 /** Where a numbered item's text sits and the number it hangs, as its sequence counts it. */
-function numberedItem(resolved: ResolvedListItem | undefined, depth: number): { at: number; marker: BlockMarker | null } {
-  if (!resolved) return { at: listLevel(depth).textIndent, marker: null };
-  const { marker, indent } = resolved;
-  return { at: indent.left, marker: marker ? listBlockMarker(marker, indent.hanging) : null };
+function numberedItem(resolved: ResolvedListItem | undefined, depth: number): LevelPlace {
+  if (!resolved) return { at: listLevel(depth).textIndent, hanging: LIST_MARKER_HANGING, marker: "" };
+  return { at: resolved.indent.left, hanging: resolved.indent.hanging, marker: resolved.marker };
 }
 
 /** A list nests one level below the item holding it. */
@@ -100,11 +106,14 @@ export const listItemWrap: WrapperLayout = {
     if (!(list instanceof ListFrame)) return outer;
     const depth = itemLevel(node, list.level);
     const numbering = outer["listNumbering"];
-    const { at, marker } = list.kind === "bullet"
+    const level = list.kind === "bullet"
       ? bulletItem(depth)
       : numberedItem(numbering instanceof DocumentNumbering ? numbering.items.get(pos) : undefined, depth);
+    const own = itemIndent(node);
+    const at = own.left ?? level.at;
     // Word hides an item's marker with the paragraph it hides.
-    return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, opensHidden(node) ? null : marker) };
+    const marker = level.marker && !opensHidden(node) ? listBlockMarker(level.marker, own.hanging ?? level.hanging) : null;
+    return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, marker) };
   },
   place(block, index, scope) {
     const item = scope["listItem"];

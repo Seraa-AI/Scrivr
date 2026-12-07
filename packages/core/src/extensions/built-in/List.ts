@@ -541,6 +541,8 @@ export const List = Extension.create({
         defining: true,
         attrs: {
           levelOffset: { default: 0 },
+          // Lengths that replace the level's: { left?, hanging? } in px, read through itemIndent.
+          indent:      { default: null },
           nodeId:      { default: null },
           dataTracked: { default: [] },
         },

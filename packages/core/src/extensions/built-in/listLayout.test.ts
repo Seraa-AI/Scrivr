@@ -131,6 +131,45 @@ describe("list geometry (Word's built-in lists)", () => {
   });
 });
 
+describe("an item's own indent (Word's direct indent on a numbered paragraph)", () => {
+  const indented = (indent: Record<string, number>, text: string): Json => ({ type: "listItem", attrs: { indent }, content: [p(text)] });
+  const left = defaultPageConfig.margins.left;
+
+  it("puts the text at its own left in place of the level's, keeping the level's hang", () => {
+    const blocks = laidOut([ol(item("one"), indented({ left: 142.5 }, "two"))]);
+    const two = blockOf(blocks, "two");
+    expectSamePosition(two.x, left + 142.5);
+    expectSamePosition(two.marker?.x ?? NaN, two.x - QUARTER_INCH);
+  });
+
+  it("hangs the number by its own hanging, at the level's left", () => {
+    const two = blockOf(laidOut([ol(indented({ hanging: 40 }, "two"))]), "two");
+    expectSamePosition(two.x, left + HALF_INCH);
+    expectSamePosition(two.marker?.x ?? NaN, two.x - 40);
+  });
+
+  it("takes both, as the agreement's left 714 hanging 357 twips does", () => {
+    const two = blockOf(laidOut([ol(indented({ left: 47.6, hanging: 23.8 }, "two"))]), "two");
+    expectSamePosition(two.x, left + 47.6);
+    expectSamePosition(two.marker?.x ?? NaN, left + 23.8);
+  });
+
+  it("is a real value at 0: the text at the margin", () => {
+    const two = blockOf(laidOut([ul(indented({ left: 0, hanging: 0 }, "two"))]), "two");
+    expectSamePosition(two.x, left);
+  });
+
+  it("leaves a list nested in the item at its own level's indent", () => {
+    const blocks = laidOut([ul({ type: "listItem", attrs: { indent: { left: 200 } }, content: [p("a"), ul(item("b"))] })]);
+    expectSamePosition(blockOf(blocks, "b").x, left + 2 * HALF_INCH);
+  });
+
+  it("ignores what is not a length", () => {
+    const two = blockOf(laidOut([ol(indented({ left: Number.NaN }, "two"))]), "two");
+    expectSamePosition(two.x, left + HALF_INCH);
+  });
+});
+
 describe("a number too wide for its hanging indent (the text starts where it ends, as in Word)", () => {
   /**
    * A list item whose number, measured in the item's own font, is `minWidth`
