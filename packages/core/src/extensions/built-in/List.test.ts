@@ -199,6 +199,22 @@ describe("a hidden paragraph in a list, written out", () => {
     expect([...root.querySelectorAll("li")].map((li) => li.getAttribute("value"))).toEqual(["1", null, "2"]);
   });
 
+  it("draws no number for a counter's own line when the copy starts inside it", () => {
+    const own = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, { type: "paragraph", content: [{ type: "text", text: "own" }] }] };
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [{ type: "orderedList", content: [item("a"), own, item("b")] }] } });
+    const doc = e.getState().doc;
+    let ownAt = -1;
+    doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent === "own") ownAt = pos + 1;
+      return ownAt < 0;
+    });
+    e.applyTransaction(e.getState().tr.setSelection(TextSelection.create(doc, ownAt + 1, doc.child(0).nodeSize - 3)));
+    const root = document.createElement("div");
+    root.innerHTML = serializeSelectionToHtml(e.getState(), e.getState().schema, e.getCopyHtmlTransforms()) ?? "";
+    const items = [...root.querySelectorAll("li")];
+    expect(items.map((li) => [li.textContent, li.style.listStyleType, li.getAttribute("value")])).toEqual([["wn", "none", null], ["b", "", "3"]]);
+  });
+
   it("draws no number in copied HTML for a counter that holds a nested list", () => {
     const sub = { type: "bulletList", content: [item("x")] };
     const counter = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, sub] };

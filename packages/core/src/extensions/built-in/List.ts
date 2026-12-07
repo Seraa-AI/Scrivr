@@ -8,6 +8,7 @@ import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { opensHidden } from "../../model/hiddenParagraph";
+import { isHtmlElement } from "../../model/isHtmlElement";
 import { isListType, listKind, type ListKind } from "../../model/lists";
 import {
   LIST_LEVEL_COUNT,
@@ -286,29 +287,31 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
 const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
   const resolved = resolveListNumbering(doc);
   // A counter's item is in the markup and counts there too, so it gives the
-  // list its start but carries no number of its own. An item a level deeper
+  // list its start but carries no number of its own, and draws none even
+  // where the copy began after its hidden paragraph. An item a level deeper
   // than its list sits flat in the markup, which cannot say so: it carries
   // none either, and does not start the list.
-  const copied: { start: number | null; values: (number | null)[] }[] = [];
+  const copied: { start: number | null; items: { value: number | null; hidden: boolean }[] }[] = [];
   for (const { from, to } of ranges) {
     doc.nodesBetween(from, to, (node, pos) => {
       // A list around what was copied is not in the markup.
       if (pos < within.from || listKind(node) !== "ordered") return true;
       let start: number | null | undefined;
-      const values: (number | null)[] = [];
+      const items: { value: number | null; hidden: boolean }[] = [];
       node.forEach((item, offset) => {
         const itemPos = pos + 1 + offset;
         if (itemPos + item.nodeSize <= from || itemPos >= to) return;
         const resolvedItem = resolved.get(itemPos);
+        const hidden = resolvedItem?.hidden ?? false;
         if (!resolvedItem || itemLevelOffset(item) > 0) {
-          values.push(null);
+          items.push({ value: null, hidden });
           return;
         }
         const number = resolvedItem.path[resolvedItem.level] ?? null;
         if (start === undefined) start = number;
-        values.push(resolvedItem.hidden ? null : number);
+        items.push({ value: hidden ? null : number, hidden });
       });
-      copied.push({ start: start ?? null, values });
+      copied.push({ start: start ?? null, items });
       return true;
     });
   }
@@ -316,10 +319,12 @@ const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => 
     const list = copied[index];
     if (!list) return;
     if (list.start !== null) ol.setAttribute("start", String(list.start));
-    const items = Array.from(ol.children).filter((child) => child.tagName === "LI");
-    items.forEach((li, itemIndex) => {
-      const value = list.values[itemIndex];
-      if (value !== undefined && value !== null) li.setAttribute("value", String(value));
+    const lis = Array.from(ol.children).filter(isHtmlElement).filter((child) => child.tagName === "LI");
+    lis.forEach((li, itemIndex) => {
+      const copiedItem = list.items[itemIndex];
+      if (!copiedItem) return;
+      if (copiedItem.value !== null) li.setAttribute("value", String(copiedItem.value));
+      if (copiedItem.hidden && li.style.display !== "none") li.style.listStyleType = "none";
     });
   });
 };
