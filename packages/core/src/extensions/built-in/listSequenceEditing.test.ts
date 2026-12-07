@@ -432,9 +432,9 @@ describe("round four: every pair kept apart, and no line stuck behind a counter"
 
   it("keeps the nested pair apart too when the outer lists count apart", () => {
     const upperLetter = { levels: [{ format: "upperLetter", text: "%1.", legal: false, start: 1 }] };
-    const upper = { levels: [{ format: "upperRoman", text: "%1.", legal: false, start: 1 }] };
+    const upperRoman = { levels: [{ format: "upperRoman", text: "%1.", legal: false, start: 1 }] };
     const n = { type: "orderedList", content: [li("n1"), li("n2")] };
-    const x = ol("x", upper, li("m1"), li("m2"), li("m3"));
+    const x = ol("x", upperRoman, li("m1"), li("m2"), li("m3"));
     const editor = editorWith(ol("s", decimal, { type: "listItem", content: [p("a1"), n] }), ol("t", upperLetter, { type: "listItem", content: [p("b1"), x] }));
     editor.select(editor.posOf("n2", 1), editor.posOf("m1", 1));
     editor.press("Backspace");
@@ -453,7 +453,8 @@ describe("round four: every pair kept apart, and no line stuck behind a counter"
     editor.select(editor.posOf("one", 3));
     editor.press("Delete");
     expect(all(editor.getState().doc)).toEqual(["1.|one", "|"]);
-    expect(editor.getState().doc.content.content.slice(0, 2).map((node) => node.textContent)).toEqual(["one", "tail"]);
+    const doc = editor.getState().doc;
+    expect([doc.child(0).textContent, doc.child(1).textContent]).toEqual(["one", "tail"]);
   });
 
   it("Backspace at the first visible item of a list that opens with a counter takes the item out of the list", () => {
@@ -464,6 +465,61 @@ describe("round four: every pair kept apart, and no line stuck behind a counter"
     expect(doc.content.content.some((node) => node.type.name === "paragraph" && node.textContent === "two")).toBe(true);
     // "two" no longer counts, as when Word takes its number away.
     expect(all(doc)).toEqual(["|", "2.|three"]);
+  });
+
+  it("Backspace in a counter's own unnumbered line, with nothing visible before, leaves the counter counting", () => {
+    const own = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, p("more")] };
+    const editor = editorWith(ol("s", legal, own, at(0, "two")));
+    editor.select(editor.posOf("more"));
+    const before = editor.getState().doc;
+    editor.press("Backspace");
+    expect(editor.getState().doc.eq(before)).toBe(true);
+    expect(all(editor.getState().doc)).toEqual(["|", "2.|two"]);
+  });
+
+  const table = (text: string): Json => ({ type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [p(text)] }] }] });
+  const withTables = (...content: Json[]) => new KeyEditor({ extensions: [StarterKit.configure({ table: true })], content: { type: "doc", content } });
+  const unchangedBy = (editor: KeyEditor, key: string) => {
+    const before = editor.getState().doc;
+    editor.press(key);
+    return editor.getState().doc.eq(before);
+  };
+
+  it("never joins a line past a counter into a table cell", () => {
+    const editor = withTables(table("cell"), ol("s", legal, counter), p("after"));
+    editor.select(editor.posOf("after"));
+    expect(unchangedBy(editor, "Backspace")).toBe(true);
+  });
+
+  it("never pulls a table cell's text out to a line before a counter", () => {
+    const editor = withTables(ol("s", legal, at(0, "one"), counter), table("cell"));
+    editor.select(editor.posOf("one", 3));
+    expect(unchangedBy(editor, "Delete")).toBe(true);
+  });
+
+  it("never pulls a line from outside a table into a cell's list", () => {
+    const cell = { type: "tableCell", content: [ol("s", legal, at(0, "one"), counter)] };
+    const editor = withTables({ type: "table", content: [{ type: "tableRow", content: [cell] }] }, p("after"));
+    editor.select(editor.posOf("one", 3));
+    expect(unchangedBy(editor, "Delete")).toBe(true);
+  });
+
+  it("never joins a line into a block that cannot hold it, such as code that takes no bold", () => {
+    const bold = { type: "paragraph", content: [{ type: "text", text: "after", marks: [{ type: "bold" }] }] };
+    const editor = editorWith({ type: "codeBlock", content: [{ type: "text", text: "code" }] }, ol("s", legal, counter), bold);
+    editor.select(editor.posOf("after"));
+    expect(unchangedBy(editor, "Backspace")).toBe(true);
+  });
+
+  it("Backspace takes a numbered item that cannot join out of its list, as Word takes its number away", () => {
+    const sub = { type: "orderedList", content: [li("sub")] };
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter), ol("t", roman, { type: "listItem", content: [p("b"), sub] }));
+    editor.select(editor.posOf("b"));
+    editor.press("Backspace");
+    const doc = editor.getState().doc;
+    expect(doc.child(1).type.name).toBe("paragraph");
+    expect(doc.child(1).textContent).toBe("b");
+    expect(all(doc).slice(0, 2)).toEqual(["1.|one", "|"]);
   });
 
   it("does not write a hidden first item as a code block in markdown, however long the list", () => {

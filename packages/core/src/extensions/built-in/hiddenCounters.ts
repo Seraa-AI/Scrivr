@@ -1,13 +1,13 @@
 /**
  * How editing treats a hidden counter: an empty paragraph whose mark is
  * hidden, which Word counts and draws nothing for. The caret never rests in
- * one, and Backspace never consumes one.
+ * one, and neither Backspace nor Delete consumes one: they join past it.
  */
 import { Fragment, type NodeType, type ResolvedPos } from "prosemirror-model";
-import { liftListItem } from "prosemirror-schema-list";
-import { listKind } from "../../model/lists";
 import { Plugin, Selection, TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state";
-import { isHiddenParagraph } from "../../model/hiddenParagraph";
+import { liftListItem } from "prosemirror-schema-list";
+import { isHiddenParagraph, opensHidden } from "../../model/hiddenParagraph";
+import { listKind } from "../../model/lists";
 
 /** The nearest place for the caret outside the hidden paragraph `$pos` is in, going `dir`, or null. */
 function pastHidden($pos: ResolvedPos, dir: -1 | 1): Selection | null {
@@ -41,58 +41,78 @@ function inCounter($pos: ResolvedPos): boolean {
   return $pos.index(itemDepth) === 0 && $pos.node(itemDepth - 1).type.name === "orderedList";
 }
 
+/** Whether the textblock `$pos` is in is the first child of a list item. */
+function leadsItem($pos: ResolvedPos, itemType: NodeType): boolean {
+  return $pos.depth >= 2 && $pos.node($pos.depth - 1).type === itemType && $pos.index($pos.depth - 1) === 0;
+}
+
+/** Where a joined line is cut from, and what its item held after it, which stays where Word counts it. */
+interface LineCut {
+  from: number;
+  to: number;
+  rest: { content: Fragment; at: number } | null;
+}
+
 /**
- * What goes with the line whose text starts at `$line` when it joins the
- * text before it. An item that leads with it after a counter goes whole, and
- * what it held after its text follows the counter, where Word counts it.
- * Anywhere else the line goes with each list or item around it that holds
- * nothing else. Null where that would leave an item without its first line.
+ * Where the line whose text starts at `$line` is cut from when it joins the
+ * text before it. When the line leads the item right after a counter, the
+ * whole item goes, and what it held after the line moves to the end of the
+ * counter's item. Anywhere else the line goes with each list or item around it
+ * that holds nothing else. Null where that would leave an item without its
+ * first line.
  */
-function joinedLine($line: ResolvedPos, itemType: NodeType): { from: number; to: number; rest: Fragment; restAt: number } | null {
-  const itemDepth = $line.depth - 1;
-  if (itemDepth >= 2 && $line.node(itemDepth).type === itemType && $line.index(itemDepth) === 0) {
-    const listDepth = itemDepth - 1;
-    const index = $line.index(listDepth);
-    const previous = index > 0 ? $line.node(listDepth).child(index - 1) : null;
-    if (previous?.firstChild && isHiddenParagraph(previous.firstChild)) {
-      return {
-        from: $line.before(itemDepth),
-        to: $line.after(itemDepth),
-        rest: $line.node(itemDepth).content.cut($line.parent.nodeSize),
-        restAt: $line.before(itemDepth) - 1,
-      };
+function lineCut($line: ResolvedPos, itemType: NodeType): LineCut | null {
+  if (leadsItem($line, itemType)) {
+    const itemDepth = $line.depth - 1;
+    const index = $line.index(itemDepth - 1);
+    if (index > 0 && opensHidden($line.node(itemDepth - 1).child(index - 1))) {
+      const rest = $line.node(itemDepth).content.cut($line.parent.nodeSize);
+      const from = $line.before(itemDepth);
+      return { from, to: $line.after(itemDepth), rest: rest.size > 0 ? { content: rest, at: from - 1 } : null };
     }
   }
   let depth = $line.depth;
   while (depth > 1) {
-    const holder = $line.node(depth - 1);
-    if (holder.childCount !== 1 || (holder.type !== itemType && listKind(holder) === null)) break;
+    const enclosing = $line.node(depth - 1);
+    if (enclosing.childCount !== 1 || (enclosing.type !== itemType && listKind(enclosing) === null)) break;
     depth--;
   }
-  const holder = $line.node(depth - 1);
-  if (holder.type === itemType && $line.index(depth - 1) === 0 && holder.childCount > 1) return null;
-  return { from: $line.before(depth), to: $line.after(depth), rest: Fragment.empty, restAt: 0 };
+  const outermost = $line.node(depth - 1);
+  if (outermost.type === itemType && $line.index(depth - 1) === 0 && outermost.childCount > 1) return null;
+  return { from: $line.before(depth), to: $line.after(depth), rest: null };
+}
+
+/** Where the region `$pos` is in starts: its innermost isolating ancestor, such as a table cell, or the document. */
+function regionStart($pos: ResolvedPos): number {
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    if ($pos.node(depth).type.spec.isolating) return $pos.start(depth);
+  }
+  return 0;
 }
 
 /**
  * Joins the line whose text starts at `$line` onto the visible text that ends
- * at `target`, before it. A hidden counter between them stays, so the
- * numbering after it still matches Word's. False where the line cannot go.
+ * at `$target`, before it. A hidden counter between them stays, so the
+ * numbering after it still matches Word's. False where the line cannot go:
+ * across a region's edge, as no join crosses into or out of a table cell, or
+ * into a block that cannot hold its content.
  */
 function joinLine(
   state: EditorState,
   $line: ResolvedPos,
-  target: number,
+  $target: ResolvedPos,
   itemType: NodeType,
   dispatch: ((tr: Transaction) => void) | undefined,
 ): boolean {
-  const joined = joinedLine($line, itemType);
-  if (!joined || target >= joined.from) return false;
+  const cut = lineCut($line, itemType);
+  const content = $line.parent.content;
+  if (!cut || regionStart($line) !== regionStart($target)) return false;
+  if (!$target.parent.canReplace($target.index(), $target.index(), content)) return false;
   if (dispatch) {
-    const tr = state.tr.delete(joined.from, joined.to);
-    if (joined.rest.size > 0) tr.insert(joined.restAt, joined.rest);
-    tr.insert(target, $line.parent.content);
-    tr.setSelection(TextSelection.create(tr.doc, target));
+    const tr = state.tr.delete(cut.from, cut.to);
+    if (cut.rest) tr.insert(cut.rest.at, cut.rest.content);
+    tr.insert($target.pos, content);
+    tr.setSelection(TextSelection.create(tr.doc, $target.pos));
     dispatch(tr.scrollIntoView());
   }
   return true;
@@ -100,9 +120,10 @@ function joinLine(
 
 /**
  * Backspace at the start of a line just after a hidden counter joins the line
- * onto the visible text before the counters; with none before them, a line
- * leading an item comes out of its list. A join never consumes a counter:
- * where none of this can be done, Backspace does nothing.
+ * onto the visible text before the counters. A line leading an item that
+ * cannot join, or has nothing visible before it, comes out of its list, as
+ * Word takes its number away. Anywhere else Backspace does nothing: it is
+ * handled either way, so the default join never consumes the counter.
  */
 export function joinPastHiddenCounter(itemType: NodeType): Command {
   return (state, dispatch) => {
@@ -111,16 +132,17 @@ export function joinPastHiddenCounter(itemType: NodeType): Command {
     const before = Selection.findFrom(state.doc.resolve($from.before()), -1, true);
     if (!before || !inCounter(before.$from)) return false;
     const target = pastHidden($from, -1);
-    if (target) joinLine(state, $from, target.from, itemType, dispatch);
-    else if ($from.node($from.depth - 1).type === itemType) liftListItem(itemType)(state, dispatch);
+    if (target && joinLine(state, $from, target.$from, itemType, dispatch)) return true;
+    if (leadsItem($from, itemType)) liftListItem(itemType)(state, dispatch);
     return true;
   };
 }
 
 /**
  * Delete at the end of a line just before a hidden counter joins the next
- * visible line onto it, the counter staying between. A join never consumes a
- * counter: where the next line cannot come, Delete does nothing.
+ * visible line onto it, the counter staying between. Where the next line
+ * cannot come, Delete does nothing: it is handled either way, so the default
+ * join never consumes the counter.
  */
 export function joinNextPastHiddenCounter(itemType: NodeType): Command {
   return (state, dispatch) => {
@@ -129,7 +151,7 @@ export function joinNextPastHiddenCounter(itemType: NodeType): Command {
     const after = Selection.findFrom(state.doc.resolve($from.after()), 1, true);
     if (!after || !inCounter(after.$from)) return false;
     const next = pastHidden(after.$from, 1);
-    if (next) joinLine(state, next.$from, $from.pos, itemType, dispatch);
+    if (next) joinLine(state, next.$from, $from, itemType, dispatch);
     return true;
   };
 }

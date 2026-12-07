@@ -8,3 +8,9 @@ import type { Node } from "prosemirror-model";
 export function isHiddenParagraph(node: Node): boolean {
   return node.attrs["hiddenMark"] === true && node.isTextblock && node.content.size === 0;
 }
+
+/** A list item that opens with a hidden paragraph draws no bullet or number; in a numbered list it still counts. */
+export function opensHidden(item: Node): boolean {
+  const first = item.firstChild;
+  return first !== null && isHiddenParagraph(first);
+}

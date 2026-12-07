@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { DOMSerializer } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import { serializeSelectionToHtml } from "../../input/ClipboardSerializer";
@@ -9,6 +9,18 @@ import { Heading } from "./Heading";
 import { List } from "./List";
 import { Paragraph } from "./Paragraph";
 import { Document } from "./Document";
+import {
+  DocumentMarkdownSerializer,
+  isNumberFormat,
+  resolveListNumbering,
+  type BlockLayoutOptions,
+  type CopiedRange,
+  type CopyHtmlTransform,
+  type ListNumbering,
+  type NumberFormat,
+  type ResolvedListItem,
+  type UnitItem,
+} from "../../index";
 
 const orderedFrom = (order: number) => new ServerEditor({
   extensions: [StarterKit],
@@ -147,11 +159,52 @@ describe("a hidden paragraph in a list, written out", () => {
     expect(editor("orderedList").getMarkdown().split("\n").filter(Boolean)).toEqual(["1. a", "3. c"]);
   });
 
+  it("numbers each copied item as Word draws it, past a counter the page does not show", () => {
+    const e = editor("orderedList");
+    const doc = e.getState().doc;
+    e.applyTransaction(e.getState().tr.setSelection(TextSelection.create(doc, 3, doc.child(0).nodeSize - 3)));
+    const html = serializeSelectionToHtml(e.getState(), e.getState().schema, e.getCopyHtmlTransforms()) ?? "";
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    expect([...root.querySelectorAll("li")].map((li) => li.getAttribute("value"))).toEqual(["1", null, "3"]);
+  });
+
+  it("draws no number in copied HTML for a counter that holds a nested list", () => {
+    const sub = { type: "bulletList", content: [item("x")] };
+    const counter = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }, sub] };
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [{ type: "orderedList", content: [item("a"), counter] }] } });
+    const dom = DOMSerializer.fromSchema(e.getState().schema).serializeNode(e.getState().doc.child(0));
+    const items = dom instanceof HTMLElement ? [...dom.querySelectorAll(":scope > li")].map((li) => li instanceof HTMLElement ? li.style.listStyleType : null) : [];
+    expect(items).toEqual(["", "none"]);
+  });
+
   it("is hidden in copied HTML, where Scrivr still reads it", () => {
     const e = editor("bulletList");
     const list = e.getState().doc.child(0);
     const dom = DOMSerializer.fromSchema(e.getState().schema).serializeNode(list);
     const items = dom instanceof HTMLElement ? [...dom.querySelectorAll("li")].map((li) => li.style.display) : [];
     expect(items).toEqual(["", "none", ""]);
+  });
+});
+
+describe("the list numbering surface, as a consumer imports it", () => {
+  it("resolves the numbers Word draws from a numbering a consumer writes", () => {
+    const format: NumberFormat = "upperRoman";
+    const numbering: ListNumbering = { levels: [{ format, text: "Art. %1", legal: false, start: 1 }] };
+    const item = { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] };
+    const editor = new ServerEditor({
+      extensions: [StarterKit],
+      content: { type: "doc", content: [{ type: "orderedList", attrs: { sequence: "s", numbering, numberingLevel: 0 }, content: [item, item] }] },
+    });
+    const items: ResolvedListItem[] = [...resolveListNumbering(editor.getState().doc).values()];
+    expect(items.map((resolved) => resolved.marker)).toEqual(["Art. I", "Art. II"]);
+    expect(isNumberFormat(format)).toBe(true);
+    expect(isNumberFormat("klingon")).toBe(false);
+    expect(editor.getMarkdownSerializer()).toBeInstanceOf(DocumentMarkdownSerializer);
+  });
+
+  it("names the shapes a copy transform and a block layout are given", () => {
+    expectTypeOf<Parameters<CopyHtmlTransform>[1]>().toEqualTypeOf<CopiedRange>();
+    expectTypeOf<BlockLayoutOptions["unit"]>().toEqualTypeOf<UnitItem | undefined>();
   });
 });

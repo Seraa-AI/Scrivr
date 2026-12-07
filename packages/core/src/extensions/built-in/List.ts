@@ -7,7 +7,7 @@ import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model"
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
-import { isHiddenParagraph } from "../../model/hiddenParagraph";
+import { opensHidden } from "../../model/hiddenParagraph";
 import { isListType, listKind, type ListKind } from "../../model/lists";
 import {
   LIST_LEVEL_COUNT,
@@ -241,13 +241,14 @@ function renderShownList(
   marker: (index: number) => string,
 ): void {
   const first = shown.firstChild;
-  const skip = first && unmarked[0] ? 1 : 0;
-  if (first && skip) state.renderContent(first);
-  const rest: PmNode[] = [];
-  shown.forEach((item, _offset, index) => {
-    if (index >= skip) rest.push(item);
-  });
-  if (rest.length > 0) state.renderList(shown.copy(Fragment.from(rest)), delim, (i) => marker(i + skip));
+  if (first === null) return;
+  if (unmarked[0] !== true) {
+    state.renderList(shown, delim, marker);
+    return;
+  }
+  state.renderContent(first);
+  const rest = shown.content.cut(first.nodeSize);
+  if (rest.size > 0) state.renderList(shown.copy(rest), delim, (i) => marker(i + 1));
 }
 
 /**
@@ -263,9 +264,8 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
   const offsets: number[] = [];
   const unmarked: boolean[] = [];
   list.forEach((item, offset, index) => {
-    const first = item.firstChild;
-    const hidden = first !== null && isHiddenParagraph(first);
-    const kept = hidden ? item.content.cut(first.nodeSize) : item.content;
+    const hidden = opensHidden(item);
+    const kept = hidden ? item.content.cut(item.child(0).nodeSize) : item.content;
     if (kept.size === 0) return;
     items.push(item.copy(kept));
     places.push(index);
@@ -277,30 +277,39 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
 
 /**
  * Each copied `<ol>` starts at the number its first copied item is drawn
- * with, so another editor counts on from there: a list in a sequence counts
- * across lists, which its own `order` does not say. The copied lists are the
- * ones the markup holds, in document order.
+ * with, and each item carries the number it is drawn with, so another editor
+ * counts as the page does: a list in a sequence counts across lists, which its
+ * own `order` does not say, and a hidden counter between items is not in the
+ * markup to count. The copied lists are the ones the markup holds, in
+ * document order, each holding its copied items.
  */
-const startCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
+const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
   const resolved = resolveListNumbering(doc);
-  const starts: (number | null)[] = [];
+  const numbers: (number | null)[][] = [];
   for (const { from, to } of ranges) {
     doc.nodesBetween(from, to, (node, pos) => {
       // A list around what was copied is not in the markup.
       if (pos < within.from || listKind(node) !== "ordered") return true;
-      let first: number | null = null;
+      const items: (number | null)[] = [];
       node.forEach((item, offset) => {
         const itemPos = pos + 1 + offset;
-        if (first === null && itemPos + item.nodeSize > from) first = itemPos;
+        if (itemPos + item.nodeSize <= from || itemPos >= to) return;
+        const numbered = opensHidden(item) ? undefined : resolved.get(itemPos);
+        items.push(numbered ? (numbered.path[numbered.level] ?? null) : null);
       });
-      const numbered = first === null ? undefined : resolved.get(first);
-      starts.push(numbered ? (numbered.path[numbered.level] ?? null) : null);
+      numbers.push(items);
       return true;
     });
   }
   root.querySelectorAll("ol").forEach((ol, index) => {
-    const start = starts[index];
+    const items = numbers[index] ?? [];
+    const start = items.find((value) => value !== null);
     if (start !== undefined && start !== null) ol.setAttribute("start", String(start));
+    const lis = Array.from(ol.children).filter((child) => child.tagName === "LI");
+    lis.forEach((li, at) => {
+      const value = items[at];
+      if (value !== undefined && value !== null) li.setAttribute("value", String(value));
+    });
   });
 };
 
@@ -511,8 +520,9 @@ export const List = Extension.create({
         toDOM: (node) => {
           const attrs: Record<string, string> = {};
           if (node.attrs.nodeId) attrs["data-node-id"] = node.attrs.nodeId as string;
-          // An item that is only a hidden paragraph shows nothing elsewhere either.
-          if (node.childCount === 1 && node.firstChild && isHiddenParagraph(node.firstChild)) attrs["style"] = "display:none";
+          // An item that opens with a hidden paragraph draws no bullet or number
+          // elsewhere either; one that holds nothing else shows nothing at all.
+          if (opensHidden(node)) attrs["style"] = node.childCount === 1 ? "display:none" : "list-style-type:none";
           return ["li", attrs, 0];
         },
         layout: { kind: "transparent", wrap: listItemWrap },
@@ -567,7 +577,7 @@ export const List = Extension.create({
   },
 
   addCopyHtmlTransforms() {
-    return [startCopiedLists];
+    return [numberCopiedLists];
   },
 
   addMarkerPainters() {

@@ -9,7 +9,7 @@
 import type { Node } from "prosemirror-model";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { listKind } from "../../model/lists";
-import { isHiddenParagraph } from "../../model/hiddenParagraph";
+import { opensHidden } from "../../model/hiddenParagraph";
 import {
   boundedStart,
   formatNumber,
@@ -173,12 +173,6 @@ export function numberingAttrsFromDom(el: HTMLElement): Record<string, unknown> 
     numberingLevel: isCount(level) ? Math.min(level, LIST_LEVEL_COUNT - 1) : null,
     restartAt: restartArray(restartsFrom(json("data-restart-at"))),
   };
-}
-
-/** An item that only counts: its paragraph is empty and its mark hidden. Lists nested in it still draw. */
-function isHiddenCounter(item: Node): boolean {
-  const first = item.firstChild;
-  return first !== null && isHiddenParagraph(first);
 }
 
 /** The built-in look of a level, numbered from 1, or from `start` at `startLevel`. */
@@ -368,7 +362,7 @@ function numberDocument(doc: Node): DocumentNumbering {
         const offsetInList = itemLevelOffset(item);
         const level = Math.min(listLevelInSequence + offsetInList, LIST_LEVEL_COUNT - 1);
         const path = state.count(level);
-        const hidden = isHiddenCounter(item);
+        const hidden = opensHidden(item);
         const numbering = state.levelAt(level);
         resolved.set(itemPos, {
           sequence: state.id,
