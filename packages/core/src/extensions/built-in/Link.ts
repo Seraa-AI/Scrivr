@@ -304,8 +304,10 @@ export const Link = Extension.create({
       // them as `target#anchor`. Branch on the resolved target rather than on
       // `relId`, so a relationship that does not resolve falls through to the
       // anchor instead of losing that too.
+      // A HYPERLINK field names its target itself; a `w:hyperlink` names a relationship.
+      const named = attrs["target"];
       const target =
-        typeof relId === "string" ? ctx.rels.resolveHyperlink(relId) : undefined;
+        typeof named === "string" ? named : typeof relId === "string" ? ctx.rels.resolveHyperlink(relId) : undefined;
       const fragment =
         typeof anchor === "string" && anchor.length > 0 ? `#${anchor}` : "";
       const raw = target !== undefined ? `${target}${fragment}` : fragment;

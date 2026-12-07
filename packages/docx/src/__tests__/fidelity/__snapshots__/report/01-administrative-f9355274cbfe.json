@@ -6,9 +6,14 @@
         "dropped": 0,
         "changed": 0
       },
+      "field": {
+        "kept": 0,
+        "dropped": 1,
+        "changed": 0
+      },
       "lang": {
         "kept": 0,
-        "dropped": 107,
+        "dropped": 108,
         "changed": 0
       },
       "list": {
@@ -23,22 +28,22 @@
       },
       "rFonts": {
         "kept": 107,
-        "dropped": 0,
+        "dropped": 1,
         "changed": 107
       },
       "spacing": {
         "kept": 0,
-        "dropped": 90,
+        "dropped": 91,
         "changed": 0
       },
       "sz": {
         "kept": 107,
-        "dropped": 0,
+        "dropped": 1,
         "changed": 11
       },
       "szCs": {
         "kept": 0,
-        "dropped": 107,
+        "dropped": 108,
         "changed": 0
       },
       "text": {
@@ -97,6 +102,48 @@
         "reason": "no handler",
         "owner": null,
         "count": 90
+      },
+      {
+        "outcome": "dropped",
+        "kind": "field",
+        "reason": "no handler",
+        "owner": null,
+        "count": 1
+      },
+      {
+        "outcome": "dropped",
+        "kind": "rFonts",
+        "reason": "inside a field that was dropped",
+        "owner": null,
+        "count": 1
+      },
+      {
+        "outcome": "dropped",
+        "kind": "sz",
+        "reason": "inside a field that was dropped",
+        "owner": null,
+        "count": 1
+      },
+      {
+        "outcome": "dropped",
+        "kind": "szCs",
+        "reason": "inside a field that was dropped",
+        "owner": null,
+        "count": 1
+      },
+      {
+        "outcome": "dropped",
+        "kind": "lang",
+        "reason": "inside a field that was dropped",
+        "owner": null,
+        "count": 1
+      },
+      {
+        "outcome": "dropped",
+        "kind": "spacing",
+        "reason": "inside a field that was dropped",
+        "owner": null,
+        "count": 1
       },
       {
         "outcome": "dropped",
@@ -203,18 +250,6 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:spacing",
         "outcome": "ignored",
         "count": 92
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:fldChar",
-        "outcome": "examined",
-        "count": 2
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:instrText",
-        "outcome": "examined",
-        "count": 1
       },
       {
         "part": "word/document.xml",

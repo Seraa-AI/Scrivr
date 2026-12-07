@@ -369,7 +369,6 @@ const UNSUPPORTED_CODES = new Set([
   "unsupported-docx-element",
   "unsupported-block",
   "unsupported-mark",
-  "unsupported-docx-field",
 ]);
 
 function isUnsupportedCode(code: string): boolean {

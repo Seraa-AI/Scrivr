@@ -16,6 +16,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "field": {
+        "kept": 0,
+        "dropped": 0,
+        "changed": 1
+      },
       "hyperlink": {
         "kept": 12,
         "dropped": 0,
@@ -139,6 +144,13 @@
         "count": 6
       },
       {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"INCLUDEPICTURE\" field kept as its last result",
+        "owner": null,
+        "count": 1
+      },
+      {
         "outcome": "dropped",
         "kind": "noProof",
         "reason": "no handler",
@@ -211,18 +223,6 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:lang",
         "outcome": "ignored",
         "count": 61
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:fldChar",
-        "outcome": "examined",
-        "count": 6
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:instrText",
-        "outcome": "examined",
-        "count": 2
       },
       {
         "part": "word/document.xml",

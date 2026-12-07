@@ -6,6 +6,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "field": {
+        "kept": 0,
+        "dropped": 0,
+        "changed": 8
+      },
       "i": {
         "kept": 5,
         "dropped": 0,
@@ -112,6 +117,13 @@
         "count": 13
       },
       {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"DOCPROPERTY\" field kept as its last result",
+        "owner": null,
+        "count": 1
+      },
+      {
         "outcome": "dropped",
         "kind": "rStyle",
         "reason": "no handler",
@@ -124,6 +136,20 @@
         "reason": "no handler",
         "owner": null,
         "count": 45
+      },
+      {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"PAGEREF\" field kept as its last result",
+        "owner": null,
+        "count": 6
+      },
+      {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"STYLEREF\" field kept as its last result",
+        "owner": null,
+        "count": 1
       },
       {
         "outcome": "dropped",
@@ -261,18 +287,6 @@
         "path": "w:document/w:body/w:p/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 11
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:fldChar",
-        "outcome": "examined",
-        "count": 27
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:instrText",
-        "outcome": "examined",
-        "count": 9
       },
       {
         "part": "word/document.xml",

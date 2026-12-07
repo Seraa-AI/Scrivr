@@ -277,6 +277,12 @@ function transformInlines(
     } else {
       const node = transformAtom(item, inherited, ctx, handlers, recorder);
       if (node) out.push(node);
+      else if (item.type === "field" && item.result) {
+        // What Word last showed stands in for a field nothing builds, as it does in Word until the field updates.
+        const keyword = item.instr.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
+        ctx.report.changed(item.type, `"${keyword}" field kept as its last result`);
+        out.push(...transformInlines(item.result, ctx, handlers, recorder, layer(inherited, item.marks)));
+      }
     }
   }
   return out;
@@ -344,11 +350,15 @@ function transformAtom(
   recorder: DocxReportRecorder,
 ): PmNode | null {
   const marks = layer(inherited, item.marks);
+  // A field with a last result that nothing builds is not dropped: its caller
+  // lays out the result instead, and accounts for it there.
+  const keepsResult = item.type === "field" && item.result !== undefined;
   // A link over the atom is counted where it lands, not here: the atom only
   // records its outcome when it lands, and otherwise leaves it to the runs.
   const wrappers = marks.filter((mark) => WRAPPER_KINDS.has(mark.kind) && !mark.off);
   const formatting = marks.filter((mark) => !WRAPPER_KINDS.has(mark.kind));
   const handler = entryOf(handlers.inlines, item.type);
+  if (!handler && keepsResult) return null;
   if (!handler) {
     dropUnhandled(
       ctx,
@@ -389,13 +399,15 @@ function transformAtom(
           sources.push({ docx: mark, pm: wrapper });
         }
       }
-      return recorder.handle(owner, item.type, () => handler(item, pmMarks, ctx), built);
+      return recorder.handle(owner, item.type, () => handler(item, pmMarks, ctx), built, keepsResult ? NOT_MINE : undefined);
     },
     (atom) => (atom ? null : { kind: item.type, owner }),
   );
   if (node) builtInlines.set(node, { sources, atom: item.type });
   for (const mark of wrappers) {
-    if (!node) unlandedOf(recorder).push({ mark, atom: item.type });
+    if (!node) {
+      if (!keepsResult) unlandedOf(recorder).push({ mark, atom: item.type });
+    }
     else if (!countedWrappers.has(mark)) {
       countedWrappers.add(mark);
       const { mark: wrapper, outcomeRecorded } = builtWrappers.get(mark) ?? { mark: null, outcomeRecorded: false };

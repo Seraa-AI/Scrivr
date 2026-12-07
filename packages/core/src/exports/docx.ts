@@ -606,6 +606,8 @@ export interface DocxFieldInline {
   /** Raw `w:instr`, verbatim including surrounding spaces. */
   instr: string;
   marks: DocxMark[];
+  /** What Word last showed for it, which stands in for a field nothing builds. */
+  result?: DocxInline[];
 }
 
 /** One `w:listItem`: what is stored (`w:value`) and what is shown (`w:displayText`). */

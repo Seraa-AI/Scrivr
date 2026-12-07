@@ -28,21 +28,16 @@ const FIELD_TOKEN_NODES: Record<string, string> = {
 };
 
 /**
- * Map a `<w:fldSimple>` field back to its token node. `instr` is the raw
+ * Map a field, simple or complex, back to its token node. `instr` is the raw
  * instruction (` PAGE `, ` NUMPAGES `, ` DATE `); the first keyword selects
- * the node. Unknown fields drop (the walker records the diagnostic).
+ * the node. Any other field is not this handler's: the converter keeps what
+ * Word last showed for it, and reports it.
  */
 const fieldInlineHandler: DocxInlineTransform = (inline, marks, ctx) => {
   if (inline.type !== "field") return null;
   const keyword = inline.instr.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
   const nodeName = FIELD_TOKEN_NODES[keyword];
-  if (!nodeName) {
-    ctx.diagnostics.warn({
-      code: "unsupported-docx-field",
-      message: `Unsupported DOCX field "${inline.instr.trim()}" — dropped`,
-    });
-    return null;
-  }
+  if (!nodeName) return null;
   const type = ctx.schema.nodes[nodeName];
   // Carries the run's marks: a page number is set in the footer's own face and
   // size, and dropping them left it in the editor's defaults beside text that
