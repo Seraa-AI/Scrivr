@@ -28,7 +28,7 @@ Line numbers are `main` at `cbadac7c`.
 
 - **A signature field exports as Word's signature line**
   (`packages/core/src/extensions/built-in/fieldDocx.ts:78`), inside a content
-  control whose `w:tag` carries the field's id and role (`:132`). Word's
+  control whose `w:tag` carries the field's id and role (`:133`). Word's
   Sign works on that line.
 - **The line's GUID is the field id only when the id is a UUID.** Any other id
   gets a fresh random GUID on every export (`braced`, `fieldDocx.ts:68`). A
