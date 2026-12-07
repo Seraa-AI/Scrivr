@@ -17,7 +17,7 @@
 import { WORD_PART_NAMESPACES } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
-import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "../import/documentId";
+import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "../customProperties";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
 import type {
   DocxBuildState,
