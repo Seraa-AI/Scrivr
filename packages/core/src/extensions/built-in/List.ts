@@ -45,7 +45,7 @@ import {
   type DocxNumberingLevel,
   type XmlNode,
 } from "../../exports/docx";
-import type { SemanticNodeHandler } from "../../exports/semantic";
+import type { SemanticNodeHandler, UnitCtx } from "../../exports/semantic";
 import type { DocxBlockTransform } from "../../exports/docx";
 
 // ── DOCX export internals ───────────────────────────────────────────────────
@@ -199,6 +199,34 @@ function docxSequenceLevels(numbering: ListNumbering | null): DocxNumberingLevel
       hanging: pxToTwips(indent.hanging),
     }];
   });
+}
+
+/**
+ * A numbered list as markdown with the numbers Word draws, which markdown's
+ * own `1.` cannot write: each item on its line, indented by its level in the
+ * list, and nothing for a hidden counter but the lists nested in it.
+ */
+function numberedMarkdown(list: PmNode, listPos: number, ctx: UnitCtx): string {
+  const resolved = resolveListNumbering(ctx.doc);
+  const lines: string[] = [];
+  const write = (current: PmNode, currentPos: number, depth: number) => {
+    current.forEach((item, itemOffset) => {
+      const itemPos = currentPos + 1 + itemOffset;
+      const numbered = resolved.get(itemPos);
+      const indent = "  ".repeat(depth + itemLevelOffset(item));
+      item.forEach((block, blockOffset, index) => {
+        if (index === 0 && numbered?.hidden) return;
+        if (listKind(block) === "ordered" && resolved.has(itemPos + 2 + blockOffset)) {
+          write(block, itemPos + 1 + blockOffset, depth + itemLevelOffset(item) + 1);
+          return;
+        }
+        const marker = index === 0 && numbered?.marker ? `${numbered.marker} ` : "";
+        lines.push(indent + marker + ctx.toMarkdown(block).trim().replaceAll("\n", `\n${indent}`));
+      });
+    });
+  };
+  write(list, listPos, 0);
+  return lines.join("\n");
 }
 
 /**
@@ -655,7 +683,14 @@ export const List = Extension.create({
     // A whole list is one semantic unit — the walker never descends into
     // listItems, so only the wrappers register. text/markdown come from the
     // shared serializer (correct `-`/`1.` markers).
-    const listSemanticHandler: SemanticNodeHandler = () => ({ type: "list" });
+    const listSemanticHandler: SemanticNodeHandler = (node, ctx) => {
+      if (node.type.name !== "orderedList" || listSequenceOf(node) === null) return { type: "list" };
+      let pos = -1;
+      ctx.doc.forEach((child, offset) => {
+        if (child === node) pos = offset;
+      });
+      return pos < 0 ? { type: "list" } : { type: "list", markdown: numberedMarkdown(node, pos, ctx) };
+    };
 
     return {
       docx: {

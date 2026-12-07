@@ -154,6 +154,24 @@ describe("toSemanticUnits — lists and other blocks", () => {
     expect(units[0]!.markdown).toContain("1.");
   });
 
+  it("writes a numbered list's items with the numbers Word draws, and none for a hidden counter", () => {
+    const legal = {
+      levels: [
+        { format: "decimal", text: "%1.", legal: false, start: 1 },
+        { format: "decimal", text: "%1.%2", legal: false, start: 1 },
+      ],
+    };
+    const at = (levelOffset: number, text: string) =>
+      ({ type: "listItem", attrs: { levelOffset }, content: [text ? para(text) : { type: "paragraph", attrs: { hiddenMark: true } }] });
+    const sequenced = (...items: Record<string, unknown>[]) =>
+      ({ type: "orderedList", attrs: { sequence: "s", numbering: legal, numberingLevel: 0 }, content: items });
+    const units = toSemanticUnits(
+      edit({ type: "doc", content: [sequenced(at(0, "Terms")), para("between"), sequenced(at(0, ""), at(1, "Price"), at(1, "Deposit"))] }),
+    );
+    const markdown = units.filter((unit) => unit.type === "list").map((unit) => unit.markdown);
+    expect(markdown).toEqual(["1. Terms", "  2.1 Price\n  2.2 Deposit"]);
+  });
+
   it("classifies codeBlock, horizontalRule, and pageBreak", () => {
     const units = toSemanticUnits(
       edit({
