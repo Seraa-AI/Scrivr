@@ -1,6 +1,6 @@
 # Word Signature Evidence RFC — a signature made in Word comes back as evidence, and a document id travels with the file
 
-Status: proposed, 2026-12-07. Fixes #263. Follows the decision "Word signing
+Status: proposed, 2026-12-07; phase 2 built (see What shipped). Fixes #263. Follows the decision "Word signing
 will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 
 **Answer:** an export writes a document id into the `.docx` as a custom
@@ -73,8 +73,9 @@ against a file signed in desktop Word before code relies on it.
 
 1. **The id is a custom document property.** `docProps/custom.xml` holds
    `ScrivrDocumentId` as a string. Measured (below), it survives desktop Word
-   and LibreOffice, as the two other candidates do. It is the cheapest to
-   read: one small part, so `readDocumentId` unzips nothing else. Word shows
+   and a LibreOffice conversion, as the two other candidates do. It is the
+   cheapest to read: `readDocumentId` inflates two small parts, the package's
+   relationships and the properties. Word shows
    it under File > Properties > Custom, where a person can change it. That is
    acceptable, because the id routes a file and is never evidence; the host
    checks it against its own record.
@@ -197,7 +198,7 @@ Word also opened a package that had `docProps/custom.xml` but no
 - **Why a UUID and not the content hash?** The id names the document across
   its revisions; a hash would change with every edit.
 - **Does `readDocumentId` cost a full unzip?** No. `fflate`'s `unzipSync` takes
-  a filter, so it inflates `docProps/custom.xml` alone.
+  a filter, so it inflates only `_rels/.rels` and the custom properties part.
 - **Why not verify in core?** Core must run anywhere the editor does, and C14N
   and a DER reader belong with the format that needs them.
 
@@ -231,10 +232,10 @@ Written first in each phase; each fails before its fix unless named a guard.
 | Phase | Branch | Into | Work | Release |
 |---|---|---|---|---|
 | 1 | `word-signature-evidence-263-phase-1` | `main` | This RFC | `no-release` |
-| 2 | `word-signature-evidence-263-phase-2` | phase-1 | The document id: export, `readDocumentId`, import | `minor` (docx) |
-| 3 | `word-signature-evidence-263-phase-3` | phase-2 | Read each signature as evidence, unchecked | `minor` (docx, core type) |
-| 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `minor` (docx) |
-| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `minor` (core, export-pdf) |
+| 2 | `word-signature-evidence-263-phase-2` | phase-1 | The document id: export, `readDocumentId`, import | `patch` (docx, core type) |
+| 3 | `word-signature-evidence-263-phase-3` | phase-2 | Read each signature as evidence, unchecked | `patch` (docx, core type) |
+| 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx) |
+| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
 
 Phase 3 cannot start without a signed fixture.
 
@@ -272,30 +273,35 @@ Each phase records here what it shipped and where.
 
 - `exportDocx` takes `documentId` and returns the id it wrote as
   `result.documentId` (`packages/docx/src/export/export.ts`). Without one it
-  writes `crypto.randomUUID()`.
+  writes `crypto.randomUUID()`. The `exportDocx` command passes a
+  `documentId` on; it hands nothing back, so a host passes its own.
+- **What an export refuses.** An id that is not a string, a blank one, and
+  one that would not read back as given (a character XML cannot hold, or a
+  lone surrogate: `survivesWriting`, beside the serializer's own rule in
+  `export/xml.ts`) throw `DocxExportError`. There is no length cap: desktop
+  Word kept a 303-character value through an edit and save.
 - The default packager writes `docProps/custom.xml`, its relationship in
   `_rels/.rels` and its content type, only when the build state has an id
-  (`export/defaults.ts`, `DocxBuildState.documentId`).
+  (`export/defaults.ts`, `DocxBuildState.documentId`). The part's name and
+  types live in `customProperties.ts`, shared by export and import.
+- **A host's own packager** is handed the id as `ctx.documentId` (on
+  `DocxContext` in `@scrivr/core`), and writes it with the exported
+  `DOCUMENT_ID_PROPERTY` and `CUSTOM_PROPERTIES_PART`. The export reads the id
+  back from the bytes it made; when it isn't there, `documentId` is `null`
+  and the export warns `document-id-not-written`.
 - `readDocumentId(bytes)` follows the package's custom-properties
   relationship and inflates only that part and `_rels/.rels`
-  (`import/documentId.ts`). `importDocx` returns the same reading as
-  `documentId`. Both are in the barrel.
-- Tests: `packages/docx/src/documentId.test.ts` (16).
+  (`import/documentId.ts`). It reads a text value only, whatever prefixes the
+  file uses. `importDocx` returns the same reading as `documentId`.
+- Tests: `packages/docx/src/documentId.test.ts` (20, through the barrel) and
+  the command's in `export/DocxExport.test.ts`.
 - **Measured end to end:** a Scrivr export with an id, opened, edited and
   saved in desktop Word 16, reads back with the same id from both
   `readDocumentId` and `importDocx`.
-
-Where it differs from the plan above:
-
-- **No `document-id-missing` diagnostic.** Diagnostics carry only warnings
-  and errors, and a file from outside Scrivr is not a problem; `null` says it.
-- **What an export refuses.** A blank id, and one with a character XML 1.0
-  cannot carry, throw `DocxExportError`. There is no length cap: desktop Word
-  kept a 303-character value through an edit and save.
-- **A host's own packager.** When an `onFinalize` hook builds the package,
-  the export reads the id back from the bytes it made. If the id is missing,
-  `documentId` is `null` and the export warns `document-id-not-written`.
 - **Byte-identical exports need an id.** Two exports without `documentId`
   now differ, since each makes its own id. The two determinism tests pass
   one. Signature fields whose ids aren't UUIDs already differed per export
   (`braced`, `fieldDocx.ts:68`).
+- **Not done here:** the `importDocxFromFile` command drops the id, as it
+  already drops `fieldValues`: it applies the document and returns nothing. A
+  host that routes files calls `importDocx` or `readDocumentId`.
