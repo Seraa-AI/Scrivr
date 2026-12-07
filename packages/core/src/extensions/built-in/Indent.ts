@@ -17,6 +17,14 @@ import { INDENT_STEP, textblockIndent } from "../../model/textblockIndent";
 const TEXT_INDENT_STEP = 24; // px per first-line indent step
 const MAX_INDENT = 8;
 
+/**
+ * Where a step from `current` lands: between 0 and `cap`, but never moved the
+ * other way. A negative length from Word stays put going down, and one past
+ * the cap going up.
+ */
+const stepWithin = (current: number, next: number, cap: number): number =>
+  Math.max(Math.min(0, current), Math.min(Math.max(current, cap), next));
+
 function changeIndent(delta: number): Command {
   return (state, dispatch) => {
     const { $from, $to } = state.selection;
@@ -29,9 +37,7 @@ function changeIndent(delta: number): Command {
       const current = textblockIndent(node).left;
       // To the next step past it or the step before it, from any length.
       const steps = delta > 0 ? Math.floor(current / INDENT_STEP) + delta : Math.ceil(current / INDENT_STEP) + delta;
-      // The bounds never move a length the other way: a negative indent from
-      // Word stays put going left, one past the cap going right.
-      const next = Math.max(Math.min(0, current), Math.min(Math.max(current, MAX_INDENT * INDENT_STEP), steps * INDENT_STEP));
+      const next = stepWithin(current, steps * INDENT_STEP, MAX_INDENT * INDENT_STEP);
       if (next === current) return;
       // The legacy step folds into the length.
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: 0, indentLeft: next });
@@ -54,8 +60,7 @@ function changeTextIndent(delta: number): Command {
       if (!node.isTextblock) return;
       if (!("textIndent" in node.attrs)) return;
       const current = textblockIndent(node).firstLine;
-      // Stepping down never makes or deepens a hang, and stepping up never pulls a length back past the cap.
-      const next = Math.max(Math.min(0, current), Math.min(Math.max(current, MAX_INDENT * TEXT_INDENT_STEP), current + delta));
+      const next = stepWithin(current, current + delta, MAX_INDENT * TEXT_INDENT_STEP);
       if (next === current) return;
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, textIndent: next });
       changed = true;

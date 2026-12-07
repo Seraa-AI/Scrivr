@@ -213,9 +213,9 @@ export interface ResolvedItem {
 
 /**
  * Resolves an item against the content box it is laid out in — the page body
- * or a composite's region — so both lay a wrapped block out by the same rules:
- * the indents leave an inch of the box for text, the marker hangs as far as it
- * asks, into the margin as in Word, unless the box squeezed the indent, and the
+ * or a composite's region — so both lay a wrapped block out by the same rules.
+ * The indents leave an inch of the box for text. The marker hangs as far as it
+ * asks, into the margin as in Word, unless the box squeezed the indent. The
  * block takes the style its wrapper names (`styleKey`) rather than its own.
  */
 export function resolveItem(item: LayoutItem, box: { x: number; width: number }, fontConfig: FontConfig): ResolvedItem {

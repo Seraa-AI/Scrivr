@@ -76,7 +76,7 @@ function listBlockMarker(text: string, hanging: number, tabStop: number | undefi
 }
 
 /** Where a level puts an item's text, how far before it the marker hangs, and the marker's text. */
-interface LevelPlace {
+export interface LevelPlace {
   at: number;
   hanging: number;
   marker: string;
@@ -103,11 +103,9 @@ function numberedItem(resolved: ResolvedListItem | undefined, depth: number): Le
 }
 
 /**
- * Where an item sits, as layout draws it and DOCX export writes it: its text,
- * from the content edge, is its own left where it sets one, else its level's;
- * its marker hangs by its own hang, else its level's, moved by its lead
- * paragraph's first-line indent, as Word's first line moves a numbered
- * paragraph's number. `marker` is the level's text, empty for none.
+ * Where an item sits: one answer for layout and DOCX export, so Word opens it
+ * where the screen draws it. Its lead paragraph's first-line indent moves the
+ * marker, as Word's first line moves a numbered paragraph's number.
  */
 export function itemPlace(
   item: PmNode,
@@ -135,8 +133,8 @@ export const listWrap: WrapperLayout = {
 };
 
 /**
- * Every block of an item sits at its level's text indent, and the item's
- * first block carries its marker. A paragraph takes the list's spacing; a
+ * Every block of an item sits at the item's text indent (its own left, else
+ * its level's), and the item's first block carries its marker. A paragraph takes the list's spacing; a
  * heading or code block keeps its own.
  */
 export const listItemWrap: WrapperLayout = {
@@ -144,10 +142,10 @@ export const listItemWrap: WrapperLayout = {
     const list = outer["list"];
     if (!(list instanceof ListFrame)) return outer;
     const numbering = outer["listNumbering"];
-    const document = numbering instanceof DocumentNumbering ? numbering : null;
-    const { at, hanging, marker: text } = itemPlace(node, list.kind, itemLevel(node, list.level), list.numbering, document?.items.get(pos));
+    const documentNumbering = numbering instanceof DocumentNumbering ? numbering : null;
+    const { at, hanging, marker: text } = itemPlace(node, list.kind, itemLevel(node, list.level), list.numbering, documentNumbering?.items.get(pos));
     // Word hides an item's marker with the paragraph it hides.
-    const marker = text && !opensHidden(node) ? listBlockMarker(text, hanging, document?.tabStop) : null;
+    const marker = text && !opensHidden(node) ? listBlockMarker(text, hanging, documentNumbering?.tabStop) : null;
     return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, marker) };
   },
   place(block, index, scope) {

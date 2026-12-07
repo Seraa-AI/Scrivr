@@ -7,7 +7,7 @@ NS = (W + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordproce
       ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 WORDS = " lorem ipsum dolor sit amet" * 14
-# A 1.5in x 2in image at the left margin, square wrap, anchored in the first paragraph.
+# A 1.5in x 2in image at the left margin, square wrap, in each paragraph given `img`.
 EMU = 914400
 def anchor(n):
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'

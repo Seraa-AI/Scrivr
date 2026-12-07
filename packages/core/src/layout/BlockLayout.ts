@@ -185,7 +185,6 @@ export interface LayoutBlock {
   lastUnit?: true;
 }
 
-
 export function isHiddenAnchorLine(line: LayoutLine): boolean {
   return (
     line.lineHeight === 0 &&
@@ -528,12 +527,12 @@ export function layoutBlock(
   // First-line indent: narrows the first line, or widens it for a hang. A
   // marker's block starts its first line where the marker leaves it: its own
   // first-line indent placed the marker.
-  const ownIndent = marker ? 0 : textblockIndent(node).firstLine;
+  const ownFirstLine = marker ? 0 : textblockIndent(node).firstLine;
   const markerOffset = marker?.offset ?? 0;
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>
-    ownIndent + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
-  const indentsFirstLine = ownIndent + markerOffset !== 0 || markerOffsetAt !== undefined;
+    ownFirstLine + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
+  const indentsFirstLine = ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined;
 
   // Wrap the line-space provider to apply the indent on the first line.
   let firstLineConsumed = false;

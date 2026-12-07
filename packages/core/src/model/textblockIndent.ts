@@ -1,4 +1,3 @@
-import type { Node } from "prosemirror-model";
 
 /** One indent step, 24px: Increase and Decrease Indent's step, and the unit of the legacy `indent` attr saved documents still carry. */
 export const INDENT_STEP = 24;
@@ -21,7 +20,7 @@ export interface TextblockIndent {
 }
 
 /** Anything carrying a text block's attrs: a node, or the attrs a change records. */
-type HasAttrs = Pick<Node, "attrs"> | { readonly attrs: Readonly<Record<string, unknown>> };
+type HasAttrs = { readonly attrs: Readonly<Record<string, unknown>> };
 
 const lengthAttr = (node: HasAttrs, name: string): number => {
   const value = node.attrs[name];

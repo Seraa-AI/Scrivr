@@ -20,7 +20,7 @@ import {
   listStart,
   nestedListLevel,
 } from "./listLevels";
-import { itemPlace, LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
+import { itemPlace, LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap, type LevelPlace } from "./listLayout";
 import {
   continueNumbering,
   keepSequencesApart,
@@ -65,7 +65,7 @@ interface ListItemDocxInfo {
   numId: number;
   ilvl: number;
   /** Where the item sits, as layout draws it: see `itemPlace`. */
-  place: { at: number; hanging: number };
+  place: LevelPlace;
 }
 
 const LIST_ITEMS_KEY = "docx:listItems";
@@ -840,13 +840,14 @@ export const List = Extension.create({
         }).numId;
       };
 
-      // Where the walk is: the list it is in and that list's numbering (null
-      // outside any), the list's kind, its own numbering and level, and its
-      // numId while its items come next.
+      // Where the walk is; every field is null outside any list.
       type Scope = {
+        /** The unsequenced list a nested list of the same kind continues the numId of. */
         parent: { kind: ListKind; numId: number } | null;
+        /** The list's kind and numbering, which place its items. */
         list: { kind: ListKind; numbering: ListNumbering | null } | null;
         listLevel: number | null;
+        /** The list's numId, while its items come next. */
         listNumId: number | null;
       };
       const outside: Scope = { parent: null, list: null, listLevel: null, listNumId: null };
@@ -1020,6 +1021,12 @@ declare module "@scrivr/core" {
       order?: number;
       /** How its numbers look; read with `resolveListNumbering`. */
       numbering?: ListNumbering | null;
+      /** The sequence its items count in; lists of one sequence count together. */
+      sequence?: string | null;
+      /** The sequence level of the list's own items. */
+      numberingLevel?: number | null;
+      /** Where its first item restarts the sequence, by level. */
+      restartAt?: (number | null)[] | null;
     };
     listItem: {
       /** Levels deeper than its list it sits. */

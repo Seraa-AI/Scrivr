@@ -2,8 +2,7 @@ import sys, zipfile
 out = sys.argv[1]
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 TEXT = "lorem ipsum dolor sit amet " * 8
-# Styles: Ind (left 720), IndH (left 720 hanging 360), IndF (firstLine 360),
-# NumSty (numbered through the style, with its own left 644), Chained (based on IndH, left 1000).
+# The cases set direct indents only; the styles are probe1's, unused here.
 styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {W}>'
   '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
   '<w:style w:type="paragraph" w:styleId="Ind"><w:name w:val="Ind"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/></w:pPr></w:style>'
