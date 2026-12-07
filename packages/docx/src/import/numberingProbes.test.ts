@@ -38,13 +38,16 @@ function scrivrLabels(doc: PmNode): Map<string, string> {
   return labels;
 }
 
+/** How many numbered items each probe holds, at least: a probe that reads back almost nothing fails. */
+const PROBE_ITEMS: Record<string, number> = { probe1: 40, probe2: 30, probe3: 6 };
+
 describe.each(["probe1", "probe2", "probe3"])("%s.docx", (probe) => {
   it("draws every number Word draws", async () => {
     const { doc } = await importBytes(new Uint8Array(readFileSync(join(PROBES, `${probe}.docx`))));
     const word = wordLabels(`${probe}.word.txt`);
     const scrivr = scrivrLabels(doc);
     const items = [...word.keys()].filter((text) => !text.startsWith("PROBE"));
-    expect(items.length).toBeGreaterThan(5);
+    expect(items.length).toBeGreaterThanOrEqual(PROBE_ITEMS[probe] ?? Number.POSITIVE_INFINITY);
     expect(Object.fromEntries(items.map((text) => [text, scrivr.get(text)]))).toEqual(
       Object.fromEntries(items.map((text) => [text, word.get(text)])),
     );

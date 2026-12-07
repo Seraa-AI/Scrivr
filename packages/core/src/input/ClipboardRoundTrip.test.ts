@@ -181,7 +181,8 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
 
   it("hides only an empty paragraph a page marks hidden: one with text shows, and stays shown when emptied", () => {
     const { schema, plugins, transformer } = makeContext();
-    const html = `<p data-hidden-mark>kept</p><p data-hidden-mark></p>`;
+    // The second, as a page pretty-printed it.
+    const html = `<p data-hidden-mark>kept</p><p data-hidden-mark>\n  </p>`;
     const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
     const marks: unknown[] = [];
     doc.forEach((node) => marks.push(node.attrs["hiddenMark"]));

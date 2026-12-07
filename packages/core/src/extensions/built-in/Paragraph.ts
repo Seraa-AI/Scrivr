@@ -170,7 +170,7 @@ export const Paragraph = Extension.create({
         parseDOM: [
           // A hidden mark hides only an empty paragraph; on one with text it
           // would hide the paragraph once its text was deleted.
-          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") && el.childNodes.length === 0 }) },
+          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") && el.children.length === 0 && (el.textContent ?? "").trim() === "" }) },
           // A div of inline content is a paragraph; a div holding blocks is a
           // container, and an empty one a spacer — both read through. Lowest
           // priority, so every more specific `div` rule is tried first.

@@ -3,6 +3,13 @@
 "@scrivr/docx": patch
 ---
 
-Lists are numbered as Word numbers them. An ordered list can carry its own numbering (each level's format, text such as `%1.%2.%3`, start, restart and indent) and the sequence it counts in, so lists anywhere in a document count together, as Word's do. DOCX import reads Word's numbering whole and export writes it back, one numbering definition per sequence. Word's hidden counter paragraphs count and take no space. Editing keeps lists that count apart from merging, and `restartNumbering`, `continueNumbering` and `setListNumbering` are Word's Restart at 1, Continue numbering and a sequence's look. `resolveListNumbering(doc)` gives every item's marker as Word draws it.
+Lists are numbered as Word numbers them. An ordered list can carry its own numbering (each level's format, text such as `%1.%2.%3`, start, restart and indent) and the sequence it counts in, so lists anywhere in a document count together, as Word's do. DOCX import reads Word's numbering whole, lists in table cells and content controls included, and export writes it back, one numbering definition per sequence. Word's hidden counter paragraphs count and take no space. Editing keeps lists that count apart from merging, and `restartNumbering`, `continueNumbering` and `setListNumbering` are Word's Restart at 1, Continue numbering and a sequence's look. `resolveListNumbering(doc)` gives every item's marker as Word draws it; canvas, PDF, DOCX, markdown, semantic text and copied HTML all read it.
 
-Two public types change: `WrapperLayout.enter` takes the node's position as a third argument and a wrapper may declare `fromDocument`; `DocxNumberingLevel.format` is any Word `w:numFmt`, not only the four built-in formats. Markdown serialization knows the document it writes from (`getMarkdownSerializer()` returns a `DocumentMarkdownSerializer`), and a `CopyHtmlTransform` is told the copied document and ranges.
+What changes for documents already in use:
+
+- A level a numbering does not define draws no number, as in Word, where the built-in look used to be drawn.
+- An empty paragraph whose mark is hidden takes no space in any list, its bullet or number hidden with it, and is left out of markdown and hidden in copied HTML. Pasted HTML marks a paragraph hidden only when it is empty.
+- Each ordered list that counts on its own is written to Word with its own numbering definition, so a list that resumes after another no longer counts on from it.
+- A copied `<ol>` starts at the number its first copied item is drawn with.
+
+New in the public surface: `resolveListNumbering`, `ListNumbering`, `ListLevelNumbering`, `ResolvedListItem`, `NumberFormat`, `isNumberFormat`, `CopiedRange`, `DocumentMarkdownSerializer` and `markdownDocumentOf`. Two types change: `WrapperLayout.enter` takes the node's position as a third argument and a wrapper may declare `fromDocument`; `DocxNumberingLevel.format` is any Word `w:numFmt`, not only the four built-in formats. `getMarkdownSerializer()` returns a `DocumentMarkdownSerializer`, which tells markdown rules the document they write from, and a `CopyHtmlTransform` is told the copied document, ranges and span.

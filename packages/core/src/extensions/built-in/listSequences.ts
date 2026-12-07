@@ -82,8 +82,8 @@ function mergesIn(transactions: readonly Transaction[]): Merge[] {
 }
 
 /**
- * Splits a list merged at `merge` back into two, after the item the lists met
- * in: the items that came from the second list take its attributes again.
+ * Splits a list merged at `merge` back into two, after the item holding where
+ * the second list's rest begins: those items take its attributes again.
  */
 function splitMerge(tr: Transaction, merge: Merge, orderedList: NodeType): void {
   const $pos = tr.doc.resolve(tr.mapping.map(merge.pos, -1));
