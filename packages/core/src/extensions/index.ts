@@ -129,6 +129,7 @@ export type {
   PasteTransform,
   PasteHtmlTransform,
   CopyHtmlTransform,
+  CopiedRange,
   PasteFileHandler,
   PasteFileSpec,
   InitialDocContext,

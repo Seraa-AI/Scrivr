@@ -1,7 +1,7 @@
 import { DOMSerializer } from "prosemirror-model";
 import type { Schema } from "prosemirror-model";
 import type { EditorState, Selection } from "prosemirror-state";
-import type { CopyHtmlTransform } from "../extensions/types";
+import type { CopiedRange, CopyHtmlTransform } from "../extensions/types";
 
 /**
  * Records how deeply the copied slice was open at each end, so a paste back into
@@ -40,10 +40,11 @@ export function serializeSelectionToHtml(
 
   const serializer = DOMSerializer.fromSchema(schema);
   const container = document.createElement("div");
+  const copied: CopiedRange = { doc: state.doc, ranges: sel.ranges.map(({ $from, $to }) => ({ from: $from.pos, to: $to.pos })) };
   const ownHtml = ownClipboardForms(sel)?.html(serializer);
   if (ownHtml !== undefined && ownHtml !== null) {
     container.innerHTML = ownHtml;
-    for (const transform of copyHtmlTransforms) transform(container);
+    for (const transform of copyHtmlTransforms) transform(container, copied);
     return container.innerHTML;
   }
   const slice = sel.content();
@@ -52,7 +53,7 @@ export function serializeSelectionToHtml(
     `${slice.openStart} ${slice.openEnd} []`,
   );
   container.appendChild(serializer.serializeFragment(slice.content));
-  for (const transform of copyHtmlTransforms) transform(container);
+  for (const transform of copyHtmlTransforms) transform(container, copied);
   return container.outerHTML;
 }
 

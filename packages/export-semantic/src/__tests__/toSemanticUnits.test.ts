@@ -169,7 +169,7 @@ describe("toSemanticUnits — lists and other blocks", () => {
       edit({ type: "doc", content: [sequenced(at(0, "Terms")), para("between"), sequenced(at(0, ""), at(1, "Price"), at(1, "Deposit"))] }),
     );
     const markdown = units.filter((unit) => unit.type === "list").map((unit) => unit.markdown);
-    expect(markdown).toEqual(["1. Terms", "  2.1 Price\n  2.2 Deposit"]);
+    expect(markdown).toEqual(["1. Terms", "2.1 Price\n\n2.2 Deposit"]);
   });
 
   it("classifies codeBlock, horizontalRule, and pageBreak", () => {

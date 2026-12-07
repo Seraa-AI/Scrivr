@@ -3,7 +3,7 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { chainCommands, liftEmptyBlock } from "prosemirror-commands";
 import { splitBlockInheritAttrs } from "./Paragraph";
 import { wrappingInputRule } from "prosemirror-inputrules";
-import type { Node as PmNode, NodeType } from "prosemirror-model";
+import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { isListType, listKind, type ListKind } from "../../model/lists";
@@ -27,6 +27,7 @@ import {
 import { joinPastHiddenCounter } from "./hiddenCounters";
 import {
   listCountAt,
+  orderedListPosition,
   listNumberingOf,
   listSequenceOf,
   numberingAttrsFromDom,
@@ -37,7 +38,7 @@ import {
   type ListCount,
   type ListNumbering,
 } from "./listNumbering";
-import type { BlockAncestor, SlashCommandContribution, ToolbarItemSpec } from "../types";
+import type { BlockAncestor, CopyHtmlTransform, SlashCommandContribution, ToolbarItemSpec } from "../types";
 import { KeymapPriority } from "../types";
 import {
   pxToTwips,
@@ -47,7 +48,9 @@ import {
   type DocxNumberingLevel,
   type XmlNode,
 } from "../../exports/docx";
-import type { SemanticNodeHandler, UnitCtx } from "../../exports/semantic";
+import type { SemanticNodeHandler } from "../../exports/semantic";
+import { markdownDocumentOf } from "../../exports/markdown";
+import type { MarkdownSerializerState } from "prosemirror-markdown";
 import type { DocxBlockTransform } from "../../exports/docx";
 
 // ── DOCX export internals ───────────────────────────────────────────────────
@@ -206,32 +209,55 @@ function docxSequenceLevels(numbering: ListNumbering | null): DocxNumberingLevel
 }
 
 /**
- * A numbered list as markdown with the numbers Word draws, which markdown's
- * own `1.` cannot write: each item on its line, indented by its level in the
- * list, and nothing for a hidden counter but the lists nested in it.
+ * A list in a sequence, written with the numbers Word draws: markdown's own
+ * `1.` cannot count across lists or write `2.1`. A hidden counter writes
+ * nothing but the lists nested in it. False where the list counts on its own
+ * or the document it is from is not known, for the serializer's own numbers.
  */
-function numberedMarkdown(list: PmNode, listPos: number, ctx: UnitCtx): string {
-  const resolved = resolveListNumbering(ctx.doc);
-  const lines: string[] = [];
-  const write = (current: PmNode, currentPos: number, depth: number) => {
-    current.forEach((item, itemOffset) => {
-      const itemPos = currentPos + 1 + itemOffset;
-      const numbered = resolved.get(itemPos);
-      const indent = "  ".repeat(depth + itemLevelOffset(item));
-      item.forEach((block, blockOffset, index) => {
-        if (index === 0 && numbered?.hidden) return;
-        if (listKind(block) === "ordered" && resolved.has(itemPos + 2 + blockOffset)) {
-          write(block, itemPos + 1 + blockOffset, depth + itemLevelOffset(item) + 1);
-          return;
-        }
-        const marker = index === 0 && numbered?.marker ? `${numbered.marker} ` : "";
-        lines.push(indent + marker + ctx.toMarkdown(block).trim().replaceAll("\n", `\n${indent}`));
-      });
-    });
-  };
-  write(list, listPos, 0);
-  return lines.join("\n");
+function writeSequencedList(state: MarkdownSerializerState, list: PmNode): boolean {
+  const doc = markdownDocumentOf(state);
+  const listPos = doc ? orderedListPosition(doc, list) : null;
+  if (!doc || listPos === null || !listCountAt(doc, listPos)) return false;
+  const resolved = resolveListNumbering(doc);
+  const shown: { item: PmNode; marker: string }[] = [];
+  list.forEach((item, offset) => {
+    const numbered = resolved.get(listPos + 1 + offset);
+    const kept = numbered?.hidden ? item.content.cut(item.firstChild?.nodeSize ?? 0) : item.content;
+    if (kept.size > 0) shown.push({ item: item.copy(kept), marker: numbered?.marker ?? "" });
+  });
+  const width = Math.max(0, ...shown.map(({ marker }) => marker.length));
+  state.renderList(list.copy(Fragment.from(shown.map(({ item }) => item))), " ".repeat(width + 1), (i) =>
+    (shown[i]?.marker ?? "").padEnd(width) + " ");
+  return true;
 }
+
+/**
+ * Each copied `<ol>` starts at the number its first copied item is drawn
+ * with, so another editor counts on from there: a list in a sequence counts
+ * across lists, which its own `order` does not say. The copied lists come in
+ * the order the selection's ranges hold them.
+ */
+const startCopiedLists: CopyHtmlTransform = (root, { doc, ranges }) => {
+  const resolved = resolveListNumbering(doc);
+  const starts: (number | null)[] = [];
+  for (const { from, to } of ranges) {
+    doc.nodesBetween(from, to, (node, pos) => {
+      if (listKind(node) !== "ordered") return true;
+      let first: number | null = null;
+      node.forEach((item, offset) => {
+        const itemPos = pos + 1 + offset;
+        if (first === null && itemPos + item.nodeSize > from) first = itemPos;
+      });
+      const numbered = first === null ? undefined : resolved.get(first);
+      starts.push(numbered ? (numbered.path[numbered.level] ?? null) : null);
+      return true;
+    });
+  }
+  root.querySelectorAll("ol").forEach((ol, index) => {
+    const start = starts[index];
+    if (start !== undefined && start !== null) ol.setAttribute("start", String(start));
+  });
+};
 
 /**
  * Toggle a list type — mirrors Google Docs behaviour:
@@ -491,6 +517,10 @@ export const List = Extension.create({
     };
   },
 
+  addCopyHtmlTransforms() {
+    return [startCopiedLists];
+  },
+
   addMarkerPainters() {
     return { [LIST_MARKER_PAINTER]: listMarkerPainter };
   },
@@ -680,15 +710,8 @@ export const List = Extension.create({
 
     // A whole list is one semantic unit — the walker never descends into
     // listItems, so only the wrappers register. text/markdown come from the
-    // shared serializer (correct `-`/`1.` markers).
-    const listSemanticHandler: SemanticNodeHandler = (node, ctx) => {
-      if (node.type.name !== "orderedList" || listSequenceOf(node) === null) return { type: "list" };
-      let pos = -1;
-      ctx.doc.forEach((child, offset) => {
-        if (child === node) pos = offset;
-      });
-      return pos < 0 ? { type: "list" } : { type: "list", markdown: numberedMarkdown(node, pos, ctx) };
-    };
+    // shared serializer, which writes a list in a sequence with Word's numbers.
+    const listSemanticHandler: SemanticNodeHandler = () => ({ type: "list" });
 
     return {
       docx: {
@@ -755,6 +778,7 @@ export const List = Extension.create({
           state.renderList(node, "  ", () => "- ");
         },
         orderedList(state, node) {
+          if (writeSequencedList(state, node)) return;
           const start = listStart(node);
           const maxW = String(start + node.childCount - 1).length;
           const pad = " ".repeat(maxW + 2);

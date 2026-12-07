@@ -45,7 +45,8 @@ export const KeymapPriority = {
 } as const;
 
 import type { NodeSpec, MarkSpec, AttributeSpec, Schema, Node, Mark, Slice } from "prosemirror-model";
-import type { MarkdownSerializer, MarkdownSerializerState } from "prosemirror-markdown";
+import type { MarkdownSerializerState } from "prosemirror-markdown";
+import type { DocumentMarkdownSerializer } from "../exports/markdown";
 import type { Command, Plugin, Transaction, EditorState, Selection } from "prosemirror-state";
 import type { EditorEvents, SafeFlatCommands } from "../types/augmentation";
 import type { DeferredEditOptions } from "../BaseEditor";
@@ -191,7 +192,7 @@ export interface IBaseEditor {
    * consumers serialize arbitrary nodes/fragments (not just the whole doc) —
    * e.g. the semantic export lane rendering one block group at a time.
    */
-  getMarkdownSerializer(): MarkdownSerializer;
+  getMarkdownSerializer(): DocumentMarkdownSerializer;
   /** Returns the merged markdown parser token map from all extensions. */
   getMarkdownParserTokens(): Record<string, MarkdownParserTokenSpec>;
   /** Parse a markdown string into a ProseMirror document node. */
@@ -544,7 +545,13 @@ export type PasteHtmlTransform = (root: HTMLElement) => void;
  * its own form (a cell selection's table) is copied without the wrapper.
  * Must not throw — copy has already claimed the clipboard when it runs.
  */
-export type CopyHtmlTransform = (root: HTMLElement) => void;
+export type CopyHtmlTransform = (root: HTMLElement, copied: CopiedRange) => void;
+
+/** Where copied markup came from: the document, and the ranges of it the selection covered, in order. */
+export interface CopiedRange {
+  readonly doc: Node;
+  readonly ranges: readonly { readonly from: number; readonly to: number }[];
+}
 
 /**
  * How pasted files of one kind become a node, declared by the extension that

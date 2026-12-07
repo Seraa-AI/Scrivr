@@ -271,6 +271,8 @@ export interface ListCount {
 interface DocumentNumbering {
   readonly items: ReadonlyMap<number, ResolvedListItem>;
   readonly lists: ReadonlyMap<number, ListCount>;
+  /** Where each ordered list is, for a writer that is handed the list alone. */
+  readonly positions: ReadonlyMap<Node, number>;
 }
 
 const numberedDocuments = new WeakMap<Node, DocumentNumbering>();
@@ -301,9 +303,18 @@ export function listCountAt(doc: Node, listPos: number): ListCount | null {
   return numberingOfDocument(doc).lists.get(listPos) ?? null;
 }
 
+/**
+ * Where the ordered list `list` is in `doc`, or null when it is not there. A
+ * list the document holds twice, as one node, is found where it comes first.
+ */
+export function orderedListPosition(doc: Node, list: Node): number | null {
+  return numberingOfDocument(doc).positions.get(list) ?? null;
+}
+
 function numberDocument(doc: Node): DocumentNumbering {
   const resolved = new Map<number, ResolvedListItem>();
   const lists = new Map<number, ListCount>();
+  const positions = new Map<Node, number>();
   const sequences = new Map<string, SequenceState>();
   let ownCounts = 0;
 
@@ -339,6 +350,7 @@ function numberDocument(doc: Node): DocumentNumbering {
       }
       const { state, level: listLevelInSequence } = sequenceFor(child, structuralLevel, holder);
       state.restartAt(restartAtOf(child));
+      if (!positions.has(child)) positions.set(child, pos);
       if (state.named) lists.set(pos, { sequence: state.id, level: listLevelInSequence, numbering: state.definition });
       child.forEach((item, itemOffset) => {
         const itemPos = pos + 1 + itemOffset;
@@ -364,5 +376,5 @@ function numberDocument(doc: Node): DocumentNumbering {
   };
 
   walk(doc, 0, null);
-  return { items: resolved, lists };
+  return { items: resolved, lists, positions };
 }

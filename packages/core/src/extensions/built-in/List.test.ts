@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DOMSerializer } from "prosemirror-model";
+import { TextSelection } from "prosemirror-state";
+import { serializeSelectionToHtml } from "../../input/ClipboardSerializer";
 import { ServerEditor } from "../../ServerEditor";
 import { StarterKit } from "../StarterKit";
 import { Heading } from "./Heading";
@@ -66,5 +68,41 @@ describe("a heading in a list, as Word makes one", () => {
       content: { type: "doc", content: [{ type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "ab" }] }] }] }] },
     });
     expect(editor.schema.nodes["listItem"]!.contentMatch.defaultType?.name).toBe("paragraph");
+  });
+});
+
+describe("a list in a sequence, written to markdown", () => {
+  const legal = { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1 }, { format: "decimal", text: "%1.%2", legal: false, start: 1 }] };
+  const item = (text: string, levelOffset = 0) =>
+    ({ type: "listItem", attrs: { levelOffset }, content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }] });
+  const counter = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+  const sequenced = (...items: unknown[]) => ({ type: "orderedList", attrs: { sequence: "s", numbering: legal, numberingLevel: 0 }, content: items });
+  const editor = () => new ServerEditor({
+    extensions: [StarterKit],
+    content: { type: "doc", content: [sequenced(item("one"), item("two")), { type: "paragraph", content: [{ type: "text", text: "between" }] }, sequenced(counter, item("a", 1))] },
+  });
+
+  it("writes the numbers Word draws, counting across the lists of its sequence, and nothing for a hidden counter", () => {
+    expect(editor().getMarkdown().trim().split("\n").filter(Boolean)).toEqual(["1. one", "2. two", "between", "3.1 a"]);
+  });
+});
+
+describe("a list in a sequence, copied out as HTML", () => {
+  it("starts at the number Word draws, so another editor counts on from it", () => {
+    const level = { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1 }] };
+    const list = (...texts: string[]) => ({
+      type: "orderedList",
+      attrs: { sequence: "s", numbering: level, numberingLevel: 0 },
+      content: texts.map((text) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] })),
+    });
+    const editor = new ServerEditor({
+      extensions: [StarterKit],
+      content: { type: "doc", content: [list("a", "b"), { type: "paragraph", content: [{ type: "text", text: "between" }] }, list("c", "d")] },
+    });
+    const doc = editor.getState().doc;
+    const second = doc.child(0).nodeSize + doc.child(1).nodeSize;
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(doc, second + 3, second + doc.child(2).nodeSize - 3)));
+    const html = serializeSelectionToHtml(editor.getState(), editor.getState().schema, editor.getCopyHtmlTransforms()) ?? "";
+    expect(html).toMatch(/<ol start="3"/);
   });
 });
