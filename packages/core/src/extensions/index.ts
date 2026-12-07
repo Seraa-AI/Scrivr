@@ -73,6 +73,7 @@ export { FontFamily } from "./built-in/FontFamily";
 export { Link } from "./built-in/Link";
 export { Alignment } from "./built-in/Alignment";
 export { Indent, INDENT_STEP, TEXT_INDENT_STEP } from "./built-in/Indent";
+export { Spacing } from "./built-in/Spacing";
 export { List } from "./built-in/List";
 // A list container from another extension declares List's wrapper to be drawn as a list.
 export { listWrap } from "./built-in/listLayout";

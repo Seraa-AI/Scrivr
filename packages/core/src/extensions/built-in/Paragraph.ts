@@ -25,7 +25,7 @@ import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttr
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
-import { documentParagraphSpacing, paragraphSpacing } from "../../model/paragraphSpacing";
+import { documentParagraphSpacing, paragraphSpacing, type LineSpacing } from "../../model/paragraphSpacing";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -390,6 +390,16 @@ declare module "@scrivr/core" {
       textIndent?: number;
       /** Legacy step indent, 24px a step, from before indents were lengths. */
       indent?: number;
+      /** Space above in px; null is the block style's. Read with `paragraphSpacing`. */
+      spaceBefore?: number | null;
+      /** Space below in px; null is the block style's. */
+      spaceAfter?: number | null;
+      /** Its line rule; null is the document's line. */
+      lineSpacing?: LineSpacing | null;
+      /** Drops its own space against a neighbour of the same `paragraphStyle`. */
+      contextualSpacing?: boolean;
+      /** The Word paragraph style it came with, which `contextualSpacing` compares. */
+      paragraphStyle?: string | null;
     };
   }
 }

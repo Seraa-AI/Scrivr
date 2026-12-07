@@ -11,13 +11,16 @@ import { isListType } from "../../model/lists";
  * With selection:
  *   - Removes all marks (bold, italic, color, font size, font family, link…)
  *   - Converts heading / code_block → paragraph
- *   - Resets align and fontFamily attrs to defaults
+ *   - Resets align, fontFamily and spacing attrs to defaults
  *   - Flattens list items back to plain paragraphs
  *
  * With no selection (collapsed cursor):
  *   - Marks cleared on the current word only
  *   - Block attrs reset on the whole paragraph (Google Docs convention)
  */
+/** A paragraph's own spacing and Word style, cleared back to the document's Normal paragraph. */
+const SPACING_CLEARED = { spaceBefore: null, spaceAfter: null, lineSpacing: null, contextualSpacing: false, paragraphStyle: null };
+
 function clearFormatting(): Command {
   return (state, dispatch) => {
     const { schema, selection } = state;
@@ -58,11 +61,12 @@ function clearFormatting(): Command {
           // heading, code_block → plain paragraph
           tr = tr.setBlockType(pos, pos + node.nodeSize, paragraph, {});
         } else {
-          // Reset alignment + fontFamily overrides
+          // Reset alignment, fontFamily and spacing overrides
           tr = tr.setNodeMarkup(pos, undefined, {
             ...node.attrs,
             align: undefined,
             fontFamily: null,
+            ...SPACING_CLEARED,
           });
         }
       }
@@ -87,7 +91,7 @@ function clearFormatting(): Command {
           item.forEach((block) => {
             // Ensure the block is a plain paragraph (strip any residual attrs).
             const para = block.type === paragraph
-              ? paragraph.create({ ...block.attrs, align: undefined, fontFamily: null }, block.content, block.marks)
+              ? paragraph.create({ ...block.attrs, align: undefined, fontFamily: null, ...SPACING_CLEARED }, block.content, block.marks)
               : paragraph.create({}, block.content, block.marks);
             content.push(para);
           });

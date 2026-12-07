@@ -4,6 +4,7 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { textblockTypeInputRule } from "prosemirror-inputrules";
 import { Extension } from "../Extension";
 import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
+import type { LineSpacing } from "../../model/paragraphSpacing";
 import type {
   SlashCommandContribution,
   SlashCommandSpec,
@@ -441,6 +442,16 @@ declare module "@scrivr/core" {
       textIndent?: number;
       /** Legacy step indent, 24px a step, from before indents were lengths. */
       indent?: number;
+      /** Space above in px; null is the block style's. Read with `paragraphSpacing`. */
+      spaceBefore?: number | null;
+      /** Space below in px; null is the block style's. */
+      spaceAfter?: number | null;
+      /** Its line rule; null is the document's line. */
+      lineSpacing?: LineSpacing | null;
+      /** Drops its own space against a neighbour of the same `paragraphStyle`. */
+      contextualSpacing?: boolean;
+      /** The Word paragraph style it came with, which `contextualSpacing` compares. */
+      paragraphStyle?: string | null;
     };
   }
 }
