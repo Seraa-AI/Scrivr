@@ -2,6 +2,7 @@ import { Node } from "prosemirror-model";
 import type { LaidMarker } from "./markers";
 import { parseFontSizePx } from "../fonts/activeFontSize";
 import { textblockIndent } from "../model/textblockIndent";
+import { paragraphSpacing } from "../model/paragraphSpacing";
 import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolver";
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
@@ -505,21 +506,24 @@ export function layoutBlock(
   // Measuring the sentinel in the requested family while every filled
   // paragraph is measured in the resolved one gives blank lines a different
   // height from the text around them, and makes the caret jump on the first
-  // keystroke.
-  const zwsAnswer = fonts?.resolve(baseFont);
-  const zwsSpan: InputSpan = {
-    kind: "text",
-    text: "​",
-    font: zwsAnswer?.font ?? baseFont,
-    ...(zwsAnswer ? { resolution: zwsAnswer.resolution } : {}),
-    docPos: nodePos + 1,
+  // keystroke. Resolved only when it is laid: the faces a layout asks for are
+  // the faces it paints, which is all an exporter prepares.
+  const zwsSpan = (docPos: number): InputSpan => {
+    const answer = fonts?.resolve(baseFont);
+    return {
+      kind: "text",
+      text: "​",
+      font: answer?.font ?? baseFont,
+      ...(answer ? { resolution: answer.resolution } : {}),
+      docPos,
+    };
   };
   // A kept anchor line ends in the sentinel, after the anchors it carries.
   const inputSpans: InputSpan[] = hasNonZeroContent
     ? spans
     : isAnchorOnlyFlow
-      ? [...spans, { ...zwsSpan, docPos: nodePos + 1 + node.content.size }]
-      : [zwsSpan];
+      ? [...spans, zwsSpan(nodePos + 1 + node.content.size)]
+      : [zwsSpan(nodePos + 1)];
 
   // ── 3. Break into lines ───────────────────────────────────────────────────
   const breaker = new LineBreaker(measurer);
@@ -557,6 +561,7 @@ export function layoutBlock(
   // If alignment is left (no offset), we can pass it directly.
   // For center/right we populate the map manually below after offsetting.
   const parsedBase = parseFont(baseFont);
+  const lineSpacing = paragraphSpacing(node).line;
   const lines = breaker.breakIntoLines(
     inputSpans,
     availableWidth,
@@ -566,6 +571,7 @@ export function layoutBlock(
       ...(indentAwareLineSpace ? { lineSpaceProvider: indentAwareLineSpace, startY: y } : {}),
       ...(markerOffset > 0 || markerOffsetAt ? { firstLineMayStayEmpty: true } : {}),
       ...(indentsFirstLine ? { firstLineIndent: firstLineIndentAt } : {}),
+      ...(lineSpacing ? { lineSpacing } : {}),
     },
   );
 

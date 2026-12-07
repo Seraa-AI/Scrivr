@@ -1,6 +1,7 @@
 import { PDFDocument, type PDFFont } from "pdf-lib";
 import {
   createLayoutFontResolver,
+  readVerticalMetrics,
   resolvedKeyOf,
   usedResolutions,
   type FontProvider,
@@ -11,6 +12,7 @@ import {
   type FontShortfall,
   type IEditor,
   type TextMeasurerLike,
+  type VerticalMetrics,
 } from "@scrivr/core";
 import {
   createFontRegistry,
@@ -124,6 +126,7 @@ function retypeset(
   prepared: PreparedAnswers,
   embedded: Map<string, PDFFont>,
   standard: FontCache,
+  verticalMetrics: Map<PDFFont, VerticalMetrics>,
 ) {
   const resolver = createLayoutFontResolver(
     {
@@ -167,7 +170,11 @@ function retypeset(
       const size = fontSize(css);
       const ascent = font.heightAtSize(size, { descender: false });
       const descent = Math.max(0, font.heightAtSize(size) - ascent);
-      return { ascent, descent, lineHeight: (ascent + descent) * 1.2, xHeight: ascent * 0.5 };
+      const lineGap = verticalMetrics.get(font)?.lineGap;
+      return {
+        ascent, descent, lineHeight: (ascent + descent) * 1.2, xHeight: ascent * 0.5,
+        ...(lineGap === undefined ? {} : { lineGap: lineGap * size }),
+      };
     },
     measureRun: (text, css) => ({
       totalWidth: width(text, css),
@@ -183,6 +190,20 @@ function retypeset(
     if (font) resolvedFonts.set(id, font);
   }
   return { layout, registry };
+}
+
+/** Each embedded face's line gap, read from the bytes the screen measures it from. */
+async function verticalMetricsOf(
+  embedded: Map<string, PDFFont>,
+  resources: Map<string, FontResource>,
+): Promise<Map<PDFFont, VerticalMetrics>> {
+  const byFont = new Map<PDFFont, VerticalMetrics>();
+  await Promise.all([...embedded].map(async ([id, font]) => {
+    const resource = resources.get(id);
+    const metrics = resource && await resource.bytes().then(readVerticalMetrics, () => null);
+    if (metrics) byFont.set(font, metrics);
+  }));
+  return byFont;
 }
 
 /**
@@ -286,6 +307,7 @@ export async function preparePdfLayout(editor: IEditor) {
     prepared,
     embedded,
     standard,
+    await verticalMetricsOf(embedded, prepared.resources),
   );
   // This layout was measured against the faces that will paint it, so its
   // widths are already exact.

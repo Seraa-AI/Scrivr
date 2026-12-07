@@ -88,6 +88,13 @@ export const Heading = Extension.create<HeadingOptions>({
           indentRight: { default: 0 },
           // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
+          // Spacing in px and the line rule; null is the block style's and the default line. Read through paragraphSpacing.
+          spaceBefore: { default: null },
+          spaceAfter: { default: null },
+          lineSpacing: { default: null },
+          contextualSpacing: { default: false },
+          // The Word paragraph style it came with, which contextualSpacing compares.
+          paragraphStyle: { default: null },
           fontFamily: { default: null },
           nodeId: { default: null },
           dataTracked: { default: [] },
