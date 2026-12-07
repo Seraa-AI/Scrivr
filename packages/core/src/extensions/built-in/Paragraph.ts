@@ -17,6 +17,7 @@ import { floats } from "../../layout/AnchoredObjects";
 import { blockStyleAttrs } from "./blockStyleAttrs";
 import { INDENT_STEP } from "./Indent";
 import { skipHiddenCounters } from "./hiddenCounters";
+import { isHiddenParagraph } from "../../model/hiddenParagraph";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -167,7 +168,9 @@ export const Paragraph = Extension.create({
           dataTracked: { default: [] },
         },
         parseDOM: [
-          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") }) },
+          // A hidden mark hides only an empty paragraph; on one with text it
+          // would hide the paragraph once its text was deleted.
+          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") && el.childNodes.length === 0 }) },
           // A div of inline content is a paragraph; a div holding blocks is a
           // container, and an empty one a spacer — both read through. Lowest
           // priority, so every more specific `div` rule is tried first.
@@ -184,7 +187,7 @@ export const Paragraph = Extension.create({
           const attrs: Record<string, string> = { style };
           if (node.attrs.nodeId)
             attrs["data-node-id"] = node.attrs.nodeId as string;
-          if (node.attrs.hiddenMark === true) attrs["data-hidden-mark"] = "";
+          if (isHiddenParagraph(node)) attrs["data-hidden-mark"] = "";
           return ["p", attrs, 0];
         },
       },
@@ -222,7 +225,7 @@ export const Paragraph = Extension.create({
       const jc = alignToJc(node.attrs["align"]);
       const properties = [
         ...(jc ? [xml("w:jc", { "w:val": jc })] : []),
-        ...(node.attrs["hiddenMark"] === true ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
+        ...(isHiddenParagraph(node) ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
       ];
       const lead = properties.length > 0 ? [xml("w:pPr", undefined, properties)] : [];
       return xml("w:p", undefined, [...lead, ...children]);

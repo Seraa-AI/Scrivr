@@ -18,6 +18,7 @@ import {
 } from "./FontConfig";
 import { resolveFont, parseFont } from "./StyleResolver";
 import { layoutRegions } from "./compositeLayout";
+import { isHiddenParagraph } from "../model/hiddenParagraph";
 
 /**
  * Resolves the rendered height and block spacing for a leaf block node.
@@ -486,9 +487,8 @@ export function layoutBlock(
     (s) => s.kind === "object" && s.width === 0 && s.height === 0,
   );
   const isAnchorOnlyFlow = !hasNonZeroContent && hasZeroSizeObjectSentinel;
-  // Word hides an empty paragraph whose mark is hidden: it takes no space.
-  const isHiddenMark = node.attrs["hiddenMark"] === true && node.content.size === 0;
-  if ((isAnchorOnlyFlow || isHiddenMark) && !marker) {
+  // A paragraph Word hides takes no space, whatever wraps it.
+  if ((isAnchorOnlyFlow && !marker) || isHiddenParagraph(node)) {
     return {
       kind: "text",
       node,

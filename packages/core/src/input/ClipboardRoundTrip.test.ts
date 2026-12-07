@@ -179,6 +179,15 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
     expect(pasted.child(1).child(0).attrs["hiddenMark"]).toBe(true);
   });
 
+  it("hides only an empty paragraph a page marks hidden: one with text shows, and stays shown when emptied", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const html = `<p data-hidden-mark>kept</p><p data-hidden-mark></p>`;
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const marks: unknown[] = [];
+    doc.forEach((node) => marks.push(node.attrs["hiddenMark"]));
+    expect(marks.slice(0, 2)).toEqual([false, true]);
+  });
+
   it("reads a numbering a page writes only as far as it is well formed", () => {
     const { schema, plugins, transformer } = makeContext();
     const html = `<ol data-sequence="s" data-numbering='{"levels":[{"format":"klingon","text":"%1"},{"format":"decimal","text":"${"%2".repeat(200)}","start":-4}]}'><li><p>x</p></li></ol>`;

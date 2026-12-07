@@ -18,6 +18,7 @@ import {
   type BulletShape,
 } from "./listLevels";
 import { resolveListNumbering, type ResolvedListItem } from "./listNumbering";
+import { isHiddenParagraph } from "../../model/hiddenParagraph";
 
 /** The key List's markers are painted under. */
 export const LIST_MARKER_PAINTER = "list";
@@ -99,7 +100,9 @@ export const listItemWrap: WrapperLayout = {
     const { at, marker } = list.kind === "bullet"
       ? bulletItem(depth)
       : numberedItem(numbering instanceof DocumentNumbering ? numbering.items.get(pos) : undefined, depth);
-    return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, marker) };
+    // Word hides an item's marker with the paragraph it hides.
+    const hidden = node.firstChild !== null && isHiddenParagraph(node.firstChild);
+    return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, hidden ? null : marker) };
   },
   place(block, index, scope) {
     const item = scope["listItem"];

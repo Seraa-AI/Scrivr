@@ -1,0 +1,10 @@
+import type { Node } from "prosemirror-model";
+
+/**
+ * Word hides an empty paragraph whose mark is hidden: it takes no space and
+ * holds nothing to edit, and in a list it still counts. One with text shows,
+ * as Word joins it to the next paragraph, which the editor does not.
+ */
+export function isHiddenParagraph(node: Node): boolean {
+  return node.attrs["hiddenMark"] === true && node.isTextblock && node.content.size === 0;
+}

@@ -171,6 +171,21 @@ describe("a hidden counter item, which only counts", () => {
     expect(editor.getState().selection.from).toBe(editor.posOf("one", 3));
   });
 
+  it("takes the sub-items of the item Backspace joins up, so they keep counting after the counter", () => {
+    const sub = { type: "orderedList", content: [li("n1")] };
+    const editor = editorWith(ol("s", legal, at(0, "one"), counter, { type: "listItem", content: [p("two"), sub] }));
+    editor.select(editor.posOf("two"));
+    editor.press("Backspace");
+    const doc = editor.getState().doc;
+    const resolved = resolveListNumbering(doc);
+    const items: string[] = [];
+    doc.descendants((node, pos) => {
+      if (node.type.name === "listItem") items.push(`${resolved.get(pos)?.marker}|${node.firstChild?.textContent}`);
+      return true;
+    });
+    expect(items).toEqual(["1.|onetwo", "|", "2.1|n1"]);
+  });
+
   it("stays when Backspace at the start of the next item joins it to the text before", () => {
     const editor = editorWith(ol("s", legal, at(0, "one"), counter, at(0, "two"), at(0, "three")));
     editor.select(editor.posOf("two"));

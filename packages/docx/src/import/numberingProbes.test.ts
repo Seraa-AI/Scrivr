@@ -87,3 +87,21 @@ describe("two sequences that look the same", () => {
     expect(Object.fromEntries(scrivrLabels(doc))).toEqual({ a1: "1.", a2: "2.", b1: "1.", a3: "3." });
   });
 });
+
+describe("a hidden paragraph mark, written to Word", () => {
+  const exported = async (text: string) => {
+    const editor = new ServerEditor({
+      extensions: fidelityExtensions(),
+      content: { type: "doc", content: [{ type: "paragraph", attrs: { hiddenMark: true }, content: text ? [{ type: "text", text }] : [] }] },
+    });
+    return strFromU8(unzipSync(await exportDocxBytes(editor))["word/document.xml"] ?? new Uint8Array());
+  };
+
+  it("hides an empty paragraph, as the editor does", async () => {
+    expect(await exported("")).toContain("<w:vanish/>");
+  });
+
+  it("leaves a paragraph with text shown, as the editor shows it", async () => {
+    expect(await exported("kept")).not.toContain("<w:vanish/>");
+  });
+});

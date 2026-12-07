@@ -664,6 +664,14 @@ describe("a list numbered by its own definition (Word's numbering)", () => {
     expect(markerText(blockOf(withCounter, "b"))).toBe("2.1");
   });
 
+  it("gives a hidden paragraph no space in a bullet list too: Word hides its bullet with it", () => {
+    const hidden: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+    const blocks = laidOut([ul(item("a"), hidden, item("b"))]);
+    const block = blocks.find((candidate) => candidate.node.attrs["hiddenMark"] === true);
+    expect([block?.height, block?.marker]).toEqual([0, undefined]);
+    expectSamePosition(blockOf(blocks, "b").y, blockOf(laidOut([ul(item("a"), item("b"))]), "b").y);
+  });
+
   it("counts a list in a table cell in the sequence around it", () => {
     const manager = new ExtensionManager([StarterKit, Table]);
     const cell: Json = { type: "tableCell", content: [sequenced("s", at(0, "in the cell"))] };
