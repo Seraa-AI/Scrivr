@@ -74,6 +74,8 @@ export { buildDocxPackage } from "./export/defaults";
 
 export { importDocx } from "./import/import";
 export { readDocumentId } from "./import/documentId";
+// For a host's own `onFinalize` packager, to write `ctx.documentId` where `readDocumentId` finds it.
+export { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "./customProperties";
 export type { DocxImportResult, DocxImportOptions } from "./import/import";
 
 export { DocxImport } from "./import/DocxImport";
