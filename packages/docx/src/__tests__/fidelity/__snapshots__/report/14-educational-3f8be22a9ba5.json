@@ -160,12 +160,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 10
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 4
@@ -250,7 +244,7 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
+        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
         "outcome": "unread",
         "count": 1
       },
@@ -311,12 +305,6 @@
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
         "outcome": "unread",
         "count": 1
       },

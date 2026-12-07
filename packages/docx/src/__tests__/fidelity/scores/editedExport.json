@@ -43,11 +43,11 @@
   },
   "04-educational-5ff2cb136228": {
     "untouched": [
-      44,
+      56,
       74
     ],
     "blank": [
-      39,
+      49,
       50
     ],
     "edits": [
@@ -127,11 +127,11 @@
   },
   "10-technical-0cd38f008009": {
     "untouched": [
-      84,
+      91,
       159
     ],
     "blank": [
-      16,
+      23,
       38
     ],
     "edits": [
@@ -141,11 +141,11 @@
   },
   "11-administrative-995f335b521f": {
     "untouched": [
-      19,
+      22,
       46
     ],
     "blank": [
-      40,
+      43,
       61
     ],
     "edits": [
@@ -159,7 +159,7 @@
       42
     ],
     "blank": [
-      17,
+      18,
       33
     ],
     "edits": [

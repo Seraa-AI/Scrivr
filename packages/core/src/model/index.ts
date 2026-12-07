@@ -68,3 +68,5 @@ export type {
   SectionSettingsPatch,
 } from "./sections";
 export { outlineLevelOf, outlineTitleOf } from "./outline";
+// A text block's own indents in px, the one reader of its indent attrs.
+export { textblockIndent, type TextblockIndent } from "./textblockIndent";

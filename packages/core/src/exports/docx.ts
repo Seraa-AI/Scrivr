@@ -658,6 +658,20 @@ export interface DocxParagraphAttrs {
   pageBreakBefore?: boolean;
   /** Its paragraph mark is hidden (`<w:pPr><w:rPr><w:vanish/>`). */
   hiddenMark?: boolean;
+  /**
+   * Its indents, as Word resolves them from `docDefaults`, its style, its
+   * numbering level and its own `<w:ind>`, each length on its own. A numbered
+   * paragraph keeps only what sits above its level: the rest is the level's,
+   * which its list carries.
+   */
+  indent?: DocxIndent;
+}
+
+/** A paragraph's indents in px: `firstLine` is from `left`, and negative hangs. Each is absent where nothing sets it. */
+export interface DocxIndent {
+  left?: number;
+  right?: number;
+  firstLine?: number;
 }
 
 /**
@@ -671,6 +685,8 @@ export interface DocxListItem {
   content: DocxBlock[];
   /** Levels deeper than its list, where Word's levels skip one. */
   levelOffset?: number;
+  /** Where its paragraph's own indent puts its text and hangs its marker, in px, in place of its level's. */
+  indent?: { left?: number; hanging?: number };
 }
 
 /** One reconstructed `<w:tc>`. Cell content is `DocxBlock[]` (cells hold block content). */

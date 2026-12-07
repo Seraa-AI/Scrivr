@@ -19,7 +19,7 @@
       "paragraph": {
         "kept": 32,
         "dropped": 0,
-        "changed": 0
+        "changed": 1
       },
       "rFonts": {
         "kept": 68,
@@ -82,6 +82,13 @@
         "reason": "no handler",
         "owner": null,
         "count": 1
+      },
+      {
+        "outcome": "changed",
+        "kind": "paragraph",
+        "reason": "first line hanging past the margin drawn from the margin",
+        "owner": "paragraph",
+        "count": 1
       }
     ],
     "unread": [
@@ -138,12 +145,6 @@
         "path": "w:document/w:body/w:p/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 4
       },
       {
         "part": "word/document.xml",
@@ -213,7 +214,7 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
+        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
         "outcome": "unread",
         "count": 1
       },
@@ -334,12 +335,6 @@
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:suppressAutoHyphens",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
         "outcome": "unread",
         "count": 1
       },

@@ -78,7 +78,9 @@ export { List } from "./built-in/List";
 export { listWrap } from "./built-in/listLayout";
 // Every numbered item's marker as Word draws it, for whatever reads a document's numbers.
 export {
+  itemIndent,
   resolveListNumbering,
+  type ItemIndent,
   type ListLevelNumbering,
   type ListNumbering,
   type ResolvedListItem,

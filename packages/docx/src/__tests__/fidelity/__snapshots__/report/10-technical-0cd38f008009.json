@@ -39,7 +39,7 @@
       "paragraph": {
         "kept": 199,
         "dropped": 0,
-        "changed": 0
+        "changed": 6
       },
       "rFonts": {
         "kept": 0,
@@ -117,6 +117,13 @@
         "reason": "no handler",
         "owner": null,
         "count": 8
+      },
+      {
+        "outcome": "changed",
+        "kind": "paragraph",
+        "reason": "negative indent drawn from the margin",
+        "owner": "paragraph",
+        "count": 6
       },
       {
         "outcome": "dropped",
@@ -239,12 +246,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 21
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:rFonts",
         "outcome": "unread",
         "count": 99
@@ -302,12 +303,6 @@
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:kern",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 52
       },
       {
         "part": "word/document.xml",
@@ -437,12 +432,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -558,12 +547,6 @@
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
         "outcome": "unread",
         "count": 2
       },

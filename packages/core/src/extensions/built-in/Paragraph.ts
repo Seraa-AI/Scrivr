@@ -4,10 +4,14 @@ import type { Command, EditorState } from "prosemirror-state";
 import { splitBlockAs } from "prosemirror-commands";
 import { TextBlockStrategy } from "../../layout/TextBlockStrategy";
 import {
+  pxToTwips,
   xml,
   type DocxContext,
   type DocxNodeHandler,
   type DocxBlockTransform,
+  type DocxIndent,
+  type DocxReporter,
+  type XmlNode,
 } from "../../exports/docx";
 import { semanticImage, type SemanticNodeHandler } from "../../exports/semantic";
 import type { PdfNodeHandler } from "../../exports/pdf";
@@ -17,6 +21,7 @@ import { floats } from "../../layout/AnchoredObjects";
 import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
+import { textblockIndent } from "../../model/textblockIndent";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -50,17 +55,40 @@ export function alignToJc(align: unknown): string | null {
  * reported so a file that loses them says so.
  */
 export function reportUnwrittenTextblockAttrs(node: PmNode, ctx: DocxContext): void {
-  const kind = node.type.name;
-  if (typeof node.attrs["indent"] === "number" && node.attrs["indent"] !== 0) {
-    ctx.report.changed(kind, "indent not written");
-  }
-  // A negative first-line indent is a hanging one, just as unwritten.
-  if (typeof node.attrs["textIndent"] === "number" && node.attrs["textIndent"] !== 0) {
-    ctx.report.changed(kind, "first-line indent not written");
-  }
   if (typeof node.attrs["fontFamily"] === "string" && node.attrs["fontFamily"].length > 0) {
-    ctx.report.changed(kind, "font not written");
+    ctx.report.changed(node.type.name, "font not written");
   }
+}
+
+/** A text block's own indents as Word's `<w:ind>`, in twips, or null for none. */
+export function indentProperty(node: PmNode): XmlNode | null {
+  const { left, right, firstLine } = textblockIndent(node);
+  if (!left && !right && !firstLine) return null;
+  return xml("w:ind", {
+    ...(left ? { "w:left": String(pxToTwips(left)) } : {}),
+    ...(right ? { "w:right": String(pxToTwips(right)) } : {}),
+    ...(firstLine > 0 ? { "w:firstLine": String(pxToTwips(firstLine)) } : {}),
+    ...(firstLine < 0 ? { "w:hanging": String(pxToTwips(-firstLine)) } : {}),
+  });
+}
+
+/**
+ * The indent attrs of an imported paragraph or heading. Scrivr draws neither
+ * a negative left indent nor a first line hanging past the margin, so each
+ * starts at the margin, and the report says so.
+ */
+export function importedIndentAttrs(indent: DocxIndent | undefined, kind: string, ctx: { report: DocxReporter }): Record<string, number> {
+  if (!indent) return {};
+  const { left = 0, right = 0, firstLine = 0 } = indent;
+  const [indentLeft, indentRight] = [Math.max(0, left), Math.max(0, right)];
+  const textIndent = Math.max(-indentLeft, firstLine);
+  if (left < 0 || right < 0) ctx.report.changed(kind, "negative indent drawn from the margin");
+  if (textIndent !== firstLine) ctx.report.changed(kind, "first line hanging past the margin drawn from the margin");
+  return {
+    ...(indentLeft > 0 ? { indentLeft } : {}),
+    ...(indentRight > 0 ? { indentRight } : {}),
+    ...(textIndent !== 0 ? { textIndent } : {}),
+  };
 }
 
 /**
@@ -221,7 +249,9 @@ export const Paragraph = Extension.create({
     const handler: DocxNodeHandler = (node, children, ctx) => {
       reportUnwrittenTextblockAttrs(node, ctx);
       const jc = alignToJc(node.attrs["align"]);
+      const ind = indentProperty(node);
       const properties = [
+        ...(ind ? [ind] : []),
         ...(jc ? [xml("w:jc", { "w:val": jc })] : []),
         ...(isHiddenParagraph(node) ? [xml("w:rPr", undefined, [xml("w:vanish")])] : []),
       ];
@@ -248,7 +278,7 @@ export const Paragraph = Extension.create({
       if (block.type !== "paragraph") return null;
       const t = ctx.schema.nodes["paragraph"];
       if (!t) return null;
-      const attrs: Record<string, unknown> = {};
+      const attrs: Record<string, unknown> = importedIndentAttrs(block.attrs.indent, block.type, ctx);
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }

@@ -19,7 +19,7 @@ import {
   type XmlNode,
 } from "../../exports/docx";
 import type { SemanticNodeHandler } from "../../exports/semantic";
-import { alignToJc, reportUnwrittenTextblockAttrs } from "./Paragraph";
+import { alignToJc, importedIndentAttrs, indentProperty, reportUnwrittenTextblockAttrs } from "./Paragraph";
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -186,6 +186,8 @@ export const Heading = Extension.create<HeadingOptions>({
         spacingAfter: spec ? pxToTwips(spec.spaceAfter) : 0,
       });
       const pPr: XmlNode[] = [xml("w:pStyle", { "w:val": styleId })];
+      const ind = indentProperty(node);
+      if (ind) pPr.push(ind);
       const jc = alignToJc(node.attrs["align"]);
       if (jc) pPr.push(xml("w:jc", { "w:val": jc }));
       return xml("w:p", undefined, [xml("w:pPr", undefined, pPr), ...children]);
@@ -213,7 +215,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent, "heading", ctx) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }

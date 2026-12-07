@@ -34,7 +34,7 @@
       "paragraph": {
         "kept": 103,
         "dropped": 0,
-        "changed": 0
+        "changed": 5
       },
       "rFonts": {
         "kept": 151,
@@ -92,6 +92,13 @@
       },
       {
         "outcome": "changed",
+        "kind": "paragraph",
+        "reason": "negative indent drawn from the margin",
+        "owner": "paragraph",
+        "count": 4
+      },
+      {
+        "outcome": "changed",
         "kind": "sz",
         "reason": "rounded to a whole pixel",
         "owner": "fontSize",
@@ -126,6 +133,13 @@
         "count": 3
       },
       {
+        "outcome": "changed",
+        "kind": "paragraph",
+        "reason": "first line hanging past the margin drawn from the margin",
+        "owner": "paragraph",
+        "count": 1
+      },
+      {
         "outcome": "dropped",
         "kind": "w:hdr",
         "reason": "no handler",
@@ -141,12 +155,6 @@
       }
     ],
     "unread": [
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 8
-      },
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
@@ -299,12 +307,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 17
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:color",
         "outcome": "unread",
         "count": 5
@@ -385,12 +387,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -492,12 +488,6 @@
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:tblPr",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
         "outcome": "unread",
         "count": 1
       },

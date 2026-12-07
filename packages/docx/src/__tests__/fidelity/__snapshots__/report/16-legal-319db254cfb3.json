@@ -246,12 +246,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:bookmarkStart",
         "outcome": "ignored",
         "count": 13
@@ -462,12 +456,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -573,12 +561,6 @@
         "path": "w:styles/w:style/w:pPr/w:keepLines",
         "outcome": "unread",
         "count": 9
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 12
       },
       {
         "part": "word/styles.xml",

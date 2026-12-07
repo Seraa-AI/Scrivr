@@ -9,6 +9,7 @@ import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { opensHidden } from "../../model/hiddenParagraph";
 import { isHtmlElement } from "../../model/isHtmlElement";
+import { textblockIndent } from "../../model/textblockIndent";
 import { isListType, listKind, type ListKind } from "../../model/lists";
 import {
   LIST_LEVEL_COUNT,
@@ -68,6 +69,8 @@ interface ListItemDocxInfo {
 }
 
 const LIST_ITEMS_KEY = "docx:listItems";
+/** The blocks an item's handler has indented, which an item around it leaves where they are. */
+const PLACED_KEY = "docx:listPlaced";
 
 /** The order the schema requires inside `w:pPr` (CT_PPrBase, then CT_PPr). */
 const PPR_ORDER: readonly string[] = [
@@ -120,9 +123,32 @@ const numPrOf = (numId: number, ilvl: number) =>
     xml("w:numId", { "w:val": String(numId) }),
   ]);
 
-/** Numbers an item's first paragraph. Anything else passes through. */
-function numbered(p: XmlNode, numId: number, ilvl: number): XmlNode {
-  return p.name === "w:p" ? withProperty(p, "w:pPr", numPrOf(numId, ilvl), PPR_ORDER) : p;
+/** `block` with its `<w:ind>` replaced by one of `attributes`, or removed when they set nothing. */
+function withIndent(block: XmlNode, attributes: Record<string, string>): XmlNode {
+  const pPr = childNamed(block, "w:pPr");
+  const stripped = pPr
+    ? xml(block.name, block.attributes, (block.children ?? []).map((child) =>
+        child === pPr ? xml(pPr.name, pPr.attributes, (pPr.children ?? []).filter((c) => typeof c === "string" || c.name !== "w:ind")) : child))
+    : block;
+  return Object.keys(attributes).length > 0 ? withProperty(stripped, "w:pPr", xml("w:ind", attributes), PPR_ORDER) : stripped;
+}
+
+/**
+ * Numbers an item's first paragraph, indented as Word reads a numbered
+ * paragraph: the item's own left and hanging in place of its level's, or the
+ * paragraph's own left measured from the item's text. Anything else passes
+ * through.
+ */
+function numbered(p: XmlNode, numId: number, ilvl: number, lead: PmNode, own: ItemIndent, at: number, ctx: DocxContext): XmlNode {
+  if (p.name !== "w:p") return p;
+  const { left, right, firstLine } = textblockIndent(lead);
+  if (firstLine !== 0) ctx.report.changed(lead.type.name, "first-line indent of a numbered paragraph not written");
+  const textLeft = left > 0 ? at + left : own.left;
+  return withIndent(withProperty(p, "w:pPr", numPrOf(numId, ilvl), PPR_ORDER), {
+    ...(textLeft !== undefined ? { "w:left": String(pxToTwips(textLeft)) } : {}),
+    ...(right > 0 ? { "w:right": String(pxToTwips(right)) } : {}),
+    ...(own.hanging !== undefined ? { "w:hanging": String(pxToTwips(own.hanging)) } : {}),
+  });
 }
 
 /** A table's preferred width as a fraction of the text column, scaled to fit beside `indent`. */
@@ -143,15 +169,17 @@ function narrowedTableWidth(tblPr: XmlNode, indent: number, textWidth: number): 
  * `w:tblInd` and narrowed to fit beside it — Word measures a percentage
  * `w:tblW` against the whole text column, so an indented table at 100% would
  * run into the right margin — and a content control's blocks the same way.
- * One that already has a number or an indent belongs to a deeper item, whose
- * handler placed it.
+ * A paragraph's own left indent is measured from there. One a deeper item's
+ * handler already placed is left alone.
  */
-function indentToItemText(block: XmlNode, textIndent: number, textWidth: number): XmlNode {
+function indentToItemText(block: XmlNode, textIndent: number, textWidth: number, placed: WeakSet<XmlNode>): XmlNode {
+  if (placed.has(block)) return block;
   const indent = pxToTwips(textIndent);
   if (block.name === "w:p") {
     const pPr = childNamed(block, "w:pPr");
-    if (pPr && (childNamed(pPr, "w:numPr") || childNamed(pPr, "w:ind"))) return block;
-    return withProperty(block, "w:pPr", xml("w:ind", { "w:left": String(indent) }), PPR_ORDER);
+    const ind = pPr && childNamed(pPr, "w:ind");
+    const ownLeft = Number(ind?.attributes?.["w:left"] ?? 0);
+    return withIndent(block, { ...ind?.attributes, "w:left": String(indent + (Number.isFinite(ownLeft) ? ownLeft : 0)) });
   }
   if (block.name === "w:tbl") {
     const tblPr = childNamed(block, "w:tblPr");
@@ -165,7 +193,7 @@ function indentToItemText(block: XmlNode, textIndent: number, textWidth: number)
     return xml(block.name, block.attributes, (block.children ?? []).map((child) =>
       typeof child !== "string" && child.name === "w:sdtContent"
         ? xml(child.name, child.attributes, (child.children ?? []).map((inner) =>
-            typeof inner === "string" ? inner : indentToItemText(inner, textIndent, textWidth)))
+            typeof inner === "string" ? inner : indentToItemText(inner, textIndent, textWidth, placed)))
         : child,
     ));
   }
@@ -720,7 +748,7 @@ export const List = Extension.create({
       for (const item of block.items) {
         const children = ctx.walkBlocks(item.content);
         if (children.length === 0) continue;
-        items.push(listItemType.create(item.levelOffset ? { levelOffset: item.levelOffset } : null, children));
+        items.push(listItemType.create({ levelOffset: item.levelOffset ?? 0, indent: item.indent ?? null }, children));
       }
       const ordered = block.listType === "ordered";
       const attrs = {
@@ -832,10 +860,18 @@ export const List = Extension.create({
 
     const listItemHandler: DocxNodeHandler = (node, children, ctx) => {
       const info = ctx.shared.get<Map<PmNode, ListItemDocxInfo>>(LIST_ITEMS_KEY)?.get(node);
-      if (!info || children.length === 0) return children;
-      return children.map((child, i) =>
-        i === 0 ? numbered(child, info.numId, info.ilvl) : indentToItemText(child, info.textIndent, ctx.textWidthTwips),
-      );
+      if (!info || children.length === 0 || !node.firstChild) return children;
+      const lead = node.firstChild;
+      const placed = ctx.shared.getOrInit(PLACED_KEY, () => new WeakSet<XmlNode>());
+      const own = itemIndent(node);
+      const at = own.left ?? info.textIndent;
+      return children.map((child, i) => {
+        const block = i === 0
+          ? numbered(child, info.numId, info.ilvl, lead, own, at, ctx)
+          : indentToItemText(child, at, ctx.textWidthTwips, placed);
+        placed.add(block);
+        return block;
+      });
     };
 
     // A whole list is one semantic unit — the walker never descends into
