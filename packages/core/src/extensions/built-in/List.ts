@@ -285,29 +285,40 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
  */
 const numberCopiedLists: CopyHtmlTransform = (root, { doc, ranges, within }) => {
   const resolved = resolveListNumbering(doc);
-  const numbers: (number | null)[][] = [];
+  // A counter's item is in the markup and counts there too, so it gives the
+  // list its start but carries no number of its own. An item a level deeper
+  // than its list sits flat in the markup, which cannot say so: it carries
+  // none either, and does not start the list.
+  const copied: { start: number | null; values: (number | null)[] }[] = [];
   for (const { from, to } of ranges) {
     doc.nodesBetween(from, to, (node, pos) => {
       // A list around what was copied is not in the markup.
       if (pos < within.from || listKind(node) !== "ordered") return true;
-      const items: (number | null)[] = [];
+      let start: number | null | undefined;
+      const values: (number | null)[] = [];
       node.forEach((item, offset) => {
         const itemPos = pos + 1 + offset;
         if (itemPos + item.nodeSize <= from || itemPos >= to) return;
-        const numbered = opensHidden(item) ? undefined : resolved.get(itemPos);
-        items.push(numbered ? (numbered.path[numbered.level] ?? null) : null);
+        const resolvedItem = resolved.get(itemPos);
+        if (!resolvedItem || itemLevelOffset(item) > 0) {
+          values.push(null);
+          return;
+        }
+        const number = resolvedItem.path[resolvedItem.level] ?? null;
+        if (start === undefined) start = number;
+        values.push(resolvedItem.hidden ? null : number);
       });
-      numbers.push(items);
+      copied.push({ start: start ?? null, values });
       return true;
     });
   }
   root.querySelectorAll("ol").forEach((ol, index) => {
-    const items = numbers[index] ?? [];
-    const start = items.find((value) => value !== null);
-    if (start !== undefined && start !== null) ol.setAttribute("start", String(start));
-    const lis = Array.from(ol.children).filter((child) => child.tagName === "LI");
-    lis.forEach((li, at) => {
-      const value = items[at];
+    const list = copied[index];
+    if (!list) return;
+    if (list.start !== null) ol.setAttribute("start", String(list.start));
+    const items = Array.from(ol.children).filter((child) => child.tagName === "LI");
+    items.forEach((li, itemIndex) => {
+      const value = list.values[itemIndex];
       if (value !== undefined && value !== null) li.setAttribute("value", String(value));
     });
   });

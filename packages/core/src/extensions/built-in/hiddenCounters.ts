@@ -38,7 +38,7 @@ export function skipHiddenCounters(): Plugin {
 function inCounter($pos: ResolvedPos): boolean {
   if (!isHiddenParagraph($pos.parent) || $pos.depth < 3) return false;
   const itemDepth = $pos.depth - 1;
-  return $pos.index(itemDepth) === 0 && $pos.node(itemDepth - 1).type.name === "orderedList";
+  return $pos.index(itemDepth) === 0 && listKind($pos.node(itemDepth - 1)) === "ordered";
 }
 
 /** Whether the textblock `$pos` is in is the first child of a list item. */
@@ -105,8 +105,8 @@ function joinLine(
   dispatch: ((tr: Transaction) => void) | undefined,
 ): boolean {
   const cut = lineCut($line, itemType);
-  const content = $line.parent.content;
   if (!cut || regionStart($line) !== regionStart($target)) return false;
+  const content = $line.parent.content;
   if (!$target.parent.canReplace($target.index(), $target.index(), content)) return false;
   if (dispatch) {
     const tr = state.tr.delete(cut.from, cut.to);

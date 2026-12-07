@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { DOMSerializer } from "prosemirror-model";
+import { DOMParser, DOMSerializer } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import { serializeSelectionToHtml } from "../../input/ClipboardSerializer";
 import { CellSelection } from "../../table/cellSelection";
@@ -167,6 +167,36 @@ describe("a hidden paragraph in a list, written out", () => {
     const root = document.createElement("div");
     root.innerHTML = html;
     expect([...root.querySelectorAll("li")].map((li) => li.getAttribute("value"))).toEqual(["1", null, "3"]);
+  });
+
+  it("pastes a copied list that opens with a counter back at the numbers it was copied with", () => {
+    const counter = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [
+      paragraph("x"), { type: "orderedList", content: [counter, item("b"), item("c")] }, paragraph("y"),
+    ] } });
+    const doc = e.getState().doc;
+    e.applyTransaction(e.getState().tr.setSelection(TextSelection.create(doc, 1, doc.content.size - 1)));
+    const root = document.createElement("div");
+    root.innerHTML = serializeSelectionToHtml(e.getState(), e.getState().schema, e.getCopyHtmlTransforms()) ?? "";
+    const pasted = DOMParser.fromSchema(e.getState().schema).parse(root);
+    const markers: string[] = [];
+    const resolved = resolveListNumbering(pasted);
+    pasted.descendants((node, pos) => {
+      if (node.type.name === "listItem" && node.textContent) markers.push(`${resolved.get(pos)?.marker}${node.textContent}`);
+      return true;
+    });
+    expect(markers).toEqual(["2.b", "3.c"]);
+  });
+
+  it("numbers only the items at their list's own level, as copied HTML cannot show a deeper one", () => {
+    const deeper = { type: "listItem", attrs: { levelOffset: 1 }, content: [{ type: "paragraph", content: [{ type: "text", text: "b" }] }] };
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [{ type: "orderedList", content: [item("a"), deeper, item("c")] }] } });
+    const doc = e.getState().doc;
+    e.applyTransaction(e.getState().tr.setSelection(TextSelection.create(doc, 3, doc.child(0).nodeSize - 3)));
+    const root = document.createElement("div");
+    root.innerHTML = serializeSelectionToHtml(e.getState(), e.getState().schema, e.getCopyHtmlTransforms()) ?? "";
+    expect([...root.querySelectorAll("li")].map((li) => li.getAttribute("value"))).toEqual(["1", null, "2"]);
   });
 
   it("draws no number in copied HTML for a counter that holds a nested list", () => {

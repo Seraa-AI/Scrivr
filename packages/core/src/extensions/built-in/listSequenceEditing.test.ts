@@ -363,7 +363,7 @@ describe("a deletion from a nested list into the next list", () => {
   });
 });
 
-describe("round three: joins that must keep their counts", () => {
+describe("joins that must keep their counts", () => {
   const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
   const all = (doc: Node) => {
     const resolved = resolveListNumbering(doc);
@@ -418,7 +418,7 @@ describe("round three: joins that must keep their counts", () => {
   });
 });
 
-describe("round four: every pair kept apart, and no line stuck behind a counter", () => {
+describe("every pair kept apart, and no line stuck behind a counter", () => {
   const counter: Json = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] };
   const all = (doc: Node) => {
     const resolved = resolveListNumbering(doc);
