@@ -22,6 +22,15 @@ describe("how an attribute change reads", () => {
     expect(describeAttrChanges({ levelOffset: 0 }, { levelOffset: 1 })).toBe("List indent: 0 → 1");
   });
 
+  it("names a paragraph's left and right indents", () => {
+    expect(describeAttrChanges({ indentLeft: 0, indentRight: 0 }, { indentLeft: 142.5, indentRight: 48 }))
+      .toBe("Left indent: 0 → 142.5 · Right indent: 0 → 48");
+  });
+
+  it("reads a saved document's step indent as the length it draws at", () => {
+    expect(describeAttrChanges({ indent: 2, indentLeft: 0 }, { indent: 0, indentLeft: 72 })).toBe("Left indent: 48 → 72");
+  });
+
   it("leaves out ids and tracking records", () => {
     expect(describeAttrChanges({ nodeId: "a", dataTracked: [] }, { nodeId: "b", dataTracked: [{}] })).toBe("");
   });

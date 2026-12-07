@@ -93,10 +93,9 @@ const splitParagraph = splitBlockAs((parent, _atEnd, $from) => {
   }
   if ("align" in (newType.spec.attrs ?? {}))
     attrs["align"] = parent.attrs["align"] ?? "left";
-  if ("indent" in (newType.spec.attrs ?? {}))
-    attrs["indent"] = parent.attrs["indent"] ?? 0;
-  if ("textIndent" in (newType.spec.attrs ?? {}))
-    attrs["textIndent"] = parent.attrs["textIndent"] ?? 0;
+  for (const name of ["indent", "indentLeft", "indentRight", "textIndent"]) {
+    if (name in (newType.spec.attrs ?? {})) attrs[name] = parent.attrs[name] ?? 0;
+  }
 
   return { type: newType, attrs };
 });

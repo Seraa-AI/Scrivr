@@ -200,6 +200,20 @@ describe("Enter key — indent inheritance", () => {
     expect(newPara.attrs["textIndent"]).toBe(24);
   });
 
+  it("new paragraph inherits left, right and hanging indents as lengths", () => {
+    const { schema, keymap, state } = makeContext();
+
+    const para = schema.nodes["paragraph"]!.create(
+      { indentLeft: 142.5, indentRight: 48, textIndent: -23.8 },
+      schema.text("Word indents"),
+    );
+    const s1 = state.apply(state.tr.replaceWith(0, state.doc.content.size, para));
+    const s2 = moveTo(s1, s1.doc.firstChild!.nodeSize - 1);
+    const next = pressEnter(s2, keymap)!;
+
+    expect(next.doc.child(1).attrs).toMatchObject({ indentLeft: 142.5, indentRight: 48, textIndent: -23.8 });
+  });
+
   it("default indent is 0 when source has no indent", () => {
     const { keymap, state } = makeContext();
 
@@ -214,48 +228,44 @@ describe("Enter key — indent inheritance", () => {
 // ── Indent commands ─────────────────────────────────────────────────────────
 
 describe("Indent commands", () => {
-  it("increaseIndent increments the indent attr", () => {
-    const { state } = makeContext();
-    const s1 = insert(state, "Hello");
-
-    const manager = new ExtensionManager([StarterKit]);
-    const cmds = manager.buildCommands();
+  const run = (attrs: Record<string, unknown>, command: string, ...args: unknown[]) => {
+    const { schema, state } = makeContext();
+    const para = schema.nodes["paragraph"]!.create(attrs, schema.text("Indented"));
+    const s1 = moveTo(state.apply(state.tr.replaceWith(0, state.doc.content.size, para)), 2);
     let next: EditorState | null = null;
-    cmds["increaseIndent"]!()(s1, (tr) => { next = s1.apply(tr); });
+    const handled = new ExtensionManager([StarterKit]).buildCommands()[command]!(...args)(s1, (tr) => { next = s1.apply(tr); });
+    return { handled, attrs: next ? (next as EditorState).doc.firstChild!.attrs : null };
+  };
 
-    expect(next).not.toBeNull();
-    expect(next!.doc.firstChild!.attrs["indent"]).toBe(1);
+  it("increaseIndent moves the left indent to the next 24px step", () => {
+    expect(run({}, "increaseIndent").attrs).toMatchObject({ indent: 0, indentLeft: 24 });
+    expect(run({ indentLeft: 142.5 }, "increaseIndent").attrs).toMatchObject({ indentLeft: 144 });
+  });
+
+  it("decreaseIndent moves it to the step before", () => {
+    expect(run({ indentLeft: 142.5 }, "decreaseIndent").attrs).toMatchObject({ indentLeft: 120 });
+    expect(run({ indentLeft: 144 }, "decreaseIndent").attrs).toMatchObject({ indentLeft: 120 });
+  });
+
+  it("turns a saved document's step indent into its length", () => {
+    expect(run({ indent: 2 }, "increaseIndent").attrs).toMatchObject({ indent: 0, indentLeft: 72 });
   });
 
   it("decreaseIndent does not go below 0", () => {
-    const { state } = makeContext();
-    const s1 = insert(state, "Hello");
-
-    const manager = new ExtensionManager([StarterKit]);
-    const cmds = manager.buildCommands();
-    let next: EditorState | null = null;
-    const handled = cmds["decreaseIndent"]!()(s1, (tr) => { next = s1.apply(tr); });
-
-    // indent is already 0, command should return false
-    expect(handled).toBe(false);
+    expect(run({}, "decreaseIndent").handled).toBe(false);
   });
 
-  it("increaseIndent caps at max indent level", () => {
-    const { schema, state } = makeContext();
+  it("increaseIndent caps at eight steps", () => {
+    expect(run({ indent: 8 }, "increaseIndent").handled).toBe(false);
+    expect(run({ indentLeft: 192 }, "increaseIndent").handled).toBe(false);
+  });
 
-    const para = schema.nodes["paragraph"]!.create(
-      { indent: 8 },
-      schema.text("Max indented"),
-    );
-    const s1 = state.apply(state.tr.replaceWith(0, state.doc.content.size, para));
-    const s2 = moveTo(s1, 2);
+  it("decreaseTextIndent leaves a hanging first line where it is", () => {
+    expect(run({ indentLeft: 48, textIndent: -24 }, "decreaseTextIndent").handled).toBe(false);
+  });
 
-    const manager = new ExtensionManager([StarterKit]);
-    const cmds = manager.buildCommands();
-    let next: EditorState | null = null;
-    const handled = cmds["increaseIndent"]!()(s2, (tr) => { next = s2.apply(tr); });
-
-    expect(handled).toBe(false);
+  it("setTextIndent hangs the first line by a negative length", () => {
+    expect(run({ indentLeft: 48 }, "setTextIndent", -24).attrs).toMatchObject({ indentLeft: 48, textIndent: -24 });
   });
 });
 

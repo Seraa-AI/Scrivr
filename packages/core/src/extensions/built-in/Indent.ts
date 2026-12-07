@@ -1,6 +1,6 @@
 import type { Command } from "prosemirror-state";
 import { Extension } from "../Extension";
-import { INDENT_STEP } from "../../model/textblockIndent";
+import { INDENT_STEP, textblockIndent } from "../../model/textblockIndent";
 
 /**
  * Indent — per-paragraph block indent and first-line indent.
@@ -8,12 +8,10 @@ import { INDENT_STEP } from "../../model/textblockIndent";
  * Block indent (Mod-] / Mod-[) shifts the entire paragraph right/left.
  * First-line indent shifts only the first line (book/academic style).
  *
- * Both are stored as numeric attrs on paragraph/heading nodes:
- *   indent     — block indent level (0, 1, 2, …)
- *   textIndent — first-line indent in px (0, 24, 48, …)
- *
- * Layout applies these in PageLayout (block indent → indentLeft) and
- * LineBreaker (first-line indent → reduced first-line width + x offset).
+ * Both are lengths in px on paragraph/heading nodes, read through
+ * `textblockIndent`: `indentLeft` (block indent, in 24px steps from these
+ * commands, any length from an imported document) and `textIndent`
+ * (first-line indent; negative hangs).
  */
 
 const TEXT_INDENT_STEP = 24; // px per first-line indent step
@@ -27,11 +25,13 @@ function changeIndent(delta: number): Command {
 
     state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
       if (!node.isTextblock) return;
-      if (!("indent" in node.attrs)) return;
-      const current = (node.attrs["indent"] as number) ?? 0;
-      const next = Math.max(0, Math.min(MAX_INDENT, current + delta));
+      if (!("indentLeft" in node.attrs)) return;
+      const current = textblockIndent(node).left;
+      // To the next step past it or the step before it, from any length.
+      const steps = delta > 0 ? Math.floor(current / INDENT_STEP) + delta : Math.ceil(current / INDENT_STEP) + delta;
+      const next = Math.max(0, Math.min(MAX_INDENT, steps)) * INDENT_STEP;
       if (next === current) return;
-      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: next });
+      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: 0, indentLeft: next });
       changed = true;
     });
 
@@ -50,8 +50,9 @@ function changeTextIndent(delta: number): Command {
     state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
       if (!node.isTextblock) return;
       if (!("textIndent" in node.attrs)) return;
-      const current = (node.attrs["textIndent"] as number) ?? 0;
-      const next = Math.max(0, Math.min(MAX_INDENT * TEXT_INDENT_STEP, current + delta));
+      const current = textblockIndent(node).firstLine;
+      // A hanging first line is set by length, not by these steps.
+      const next = Math.max(Math.min(0, current), Math.min(MAX_INDENT * TEXT_INDENT_STEP, current + delta));
       if (next === current) return;
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, textIndent: next });
       changed = true;

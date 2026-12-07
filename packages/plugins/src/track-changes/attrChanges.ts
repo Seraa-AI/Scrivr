@@ -1,3 +1,5 @@
+import { INDENT_STEP } from "@scrivr/core";
+
 /** Reviewer-facing names for the attributes a block or image change can touch. */
 const ATTR_LABELS: Record<string, string> = {
   level: "Heading level",
@@ -5,6 +7,8 @@ const ATTR_LABELS: Record<string, string> = {
   fontFamily: "Font",
   fontSize: "Font size",
   indent: "Indent",
+  indentLeft: "Left indent",
+  indentRight: "Right indent",
   textIndent: "First-line indent",
   order: "Start number",
   levelOffset: "List indent",
@@ -39,6 +43,22 @@ function valueLabel(key: string, value: unknown): string {
  * `null`. Ids and tracking records are bookkeeping and never listed.
  */
 export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {
+  return reviewedKeys(withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs));
+}
+
+/**
+ * A text block's attributes with a saved document's step `indent` folded into
+ * `indentLeft`, the length it draws at, so an edit that turns one into the
+ * other reads as the one change the reviewer sees.
+ */
+function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
+  const { indent, ...rest } = attrs;
+  if (typeof indent !== "number") return attrs;
+  const left = typeof rest["indentLeft"] === "number" ? rest["indentLeft"] : 0;
+  return { ...rest, indentLeft: left + indent * INDENT_STEP };
+}
+
+function reviewedKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {
   const keys = new Set([...Object.keys(oldAttrs), ...Object.keys(newAttrs)]);
   return [...keys].filter((key) =>
     !UNREVIEWED.has(key) && JSON.stringify(oldAttrs[key] ?? null) !== JSON.stringify(newAttrs[key] ?? null));
@@ -51,7 +71,8 @@ export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Rec
  * nothing a reviewer changes differs.
  */
 export function describeAttrChanges(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string {
-  return changedAttrKeys(oldAttrs, newAttrs)
-    .map((key) => `${ATTR_LABELS[key] ?? key}: ${valueLabel(key, oldAttrs[key])} → ${valueLabel(key, newAttrs[key])}`)
+  const [before, after] = [withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs)];
+  return reviewedKeys(before, after)
+    .map((key) => `${ATTR_LABELS[key] ?? key}: ${valueLabel(key, before[key])} → ${valueLabel(key, after[key])}`)
     .join(" · ");
 }
