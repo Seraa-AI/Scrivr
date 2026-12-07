@@ -1,7 +1,7 @@
 # Typing in a Suggestion RFC — a word typed inside a suggested block is one change, and the block's card shows only its own text
 
-Status: proposed, 2026-11-30; ships in three stacked phases (see Phases).
-Phase 2 is done, as *What shipped*.
+Status: shipped, 2026-12-02, in three stacked phases (see Phases and *What
+shipped*).
 Fixes #297, found in the #232 playground checks.
 
 **Answer:** Each typed key is merged with the key before it as soon as it is
@@ -89,7 +89,9 @@ Expected: one dependent change, and Alice's card reads only Alice's text.
    then reads only Alice's text, and demo-user's ` details` has its own card.
    Alice's own later typing in the block folds into it, and shows, until
    someone else's work closes the block; after that her typing is a change of
-   its own too.
+   its own too. Text recorded before `creationId` existed carries no link, and
+   review reads it as an act of its own; it still shows, so such a card isn't
+   empty.
 
 ## Tests
 
@@ -220,3 +222,29 @@ that doesn't is renamed a guard.
     other pieces naming a record that is gone. That is older too.
   - Moving the first test onto `ServerEditor` and `StarterKit`, which review
     offered as optional.
+
+### Phase 3: a block's card shows what accepting it adds (2026-12-02)
+
+- `changePreviewText` (`createChangePopover.ts`) finds the block's act with
+  `changeActs`, the grouping review uses, and leaves out inserted text none of
+  whose records is in it. Struck text is left out as before. One predicate,
+  `leftOut`, now says what a card leaves out, for an added, removed or moved
+  block alike.
+- **A partial list:** a host that passes `pending` without the block, or
+  without the act's other pieces, still gets the block's own text: the block is
+  added to the grouping, and text naming one of the act's ids as its creation
+  counts. The doc comment and changeset say to pass every pending change.
+- **Older text:** text recorded before `creationId` carries no link and is
+  kept, as Decision 2 says. Review reads it as its own act, so reading the act
+  alone would have left that card empty.
+- **Tests** (`__tests__/changePreview.test.ts`). These fail with their fix
+  reverted: another author's typing is left out of the card; every piece of a
+  formatted paste into the creator's own block shows; a block's own text shows
+  when the host passes only that block; text recorded before `creationId`
+  shows.
+- **Guard:** the creator's own later typing stays on the card.
+- `typeKeys`, `aliceSuggestsParagraph`, `suggestedBlock` and `pasteFormatted`
+  are shared test helpers now.
+- **Found in review:** the first version matched records one link deep, so a
+  formatted paste's later pieces, which name its first piece, were left off
+  the card although rejecting the block removes them.
