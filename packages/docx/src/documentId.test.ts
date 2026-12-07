@@ -6,11 +6,17 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ServerEditor, StarterKit } from "@scrivr/core";
-import { exportDocx } from "./export/export";
-import { DocxExportError } from "./export/error";
-import { importDocx } from "./import/import";
-import { DocxImportError } from "./import/error";
-import { readDocumentId } from "./import/documentId";
+import type { DocxContext, DocxPackage } from "@scrivr/core";
+// Through the barrel, as a host imports them.
+import {
+  CUSTOM_PROPERTIES_PART,
+  DOCUMENT_ID_PROPERTY,
+  DocxExportError,
+  DocxImportError,
+  exportDocx,
+  importDocx,
+  readDocumentId,
+} from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -36,6 +42,18 @@ const WORD_SAVED_CUSTOM_XML =
   'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' +
   '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="ScrivrDocumentId">' +
   "<vt:lpwstr>CUSTOMPROP-2222</vt:lpwstr></property></Properties>";
+
+/** A host's own packager: the least a file needs, plus the id it was handed. */
+function packagerWritingTheId(ctx: DocxContext): DocxPackage {
+  const id = (ctx.documentId ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return {
+    parts: [
+      { path: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/${CUSTOM_PROPERTIES_PART.path}" ContentType="${CUSTOM_PROPERTIES_PART.contentType}"/></Types>` },
+      { path: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${CUSTOM_PROPERTIES_PART.relationshipType}" Target="${CUSTOM_PROPERTIES_PART.path}"/></Relationships>` },
+      { path: CUSTOM_PROPERTIES_PART.path, data: `<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="${DOCUMENT_ID_PROPERTY}"><vt:lpwstr>${id}</vt:lpwstr></property></Properties>` },
+    ],
+  };
+}
 
 describe("a document id travels with the file", () => {
   it("writes the host's id, and hands it back before and with the import", async () => {
@@ -123,6 +141,23 @@ describe("a document id travels with the file", () => {
     expect((await importDocx(editor(), zip(files))).documentId).toBeNull();
   });
 
+  it("reads relationships written with a namespace prefix", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-prefixed" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!
+      .replace("<Relationships xmlns=", "<pr:Relationships xmlns:pr=")
+      .replace("</Relationships>", "</pr:Relationships>")
+      .replace(/<Relationship /g, "<pr:Relationship ");
+
+    expect(readDocumentId(zip(files))).toBe("AGR-prefixed");
+  });
+
+  it("gives null for a property that holds no text, such as a number", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("<vt:lpwstr>AGR-1</vt:lpwstr>", "<vt:i4>42</vt:i4>");
+
+    expect(readDocumentId(zip(files))).toBeNull();
+  });
+
   it("gives null for a blank id in the file", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
     files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("<vt:lpwstr>AGR-1</vt:lpwstr>", "<vt:lpwstr>  </vt:lpwstr>");
@@ -140,6 +175,24 @@ describe("a document id travels with the file", () => {
 
   it("refuses an id with characters an XML file cannot hold", async () => {
     await expect(exportDocx(editor(), { documentId: "AGR\u0000-1" })).rejects.toThrow(DocxExportError);
+  });
+
+  it("refuses an id that is not a string, as a host's untyped record can give", async () => {
+    // A database key reaching JavaScript as a number.
+    const options: Parameters<typeof exportDocx>[1] = JSON.parse('{ "documentId": 42 }');
+
+    await expect(exportDocx(editor(), options)).rejects.toThrow(DocxExportError);
+  });
+
+  it("hands a host's own packager the id, given or made, and claims it once written", async () => {
+    const given = await exportDocx(editor(), { documentId: "AGR-1", overrides: { onFinalize: packagerWritingTheId } });
+    const made = await exportDocx(editor(), { overrides: { onFinalize: packagerWritingTheId } });
+
+    expect(given.documentId).toBe("AGR-1");
+    expect(readDocumentId(given.bytes)).toBe("AGR-1");
+    expect(made.documentId).toMatch(UUID);
+    expect(readDocumentId(made.bytes)).toBe(made.documentId);
+    expect([...given.diagnostics, ...made.diagnostics]).not.toContainEqual(expect.objectContaining({ code: "document-id-not-written" }));
   });
 
   it("says so when a host's own packager leaves the id out", async () => {
