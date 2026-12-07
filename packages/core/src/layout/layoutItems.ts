@@ -156,13 +156,15 @@ export function collectChildItems(parent: Node, base: number, documentScope: Wra
   return items;
 }
 
-/** What every wrapper in the schema reads from `doc`, together. */
+/** What every wrapper in the schema reads from `doc`, together; a wrapper several nodes share reads it once. */
 function documentScopeOf(doc: Node): WrapScope {
-  let scope: WrapScope = {};
+  const wrappers = new Set<WrapperLayout>();
   for (const type of Object.values(doc.type.schema.nodes)) {
     const layout = nodeLayout(type);
-    if (layout.kind === "transparent" && layout.wrap?.fromDocument) scope = { ...scope, ...layout.wrap.fromDocument(doc) };
+    if (layout.kind === "transparent" && layout.wrap) wrappers.add(layout.wrap);
   }
+  let scope: WrapScope = {};
+  for (const wrap of wrappers) if (wrap.fromDocument) scope = { ...scope, ...wrap.fromDocument(doc) };
   return scope;
 }
 

@@ -7,6 +7,7 @@
  * sequence counts on its own, in the built-in look of its depth.
  */
 import type { Node } from "prosemirror-model";
+import { nodeLayout } from "../../layout/BlockRegistry";
 import { listKind } from "../../model/lists";
 import { isHiddenCounterParagraph } from "./hiddenCounters";
 import {
@@ -257,11 +258,23 @@ interface Holder {
   readonly continues: { readonly state: SequenceState; readonly level: number } | null;
 }
 
+const numberedDocuments = new WeakMap<Node, ReadonlyMap<number, ResolvedListItem>>();
+
 /**
  * Every numbered item in `doc`, by its position, numbered as Word numbers it.
- * A pure function of the document: canvas, PDF and every export read it.
+ * A pure function of the document, worked out once per document: canvas,
+ * PDF and every export read it.
  */
 export function resolveListNumbering(doc: Node): ReadonlyMap<number, ResolvedListItem> {
+  let numbered = numberedDocuments.get(doc);
+  if (!numbered) {
+    numbered = numberDocument(doc);
+    numberedDocuments.set(doc, numbered);
+  }
+  return numbered;
+}
+
+function numberDocument(doc: Node): ReadonlyMap<number, ResolvedListItem> {
   const resolved = new Map<number, ResolvedListItem>();
   const sequences = new Map<string, SequenceState>();
   let ownCounts = 0;
@@ -286,7 +299,9 @@ export function resolveListNumbering(doc: Node): ReadonlyMap<number, ResolvedLis
       const pos = start + offset;
       const kind = listKind(child);
       if (kind === null) {
-        if (!child.isTextblock && !child.isLeaf) walk(child, pos + 1, holder);
+        // Each region of a composite (a table's cell) is laid out on its own,
+        // its lists nested in nothing, as layout lays them out.
+        if (!child.isTextblock && !child.isLeaf) walk(child, pos + 1, nodeLayout(child.type).kind === "composite" ? null : holder);
         return;
       }
       const structuralLevel = nestedListLevel(holder ? holder.listLevel : null);

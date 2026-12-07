@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import { buildStarterKitContext } from "../../test-utils";
+import { ExtensionManager } from "../ExtensionManager";
+import { StarterKit } from "../StarterKit";
+import { Table } from "./Table";
 import { resolveListNumbering, type ListLevelNumbering, type ListNumbering } from "./listNumbering";
 
 const { schema } = buildStarterKitContext();
@@ -256,5 +259,30 @@ describe("lists without a sequence draw as they always have", () => {
       { left: 48, hanging: 24 },
       { left: 96, hanging: 24 },
     ]);
+  });
+});
+
+describe("where a list's nesting starts over", () => {
+  const withTables = new ExtensionManager([StarterKit, Table]).schema;
+  const cellList = (...nodes: Node[]) => withTables.node("table", null, [
+    withTables.node("tableRow", null, [withTables.node("tableCell", null, nodes)]),
+  ]);
+  const p = (text: string) => withTables.node("paragraph", null, [withTables.text(text)]);
+  const li = (text: string, ...nested: Node[]) => withTables.node("listItem", null, [p(text), ...nested]);
+
+  it("starts a list in a table cell at the top level, as layout lays the cell out, whatever item holds the table", () => {
+    const inCell = withTables.node("orderedList", null, [li("in the cell")]);
+    const doc = withTables.node("doc", null, [
+      withTables.node("orderedList", { sequence: "s", numbering: legal(2), numberingLevel: 0 }, [li("outer", cellList(inCell))]),
+    ]);
+    const markers = [...resolveListNumbering(doc).values()].map((item) => item.marker);
+    expect(markers).toEqual(["1.", "1."]);
+  });
+});
+
+describe("the numbering of one document", () => {
+  it("is worked out once, however often it is asked", () => {
+    const d = doc(ordered(sequenceOf("s", legal(1)), item("a")));
+    expect(resolveListNumbering(d)).toBe(resolveListNumbering(d));
   });
 });
