@@ -102,3 +102,28 @@ describe("a list in a header", () => {
     expect(drawn.filter((call) => call.startsWith("arc:"))).toHaveLength(1);
   });
 });
+
+describe("a numbered list in a header, past its text", () => {
+  /** Where the header's numbered paragraph starts its first line, from the content edge, in a body whose default tab stop is `tabStop`. */
+  function textStart(tabStop: number | null): number {
+    const header: HeaderFooterPolicy = {
+      enabled: true, differentFirstPage: false, differentOddEven: false,
+      defaultHeader: { content: { type: "doc", content: [{ type: "orderedList", content: [
+        { type: "listItem", attrs: { indent: { left: 96, hanging: 0 } }, content: [{ type: "paragraph", content: [{ type: "text", text: "Clause" }] }] },
+      ] }] } },
+    };
+    const { doc: body } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
+    const doc = body.type.create({ ...body.attrs, defaultTabStop: tabStop }, body.content);
+    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration, 0);
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
+    const block = contribution.payload.slots.defaultHeader?.layout.pages[0]?.blocks[0];
+    if (!block) throw new Error("no header block");
+    return block.x + (block.lines[0]?.spans[0]?.x ?? 0) - pageConfig.margins.left;
+  }
+
+  it("goes on to the document's default tab stop, as the body's does", () => {
+    expect(textStart(null)).toBe(144);
+    expect(textStart(100)).toBe(200);
+  });
+});
+

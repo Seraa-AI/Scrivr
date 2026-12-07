@@ -114,7 +114,9 @@ function measureSlot(
   if (!def) return undefined;
 
   const schema = input.doc.type.schema;
-  const miniDoc = schema.nodeFromJSON(def.content);
+  const part = schema.nodeFromJSON(def.content);
+  // A header or footer is part of its document: the document's default tab stop applies in it, as in Word.
+  const miniDoc = part.type.create({ ...part.attrs, defaultTabStop: input.doc.attrs["defaultTabStop"] ?? null }, part.content, part.marks);
 
   const arrange = (): DocumentLayout => runMiniPipeline(miniDoc, {
     pageConfig: input.pageConfig,
