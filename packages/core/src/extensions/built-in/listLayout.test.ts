@@ -833,6 +833,24 @@ describe("Tab and Shift-Tab are visible", () => {
     expect(blockOf(blocks, "two").x - blockOf(blocks, "one").x).toBe(HALF_INCH);
   });
 
+  it("moves a nested item with its own indent to the outer level's place on Shift-Tab and on Backspace", () => {
+    for (const key of ["Shift-Tab", "Backspace"]) {
+      const own = { type: "listItem", attrs: { ownIndent: { left: 142.5, hanging: 23.8 } }, content: [
+        { type: "paragraph", attrs: { indentLeft: 10, indentRight: 30 }, content: [{ type: "text", text: "two" }] },
+      ] };
+      const editor = new KeyEditor({ extensions: [StarterKit], content: { type: "doc", content: [ol(li(p("one"), ol(own))), { type: "paragraph" }] } });
+      editor.caretAt("two");
+      editor.press(key);
+
+      let moved: Node | undefined;
+      editor.getState().doc.descendants((node) => { if (node.type.name === "listItem" && node.textContent === "two") moved = node; return !moved; });
+      expect({ key, own: moved?.attrs["ownIndent"] }).toEqual({ key, own: null });
+      expect(moved?.firstChild?.attrs).toMatchObject({ indentLeft: 0, indentRight: 30 });
+      const blocks = laidOut(editor.getState().doc);
+      expect(blockOf(blocks, "two").x).toBe(blockOf(blocks, "one").x);
+    }
+  });
+
   it("draws an item that Backspace joined onto the one above", () => {
     const editor = new KeyEditor({ extensions: [StarterKit], content: twoItems });
     editor.caretAt("two");

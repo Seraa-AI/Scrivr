@@ -4,7 +4,7 @@ import { chainCommands, liftEmptyBlock } from "prosemirror-commands";
 import { splitBlockInheritAttrs } from "./Paragraph";
 import { wrappingInputRule } from "prosemirror-inputrules";
 import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model";
-import type { Command, EditorState, Transaction } from "prosemirror-state";
+import { Selection, type Command, type EditorState, type Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
 import { opensHidden } from "../../model/hiddenParagraph";
@@ -430,15 +430,23 @@ function shiftItem(
   dispatch?: (tr: Transaction) => void,
 ): boolean {
   if (!dispatch) return true;
-  // A new level brings its own place, as Word's list level change does: the
-  // item's own left and hang, and its lead paragraph's, give way to it.
-  const tr = state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by, ownIndent: null });
-  const lead = at.item.firstChild;
-  if (lead && "indentLeft" in lead.attrs) {
-    tr.setNodeMarkup(at.pos + 1, undefined, { ...lead.attrs, indent: 0, indentLeft: 0, textIndent: 0 });
-  }
-  dispatch(tr);
+  const tr = state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by });
+  dispatch(withOwnPlaceCleared(tr, at.item, at.pos));
   return true;
+}
+
+/**
+ * A new level brings its own place, as Word's list level change does: the
+ * item's own left and hang, and its lead paragraph's, give way to it. The
+ * right indent, which a level does not set, stays.
+ */
+function withOwnPlaceCleared(tr: Transaction, item: PmNode, pos: number): Transaction {
+  tr.setNodeAttribute(pos, "ownIndent", null);
+  const lead = item.firstChild;
+  if (lead && "indentLeft" in lead.attrs) {
+    tr.setNodeMarkup(pos + 1, undefined, { ...lead.attrs, indent: 0, indentLeft: 0, textIndent: 0 });
+  }
+  return tr;
 }
 
 /**
@@ -457,7 +465,13 @@ function shallowerListItem(itemType: NodeType): Command {
   return (state, dispatch) => {
     const at = itemAtSelection(state);
     if (at && itemLevelOffset(at.item) > 0) return shiftItem(state, at, -1, dispatch);
-    return liftListItem(itemType)(state, dispatch);
+    // Out of a nested list it stays an item, a level up: it takes that level's place.
+    if (!at || at.listLevel === 0 || !dispatch) return liftListItem(itemType)(state, dispatch);
+    const tr = withOwnPlaceCleared(state.tr, at.item, at.pos);
+    return liftListItem(itemType)(state.apply(tr), (lift) => {
+      lift.steps.forEach((step) => tr.step(step));
+      dispatch(tr.setSelection(Selection.fromJSON(tr.doc, lift.selection.toJSON())));
+    });
   };
 }
 
