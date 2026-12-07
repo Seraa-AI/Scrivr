@@ -12,7 +12,7 @@
         "changed": 0
       },
       "hyperlink": {
-        "kept": 1,
+        "kept": 2,
         "dropped": 0,
         "changed": 0
       },
@@ -133,18 +133,6 @@
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:i",
         "outcome": "unread",
         "count": 2
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:fldChar",
-        "outcome": "examined",
-        "count": 3
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:r/w:instrText",
-        "outcome": "examined",
-        "count": 1
       },
       {
         "part": "word/document.xml",
@@ -415,7 +403,7 @@
         "changed": 0
       },
       "link": {
-        "kept": 1,
+        "kept": 2,
         "dropped": 0,
         "changed": 0
       },

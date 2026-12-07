@@ -5,14 +5,15 @@
  * (`ctx.section`) and a part walker (`ctx.walkPart`) that reconstructs a
  * part's content through the same handlers as the body. This contribution
  * reads those, rebuilds a `HeaderFooterPolicy`, and stores it on the imported
- * doc's `headerFooter` attribute — so a document exported by Scrivr (or any
- * DOCX using the `<w:fldSimple>` field form) round-trips its chrome.
+ * doc's `headerFooter` attribute — so a document exported by Scrivr, or any
+ * DOCX whose page fields Word wrote, simple or complex, round-trips its chrome.
  */
 import type {
   DocxImportContext,
   DocxImports,
   DocxInlineTransform,
 } from "@scrivr/core";
+import { fieldKeyword } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import type {
   HeaderFooterContent,
@@ -28,21 +29,16 @@ const FIELD_TOKEN_NODES: Record<string, string> = {
 };
 
 /**
- * Map a `<w:fldSimple>` field back to its token node. `instr` is the raw
+ * Map a field, simple or complex, back to its token node. `instr` is the raw
  * instruction (` PAGE `, ` NUMPAGES `, ` DATE `); the first keyword selects
- * the node. Unknown fields drop (the walker records the diagnostic).
+ * the node. Any other field is not this handler's: the converter keeps what
+ * Word last showed for it, and reports it.
  */
 const fieldInlineHandler: DocxInlineTransform = (inline, marks, ctx) => {
   if (inline.type !== "field") return null;
-  const keyword = inline.instr.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
+  const keyword = fieldKeyword(inline.instr);
   const nodeName = FIELD_TOKEN_NODES[keyword];
-  if (!nodeName) {
-    ctx.diagnostics.warn({
-      code: "unsupported-docx-field",
-      message: `Unsupported DOCX field "${inline.instr.trim()}" — dropped`,
-    });
-    return null;
-  }
+  if (!nodeName) return null;
   const type = ctx.schema.nodes[nodeName];
   // Carries the run's marks: a page number is set in the footer's own face and
   // size, and dropping them left it in the editor's defaults beside text that

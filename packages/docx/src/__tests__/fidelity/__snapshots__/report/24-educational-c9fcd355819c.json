@@ -6,6 +6,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "field": {
+        "kept": 0,
+        "dropped": 0,
+        "changed": 5
+      },
       "lang": {
         "kept": 0,
         "dropped": 153,
@@ -92,6 +97,13 @@
         "reason": "one font kept of several named",
         "owner": "fontFamily",
         "count": 1
+      },
+      {
+        "outcome": "changed",
+        "kind": "field",
+        "reason": "\"FORMTEXT\" field kept as its last result",
+        "owner": null,
+        "count": 5
       },
       {
         "outcome": "dropped",
@@ -206,14 +218,8 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:r/w:fldChar",
-        "outcome": "examined",
-        "count": 15
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:r/w:instrText",
-        "outcome": "examined",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:r/w:fldChar/w:ffData",
+        "outcome": "unread",
         "count": 5
       },
       {

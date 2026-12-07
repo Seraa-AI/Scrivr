@@ -598,18 +598,28 @@ export interface DocxImageInline {
 }
 
 /**
- * A field inline parsed from `<w:fldSimple w:instr="…">`. `instr` is the raw
- * instruction (e.g. `" PAGE "`, `" NUMPAGES "`, `" DATE "`); Stage 2 dispatches
- * on it via an inline handler to reconstruct the owning node (the HeaderFooter
- * extension maps these back to `pageNumber` / `totalPages` / `date` tokens).
- * Only the `<w:fldSimple>` form is parsed — not the older `<w:fldChar>`
- * begin/separate/end run sequence.
+ * A Word field, from a `w:fldSimple` or the complex form, the runs from a
+ * `w:fldChar` begin to its end. An inline handler on `field` builds it into a
+ * node; the HeaderFooter extension builds PAGE, NUMPAGES and DATE. A field
+ * nothing builds shows its `result`.
  */
+/** A field instruction's words: a switch, a quoted argument without its quotes (one left open runs to the end), or a bare word. */
+export function fieldArguments(instr: string): string[] {
+  return [...instr.matchAll(/(\\[a-zA-Z*#@!])|"([^"]*)"?|([^\s"]+)/g)].map((match) => match[1] ?? match[2] ?? match[3] ?? "");
+}
+
+/** A field's keyword, upper-cased: PAGE, REF, HYPERLINK. */
+export function fieldKeyword(instr: string): string {
+  return fieldArguments(instr)[0]?.toUpperCase() ?? "";
+}
+
 export interface DocxFieldInline {
   type: "field";
-  /** Raw `w:instr`, verbatim including surrounding spaces. */
+  /** Its instruction, `w:instr` or its `w:instrText` runs joined, surrounding spaces kept. */
   instr: string;
   marks: DocxMark[];
+  /** What Word last showed for it, which stands in for a field nothing builds. */
+  result?: DocxInline[];
 }
 
 /** One `w:listItem`: what is stored (`w:value`) and what is shown (`w:displayText`). */
