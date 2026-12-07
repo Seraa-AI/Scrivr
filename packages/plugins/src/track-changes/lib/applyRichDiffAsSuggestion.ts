@@ -40,8 +40,8 @@ import {
 import { excludes, untracked, type FoundPiece } from "../formatSuggestions";
 import { findLiveNodeById } from "../liveNode";
 import { acceptedRangeToDocRange, bridgeable, buildAcceptedTextMap, collectAccepted, type PosMapEntry } from "./acceptedTextMap";
-import { clearAuthorPendingMarks, namedMoreThanOnce, ownerOf } from "./applyDiffAsSuggestion";
-import type { Owner } from "../helpers";
+import { clearAuthorPendingMarks, namedMoreThanOnce } from "./applyDiffAsSuggestion";
+import { ownerOf, type Owner } from "../helpers";
 import { diffText, phraseReplacements } from "./diffText";
 import { groupToSpans } from "./plainProposalMarks";
 import { writeProposal } from "./writeProposal";
