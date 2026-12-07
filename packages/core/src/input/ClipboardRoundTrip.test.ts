@@ -210,6 +210,29 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
 
 // ── External HTML: openness derived from the pasted shape ─────────────────────
 
+describe("indents through a copy and paste", () => {
+  it("keep a paragraph's left, right and hanging indents, copied whole and pasted into an empty line", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const indents = { indentLeft: 47.6, indentRight: 24, textIndent: -23.8 };
+    const source = stateWith(schema, plugins, [para(schema, "hanging", indents), para(schema, "")]);
+    const data = copy(select(source, 0, source.doc.child(0).nodeSize), schema);
+    const target = at(stateWith(schema, plugins, [para(schema, "")]), 1);
+    const pasted = paste(transformer, target, data);
+    const block = pasted.child(0).textContent === "hanging" ? pasted.child(0) : pasted.child(1);
+    expect(block.attrs).toMatchObject(indents);
+  });
+
+  it("keep the indent Word and Google Docs write as a paragraph's margin", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const target = at(stateWith(schema, plugins, [para(schema, "")]), 1);
+    const html = `<p style="margin-left:36pt;text-indent:-18pt;margin-top:12pt">word</p><p>after</p>`;
+    const pasted = paste(transformer, target, { "text/html": html });
+    let word: PMNode | undefined;
+    pasted.descendants((node) => { if (node.textContent === "word" && node.isTextblock) word = node; return !word; });
+    expect(word?.attrs).toMatchObject({ indentLeft: 48, textIndent: -24 });
+  });
+});
+
 describe("paste openness — external HTML", () => {
   it("merges an inline-only fragment into the cursor's paragraph", () => {
     const { schema, plugins, transformer } = makeContext();

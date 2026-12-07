@@ -780,11 +780,10 @@ export function cleanPastedHtml(root: HTMLElement): void {
     if (s.color === "rgb(0, 0, 0)" || s.color === "#000000")
       s.removeProperty("color");
     s.removeProperty("line-height");
-    // A pasted page's margins are its layout, not the author's indent.
+    // Top and bottom margins are the source page's spacing. The side margins
+    // stay: they are where Word, Google Docs and Scrivr write a paragraph's indent.
     s.removeProperty("margin-top");
     s.removeProperty("margin-bottom");
-    s.removeProperty("margin-left");
-    s.removeProperty("margin-right");
   });
 
   // Replace non-breaking spaces with regular spaces in all text nodes.
