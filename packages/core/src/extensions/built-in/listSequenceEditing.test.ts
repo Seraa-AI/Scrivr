@@ -135,6 +135,13 @@ describe("restarting and continuing a numbering, as Word does", () => {
     expect(lists(editor.getState().doc)).toEqual([["1. x1", "2. x2"], ["3. y1"]]);
   });
 
+  it("takes the lists after it that counted with it along", () => {
+    const editor = editorWith(ol("a", decimal, li("a1")), p("between"), ol("b", decimal, li("b1")), p("and"), ol("b", decimal, li("b2")));
+    editor.select(editor.posOf("b1"));
+    editor.runCommand("continueNumbering");
+    expect(lists(editor.getState().doc)).toEqual([["1. a1"], ["2. b1"], ["3. b2"]]);
+  });
+
   it("continues a restarted list by undoing its restart", () => {
     const editor = editorWith(ol("s", decimal, li("x1")), p("between"), ol("s", decimal, li("y1")));
     editor.select(editor.posOf("y1"));

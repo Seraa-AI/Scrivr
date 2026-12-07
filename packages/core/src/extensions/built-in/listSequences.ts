@@ -194,9 +194,10 @@ export const restartNumbering: Command = (state, dispatch) => {
 /**
  * Word's "Continue numbering": a restarted list stops restarting; any other
  * counts on from the nearest list before it, at its own depth, that looks the
- * same, joining its sequence. A list before it that counts on its own is
- * given a sequence both share, starting where it started. A list that counts
- * on in the item it is nested in has nothing to continue.
+ * same, joining its sequence, and the lists after it in its old sequence come
+ * along. A list before it that counts on its own is given a sequence both
+ * share, starting where it started. A list that counts on in the item it is
+ * nested in has nothing to continue.
  */
 export const continueNumbering: Command = (state, dispatch) => {
   const at = orderedItemAt(state.selection.$from);
@@ -234,13 +235,17 @@ export const continueNumbering: Command = (state, dispatch) => {
       restartAt: start === 1 ? null : restartingAt(level, start),
     });
   }
-  tr.setNodeMarkup(at.listPos, undefined, {
-    ...at.list.attrs,
-    sequence: shared,
-    numbering: beforeCount?.numbering ?? null,
-    numberingLevel: level,
-    restartAt: null,
-  });
+  const numbering = beforeCount?.numbering ?? null;
+  tr.setNodeMarkup(at.listPos, undefined, { ...at.list.attrs, sequence: shared, numbering, numberingLevel: level, restartAt: null });
+  // The lists after it that counted with it come along, as its numbering's
+  // paragraphs do in Word.
+  const was = listSequenceOf(at.list);
+  if (was !== null) {
+    doc.nodesBetween(at.listPos + at.list.nodeSize, doc.content.size, (node, pos) => {
+      if (isOrderedList(node) && listSequenceOf(node) === was) tr.setNodeMarkup(pos, undefined, { ...node.attrs, sequence: shared, numbering });
+      return true;
+    });
+  }
   dispatch(tr.scrollIntoView());
   return true;
 };
