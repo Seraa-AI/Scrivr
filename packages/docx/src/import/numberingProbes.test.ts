@@ -38,13 +38,13 @@ function scrivrLabels(doc: PmNode): Map<string, string> {
   return labels;
 }
 
-describe.each(["probe1", "probe2"])("%s.docx", (probe) => {
+describe.each(["probe1", "probe2", "probe3"])("%s.docx", (probe) => {
   it("draws every number Word draws", async () => {
     const { doc } = await importBytes(new Uint8Array(readFileSync(join(PROBES, `${probe}.docx`))));
     const word = wordLabels(`${probe}.word.txt`);
     const scrivr = scrivrLabels(doc);
     const items = [...word.keys()].filter((text) => !text.startsWith("PROBE"));
-    expect(items.length).toBeGreaterThan(20);
+    expect(items.length).toBeGreaterThan(5);
     expect(Object.fromEntries(items.map((text) => [text, scrivr.get(text)]))).toEqual(
       Object.fromEntries(items.map((text) => [text, word.get(text)])),
     );

@@ -30,7 +30,7 @@ export interface NumDefinition {
 }
 
 export interface NumberingResolver {
-  /** Word's numbering format at a level (`w:numFmt`), or undefined when the numbering names none. */
+  /** Word's numbering format at a level (`w:numFmt`), or undefined where the numbering does not define the level. */
   format(numId: number, ilvl: number): string | undefined;
   /** The list type at a level, or `"bullet"` as a safe default. */
   resolve(numId: number, ilvl: number): ListType;
@@ -166,9 +166,7 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
 
   const format = (numId: number, ilvl: number): string | undefined => {
     const abstractId = numIdToAbstract.get(String(numId));
-    const formats = abstractId ? abstractFmt.get(abstractId) : undefined;
-    // A level the numbering does not define is drawn as its first level.
-    return formats?.get(ilvl) ?? formats?.get(0);
+    return abstractId ? abstractFmt.get(abstractId)?.get(ilvl) : undefined;
   };
   return {
     defines: (numId) => numIdToAbstract.has(String(numId)),
@@ -184,7 +182,9 @@ export function readNumberingMap(xml: string | undefined, tracker?: ReadTracker)
       return abstractId ? abstractStyleLevel.get(abstractId)?.get(styleId) : undefined;
     },
     resolve(numId, ilvl) {
-      const fmt = format(numId, ilvl);
+      // A level the numbering does not define is in the list its first level
+      // makes; Word draws no number there.
+      const fmt = format(numId, ilvl) ?? format(numId, 0);
       return fmt && isOrderedFmt(fmt) ? "ordered" : "bullet";
     },
   };

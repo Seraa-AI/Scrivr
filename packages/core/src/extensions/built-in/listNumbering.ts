@@ -179,6 +179,9 @@ function builtInLevel(level: number, startLevel: number, start: number): ListLev
   return { format: listLevel(level).ordered.format, text: `%${level + 1}.`, legal: false, start: level === startLevel ? start : 1 };
 }
 
+/** A level a numbering does not define: Word draws no number there. */
+const UNDEFINED_LEVEL: ListLevelNumbering = { format: "decimal", text: "", legal: false, start: 1 };
+
 /** The running count of one sequence. */
 class SequenceState {
   /** The count at each level; undefined where the level has not counted since it last started over. */
@@ -189,7 +192,7 @@ class SequenceState {
   constructor(
     readonly id: string,
     readonly definition: ListNumbering | null,
-    /** Where the definition has no level: the built-in look, started at `start` at `startLevel`. */
+    /** Where there is no definition: the built-in look, started at `start` at `startLevel`. */
     private readonly builtIn: { startLevel: number; start: number },
     /**
      * A sequence lists share, as Word's: counting an item counts each
@@ -200,7 +203,8 @@ class SequenceState {
   ) {}
 
   levelAt(level: number): ListLevelNumbering {
-    return this.definition?.levels[level] ?? builtInLevel(level, this.builtIn.startLevel, this.builtIn.start);
+    if (!this.definition) return builtInLevel(level, this.builtIn.startLevel, this.builtIn.start);
+    return this.definition.levels[level] ?? UNDEFINED_LEVEL;
   }
 
   restartAt(starts: ReadonlyMap<number, number>): void {

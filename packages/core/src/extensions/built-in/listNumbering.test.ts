@@ -219,9 +219,19 @@ describe("which sequence a list counts in", () => {
     expect(labels(d)).toEqual(["1. a", "a. b"]);
   });
 
-  it("falls back to the built-in look for a malformed definition", () => {
+  it("draws no number at a level its numbering does not define, as Word does, and counts on (U)", () => {
+    const d = doc(ordered(sequenceOf("s", legal(1)), item("U-0-L0"), item("U-1-L1", 1), item("U-3-L2", 2), item("U-4-L0")));
+    expect(labels(d)).toEqual(["1. U-0-L0", "U-1-L1", "U-3-L2", "2. U-4-L0"]);
+  });
+
+  it("reads a level that is not one as a level the numbering does not define", () => {
     const d = doc(ordered({ sequence: "s", numbering: { levels: [{ format: "klingon" }] } }, item("a")));
-    expect(labels(d)).toEqual(["1. a"]);
+    expect(labels(d)).toEqual(["a"]);
+  });
+
+  it("draws the built-in look for a numbering that is not one at all", () => {
+    const d = doc(ordered({ sequence: "s", numbering: "1." }, item("a"), item("b", 1)));
+    expect(labels(d)).toEqual(["1. a", "a. b"]);
   });
 });
 
