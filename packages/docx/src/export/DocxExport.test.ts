@@ -48,4 +48,10 @@ describe("DocxExport — one configured extension, two editors", () => {
     const exported = runExportDocx.mock.calls[0]![0];
     expect(isBaseEditor(exported) && textOf(exported)).toBe("Alpha");
   });
+
+  it("passes the host's document id on, so the downloaded file carries it", () => {
+    editorWith("Alpha").commands["exportDocx"]?.({ documentId: "AGR-1" });
+
+    expect(runExportDocx.mock.calls[0]![1]).toEqual(expect.objectContaining({ documentId: "AGR-1" }));
+  });
 });
