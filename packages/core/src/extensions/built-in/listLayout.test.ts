@@ -817,6 +817,22 @@ describe("Tab and Shift-Tab are visible", () => {
     expect(two.x).toBe(one.x);
   });
 
+  it("moves an item with its own indent to the new level's place, as Word's list level change does", () => {
+    const own = { type: "listItem", attrs: { indent: { left: 142.5, hanging: 23.8 } }, content: [
+      { type: "paragraph", attrs: { indentLeft: 10, textIndent: 6, indentRight: 30 }, content: [{ type: "text", text: "two" }] },
+    ] };
+    const editor = new KeyEditor({ extensions: [StarterKit], content: { type: "doc", content: [ol(item("one"), own), { type: "paragraph" }] } });
+    editor.caretAt("two");
+    editor.press("Tab");
+
+    let moved: Node | undefined;
+    editor.getState().doc.descendants((node) => { if (node.type.name === "listItem" && node.textContent === "two") moved = node; return !moved; });
+    expect(moved?.attrs["indent"]).toBeNull();
+    expect(moved?.firstChild?.attrs).toMatchObject({ indent: 0, indentLeft: 0, textIndent: 0, indentRight: 30 });
+    const blocks = laidOut(editor.getState().doc);
+    expect(blockOf(blocks, "two").x - blockOf(blocks, "one").x).toBe(HALF_INCH);
+  });
+
   it("draws an item that Backspace joined onto the one above", () => {
     const editor = new KeyEditor({ extensions: [StarterKit], content: twoItems });
     editor.caretAt("two");

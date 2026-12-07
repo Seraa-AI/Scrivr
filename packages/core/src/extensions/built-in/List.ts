@@ -433,7 +433,15 @@ function shiftItem(
   by: number,
   dispatch?: (tr: Transaction) => void,
 ): boolean {
-  if (dispatch) dispatch(state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by }));
+  if (!dispatch) return true;
+  // A new level brings its own place, as Word's list level change does: the
+  // item's own left and hang, and its lead paragraph's, give way to it.
+  const tr = state.tr.setNodeMarkup(at.pos, undefined, { ...at.item.attrs, levelOffset: at.level - at.listLevel + by, indent: null });
+  const lead = at.item.firstChild;
+  if (lead && "indentLeft" in lead.attrs) {
+    tr.setNodeMarkup(at.pos + 1, undefined, { ...lead.attrs, indent: 0, indentLeft: 0, textIndent: 0 });
+  }
+  dispatch(tr);
   return true;
 }
 
