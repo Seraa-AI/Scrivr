@@ -20,7 +20,7 @@ import {
   listStart,
   nestedListLevel,
 } from "./listLevels";
-import { LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
+import { itemPlace, LIST_MARKER_PAINTER, listItemWrap, listMarkerPainter, listWrap } from "./listLayout";
 import {
   continueNumbering,
   keepSequencesApart,
@@ -64,10 +64,8 @@ import type { DocxBlockTransform } from "../../exports/docx";
 interface ListItemDocxInfo {
   numId: number;
   ilvl: number;
-  /** Where its level puts its text, in px from the content edge. */
-  textIndent: number;
-  /** How far before that its level hangs the number. */
-  hanging: number;
+  /** Where the item sits, as layout draws it: see `itemPlace`. */
+  place: { at: number; hanging: number };
 }
 
 const LIST_ITEMS_KEY = "docx:listItems";
@@ -136,23 +134,21 @@ function withIndent(block: XmlNode, attributes: Record<string, string>): XmlNode
 }
 
 /**
- * Numbers an item's first paragraph, indented as Word reads a numbered
- * paragraph: its left is the item's own in place of its level's, or the
- * paragraph's own measured from the item's text; its first line is where the
- * number sits, which the item's own hang and the paragraph's own first-line
- * indent move. Anything else passes through.
+ * Numbers an item's first paragraph, with the direct indent Word needs to put
+ * it where layout does. Only what the item or its paragraph sets is written;
+ * the rest is the level's, in the numbering. Anything else passes through.
  */
-function numbered(p: XmlNode, info: ListItemDocxInfo, lead: PmNode, own: ItemIndent, at: number): XmlNode {
+function numbered(p: XmlNode, info: ListItemDocxInfo, lead: PmNode, own: ItemIndent): XmlNode {
   if (p.name !== "w:p") return p;
   const { left, right, firstLine } = textblockIndent(lead);
-  const textLeft = left !== 0 ? at + left : own.left;
+  const { at, hanging } = info.place;
+  // The paragraph's own left is measured from where the item puts its text.
+  const movesText = own.left !== undefined || left !== 0;
   const movesNumber = own.hanging !== undefined || firstLine !== 0;
-  const hanging = (own.hanging ?? info.hanging) - firstLine;
   return withIndent(withProperty(p, "w:pPr", numPrOf(info.numId, info.ilvl), PPR_ORDER), {
-    ...(textLeft !== undefined ? { "w:left": String(pxToTwips(textLeft)) } : {}),
+    ...(movesText ? { "w:left": String(pxToTwips(at + left)) } : {}),
     ...(right !== 0 ? { "w:right": String(pxToTwips(right)) } : {}),
-    // 0 - x, not -x: a hang of 0 is a first line of 0, never -0.
-    ...(movesNumber ? (hanging > 0 ? { "w:hanging": String(pxToTwips(hanging)) } : { "w:firstLine": String(pxToTwips(0 - hanging)) }) : {}),
+    ...(movesNumber ? (hanging > 0 ? { "w:hanging": String(pxToTwips(hanging)) } : { "w:firstLine": String(pxToTwips(-hanging)) }) : {}),
   });
 }
 
@@ -831,35 +827,42 @@ export const List = Extension.create({
       };
 
       // Where the walk is: the list it is in and that list's numbering (null
-      // outside any), the list's level, and its numId while its items come next.
-      type Scope = { parent: { kind: ListKind; numId: number } | null; listLevel: number | null; listNumId: number | null };
+      // outside any), the list's kind, its own numbering and level, and its
+      // numId while its items come next.
+      type Scope = {
+        parent: { kind: ListKind; numId: number } | null;
+        list: { kind: ListKind; numbering: ListNumbering | null } | null;
+        listLevel: number | null;
+        listNumId: number | null;
+      };
+      const outside: Scope = { parent: null, list: null, listLevel: null, listNumId: null };
       const walk = (node: PmNode, pos: number, scope: Scope) => {
         const kind = listKind(node);
         let inside: Scope = scope;
         const ownLevel = nestedListLevel(scope.listLevel);
         const count = kind === "ordered" ? listCountAt(doc, pos) : null;
+        const list = kind ? { kind, numbering: listNumberingOf(node) } : null;
         if (count) {
-          inside = { parent: null, listLevel: ownLevel, listNumId: sequencedNumId(node, count) };
+          inside = { parent: null, list, listLevel: ownLevel, listNumId: sequencedNumId(node, count) };
         } else if (kind) {
           const numId = numIdFor(node, pos, kind, scope.parent, Math.min(ownLevel, LIST_LEVEL_COUNT - 1));
-          inside = { parent: { kind, numId }, listLevel: ownLevel, listNumId: numId };
-        } else if (scope.listNumId !== null && scope.listLevel !== null && node.type.name === "listItem") {
+          inside = { parent: { kind, numId }, list, listLevel: ownLevel, listNumId: numId };
+        } else if (scope.listNumId !== null && scope.listLevel !== null && scope.list && node.type.name === "listItem") {
           const numbered = resolved.get(pos);
-          const ilvl = numbered?.level ?? itemLevel(node, scope.listLevel);
+          const depth = itemLevel(node, scope.listLevel);
           itemMap.set(node, {
             numId: scope.listNumId,
-            ilvl,
-            textIndent: numbered?.indent.left ?? listLevel(ilvl).textIndent,
-            hanging: numbered?.indent.hanging ?? LIST_MARKER_HANGING,
+            ilvl: numbered?.level ?? depth,
+            place: itemPlace(node, scope.list.kind, depth, scope.list.numbering, numbered),
           });
           inside = { ...scope, listNumId: null };
         }
         // A region of a composite (a table's cell) starts its lists over, as
         // layout and the numbering do.
-        if (nodeLayout(node.type).kind === "composite") inside = { parent: null, listLevel: null, listNumId: null };
+        if (nodeLayout(node.type).kind === "composite") inside = outside;
         node.forEach((child, offset) => walk(child, pos + 1 + offset, inside));
       };
-      doc.forEach((child, offset) => walk(child, offset, { parent: null, listLevel: null, listNumId: null }));
+      doc.forEach((child, offset) => walk(child, offset, outside));
     };
 
     // bulletList / orderedList don't emit their own element — Word lists are
@@ -874,11 +877,10 @@ export const List = Extension.create({
       const lead = node.firstChild;
       const placed = ctx.shared.getOrInit(PLACED_KEY, () => new WeakSet<XmlNode>());
       const own = itemIndent(node);
-      const at = own.left ?? info.textIndent;
       return children.map((child, i) => {
         const block = i === 0
-          ? numbered(child, info, lead, own, at)
-          : indentToItemText(child, at, ctx.textWidthTwips, placed);
+          ? numbered(child, info, lead, own)
+          : indentToItemText(child, info.place.at, ctx.textWidthTwips, placed);
         placed.add(block);
         return block;
       });

@@ -190,3 +190,21 @@ describe("a bullet list (probe6)", () => {
     expect(drawn((await importBytes(bytes)).doc)).toEqual(drawn(doc));
   });
 });
+
+describe("a bullet item with Word numbering, written to Word", () => {
+  type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
+  const p = (text: string, attrs: Record<string, unknown> = {}): Json => ({ type: "paragraph", attrs, content: [{ type: "text", text }] });
+  const numbering = { levels: [{ format: "decimal", text: "", legal: false, start: 1, indent: { left: 72, hanging: 36 }, source: { format: "bullet", text: "o" } }] };
+
+  it("puts the item's other blocks, and its lead's own indents, against the level the screen uses", async () => {
+    const content: Json[] = [{ type: "bulletList", attrs: { numbering }, content: [{ type: "listItem", content: [p("lead", { indentLeft: 24, textIndent: 12 }), p("more")] }] }];
+    const editor = new ServerEditor({ extensions: fidelityExtensions(), content: { type: "doc", content } });
+    const xml = strFromU8(unzipSync(await exportDocxBytes(editor))["word/document.xml"] ?? new Uint8Array());
+    const inds = new Map<string, string>();
+    for (const [, body = ""] of xml.matchAll(/<w:p>(.*?)<\/w:p>/g)) {
+      inds.set(/<w:t[^>]*>([^<]*)<\/w:t>/.exec(body)?.[1] ?? "", /<w:ind [^>]*\/>/.exec(body)?.[0] ?? "");
+    }
+    expect([inds.get("lead"), inds.get("more")]).toEqual(['<w:ind w:hanging="360" w:left="1440"/>', '<w:ind w:left="1080"/>']);
+  });
+});
+

@@ -2,6 +2,7 @@
  * How `List` lays out and paints: the wrappers that indent and number its
  * items, and the painters that draw its markers on canvas and in PDF.
  */
+import type { Node as PmNode } from "prosemirror-model";
 import type { WrapperLayout } from "../../layout/BlockRegistry";
 import type { BlockMarker, MarkerPainter, PlacedMarker } from "../../layout/markers";
 import type { PdfDrawSurface } from "../../exports/pdf";
@@ -101,6 +102,26 @@ function numberedItem(resolved: ResolvedListItem | undefined, depth: number): Le
   return { at: resolved.indent.left, hanging: resolved.indent.hanging, marker: resolved.marker };
 }
 
+/**
+ * Where an item sits, as layout draws it and DOCX export writes it: its text,
+ * from the content edge, is its own left where it sets one, else its level's;
+ * its marker hangs by its own hang, else its level's, moved by its lead
+ * paragraph's first-line indent, as Word's first line moves a numbered
+ * paragraph's number. `marker` is the level's text, empty for none.
+ */
+export function itemPlace(
+  item: PmNode,
+  kind: ListKind,
+  depth: number,
+  numbering: ListNumbering | null,
+  resolved: ResolvedListItem | undefined,
+): LevelPlace {
+  const level = kind === "bullet" ? bulletItem(depth, numbering) : numberedItem(resolved, depth);
+  const own = itemIndent(item);
+  const leadFirstLine = item.firstChild ? textblockIndent(item.firstChild).firstLine : 0;
+  return { at: own.left ?? level.at, hanging: (own.hanging ?? level.hanging) - leadFirstLine, marker: level.marker };
+}
+
 /** A list nests one level below the item holding it. */
 export const listWrap: WrapperLayout = {
   fromDocument: (doc) => ({ listNumbering: new DocumentNumbering(resolveListNumbering(doc), defaultTabStop(doc)) }),
@@ -122,18 +143,11 @@ export const listItemWrap: WrapperLayout = {
   enter(node, outer, pos) {
     const list = outer["list"];
     if (!(list instanceof ListFrame)) return outer;
-    const depth = itemLevel(node, list.level);
     const numbering = outer["listNumbering"];
-    const level = list.kind === "bullet"
-      ? bulletItem(depth, list.numbering)
-      : numberedItem(numbering instanceof DocumentNumbering ? numbering.items.get(pos) : undefined, depth);
-    const own = itemIndent(node);
-    const at = own.left ?? level.at;
-    // Its paragraph's own first-line indent moves the marker, as Word's does a numbered paragraph's.
-    const hanging = (own.hanging ?? level.hanging) - (node.firstChild ? textblockIndent(node.firstChild).firstLine : 0);
-    const tabStop = numbering instanceof DocumentNumbering ? numbering.tabStop : undefined;
+    const document = numbering instanceof DocumentNumbering ? numbering : null;
+    const { at, hanging, marker: text } = itemPlace(node, list.kind, itemLevel(node, list.level), list.numbering, document?.items.get(pos));
     // Word hides an item's marker with the paragraph it hides.
-    const marker = level.marker && !opensHidden(node) ? listBlockMarker(level.marker, hanging, tabStop) : null;
+    const marker = text && !opensHidden(node) ? listBlockMarker(text, hanging, document?.tabStop) : null;
     return { ...outer, listItem: new ItemFrame(list.level, at, at - list.at, marker) };
   },
   place(block, index, scope) {
