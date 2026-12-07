@@ -40,6 +40,8 @@ export interface CreateContextOptions {
   handlers?: WalkerHandlers;
   unsupported?: DocxUnsupportedPolicy;
   fidelity?: DocxFidelity;
+  /** The id the package carries; see `DocxBuildState.documentId`. */
+  documentId?: string;
 }
 
 export type DocxStyleType = "paragraph" | "character" | "table";
@@ -121,6 +123,7 @@ export function createDocxContext(
     parts: [],
     evenAndOddHeaders: false,
     diagnostics: [],
+    ...(opts.documentId === undefined ? {} : { documentId: opts.documentId }),
   };
 
   const sharedStore = new Map<string, unknown>();
@@ -152,6 +155,7 @@ export function createDocxContext(
   const ctx: DocxContext = {
     editor: opts.editor,
     options,
+    documentId: opts.documentId ?? null,
     textWidthTwips: TEXT_WIDTH_TWIPS,
     styles: {
       paragraph: { getOrCreate: (n, s) => getOrCreateStyle("paragraph", n, s) },
