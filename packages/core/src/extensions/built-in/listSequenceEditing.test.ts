@@ -319,3 +319,32 @@ describe("the numbering commands in a table cell inside a numbered item", () => 
     expect(editor.runCommand("continueNumbering")).toBe(false);
   });
 });
+
+describe("a deletion from a nested list into the next list", () => {
+  it("leaves the second list's rest counting on its own", () => {
+    const upper = { levels: [{ format: "upperRoman", text: "%1.", legal: false, start: 1 }] };
+    const nested = { type: "orderedList", content: [li("n1")] };
+    const editor = editorWith(
+      ol("a", decimal, li("a1"), { type: "listItem", content: [p("a2"), nested] }),
+      ol("b", upper, li("b1"), li("b2"), li("b3")),
+    );
+    editor.select(editor.posOf("n1", 1), editor.posOf("b1", 1));
+    editor.press("Backspace");
+    const lastList = lists(editor.getState().doc).at(-1);
+    expect(lastList).toEqual(["I. b2", "II. b3"]);
+  });
+
+  it("leaves the second list's rest counting on its own when the deletion ends in a list nested in it", () => {
+    const upper = { levels: [{ format: "upperRoman", text: "%1.", legal: false, start: 1 }] };
+    const nested = { type: "orderedList", content: [li("m1"), li("m2")] };
+    const editor = editorWith(ol("a", decimal, li("a1"), li("a2")), ol("b", upper, { type: "listItem", content: [p("b1"), nested] }, li("b2")));
+    editor.select(editor.posOf("a2", 1), editor.posOf("m1", 1));
+    editor.press("Backspace");
+    const sequenceOfB2: unknown[] = [];
+    editor.getState().doc.descendants((node) => {
+      if (node.type.name === "orderedList" && node.childCount > 0 && node.lastChild?.textContent === "b2") sequenceOfB2.push(node.attrs["sequence"]);
+      return true;
+    });
+    expect(sequenceOfB2).toEqual(["b"]);
+  });
+});

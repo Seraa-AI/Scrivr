@@ -4,7 +4,7 @@
  */
 import type { Node, NodeType, ResolvedPos } from "prosemirror-model";
 import { Plugin, type Command, type Transaction } from "prosemirror-state";
-import { ReplaceStep } from "prosemirror-transform";
+import { ReplaceAroundStep, ReplaceStep } from "prosemirror-transform";
 import { liftListItem } from "prosemirror-schema-list";
 import { COLLAB_SYNC_META } from "./UniqueId";
 import { itemLevelOffset, listStart } from "./listLevels";
@@ -33,11 +33,16 @@ export function mayMerge(a: Node, b: Node): boolean {
     && JSON.stringify(listNumberingOf(a)) === JSON.stringify(listNumberingOf(b));
 }
 
-/** The innermost ordered list around `$pos`, and its depth. */
-function orderedListAround($pos: ResolvedPos): { node: Node; depth: number } | null {
-  for (let depth = $pos.depth; depth > 0; depth--) {
-    const node = $pos.node(depth);
-    if (isOrderedList(node)) return { node, depth };
+/**
+ * The two ordered lists a step from `$from` to `$to` joins: siblings at one
+ * depth, the shallowest such pair, since a step closes what lies between its
+ * ends and joins what is left open on both sides, depth by depth.
+ */
+function listsJoined($from: ResolvedPos, $to: ResolvedPos): { first: Node; second: Node; depth: number } | null {
+  for (let depth = $from.sharedDepth($to.pos) + 1; depth <= Math.min($from.depth, $to.depth); depth++) {
+    const first = $from.node(depth);
+    const second = $to.node(depth);
+    if (first !== second && isOrderedList(first) && isOrderedList(second)) return { first, second, depth };
   }
   return null;
 }
@@ -57,7 +62,8 @@ function mergesIn(transactions: readonly Transaction[]): Merge[] {
   const merges: Merge[] = [];
   transactions.forEach((tr, t) => {
     tr.steps.forEach((step, s) => {
-      if (!(step instanceof ReplaceStep) || step.from === step.to) return;
+      // A deletion can join lists through either kind of replacing step.
+      if (!(step instanceof ReplaceStep || step instanceof ReplaceAroundStep) || step.from === step.to) return;
       const before = tr.docs[s];
       if (!before) return;
       const toEnd = (pos: number, assoc: -1 | 1) => {
@@ -66,12 +72,10 @@ function mergesIn(transactions: readonly Transaction[]): Merge[] {
         for (const next of transactions.slice(t + 1)) mapped = next.mapping.map(mapped, assoc);
         return mapped;
       };
-      const first = orderedListAround(before.resolve(step.from));
-      const second = orderedListAround(before.resolve(step.to));
-      if (!first || !second || first.depth !== second.depth || first.node === second.node) return;
-      if (mayMerge(first.node, second.node)) return;
+      const joined = listsJoined(before.resolve(step.from), before.resolve(step.to));
+      if (!joined || mayMerge(joined.first, joined.second)) return;
       // The second list's rest begins where what the step put in ends.
-      merges.push({ pos: toEnd(step.to, 1), depth: first.depth, attrs: second.node.attrs });
+      merges.push({ pos: toEnd(step.to, 1), depth: joined.depth, attrs: joined.second.attrs });
     });
   });
   return merges;
