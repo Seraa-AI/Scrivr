@@ -29,9 +29,11 @@ function changeIndent(delta: number): Command {
       const current = textblockIndent(node).left;
       // To the next step past it or the step before it, from any length.
       const steps = delta > 0 ? Math.floor(current / INDENT_STEP) + delta : Math.ceil(current / INDENT_STEP) + delta;
-      // Never past where it is in the other direction: a negative indent from Word stays put going left.
-      const next = Math.max(Math.min(0, current), Math.min(MAX_INDENT * INDENT_STEP, steps * INDENT_STEP));
+      // The bounds never move a length the other way: a negative indent from
+      // Word stays put going left, one past the cap going right.
+      const next = Math.max(Math.min(0, current), Math.min(Math.max(current, MAX_INDENT * INDENT_STEP), steps * INDENT_STEP));
       if (next === current) return;
+      // The legacy step folds into the length.
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: 0, indentLeft: next });
       changed = true;
     });
@@ -52,8 +54,8 @@ function changeTextIndent(delta: number): Command {
       if (!node.isTextblock) return;
       if (!("textIndent" in node.attrs)) return;
       const current = textblockIndent(node).firstLine;
-      // A hanging first line is set by length, not by these steps.
-      const next = Math.max(Math.min(0, current), Math.min(MAX_INDENT * TEXT_INDENT_STEP, current + delta));
+      // Stepping down never makes or deepens a hang, and stepping up never pulls a length back past the cap.
+      const next = Math.max(Math.min(0, current), Math.min(Math.max(current, MAX_INDENT * TEXT_INDENT_STEP), current + delta));
       if (next === current) return;
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, textIndent: next });
       changed = true;
@@ -128,9 +130,9 @@ export const Indent = Extension.create({
 declare module "@scrivr/core" {
   interface Commands<ReturnType> {
     indent: {
-      /** Increase block indent by one step. */
+      /** Move the block indent to the next 24px step, up to eight. */
       increaseIndent: () => ReturnType;
-      /** Decrease block indent by one step (no-op when already at 0). */
+      /** Move the block indent to the previous 24px step; never below 0, and a negative indent stays put. */
       decreaseIndent: () => ReturnType;
     };
   }

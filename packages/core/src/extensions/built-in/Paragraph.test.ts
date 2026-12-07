@@ -269,6 +269,12 @@ describe("Indent commands", () => {
     expect(run({ indentLeft: 48, textIndent: -24 }, "decreaseTextIndent").handled).toBe(false);
   });
 
+  it("never pulls back a length past the cap, from Word: increase leaves it, decrease steps down", () => {
+    expect(run({ indentLeft: 240 }, "increaseIndent").handled).toBe(false);
+    expect(run({ indentLeft: 240 }, "decreaseIndent").attrs).toMatchObject({ indentLeft: 216 });
+    expect(run({ textIndent: 240 }, "increaseTextIndent").handled).toBe(false);
+  });
+
   it("setTextIndent hangs the first line by a negative length", () => {
     expect(run({ indentLeft: 48 }, "setTextIndent", -24).attrs).toMatchObject({ indentLeft: 48, textIndent: -24 });
   });
