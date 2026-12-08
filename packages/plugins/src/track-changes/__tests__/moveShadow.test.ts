@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
-import { Slice } from "@scrivr/core/pm";
+import { Fragment, ReplaceAroundStep, Slice } from "@scrivr/core/pm";
 import { findChanges, reviewChanges, suggestionBlocked, TrackChanges, TrackChangesStatus, type TrackingRefusal } from "../index";
 
 const paragraph = (nodeId: string, text: string) => ({ type: "paragraph", attrs: { nodeId }, content: [{ type: "text", text }] });
@@ -95,6 +95,54 @@ describe("moving a move's shadow", () => {
     const blocks = [before.child(3), before.child(0), before.child(1), before.child(2)];
 
     editor.applyTransaction(editor.getState().tr.replaceWith(0, startOf(editor, 4), blocks));
+
+    expect(editor.getState().doc).toBe(before);
+    expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
+  describe("when a move left more than one shadow", () => {
+    const same = [paragraph("a", "aaaaa"), paragraph("b", "bbbbb"), paragraph("c", "ccccc"), paragraph("d", "ddddd")];
+    /** b and c moved to the top in one transaction: b, c, a, b', c', d. */
+    const movedTwo = (refused: TrackingRefusal[]) => {
+      const editor = editorFor(refused, same);
+      moveToTop(editor, 1, 2);
+      return editor;
+    };
+
+    it("is refused when one step swaps the shadows", () => {
+      const refused: TrackingRefusal[] = [];
+      const editor = movedTwo(refused);
+      const before = editor.getState().doc;
+
+      editor.applyTransaction(editor.getState().tr.replaceWith(startOf(editor, 3), startOf(editor, 5), [before.child(4), before.child(3)]));
+
+      expect(editor.getState().doc).toBe(before);
+      expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+    });
+
+    it("is refused when one step moves the first shadow in front of another block", () => {
+      const refused: TrackingRefusal[] = [];
+      const editor = movedTwo(refused);
+      const before = editor.getState().doc;
+
+      editor.applyTransaction(editor.getState().tr.replaceWith(startOf(editor, 2), startOf(editor, 5), [before.child(3), before.child(2), before.child(4)]));
+
+      expect(editor.getState().doc).toBe(before);
+      expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+    });
+  });
+
+  it("is refused when a step keeps the next block and writes the shadow after it", () => {
+    const refused: TrackingRefusal[] = [];
+    const editor = editorFor(refused, [...START, paragraph("d", "delta")]);
+    moveToTop(editor, 2);
+    const before = editor.getState().doc;
+    const step = new ReplaceAroundStep(
+      startOf(editor, 3), startOf(editor, 5), startOf(editor, 4), startOf(editor, 5),
+      new Slice(Fragment.from(before.child(3)), 0, 0), 0,
+    );
+
+    editor.applyTransaction(editor.getState().tr.step(step));
 
     expect(editor.getState().doc).toBe(before);
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
@@ -213,7 +261,7 @@ describe("struck blocks that stay movable", () => {
 
   // A guard: a cut and a paste are two transactions, which the gesture check
   // can't see as one move. Accept all is not pinned: it keeps the pasted copy as
-  // a third block, an older gap not fixed here.
+  // a third block, an older gap not fixed here: #333.
   it("guards against losing a shadow cut and pasted, then everything rejected", () => {
     const editor = movedOnce();
     const from = startOf(editor, 3);

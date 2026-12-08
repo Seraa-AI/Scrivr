@@ -304,15 +304,37 @@ export const groupMoveSteps = (
   }
 };
 
-/** The moves whose old places a whole slice holds, among the blocks it carries, each at its offset in the slice. */
-function shadowedMoves(slice: Slice): Map<string, number> {
-  const moves = new Map<string, number>();
-  if (!whole(slice)) return moves;
+/**
+ * The pending move shadows among the blocks a whole slice carries, keyed by
+ * each shadow's own record and where `place` puts its offset, valued by the
+ * move it belongs to. A move can leave several shadows, so they are told apart
+ * by record, not by move.
+ */
+function shadowsIn(slice: Slice, place: (offset: number) => string): Map<string, string> {
+  const shadows = new Map<string, string>();
+  if (!whole(slice)) return shadows;
   slice.content.forEach((node, offset) => {
-    const moveNodeId = pendingMoveShadowOf(node)?.moveNodeId;
-    if (moveNodeId) moves.set(moveNodeId, offset);
+    const shadow = pendingMoveShadowOf(node);
+    if (shadow?.id && shadow.moveNodeId) shadows.set(`${shadow.id}@${place(offset)}`, shadow.moveNodeId);
   });
-  return moves;
+  return shadows;
+}
+
+/** The shadows a step writes and removes, each placed relative to the content the step keeps. */
+function shadowsAcross(step: ContentStep, doc: Node) {
+  if (step instanceof ReplaceAroundStep) {
+    return {
+      written: shadowsIn(step.slice, offset => offset < step.insert ? `before:${offset}` : `after:${offset - step.insert}`),
+      removed: new Map([
+        ...shadowsIn(doc.slice(step.from, step.gapFrom), offset => `before:${offset}`),
+        ...shadowsIn(doc.slice(step.gapTo, step.to), offset => `after:${offset}`),
+      ]),
+    };
+  }
+  return {
+    written: shadowsIn(step.slice, String),
+    removed: step.from === step.to ? new Map<string, string>() : shadowsIn(doc.slice(step.from, step.to), String),
+  };
 }
 
 /**
@@ -320,17 +342,10 @@ function shadowedMoves(slice: Slice): Map<string, number> {
  * already lives at the move's destination, so this would make a third copy, and
  * the move's review could no longer tell which copy is the block.
  *
- * The copy is known by the shadow's own record, which it carries with it, not
- * by its content: a drag across pages writes it back with new placement. The
- * moved block itself carries a move record instead, so moving it is not this.
- * Each step is read on both sides, since one step can remove the shadow and
- * write something in its place, as ProseMirror does when a list would be left
- * empty. A shadow one step writes back where it took it from is rewritten in
- * place, not moved, as a leaf's attributes are; a step that keeps a block's
- * content and rewrites only the block around it (`setNodeMarkup`,
- * `setBlockType`) removes nothing. Every top-level block a step carries is
- * checked, unlike `groupMoveSteps`, which pairs on the first; blocks nested
- * inside them are not.
+ * A shadow is known by its own record, not its content, since a drag across
+ * pages writes it back with new placement. Each step is read on both sides,
+ * since ProseMirror can remove a shadow and write filler in its place in one
+ * step. A shadow written back at the same place is rewritten in place, not moved.
  */
 export function movesMoveShadow(tr: Transaction): boolean {
   const deleted = new Set<string>();
@@ -339,12 +354,9 @@ export function movesMoveShadow(tr: Transaction): boolean {
     const replace = contentStep(step);
     const doc = tr.docs[i];
     if (!replace || !doc) return;
-    const written = shadowedMoves(replace.slice);
-    const removed = replace instanceof ReplaceAroundStep || replace.from === replace.to
-      ? new Map<string, number>()
-      : shadowedMoves(doc.slice(replace.from, replace.to));
-    written.forEach((offset, id) => { if (removed.get(id) !== offset) inserted.add(id); });
-    removed.forEach((offset, id) => { if (written.get(id) !== offset) deleted.add(id); });
+    const { written, removed } = shadowsAcross(replace, doc);
+    written.forEach((moveNodeId, key) => { if (!removed.has(key)) inserted.add(moveNodeId); });
+    removed.forEach((moveNodeId, key) => { if (!written.has(key)) deleted.add(moveNodeId); });
   });
   return [...deleted].some(id => inserted.has(id));
 }

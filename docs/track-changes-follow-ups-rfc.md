@@ -122,7 +122,7 @@ refused when the gesture is made.**
 
 - **A proposed deletion is still the block.** Its text is there, and deciding
   its move reviews correctly both ways. (Accepting everything after such a move
-  keeps the block, an older bug not fixed here.) Moving it is ordinary
+  keeps the block, an older bug not fixed here: #332.) Moving it is ordinary
   editing, so refusing it would take away a gesture that works.
 - **A move shadow holds nothing to move.** The block already lives at its new
   place, and the shadow only marks where it came from. Moving it makes a third
@@ -401,16 +401,17 @@ issue estimated that about 7 didn't prove theirs.
 ### Phase 4: moving a move shadow is refused (2026-11-30)
 
 - `movesMoveShadow` (`engine/transactionProcessing.ts`) finds a gesture that
-  deletes a block whose own records make it a pending move shadow, and inserts
-  a block carrying that same shadow record. It reads both sides of every step:
-  one step can remove the shadow and write something in its place, as
-  ProseMirror does when a drag would leave a list empty. A shadow a step writes
-  back where it took it from is rewritten in place, not moved, and a step that
-  keeps a block's content and rewrites only the block around it
-  (`setNodeMarkup`, `setBlockType`) removes nothing, so aligning, indenting or
-  retyping a shadow still applies. It checks every top-level block a step
-  carries, so a shadow moved second of two is caught. Blocks nested inside them
-  are not checked, as Part 3 decided.
+  removes a pending move shadow and writes the same shadow back somewhere else.
+  Each shadow is known by its own record, so a move that left several shadows
+  is checked shadow by shadow. It reads both sides of every step: one step can
+  remove the shadow and write something in its place, as ProseMirror does when
+  a drag would leave a list empty. A shadow written back at the same place is
+  rewritten in place, not moved. For a step that keeps a range (`setNodeMarkup`,
+  wrap, lift), the place is measured from the kept range, so aligning,
+  indenting or retyping a shadow still applies, while a step that writes the
+  shadow on the other side of the kept range is a move. It checks every
+  top-level block a step carries. Blocks nested inside them are not checked,
+  as Part 3 decided.
 - **The copy is known by its record, not its content.** A drag across pages
   writes the shadow back with new placement, so comparing content let that
   third copy through. The moved block itself carries a move record instead, so
@@ -426,14 +427,15 @@ issue estimated that about 7 didn't prove theirs.
   for one block, for two, and for one written back with new attributes; for
   one `replaceWith` that removes the shadow and writes the blocks back; for a
   shadow dragged out of a list it is alone in; and before dispatch through
-  `suggestionBlocked`. The `replaceWith` and list cases also fail with the
-  version first reviewed, which read only one side of a step. A shadow
-  restyled where it is, and a leaf shadow rewritten in place, are not refused;
-  both failed with the first fix after review, which read both sides of every
-  step without asking where the shadow went.
+  `suggestionBlocked`. The `replaceWith` and list cases prove a step is read on
+  both sides. Swapping two shadows of one move, and moving the first of them in
+  front of another block, prove shadows are told apart by record, not by move.
+  A step that keeps the next block and writes the shadow after it proves a kept
+  range is not mistaken for an in-place rewrite. A shadow restyled where it is,
+  and a leaf shadow rewritten in place, are not refused.
 - **Guards:**
   - Deleting a shadow while moving the block it shadows, in one transaction, is
-    not refused. It failed only against the first, content-matching draft.
+    not refused.
   - The moved block itself stays movable.
   - A proposed deletion moved, then the move accepted or rejected.
   - A shadow deleted, then everything decided.
@@ -441,13 +443,13 @@ issue estimated that about 7 didn't prove theirs.
     gives back the original text.
 - **Cut and paste, the open question:** Reject all restores the text, but
   Accept all keeps the pasted copy as a plain insertion, a third copy of the
-  block. As Part 3 planned, that is left for its own issue.
+  block. As Part 3 planned, that is left for its own issue: #333.
 - **Found in review, older than this RFC:** a proposed deletion moved, then
   Accept all, keeps the block although its deletion was accepted. It happens on
-  main too, and is not fixed here. The guards above decide only the move.
+  main too, and is not fixed here: #332. The guards above decide only the move.
 - **Nested shadows, as Part 3 scoped them:** dragging an item out of a moved
   list's old place is not refused, since the record is on the list, not its
-  items. Accept all then keeps the item twice. This is not new with phase 4.
+  items. Accept all then keeps the item twice. This is not new with phase 4: #354.
 - **React test**, as planned: `suggestionRefusal.test.ts` checks the words for
   `moved-move-shadow`.
 - `reviewProperty.test.ts` now moves struck blocks too. Seed 203 is the first
