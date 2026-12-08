@@ -1,6 +1,9 @@
-import { Mapping, NodeSelection, Selection, Transaction, type Node } from "@scrivr/core/pm";
+import { NodeSelection, Selection, Transaction, type Node } from "@scrivr/core/pm";
 
-/** What one round of replay learned about where the selection belongs. */
+/**
+ * What one round of replay learned about the selection, and which write-backs
+ * mirror their undo. History groups undo steps through the same mirrors.
+ */
 export type ReplayedSelection = {
   /** Replay map index of each restamp, to the index of the undo it mirrors. */
   restamps: Map<number, number>;
@@ -21,9 +24,10 @@ const writtenBack = (copy: Node | null, node: Node) => {
 
 /**
  * Carries the selection through a round of replay. The replay undoes a step and
- * writes the same content back, so the two are declared mirrors: a position
- * inside that content comes out inside it, which keeps a range a range and a
- * selected node selected.
+ * writes it back; where the write-back puts back exactly what was undone,
+ * `mirrorWriteBacks` has declared the two mirrors: a position inside that
+ * content comes out inside it, which keeps a range a range and a selected node
+ * selected.
  *
  * A caret that trailed a step is the case mapping cannot answer: at the edge of
  * undone content it maps past what the undo put back, so it goes where the
@@ -35,11 +39,10 @@ export function carrySelectionThroughReplay(
   selection: Selection,
   { restamps, caretAfterStep: caret }: ReplayedSelection,
 ) {
-  if (restamps.size) {
-    const mapping = new Mapping();
-    newTr.mapping.maps.forEach((map, index) => mapping.appendMap(map, restamps.get(index)));
-    newTr.setSelection(selection.map(newTr.doc, mapping));
-  }
+  // Only a round with a write-back that mirrors its undo maps the selection:
+  // mapping it otherwise drops the marks stored for the next key, which typing
+  // after Enter in a list relies on.
+  if (restamps.size) newTr.setSelection(selection.map(newTr.doc, newTr.mapping));
   if (selection instanceof NodeSelection && !(newTr.selection instanceof NodeSelection)) {
     // Either edge can sit inside what the undo spanned; the other then still
     // lands against the copy.

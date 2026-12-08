@@ -73,9 +73,20 @@ export { FontFamily } from "./built-in/FontFamily";
 export { Link } from "./built-in/Link";
 export { Alignment } from "./built-in/Alignment";
 export { Indent, INDENT_STEP, TEXT_INDENT_STEP } from "./built-in/Indent";
+export { Spacing } from "./built-in/Spacing";
 export { List } from "./built-in/List";
 // A list container from another extension declares List's wrapper to be drawn as a list.
 export { listWrap } from "./built-in/listLayout";
+// Every numbered item's marker as Word draws it, and the indent an item sets for itself, for whatever reads a document's lists.
+export {
+  itemIndent,
+  resolveListNumbering,
+  type ItemIndent,
+  type ListLevelNumbering,
+  type ListNumbering,
+  type ResolvedListItem,
+} from "./built-in/listNumbering";
+export { isNumberFormat, type NumberFormat } from "./built-in/listLevels";
 export { Pagination } from "./built-in/Pagination";
 export { Image, prepareDocxImages, IMAGE_PLACEMENT_ATTRS } from "./built-in/Image";
 export { CodeBlock } from "./built-in/CodeBlock";
@@ -122,6 +133,7 @@ export type {
   PasteTransform,
   PasteHtmlTransform,
   CopyHtmlTransform,
+  CopiedRange,
   PasteFileHandler,
   PasteFileSpec,
   InitialDocContext,

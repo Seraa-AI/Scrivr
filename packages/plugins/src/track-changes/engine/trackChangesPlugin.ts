@@ -18,6 +18,7 @@ import type { ReplacementView, TrackingResult } from "../types";
 import { reportedTracking, trFromHistory } from "./transactionProcessing";
 import { closeDependentCreations, composeGestureRecords } from "./composition";
 import { carrySelectionThroughReplay, type ReplayedSelection } from "./carrySelectionThroughReplay";
+import { mirrorWriteBacks } from "./replayBridge";
 import { normalizeMoveShadows } from "./moveIdentity";
 import { recordVerdicts, verdictsOf, type Verdicts } from "./verdicts";
 import { executeReviewPlan } from "./executeReviewPlan";
@@ -89,6 +90,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       let createdTr: Transaction = newState.tr,
         docChanged = false;
       const verdicts: Verdicts = {};
+      let cut: { tx: Transaction; authorID: string } | undefined;
       const replayedSelection: ReplayedSelection = { restamps: new Map() };
 
       trs.forEach((tx, i) => {
@@ -143,7 +145,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           if (outcome.kind === "tracked") {
             createdTr = outcome.tr;
             if (uiEvent === "cut") {
-              rememberCut(createdTr, cutOf(tx, changeSet, createdTr.doc, authorID));
+              cut = { tx, authorID };
             } else if (pastedMove) {
               markCutMoved(createdTr, pastedMove.cut, pastedMove.id);
             }
@@ -159,10 +161,15 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         // Order matters: composition reads which creation encloses a record,
         // which only holds once a shadow's duplicated records are gone.
         normalizeMoveShadows(createdTr);
-        composeGestureRecords(createdTr, oldState.doc);
+        composeGestureRecords(createdTr, oldState.doc, lastCutKey.getState(newState)?.deletionIds);
         closeDependentCreations(createdTr);
+        // The selection is carried through these mirrors, so they go first.
+        mirrorWriteBacks(createdTr, replayedSelection.restamps);
         carrySelectionThroughReplay(createdTr, newState.selection, replayedSelection);
       }
+      // Read once composition is done: it can merge the cut's deletion with a
+      // neighbour, which renames the record the cut is remembered by.
+      if (cut) rememberCut(createdTr, cutOf(cut.tx, changeSet, createdTr.doc, cut.authorID));
       // Read from the document this round produced, not the change set from
       // before it: a split made now has to be repaired now, or its second
       // piece is invisible to review until something else happens.

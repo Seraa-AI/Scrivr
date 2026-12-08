@@ -39,10 +39,10 @@ describe("HtmlImport", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const editor = editorWith("Alpha");
     editor.commands["importHtmlFromFile"]?.();
-    chooseFile(`<p style="line-height:2">x</p>`);
+    chooseFile(`<p style="word-spacing:2px">x</p>`);
 
     await vi.waitFor(() => expect(editor.getState().doc.textContent).toBe("x"));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("line-height"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("word-spacing"));
     warn.mockRestore();
   });
 });

@@ -1,12 +1,13 @@
 import type { Node } from "prosemirror-model";
 import type { FontResolutionId } from "../fonts/layoutResolver";
-import type { TextMeasurerLike } from "./TextMeasurer";
+import type { FontMetrics, TextMeasurerLike } from "./TextMeasurer";
 import type { CharacterMap } from "./CharacterMap";
 import { normalizeFont } from "./StyleResolver";
 import type { AvailableSegment, LineSpace } from "./ExclusionManager";
 import type { MarkDecorator } from "../extensions/types";
 import type { ResolvedTheme } from "../model/theme";
 import { resolveSpanFill } from "./resolveSpanFill";
+import type { LineSpacing, LineSpacingRule } from "../model/paragraphSpacing";
 // ── InputSpan ─────────────────────────────────────────────────────────────────
 
 /**
@@ -345,6 +346,8 @@ export class LineBreaker {
        * leaves a marker alone on its line.
        */
       firstLineMayStayEmpty?: boolean;
+      /** The paragraph's line rule; without one a line is Scrivr's own. */
+      lineSpacing?: LineSpacing;
       /**
        * How far the provider's first line is indented (a first-line indent or
        * a marker), for a line starting `lineStart` in. Narrowing the
@@ -355,7 +358,8 @@ export class LineBreaker {
   ): LayoutLine[] {
     if (!spans.length) return [];
 
-    const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, firstLineMayStayEmpty = false, firstLineIndent = noIndent } = options;
+    const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, firstLineMayStayEmpty = false, firstLineIndent = noIndent, lineSpacing } = options;
+    const line = (spans: LayoutSpan[], strutFont?: string): LayoutLine => buildLine(spans, this.measurer, lineSpacing, strutFont);
 
     const lines: LayoutLine[] = [];
     let currentLine: LayoutSpan[] = [];
@@ -396,8 +400,10 @@ export class LineBreaker {
     const probeLineHeight = (w: Token): number => {
       const font =
         w.kind === "text" ? w.font : lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-      const fontHeight = this.measurer.getFontMetrics(font).lineHeight;
-      return w.kind === "object" ? Math.max(fontHeight, w.height) : fontHeight;
+      const metrics = this.measurer.getFontMetrics(font);
+      const fontHeight = textLineBox(metrics, singleLineOf(metrics), lineSpacing).lineHeight;
+      // An exact line is its length whatever it holds, as it is laid.
+      return w.kind === "object" && lineSpacing?.rule !== "exact" ? Math.max(fontHeight, w.height) : fontHeight;
     };
 
     // The space for a line starting `y` into the block, past any full-width
@@ -427,7 +433,7 @@ export class LineBreaker {
     };
 
     const finishCurrentLine = (): LayoutLine => {
-      const finished = buildLine(currentLine, this.measurer);
+      const finished = line(currentLine);
       if (currentLinePositioned) {
         finished.positioned = true;
         finished.segments = currentLineSegments;
@@ -520,7 +526,7 @@ export class LineBreaker {
       if (word.kind === "break") {
         if (currentLine.length > 0) {
           // Normal case: flush the content line terminated by this break.
-          const finishedLine = buildLine(currentLine, this.measurer);
+          const finishedLine = line(currentLine);
           if (currentLinePositioned) {
             finishedLine.positioned = true;
             finishedLine.segments = currentLineSegments;
@@ -539,10 +545,7 @@ export class LineBreaker {
           // font is always defined here: either a prior text span set lastSeenFont,
           // or we fall back to the caller-provided default font (always defined).
           const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-          const phantomLine = buildLine(
-            [{ kind: "text", text: "\u200B", font, x: 0, width: 0, docPos: word.docPos }],
-            this.measurer,
-          );
+          const phantomLine = line([{ kind: "text", text: "\u200B", font, x: 0, width: 0, docPos: word.docPos }]);
           lines.push(phantomLine);
           cumulativeLineY += phantomLine.lineHeight;
         }
@@ -561,7 +564,7 @@ export class LineBreaker {
         const fitWidth = word.kind === "text" ? this.measurer.measureWidth(word.text.trimEnd(), word.font) : wordWidth;
         if (!findPlacement(currentLineSegments, currentSegmentIndex, currentSegmentUsed, fitWidth, false)) {
           const strutFont = word.kind === "text" ? word.font : lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-          const emptyLine = buildLine([], this.measurer, strutFont);
+          const emptyLine = line([], strutFont);
           const nextLine = spaceFrom(cumulativeLineY + emptyLine.lineHeight, word);
           if (findPlacement(nextLine.space.segments, 0, 0, fitWidth, false)) {
             const anchors = currentLine;
@@ -629,7 +632,7 @@ export class LineBreaker {
     }
 
     if (currentLine.length) {
-      const lastLine = buildLine(currentLine, this.measurer);
+      const lastLine = line(currentLine);
       if (currentLinePositioned) {
         lastLine.positioned = true;
         lastLine.segments = currentLineSegments;
@@ -642,7 +645,7 @@ export class LineBreaker {
       // ZWS fallback in BlockLayout replaces span-less paragraphs before we get here).
       const trailingBreak = words[words.length - 1]! as BreakToken;
       const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-      const phantomLine = buildLine(
+      const phantomLine = line(
         [
           {
             kind: "text",
@@ -652,8 +655,7 @@ export class LineBreaker {
             width: 0,
             docPos: trailingBreak.docPos + 1,
           },
-        ],
-        this.measurer,
+        ]
       );
       lines.push(phantomLine);
     }
@@ -855,15 +857,16 @@ type Token = TextToken | ObjectToken | BreakToken;
 const noIndent = (): number => 0;
 
 /**
- * Moves a first line's first segment in by its indent, which may depend on
- * where a float starts the line. An indent wider than the line still moves
- * the text: a marker that runs past the line keeps its text after it,
- * overflowing, rather than drawn over it at the line's start.
+ * Moves a first line's first segment in by its indent, or out by a hanging
+ * one, which may depend on where a float starts the line. An indent wider
+ * than the line still moves the text: a marker that runs past the line
+ * keeps its text after it, overflowing, rather than drawn over it at the
+ * line's start.
  */
 export function indentFirstSegment(segments: AvailableSegment[], indentAt: (lineStart: number) => number): AvailableSegment[] {
   return segments.map((segment, index) => {
     const indent = index === 0 ? indentAt(segment.x) : 0;
-    return indent > 0 ? { x: segment.x + indent, width: Math.max(1, segment.width - indent), indentFrom: segment.x } : segment;
+    return indent !== 0 ? { x: segment.x + indent, width: Math.max(1, segment.width - indent), indentFrom: segment.x } : segment;
   });
 }
 
@@ -1003,15 +1006,56 @@ function isAnchorSpan(span: LayoutSpan): boolean {
   return span.kind === "object" && span.width === 0 && span.height === 0;
 }
 
+type LineBox = Pick<LayoutLine, "ascent" | "descent" | "lineHeight">;
+
+/** Word's single line about its baseline: the line gap and ascent above, the descent below. */
+interface SingleLine {
+  above: number;
+  below: number;
+}
+
+/** A font's single line as Word sets it: from the face's own tables, unrounded, where the measurer has them. */
+function singleLineOf(metrics: FontMetrics): SingleLine {
+  const { face } = metrics;
+  return face ? { above: face.lineGap + face.ascent, below: face.descent } : { above: metrics.ascent, below: metrics.descent };
+}
+
+/**
+ * Word's line rules, measured in Word: `auto` is a multiple of the font's
+ * single line with the text where a single line puts it, the whole line
+ * scaled down below one; `exact` is the length with the baseline 80%
+ * down, the text free to rise out of it; `atLeast` is at least the single
+ * line, the text at its bottom.
+ */
+const LINE_RULES: Record<LineSpacingRule, (value: number, single: SingleLine) => LineBox> = {
+  auto: (value, { above, below }) => {
+    const ascent = Math.min(value, 1) * above;
+    const lineHeight = value * (above + below);
+    return { ascent, descent: lineHeight - ascent, lineHeight };
+  },
+  exact: (value) => ({ ascent: value * 0.8, descent: value * 0.2, lineHeight: value }),
+  atLeast: (value, { above, below }) => {
+    const lineHeight = Math.max(value, above + below);
+    return { ascent: lineHeight - below, descent: below, lineHeight };
+  },
+};
+
+/** The box a line of this text takes under the paragraph's rule; without one, Scrivr's own line. */
+function textLineBox(text: LineBox, single: SingleLine, spacing: LineSpacing | undefined): LineBox {
+  if (!spacing) return { ascent: text.ascent, descent: text.descent, lineHeight: text.lineHeight };
+  return LINE_RULES[spacing.rule](spacing.value, single);
+}
+
 /**
  * @param strutFont — a font the line is sized by though none of its text is
  *   on the line: a line a marker stands alone on.
  */
-function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, strutFont?: string): LayoutLine {
+function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, spacing?: LineSpacing, strutFont?: string): LayoutLine {
   // Pass 1: collect text-only metrics.
   let textAscent = 0;
   let textDescent = 0;
   let textLineHeight = 0;
+  const single: SingleLine = { above: 0, below: 0 };
   let xHeight = 0;
   let width = 0;
   const seenFonts = new Set<string>();
@@ -1031,6 +1075,9 @@ function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, strutFont?: 
     if (m.ascent > textAscent) textAscent = m.ascent;
     if (m.descent > textDescent) textDescent = m.descent;
     if (m.lineHeight > textLineHeight) textLineHeight = m.lineHeight;
+    const own = singleLineOf(m);
+    single.above = Math.max(single.above, own.above);
+    single.below = Math.max(single.below, own.below);
     if (m.xHeight > xHeight) xHeight = m.xHeight;
   }
 
@@ -1042,9 +1089,12 @@ function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, strutFont?: 
   //                   Expand descent if object extends below text bottom.
   //   "text-bottom" — bottom of object at parent font bottom (ascent + descent).
   //                   Expand ascent if object extends above text top.
-  let ascent = textAscent;
-  let descent = textDescent;
-  let lineHeight = textLineHeight;
+  const textBox = fonts.length > 0
+    ? textLineBox({ ascent: textAscent, descent: textDescent, lineHeight: textLineHeight }, single, spacing)
+    : { ascent: 0, descent: 0, lineHeight: 0 };
+  let ascent = textBox.ascent;
+  let descent = textBox.descent;
+  let lineHeight = textBox.lineHeight;
 
   for (const span of spans) {
     if (span.kind !== "object") continue;
@@ -1077,6 +1127,9 @@ function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, strutFont?: 
   // Baseline/text-bottom objects may have inflated ascent beyond textLineHeight.
   // Ensure lineHeight always covers ascent + descent.
   lineHeight = Math.max(lineHeight, ascent + descent);
+
+  // An exact line is its length whatever it holds: Word clips a taller object.
+  if (spacing?.rule === "exact") ({ ascent, descent, lineHeight } = LINE_RULES.exact(spacing.value, single));
 
   // Object-only line: no text ascent — use lineHeight as ascent so baseline
   // calculations (lineY + ascent) still produce a sensible result.

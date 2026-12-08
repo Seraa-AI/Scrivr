@@ -11,6 +11,8 @@ import { TrackChangesStatus } from "../types";
 import { findChanges } from "../findChanges";
 import { applyRichDiffAsSuggestion } from "../lib/applyRichDiffAsSuggestion";
 import { changeAtCaret, changePreviewText, conflictAt } from "../createChangePopover";
+import { EditorState } from "@scrivr/core/pm";
+import { aliceSuggestsParagraph, doc, p, pasteFormatted, schema, suggestedBlock, TestEditor, typeKeys } from "./helpers";
 
 function movedAndRewritten() {
   const editor = new ServerEditor({
@@ -136,5 +138,39 @@ describe("the parties to a conflict, in each replacement view", () => {
 
     expect(parties("paired")).toEqual(["u1:insert", "u2:delete"]);
     expect(parties("split")).toEqual(["u1:delete", "u1:insert", "u2:delete"]);
+  });
+});
+
+describe("the preview of a suggested block with typing inside it", () => {
+  const preview = (editor: TestEditor) => changePreviewText(editor.state.doc, suggestedBlock(editor), editor.pendingChanges);
+  /** Alice suggests "new"; `typist` then types " details" at its end. */
+  const typedIn = (typist: string) => preview(typeKeys(aliceSuggestsParagraph().setUserID(typist), 4, " details"));
+
+  it("leaves another author's typing out of a suggested block's preview", () => {
+    expect(typedIn("bob")).toBe("new");
+  });
+
+  it("guards against leaving the creator's own later typing out of the preview", () => {
+    expect(typedIn("alice")).toBe("new details");
+  });
+
+  it("shows every piece of a formatted paste into the creator's own block", () => {
+    expect(preview(pasteFormatted(aliceSuggestsParagraph(), 4))).toBe("newxyz");
+  });
+
+  it("reads a block's own text when the host passes only that block", () => {
+    const editor = typeKeys(aliceSuggestsParagraph(), 4, " more");
+    const block = suggestedBlock(editor);
+    expect(changePreviewText(editor.state.doc, block, [block])).toBe("new more");
+  });
+
+  it("keeps text recorded before creationId in its block's preview", () => {
+    const record = (id: string) => ({ id, authorID: "alice", status: "pending", operation: "insert", createdAt: 1 });
+    const legacy = schema.nodes.paragraph!.create({ dataTracked: [record("block")] },
+      schema.text("legacy", [schema.marks.trackedInsert!.create({ dataTracked: record("text") })]));
+    const state = EditorState.create({ doc: doc(legacy, p("tail")) });
+    const { pending } = findChanges(state);
+    const block = pending.find((c) => c.type === "node-change")!;
+    expect(changePreviewText(state.doc, block, pending)).toBe("legacy");
   });
 });
