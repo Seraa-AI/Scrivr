@@ -39,6 +39,18 @@ describe("how an attribute change reads", () => {
     expect(describeAttrChanges({ ownIndent: null }, { ownIndent: { left: 48 } })).toBe("Item indent: default → left 48");
   });
 
+  it("names a field's signer, whether it is required, and its choices by their labels", () => {
+    const yesNo = [{ id: "a", label: "Yes" }, { id: "b", label: "No" }];
+    expect(describeAttrChanges(
+      { role: "Client", required: true, options: yesNo },
+      { role: "Witness", required: false, options: [...yesNo, { id: "c", label: "Maybe" }] },
+    )).toBe("Signer: Client → Witness · Required: Yes → No · Choices: Yes, No → Yes, No, Maybe");
+  });
+
+  it("names a checkbox ticked", () => {
+    expect(describeAttrChanges({ checked: false }, { checked: true })).toBe("Checked: No → Yes");
+  });
+
   it("leaves out ids and tracking records", () => {
     expect(describeAttrChanges({ nodeId: "a", dataTracked: [] }, { nodeId: "b", dataTracked: [{}] })).toBe("");
   });
