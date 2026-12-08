@@ -39,7 +39,7 @@
       "sz": {
         "kept": 107,
         "dropped": 1,
-        "changed": 11
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -74,13 +74,6 @@
         "reason": "one font kept of several named",
         "owner": "fontFamily",
         "count": 107
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 11
       },
       {
         "outcome": "dropped",
@@ -556,7 +549,7 @@
       "fontSize": {
         "kept": 48,
         "dropped": 0,
-        "changed": 2
+        "changed": 0
       },
       "listItem": {
         "kept": 23,
@@ -584,14 +577,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 2
-      }
-    ]
+    "entries": []
   }
 }

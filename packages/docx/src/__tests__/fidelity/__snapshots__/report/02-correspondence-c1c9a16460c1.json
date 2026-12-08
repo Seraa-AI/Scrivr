@@ -89,7 +89,7 @@
       "sz": {
         "kept": 392,
         "dropped": 0,
-        "changed": 392
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -119,13 +119,6 @@
         "reason": "theme font not resolved",
         "owner": "fontFamily",
         "count": 338
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 392
       },
       {
         "outcome": "dropped",
@@ -720,7 +713,7 @@
       "fontSize": {
         "kept": 192,
         "dropped": 0,
-        "changed": 192
+        "changed": 0
       },
       "heading": {
         "kept": 6,
@@ -768,14 +761,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 192
-      }
-    ]
+    "entries": []
   }
 }

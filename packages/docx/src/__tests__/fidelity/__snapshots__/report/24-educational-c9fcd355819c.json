@@ -39,7 +39,7 @@
       "sz": {
         "kept": 153,
         "dropped": 0,
-        "changed": 146
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -83,13 +83,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 153
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 146
       },
       {
         "outcome": "changed",
@@ -472,7 +465,7 @@
       "fontSize": {
         "kept": 91,
         "dropped": 0,
-        "changed": 88
+        "changed": 0
       },
       "listItem": {
         "kept": 43,
@@ -510,14 +503,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 88
-      }
-    ]
+    "entries": []
   }
 }

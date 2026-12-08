@@ -29,7 +29,7 @@
       "sz": {
         "kept": 61,
         "dropped": 0,
-        "changed": 61
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -53,13 +53,6 @@
         "kind": "rFonts",
         "reason": "theme font not resolved",
         "owner": "fontFamily",
-        "count": 61
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
         "count": 61
       },
       {
@@ -336,7 +329,7 @@
       "fontSize": {
         "kept": 41,
         "dropped": 0,
-        "changed": 41
+        "changed": 0
       },
       "listItem": {
         "kept": 26,
@@ -359,14 +352,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 41
-      }
-    ]
+    "entries": []
   }
 }

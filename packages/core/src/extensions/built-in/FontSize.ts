@@ -106,8 +106,11 @@ export const FontSize = Extension.create<FontSizeOptions>({
         ctx.report.dropped(mark.type.name, "no size");
         return props;
       }
-      // Word sizes text in half points, and 1px is 0.75pt.
-      if (!Number.isInteger(v * 1.5)) ctx.report.changed(mark.type.name, "rounded to a half point");
+      // Word sizes text in half points, and 1px is 0.75pt. An imported size
+      // is a half point divided by 1.5, which floating point brings back to
+      // within a hair of it.
+      const halfPoints = v * 1.5;
+      if (Math.abs(halfPoints - Math.round(halfPoints)) > 1e-9) ctx.report.changed(mark.type.name, "rounded to a half point");
       return { ...props, fontSize: v };
     };
     return { docx: { marks: { fontSize: handler } } };
@@ -125,9 +128,8 @@ export const FontSize = Extension.create<FontSizeOptions>({
       }
       const t = ctx.schema.marks["fontSize"];
       if (!t) return null;
-      const px = halfPoints / 1.5;
-      if (!Number.isInteger(px)) ctx.report.changed(mark.kind, "rounded to a whole pixel");
-      return t.create({ size: Math.round(px) });
+      // Exactly as Word sets it: 11pt is 14.67px, and rounding it moves every line.
+      return t.create({ size: halfPoints / 1.5 });
     };
     return { docx: { marks: { sz: handler } } };
   },

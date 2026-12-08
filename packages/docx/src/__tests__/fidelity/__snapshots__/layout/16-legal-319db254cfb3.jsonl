@@ -1,58 +1,57 @@
 {"op":"page","page":1,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":72,"width":650,"height":116,"spaceBefore":0,"spaceAfter":0,"lines":[""]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":188,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":205.333,"width":650,"height":81,"spaceBefore":0,"spaceAfter":0,"lines":["Parliamentary Co","(Early Release P","Regulations 2020"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":302.333,"width":623.533,"height":52,"spaceBefore":16,"spaceAfter":0,"lines":["I, General the H","Commonwealth of ","Council, make th"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":402.333,"width":623.533,"height":16,"spaceBefore":48,"spaceAfter":0,"lines":["Dated 03 Septemb"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":98.467,"y":490.333,"width":597.067,"height":20,"spaceBefore":72,"spaceAfter":0,"lines":["David Hurley"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":98.467,"y":510.333,"width":597.067,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":["GovernorGeneral"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":586.333,"width":623.533,"height":20,"spaceBefore":56,"spaceAfter":72,"lines":["By His Excellenc"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":678.333,"width":623.533,"height":20,"spaceBefore":32,"spaceAfter":0,"lines":["Mathias Cormann"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":698.333,"width":623.533,"height":20,"spaceBefore":0,"spaceAfter":16,"lines":["Minister for Fin"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":734.333,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":751.667,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":769,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":786.333,"width":650,"height":10.667,"spaceBefore":0,"spaceAfter":0,"lines":["  "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":797,"width":650,"height":10.667,"spaceBefore":0,"spaceAfter":0,"lines":["  "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":807.667,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":825,"width":650,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Contents"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":851.667,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["1\tName\t1"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":866.333,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["2\tCommencement\t1"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":881,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["3\tAuthority\t1"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":895.667,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["4\tSchedules\t1"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":161.6,"y":915.667,"width":522.6,"height":16,"spaceBefore":8,"spaceAfter":0,"lines":["Schedule 1—Amend"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":128.733,"y":937,"width":555.467,"height":13,"spaceBefore":5.333,"spaceAfter":0,"lines":["Parliamentary Co"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":950,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":967.333,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":147.6,"y":1003.333,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["1  Name"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":147.6,"y":1031.333,"width":574.4,"height":15,"spaceBefore":12,"spaceAfter":0,"lines":["\t\tThis instrumen"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":205.333,"width":650,"height":80,"spaceBefore":0,"spaceAfter":0,"lines":["Parliamentary Co","(Early Release P","Regulations 2020"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":301.333,"width":623.533,"height":52,"spaceBefore":16,"spaceAfter":0,"lines":["I, General the H","Commonwealth of ","make the followi"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":401.333,"width":623.533,"height":16,"spaceBefore":48,"spaceAfter":0,"lines":["Dated 03 Septemb"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":98.467,"y":489.333,"width":597.067,"height":20,"spaceBefore":72,"spaceAfter":0,"lines":["David Hurley"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":98.467,"y":509.333,"width":597.067,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":["GovernorGeneral"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":585.333,"width":623.533,"height":20,"spaceBefore":56,"spaceAfter":72,"lines":["By His Excellenc"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":677.333,"width":623.533,"height":20,"spaceBefore":32,"spaceAfter":0,"lines":["Mathias Cormann"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":697.333,"width":623.533,"height":20,"spaceBefore":0,"spaceAfter":16,"lines":["Minister for Fin"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":733.333,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":750.667,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":768,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":785.333,"width":650,"height":10.667,"spaceBefore":0,"spaceAfter":0,"lines":["  "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":796,"width":650,"height":10.667,"spaceBefore":0,"spaceAfter":0,"lines":["  "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":806.667,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":824,"width":650,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Contents"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":850.667,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["1\tName\t1"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":865.333,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["2\tCommencement\t1"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":880,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["3\tAuthority\t1"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":211.867,"y":894.667,"width":472.333,"height":12,"spaceBefore":2.667,"spaceAfter":0,"lines":["4\tSchedules\t1"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":161.6,"y":914.667,"width":522.6,"height":16,"spaceBefore":8,"spaceAfter":0,"lines":["Schedule 1—Amend"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":128.733,"y":936,"width":555.467,"height":25.333,"spaceBefore":5.333,"spaceAfter":0,"lines":["Parliamentary Co","\t2"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":961.333,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":978.667,"width":650,"height":17.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":147.6,"y":1014.667,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["1  Name"]}
 {"op":"page","page":2,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":72,"width":574.4,"height":15,"spaceBefore":0,"spaceAfter":0,"lines":["Payments) Amendm"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":105.667,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["2  Commencement"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":133.667,"width":574.4,"height":45,"spaceBefore":12,"spaceAfter":0,"lines":["\t(1)\tEach provis","or is taken to h","Any other statem"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":182.667,"width":650,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":198.667,"width":650,"height":28,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":72,"width":574.4,"height":29.333,"spaceBefore":12,"spaceAfter":0,"lines":["\t\tThis instrumen","Payments) Amendm"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":120,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["2  Commencement"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":148,"width":574.4,"height":44,"spaceBefore":12,"spaceAfter":0,"lines":["\t(1)\tEach provis","is taken to have","other statement "]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":196,"width":650,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":212,"width":650,"height":28,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":8,"width":638,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Commencement inf"]}
-{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":226.667,"width":650,"height":28,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":240,"width":650,"height":28,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":8,"width":153.412,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Column 1"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":243.412,"y":8,"width":329.308,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Column 2"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":584.72,"y":8,"width":131.28,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Column 3"]}
-{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":254.667,"width":650,"height":28,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":268,"width":650,"height":28,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":8,"width":153.412,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Provisions"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":243.412,"y":8,"width":329.308,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Commencement"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":584.72,"y":8,"width":131.28,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["Date/Details"]}
-{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":282.667,"width":650,"height":44,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":296,"width":650,"height":44,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":8,"width":153.412,"height":32,"spaceBefore":4,"spaceAfter":0,"lines":["1.  The whole of","instrument"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":243.412,"y":8,"width":329.308,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["The day after th"]}
 {"op":"block","page":2,"depth":1,"type":"paragraph","x":584.72,"y":8,"width":131.28,"height":16,"spaceBefore":4,"spaceAfter":0,"lines":["5 September 2020"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":204.333,"y":334.8,"width":517.667,"height":24,"spaceBefore":8.133,"spaceAfter":0,"lines":["Note:\tThis table","not be amended t"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":370.8,"width":574.4,"height":45,"spaceBefore":12,"spaceAfter":0,"lines":["\t(2)\tAny informa","Information may ","edited, in any p"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":434.467,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["3  Authority"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":462.467,"width":574.4,"height":30,"spaceBefore":12,"spaceAfter":0,"lines":["\t\tThis instrumen","1948."]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":511.133,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["4  Schedules"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":539.133,"width":574.4,"height":60,"spaceBefore":12,"spaceAfter":0,"lines":["\t\tEach instrumen","repealed as set ","any other item i","terms."]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":599.133,"width":574.4,"height":21,"spaceBefore":0,"spaceAfter":0,"lines":["Schedule 1—Amend"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":620.133,"width":650,"height":10.667,"spaceBefore":0,"spaceAfter":0,"lines":["  "]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":649.467,"width":574.4,"height":38,"spaceBefore":18.667,"spaceAfter":0,"lines":["Parliamentary Co","Regulations 2020"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":119.267,"y":702.133,"width":602.733,"height":16,"spaceBefore":14.667,"spaceAfter":0,"lines":["1  Subsection 7("]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":119.267,"y":723.467,"width":602.733,"height":45,"spaceBefore":5.333,"spaceAfter":0,"lines":["Omit “24 Septemb","subregulation 6.","application may "]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":204.333,"y":348.133,"width":517.667,"height":24,"spaceBefore":8.133,"spaceAfter":0,"lines":["Note:\tThis table","not be amended t"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":384.133,"width":574.4,"height":44,"spaceBefore":12,"spaceAfter":0,"lines":["\t(2)\tAny informa","Information may ","edited, in any p"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":446.8,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["3  Authority"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":474.8,"width":574.4,"height":14.667,"spaceBefore":12,"spaceAfter":0,"lines":["\t\tThis instrumen"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":508.133,"width":574.4,"height":16,"spaceBefore":18.667,"spaceAfter":0,"lines":["4  Schedules"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":536.133,"width":574.4,"height":58.667,"spaceBefore":12,"spaceAfter":0,"lines":["\t\tEach instrumen","repealed as set ","any other item i","terms."]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":594.8,"width":574.4,"height":21.333,"spaceBefore":0,"spaceAfter":0,"lines":["Schedule 1—Amend"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":616.133,"width":650,"height":10.667,"spaceBefore":0,"spaceAfter":0,"lines":["  "]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":147.6,"y":645.467,"width":574.4,"height":37.333,"spaceBefore":18.667,"spaceAfter":0,"lines":["Parliamentary Co","Regulations 2020"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":119.267,"y":697.467,"width":602.733,"height":16,"spaceBefore":14.667,"spaceAfter":0,"lines":["1  Subsection 7("]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":119.267,"y":718.8,"width":602.733,"height":44,"spaceBefore":5.333,"spaceAfter":0,"lines":["Omit “24 Septemb","of the SIS Regul","subregulation 6."]}

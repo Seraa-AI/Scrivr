@@ -15,15 +15,15 @@
   },
   "02-correspondence-c1c9a16460c1": {
     "untouched": [
-      0,
+      25,
       61
     ],
     "blank": [
-      4,
+      6,
       6
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
@@ -43,7 +43,7 @@
   },
   "04-educational-5ff2cb136228": {
     "untouched": [
-      56,
+      59,
       74
     ],
     "blank": [
@@ -57,7 +57,7 @@
   },
   "05-forms-b63ecf363ed1": {
     "untouched": [
-      53,
+      62,
       66
     ],
     "blank": [
@@ -127,7 +127,7 @@
   },
   "10-technical-0cd38f008009": {
     "untouched": [
-      105,
+      106,
       159
     ],
     "blank": [
@@ -141,7 +141,7 @@
   },
   "11-administrative-995f335b521f": {
     "untouched": [
-      30,
+      33,
       46
     ],
     "blank": [
@@ -281,7 +281,7 @@
   },
   "21-administrative-25509fb85533": {
     "untouched": [
-      0,
+      27,
       38
     ],
     "blank": [
@@ -289,7 +289,7 @@
       10
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
@@ -337,7 +337,7 @@
   },
   "25-forms-f1be83375e8e": {
     "untouched": [
-      4,
+      8,
       18
     ],
     "blank": [

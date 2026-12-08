@@ -963,13 +963,28 @@ describe("importDocx — what each extension says it could not keep", () => {
         `${run(`<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="MS Mincho"/>`)}</w:p>`,
     );
     expect(changesBy(report, "underline")).toEqual([`u: "double" underline imported as single`]);
-    expect(changesBy(report, "fontSize")).toEqual(["sz: rounded to a whole pixel"]);
+    // A size is kept exactly, fractions of a pixel and all: 11.5pt is 15.33px.
+    expect(changesBy(report, "fontSize")).toEqual([]);
     expect(changesBy(report, "highlight")).toEqual([
       "highlight: color not kept: the editor has one highlight color",
       `shd: pattern "pct25" not kept`,
       "shd: color not kept: the editor has one highlight color",
     ]);
     expect(changesBy(report, "fontFamily")).toEqual(["rFonts: one font kept of several named"]);
+  });
+
+  it("keeps a run's size exactly as Word sets it, in half-points", async () => {
+    const { doc } = await importDocx(new ServerEditor({ extensions: [StarterKit] }), await docWithBody(`<w:p>${run(`<w:sz w:val="23"/>`)}${run(`<w:sz w:val="22"/>`, "y")}</w:p>`));
+    const sizes: unknown[] = [];
+    doc.descendants((node) => {
+      for (const mark of node.marks) if (mark.type.name === "fontSize") sizes.push(mark.attrs["size"]);
+    });
+    expect(sizes).toEqual([23 / 1.5, 22 / 1.5]);
+    const editor = new ServerEditor({ extensions: [StarterKit] });
+    editor.setContent(doc.toJSON());
+    const out = await exportDocxBytes(editor);
+    const xml = strFromU8(unzipSync(out)["word/document.xml"] ?? new Uint8Array());
+    expect(xml.match(/<w:sz w:val="(\d+)"/g)).toEqual(['<w:sz w:val="23"', '<w:sz w:val="22"']);
   });
 
   it("says why it built nothing for formatting it cannot read", async () => {

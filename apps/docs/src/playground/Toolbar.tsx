@@ -301,7 +301,8 @@ function SizeSelect({
       title="Font size"
     >
       {activeSize === null && <option value="" />}
-      {hasCustomSize && <option value={value}>{value}</option>}
+      {/* An imported size can be a fraction of a pixel: 11pt is 14.67px. */}
+      {hasCustomSize && <option value={value}>{Number(Number(value).toFixed(2))}</option>}
       {items.map((item) => (
         <option key={String(item.args?.[0])} value={String(item.args?.[0])}>
           {item.label}

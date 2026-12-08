@@ -1,58 +1,58 @@
 {"op":"page","page":1,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":72,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":88,"width":650,"height":13,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t\t\t\t\t\t"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":101,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t AGENDA"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":117,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":133,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t\t\tBOROUGH COUN"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":149,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":165,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["7:00 P.M.  -  CA"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":181,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":197,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["PLEDGE OF ALLEGI"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":213,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":229,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":["CITIZEN'S COMMEN","a spokesperson\t"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":261,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":134.4,"y":277,"width":587.6,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":293,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":309,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["APPROVAL OF MINU"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":325,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t\t\t"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":341,"width":650,"height":16,"spaceBefore":0,"spaceAfter":16,"lines":["CHECK DETAIL/BIL"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":373,"width":650,"height":16,"spaceBefore":0,"spaceAfter":16,"lines":["PAYROLL REGISTER"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":405,"width":650,"height":16,"spaceBefore":0,"spaceAfter":16,"lines":["SUBDIVISION AND "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":134.4,"y":437,"width":587.6,"height":48,"spaceBefore":0,"spaceAfter":0,"lines":["95 E. Forrest Av","development plan","Plan instead of "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":485,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":501,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["REPORTS"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":517,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":533,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Codes Enforceme"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":549,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":565,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Southern Region"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":581,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":597,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" EMA Report"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":613,"width":602,"height":14,"spaceBefore":0,"spaceAfter":13.333,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":627,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Public Works Re"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":643,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":659,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["OTHER REPORTS"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":675,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":691,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Water & Sewer"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":707,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":723,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" 304 North Main "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":739,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":755,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Public Roads & L"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":771,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":787,"width":554,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[" Heathcote Glen ","trees - Lot 10(2"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":819,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Snow plow bids"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":835,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":851,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":867,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Public Lands & B"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":883,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":899,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":915,"width":650,"height":14,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":929,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["ENGINEER'S REPOR"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":945,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":961,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["SOLICITOR’S REPO"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":977,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":993,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["OTHER REPORTS (c"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":1009,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":1025,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Public Safety, W"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":88,"width":650,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t\t\t\t\t\t"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":101.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t AGENDA"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":117.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":133.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t\t\tBOROUGH COUN"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":149.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":165.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["7:00 P.M.  -  CA"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":181.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":197.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["PLEDGE OF ALLEGI"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":213.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":229.333,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":["CITIZEN'S COMMEN","a spokesperson\t"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":261.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":134.4,"y":277.333,"width":587.6,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":293.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":309.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["APPROVAL OF MINU"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":325.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["\t\t\t\t"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":341.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":16,"lines":["CHECK DETAIL/BIL"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":373.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":16,"lines":["PAYROLL REGISTER"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":405.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":16,"lines":["SUBDIVISION AND "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":134.4,"y":437.333,"width":587.6,"height":48,"spaceBefore":0,"spaceAfter":0,"lines":["95 E. Forrest Av","development plan","Plan instead of "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":485.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":501.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["REPORTS"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":517.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":533.333,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Codes Enforceme"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":549.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":565.333,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Southern Region"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":581.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":597.333,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" EMA Report"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":613.333,"width":602,"height":14,"spaceBefore":0,"spaceAfter":13.333,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":115,"y":627.333,"width":607,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Public Works Re"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":643.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":659.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["OTHER REPORTS"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":675.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":691.333,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Water & Sewer"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":707.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":723.333,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" 304 North Main "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":739.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":755.333,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Public Roads & L"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":771.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":787.333,"width":554,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[" Heathcote Glen ","trees - Lot 10(2"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":819.333,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Snow plow bids"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":835.333,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":851.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":867.333,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Public Lands & B"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":883.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":168,"y":899.333,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":915.333,"width":650,"height":14,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":929.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["ENGINEER'S REPOR"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":945.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":961.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["SOLICITOR’S REPO"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":977.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":993.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["OTHER REPORTS (c"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":1009.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":120,"y":1025.333,"width":602,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["Public Safety, W"]}
 {"op":"page","page":2,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":72,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":2,"depth":0,"type":"paragraph","x":168,"y":88,"width":554,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":[" Approve 2023 Pe"]}

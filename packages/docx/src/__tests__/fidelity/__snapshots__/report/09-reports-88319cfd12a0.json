@@ -29,7 +29,7 @@
       "sz": {
         "kept": 26,
         "dropped": 0,
-        "changed": 15
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -72,13 +72,6 @@
         "kind": "smallCaps",
         "reason": "no handler",
         "owner": null,
-        "count": 15
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
         "count": 15
       },
       {
@@ -473,7 +466,7 @@
       "fontSize": {
         "kept": 7,
         "dropped": 0,
-        "changed": 1
+        "changed": 0
       },
       "paragraph": {
         "kept": 136,
@@ -506,14 +499,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 1
-      }
-    ]
+    "entries": []
   }
 }
