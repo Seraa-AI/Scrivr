@@ -142,6 +142,10 @@ export interface Owner {
   operationId?: string;
 }
 
+/** The writer an edit is written as: its author, and the suggestion when one is named. */
+export const ownerOf = (authorID: string, operationId?: string): Owner =>
+  operationId ? { authorID, operationId } : { authorID };
+
 /** Whether `record` is `owner`'s own work. */
 export const ownedBy = (record: { authorID?: string; operationId?: string }, owner: Owner): boolean =>
   record.authorID === owner.authorID && record.operationId === owner.operationId;

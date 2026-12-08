@@ -54,6 +54,7 @@ interface Block {
 
 function blocksOf(doc: PmNode): Block[] {
   const out: Block[] = [];
+  const withoutIds = withoutIdsIn(new Map());
   const walk = (node: PmNode, ancestors: readonly PmNode[]): void => {
     const path = [...ancestors, node].map((n) => n.type.name).join(" > ");
     const opening = `"${node.textContent.replace(/\s+/g, " ").trim().slice(0, 32)}"`;
@@ -74,12 +75,24 @@ function blocksOf(doc: PmNode): Block[] {
   return out;
 }
 
-function withoutIds(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutIds);
-  if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== "nodeId")
-      .map(([key, v]) => [key, withoutIds(v)]),
-  );
+/**
+ * Attrs without the ids an import mints: no `nodeId`, and each list sequence
+ * named by the order it first appears in, so one document's sequences match
+ * another's that count the same lists.
+ */
+function withoutIdsIn(sequences: Map<string, string>): (value: unknown) => unknown {
+  const sequenceName = (id: string) => {
+    if (!sequences.has(id)) sequences.set(id, `sequence ${sequences.size + 1}`);
+    return sequences.get(id);
+  };
+  const withoutIds = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withoutIds);
+    if (typeof value !== "object" || value === null) return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => key !== "nodeId")
+        .map(([key, v]) => [key, key === "sequence" && typeof v === "string" ? sequenceName(v) : withoutIds(v)]),
+    );
+  };
+  return withoutIds;
 }

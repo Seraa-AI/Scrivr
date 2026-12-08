@@ -78,7 +78,25 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblpPr",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLayout",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 1
       },
@@ -108,14 +126,14 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
         "count": 87
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:lang",
+        "outcome": "ignored",
         "count": 87
       },
       {
@@ -132,14 +150,8 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 18
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:lang",
+        "outcome": "ignored",
         "count": 1
       },
       {
@@ -180,12 +192,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -210,14 +216,8 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:rPr",
-        "outcome": "unread",
+        "path": "w:styles/w:style/w:rPr/w:szCs",
+        "outcome": "ignored",
         "count": 1
       },
       {
@@ -253,12 +253,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:proofState",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },

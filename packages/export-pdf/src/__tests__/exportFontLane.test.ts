@@ -67,12 +67,11 @@ function measureContext(ctx: {
 
 /** A measurer that can install a face, which happy-dom's FontFace cannot. */
 function installingMeasurer(): TextMeasurer {
-  const measurer = new TextMeasurer({
+  return new TextMeasurer({
     lineHeightMultiplier: 1.2,
     context: measureContext(createCanvas(800, 600).getContext("2d")),
+    install: async () => "InstalledFace",
   });
-  measurer.installFont = async () => "InstalledFace";
-  return measurer;
 }
 
 const CONTENT = {
@@ -137,6 +136,28 @@ describe("the layout a PDF is painted from", () => {
     expect(prepared.layout).not.toBe(editorB.layout);
   }, 30_000);
 
+  it("is laid out again for a document whose every run names its face, while that face installs", async () => {
+    // Every paragraph has a base face of its own that no run paints. Laying
+    // the document out again must not ask for it.
+    const editor = new Editor({
+      extensions: [StarterKit],
+      fonts: new DefaultFontProvider({ default: face() }),
+      textMeasurer: new TextMeasurer({
+        context: measureContext(createCanvas(800, 600).getContext("2d")),
+        install: () => new Promise<string>(() => {}),
+      }),
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Retainer", marks: [{ type: "fontFamily", attrs: { family: "Inter" } }] }] }],
+      },
+    });
+    await settled(editor);
+
+    const prepared = await preparePdfLayout(editor);
+    expect(prepared.layout).not.toBe(editor.layout);
+    expect(prepared.layout.pages[0]?.blocks[0]?.lines[0]?.spans[0]).toMatchObject({ kind: "text", text: "Retainer" });
+  }, 30_000);
+
   it("reports the faces it could not honour, and exports anyway", async () => {
     const editor = editorWith(face({ id: "app", family: "App Sans" }));
     await settled(editor);
@@ -148,6 +169,51 @@ describe("the layout a PDF is painted from", () => {
     expect(onFontShortfall).toHaveBeenCalledWith([
       expect.objectContaining({ resolved: expect.objectContaining({ family: "App Sans" }) }),
     ]);
+  }, 30_000);
+});
+
+/** Inter with its hhea line gap set, which the real file leaves at 0. */
+function interWithLineGap(lineGap: number): ArrayBuffer {
+  const bytes = interBytes();
+  const view = new DataView(bytes);
+  for (let i = 0; i < view.getUint16(4); i++) {
+    const record = 12 + 16 * i;
+    if (view.getUint32(record) === 0x68686561) view.setInt16(view.getUint32(record + 8) + 8, lineGap);
+  }
+  return bytes;
+}
+
+describe("a line laid out again for the PDF", () => {
+  it("counts the embedded face's line gap in its single line, as the screen does", async () => {
+    // The screen is still waiting on the face, so the export lays the
+    // document out again from the face it embeds.
+    const laidAgain = async (lineGap: number) => {
+      const editor = new Editor({
+        extensions: [StarterKit],
+        fonts: new DefaultFontProvider({ default: face({ id: `inter-gap-${lineGap}`, bytes: async () => interWithLineGap(lineGap) }) }),
+        textMeasurer: new TextMeasurer({
+          context: measureContext(createCanvas(800, 600).getContext("2d")),
+          install: () => new Promise<string>(() => {}),
+        }),
+        content: {
+          type: "doc",
+          content: [{
+            type: "paragraph",
+            attrs: { lineSpacing: { rule: "auto", value: 1.5 } },
+            content: [{ type: "text", text: "Retainer", marks: [{ type: "fontFamily", attrs: { family: "Inter" } }] }],
+          }],
+        },
+      });
+      await settled(editor);
+      const prepared = await preparePdfLayout(editor);
+      expect(prepared.layout).not.toBe(editor.layout);
+      const line = prepared.layout.pages[0]?.blocks[0]?.lines[0];
+      const size = Number.parseFloat(/(\d+(?:\.\d+)?)px/.exec(line?.spans[0]?.kind === "text" ? line.spans[0].font : "")?.[1] ?? "NaN");
+      return { lineHeight: line?.lineHeight ?? Number.NaN, size };
+    };
+    const without = await laidAgain(0);
+    const withGap = await laidAgain(410);
+    expect(withGap.lineHeight - without.lineHeight).toBeCloseTo(1.5 * (410 / 2048) * without.size, 6);
   }, 30_000);
 });
 

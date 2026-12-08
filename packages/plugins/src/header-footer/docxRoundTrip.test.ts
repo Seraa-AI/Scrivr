@@ -131,7 +131,7 @@ describe("header/footer DOCX round-trip", () => {
     expect(policy!.differentFirstPage).toBe(false);
   });
 
-  it("reports unsupported fields instead of silently dropping them", async () => {
+  it("keeps a field it does not build as Word last showed it, and says so", async () => {
     const out = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
     out.setContent({
       type: "doc",
@@ -155,7 +155,34 @@ describe("header/footer DOCX round-trip", () => {
 
     const back = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
     const result = await importDocx(back, zipSync(entries));
-    expect(result.diagnostics.some((d) => d.code === "unsupported-docx-field")).toBe(true);
+    expect(JSON.stringify(getHeaderFooterPolicy(result.doc)?.defaultHeader?.content)).toContain('"text":"HeaderTitle"');
+    expect(result.report.entries).toContainEqual(expect.objectContaining({ outcome: "changed", kind: "field", reason: '"STYLEREF" field kept as its last result' }));
+  });
+
+  it("reads a footer's complex PAGE and NUMPAGES fields as live page numbers, not the numbers Word last showed", async () => {
+    const out = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
+    out.setContent({
+      type: "doc",
+      attrs: { headerFooter: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultFooter: { content: para("Footer") } } },
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+    });
+    const { bytes } = await exportDocx(out);
+    const entries = unzipSync(bytes);
+    const footerPath = Object.keys(entries).find((p) => /^word\/footer\d+\.xml$/.test(p))!;
+    const run = (inner: string) => `<w:r>${inner}</w:r>`;
+    const field = (instr: string, shown: string) =>
+      run('<w:fldChar w:fldCharType="begin"/>') + run(`<w:instrText xml:space="preserve">${instr}</w:instrText>`) +
+      run('<w:fldChar w:fldCharType="separate"/>') + run(`<w:t>${shown}</w:t>`) + run('<w:fldChar w:fldCharType="end"/>');
+    entries[footerPath] = strToU8(strFromU8(entries[footerPath]!).replace(
+      /<w:p>.*<\/w:p>/s,
+      `<w:p>${run('<w:t xml:space="preserve">Page </w:t>')}${field(" PAGE ", "2")}${run('<w:t xml:space="preserve"> of </w:t>')}${field(" NUMPAGES  ", "13")}</w:p>`,
+    ));
+
+    const { doc } = await importDocx(new ServerEditor({ extensions: [StarterKit, HeaderFooter] }), zipSync(entries));
+    const footer = JSON.stringify(getHeaderFooterPolicy(doc)?.defaultFooter?.content);
+    expect(footer).toContain('"type":"pageNumber"');
+    expect(footer).toContain('"type":"totalPages"');
+    expect(footer).not.toMatch(/"text":"(2|13)"/);
   });
 
   it("leaves a plain document with no headerFooter attr", async () => {

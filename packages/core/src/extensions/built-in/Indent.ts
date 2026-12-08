@@ -1,5 +1,6 @@
 import type { Command } from "prosemirror-state";
 import { Extension } from "../Extension";
+import { INDENT_STEP, textblockIndent } from "../../model/textblockIndent";
 
 /**
  * Indent — per-paragraph block indent and first-line indent.
@@ -7,17 +8,22 @@ import { Extension } from "../Extension";
  * Block indent (Mod-] / Mod-[) shifts the entire paragraph right/left.
  * First-line indent shifts only the first line (book/academic style).
  *
- * Both are stored as numeric attrs on paragraph/heading nodes:
- *   indent     — block indent level (0, 1, 2, …)
- *   textIndent — first-line indent in px (0, 24, 48, …)
- *
- * Layout applies these in PageLayout (block indent → indentLeft) and
- * LineBreaker (first-line indent → reduced first-line width + x offset).
+ * Both are lengths in px on paragraph/heading nodes, read through
+ * `textblockIndent`: `indentLeft` (block indent, in 24px steps from these
+ * commands, any length from an imported document) and `textIndent`
+ * (first-line indent; negative hangs).
  */
 
-const INDENT_STEP = 24; // px per indent level
 const TEXT_INDENT_STEP = 24; // px per first-line indent step
 const MAX_INDENT = 8;
+
+/**
+ * Where a step from `current` lands: between 0 and `cap`, but never moved the
+ * other way. A negative length from Word stays put going down, and one past
+ * the cap going up.
+ */
+const stepWithin = (current: number, next: number, cap: number): number =>
+  Math.max(Math.min(0, current), Math.min(Math.max(current, cap), next));
 
 function changeIndent(delta: number): Command {
   return (state, dispatch) => {
@@ -27,11 +33,14 @@ function changeIndent(delta: number): Command {
 
     state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
       if (!node.isTextblock) return;
-      if (!("indent" in node.attrs)) return;
-      const current = (node.attrs["indent"] as number) ?? 0;
-      const next = Math.max(0, Math.min(MAX_INDENT, current + delta));
+      if (!("indentLeft" in node.attrs)) return;
+      const current = textblockIndent(node).left;
+      // To the next step past it or the step before it, from any length.
+      const steps = delta > 0 ? Math.floor(current / INDENT_STEP) + delta : Math.ceil(current / INDENT_STEP) + delta;
+      const next = stepWithin(current, steps * INDENT_STEP, MAX_INDENT * INDENT_STEP);
       if (next === current) return;
-      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: next });
+      // The legacy step folds into the length.
+      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: 0, indentLeft: next });
       changed = true;
     });
 
@@ -50,8 +59,8 @@ function changeTextIndent(delta: number): Command {
     state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
       if (!node.isTextblock) return;
       if (!("textIndent" in node.attrs)) return;
-      const current = (node.attrs["textIndent"] as number) ?? 0;
-      const next = Math.max(0, Math.min(MAX_INDENT * TEXT_INDENT_STEP, current + delta));
+      const current = textblockIndent(node).firstLine;
+      const next = stepWithin(current, current + delta, MAX_INDENT * TEXT_INDENT_STEP);
       if (next === current) return;
       tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, textIndent: next });
       changed = true;
@@ -126,9 +135,9 @@ export const Indent = Extension.create({
 declare module "@scrivr/core" {
   interface Commands<ReturnType> {
     indent: {
-      /** Increase block indent by one step. */
+      /** Move the block indent to the next 24px step, up to eight. */
       increaseIndent: () => ReturnType;
-      /** Decrease block indent by one step (no-op when already at 0). */
+      /** Move the block indent to the previous 24px step; never below 0, and a negative indent stays put. */
       decreaseIndent: () => ReturnType;
     };
   }
