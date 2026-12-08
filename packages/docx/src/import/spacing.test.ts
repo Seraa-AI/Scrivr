@@ -207,17 +207,24 @@ describe("an imported paragraph's mark", () => {
     return attrs;
   };
 
-  it("gives a paragraph its font, which a blank line is as tall as, its own over its style's", async () => {
+  it("gives a blank paragraph its font, which the line is as tall as, its own over its style's; one with text keeps its runs'", async () => {
     const styles =
       '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>' +
       '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Book Antiqua" w:hAnsi="Book Antiqua"/></w:rPr></w:style>';
     const { doc } = await imported(
       '<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr></w:p>' +
-      '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr></w:pPr><w:r><w:t>own</w:t></w:r></w:p>',
+      '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr></w:pPr><w:r><w:t>own</w:t></w:r></w:p>' +
+      '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr></w:pPr></w:p>',
       styles,
     );
-    expect(fontOf(doc, "")).toEqual({ fontFamily: "Book Antiqua", fontSize: 28 / 1.5 });
-    expect(fontOf(doc, "own")).toEqual({ fontFamily: "Georgia", fontSize: 22 / 1.5 });
+    const blanks: unknown[] = [];
+    doc.descendants((node) => {
+      if (node.type.name === "paragraph" && node.content.size === 0) blanks.push({ fontFamily: node.attrs["fontFamily"], fontSize: node.attrs["fontSize"] });
+      return true;
+    });
+    expect(blanks.slice(0, 2)).toEqual([{ fontFamily: "Book Antiqua", fontSize: 28 / 1.5 }, { fontFamily: "Georgia", fontSize: 22 / 1.5 }]);
+    // A paragraph with text is set by its runs, which carry their own font.
+    expect(fontOf(doc, "own")).toEqual({ fontFamily: null, fontSize: null });
   });
 
   it("gives a run in a paragraph naming no style the default style's font, as Word does", async () => {
@@ -230,10 +237,15 @@ describe("an imported paragraph's mark", () => {
     expect(families).toEqual(["Aptos"]);
   });
 
-  it("is a heading's too", async () => {
+  it("is a blank heading's too", async () => {
     const styles = '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:sz w:val="32"/></w:rPr></w:style>';
-    const { doc } = await imported(para("Title", '<w:pStyle w:val="Heading1"/>'), styles);
-    expect(fontOf(doc, "Title")).toMatchObject({ fontSize: 32 / 1.5 });
+    const { doc } = await imported('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr></w:p>', styles);
+    let size: unknown;
+    doc.descendants((node) => {
+      if (node.type.name === "heading") size = node.attrs["fontSize"];
+      return true;
+    });
+    expect(size).toBe(32 / 1.5);
   });
 
   it("goes back out as the paragraph mark's font, nothing reported lost", async () => {

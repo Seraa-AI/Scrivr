@@ -172,11 +172,8 @@ function defaultSectionProperties(): XmlNode {
 }
 
 function buildStylesRoot(styles: StyleEntry[], paragraphDefaults: DocumentParagraphSpacing | null): XmlNode {
-  // Document-wide paragraph defaults — Word reads these when a paragraph
-  // doesn't set its own pPr.spacing: the document's own where it has them (an
-  // imported document's Normal), else Scrivr's. 150 twips after = 10px after
-  // × 15 twips/px, mirroring Paragraph.ts's `addBlockStyles().paragraph.spaceAfter = 10`
-  // (the canvas convention). 276 line ≈ 1.15x line height (Word default).
+  // The document's own paragraph defaults (an imported Normal), else Scrivr's:
+  // 10px after, as Paragraph's block style, and Word 2007's 1.15 line.
   const defaultSpacing = paragraphDefaults ? docxSpacingAttrs(paragraphDefaults) : { "w:after": "150", "w:line": "276", "w:lineRule": "auto" };
   const children: XmlNode[] = [
     xml("w:docDefaults", undefined, [

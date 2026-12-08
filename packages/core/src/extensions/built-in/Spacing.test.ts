@@ -4,6 +4,7 @@ import { ServerEditor } from "../../ServerEditor";
 import { StarterKit } from "../StarterKit";
 import { ExtensionManager } from "../ExtensionManager";
 import { paragraphSpacing } from "../../model/paragraphSpacing";
+import { Spacing, type BlockStyle, type LineSpacingRule, type TextMeasurerOptions } from "../../index";
 
 /** Line and paragraph spacing, set as Word's and Google Docs' menus set them. */
 
@@ -75,6 +76,24 @@ describe("setting paragraph spacing", () => {
   });
 });
 
+describe("toggling space on a list's paragraph", () => {
+  it("reads the space the list shows, not a body paragraph's", () => {
+    // A list item's paragraph is spaced by the list's style (no space before),
+    // while a body paragraph here has 10px before: adding space must add it.
+    const editor = editorWith(
+      [{ type: "bulletList", content: [{ type: "listItem", content: [paragraph("item")] }] }],
+      { defaultParagraphSpacing: { before: 10, after: 10, line: { rule: "auto", value: 1 } } },
+    );
+    caretIn(editor, 3);
+    editor.commands.toggleSpaceBefore();
+    let before: number | null = null;
+    editor.getState().doc.descendants((node) => {
+      if (node.type.name === "paragraph" && node.textContent === "item") before = paragraphSpacing(node).before;
+    });
+    expect(before).toBe(PT12);
+  });
+});
+
 describe("the line spacing toolbar", () => {
   it("offers Word's presets, each a multiple of a single line, pressed on a paragraph set to it", () => {
     const editor = editorWith([paragraph("a", { lineSpacing: { rule: "auto", value: 1.15 } })]);
@@ -93,5 +112,14 @@ describe("clearing formatting", () => {
     selectAll(editor);
     editor.commands.clearFormatting();
     expect(spacings(editor)[0]).toMatchObject({ before: null, after: null, line: null, contextual: false });
+  });
+});
+
+describe("the spacing surface", () => {
+  it("is importable from the package", () => {
+    const rule: LineSpacingRule = "atLeast";
+    const style: BlockStyle = { font: "14px", spaceBefore: 0, spaceAfter: 0, align: "left", lineSpacing: { rule, value: 20 } };
+    const options: TextMeasurerOptions = { install: async (resource) => resource.family };
+    expect([Spacing.name, style.lineSpacing?.rule, typeof options.install]).toEqual(["spacing", "atLeast", "function"]);
   });
 });

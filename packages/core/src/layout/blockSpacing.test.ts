@@ -3,6 +3,8 @@ import type { Node } from "prosemirror-model";
 import { runPipeline, defaultPageConfig } from "./PageLayout";
 import type { LayoutBlock } from "./BlockLayout";
 import { getBlockStyle } from "./FontConfig";
+import { ServerEditor } from "../ServerEditor";
+import { StarterKit } from "../extensions/StarterKit";
 import { buildStarterKitContext, createMeasurer, expectSamePosition } from "../test-utils";
 
 /**
@@ -145,5 +147,54 @@ describe("a document's default paragraph spacing", () => {
     const blocks = blocksOf(heading("h"), para("b", { spaceBefore: 0 }));
     expectSamePosition(blocks[0]?.lines[0]?.lineHeight ?? NaN, layout(heading("h")).pages[0]?.blocks[0]?.lines[0]?.lineHeight ?? NaN);
     expectSamePosition(gapBefore(blocks, 1), getBlockStyle(fontConfig, "heading", 2).spaceAfter);
+  });
+});
+
+describe("the space between paragraphs in a table cell", () => {
+  const editor = new ServerEditor({ extensions: [StarterKit.configure({ table: true })] });
+  const list = { paragraphStyle: "ListParagraph", spaceAfter: 12, contextualSpacing: true };
+  const cellParagraphs = [
+    { type: "paragraph", attrs: list, content: [{ type: "text", text: "one" }] },
+    { type: "paragraph", attrs: list, content: [{ type: "text", text: "two" }] },
+    { type: "paragraph", attrs: { spaceBefore: 6 }, content: [{ type: "text", text: "after" }] },
+  ];
+  editor.setContent({
+    type: "doc",
+    content: [{
+      type: "table",
+      attrs: { layout: "fixed", grid: [300] },
+      content: [{ type: "tableRow", content: [{ type: "tableCell", attrs: { gridSpan: 1, vMerge: "none" }, content: cellParagraphs }] }],
+    }],
+  });
+  const laid = runPipeline(editor.getState().doc, { pageConfig: defaultPageConfig, measurer, fontConfig: editor.getBlockStyles() });
+  const cellBlocks = laid.pages[0]?.blocks[0]?.regions?.[0]?.blocks ?? [];
+
+  it("is spaced as the page body spaces it, contextual spacing included", () => {
+    expect(cellBlocks.map((block) => block.node.textContent)).toEqual(["one", "two", "after"]);
+    expectSamePosition(gapBefore(cellBlocks, 1), 0);
+    expectSamePosition(gapBefore(cellBlocks, 2), 12);
+  });
+});
+
+describe("the space before a block past a section break, laid out in chunks", () => {
+  const blocks = () => [
+    para("a", { spaceAfter: 10 }),
+    schema.node("sectionBreak", { settings: { breakType: "oddPage" } }),
+    para("b", { spaceBefore: 24 }),
+  ];
+  const yOfB = (layout: ReturnType<typeof runPipeline>) => {
+    for (const page of layout.pages) for (const block of page.blocks) if (block.node.textContent === "b") return { page: page.pageNumber, y: block.y };
+    return undefined;
+  };
+
+  it("is what the block before the break did not take, whole or in chunks, past a blank page too", () => {
+    const doc = schema.node("doc", null, blocks());
+    const whole = yOfB(runPipeline(doc, { pageConfig: defaultPageConfig, measurer, fontConfig }));
+    expect(whole?.page).toBe(3);
+    expectSamePosition(whole?.y ?? NaN, contentTop + 14);
+    const opts = { pageConfig: defaultPageConfig, measurer, fontConfig, maxBlocks: 1 };
+    let chunked = runPipeline(doc, opts);
+    for (let guard = 0; chunked.isPartial && chunked.resumption && guard < 10; guard++) chunked = runPipeline(doc, { ...opts, resumption: chunked.resumption });
+    expect(yOfB(chunked)).toEqual(whole);
   });
 });

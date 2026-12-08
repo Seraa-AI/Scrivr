@@ -173,10 +173,10 @@ function sameFormatting(a: WordParagraph, b: WordParagraph): boolean {
   return a.segments.every((s, i) => s.text === b.segments[i]!.text && s.rPr === b.segments[i]!.rPr);
 }
 
-/** The style, face and size a paragraph's first text is set in. */
+/** The style, face and size a paragraph's first text is set in, or a blank one's text would be. */
 function formatOf(p: WordParagraph): string {
   const pPr = parseOoxml(p.pPr);
-  const rPr = parseOoxml(p.segments[0]?.rPr ?? "");
+  const rPr = parseOoxml(p.segments[0]?.rPr ?? p.mark);
   const style = pPr && findChild(pPr, "w:pStyle")?.attrs["w:val"];
   const fonts = rPr && findChild(rPr, "w:rFonts")?.attrs["w:ascii"];
   const size = rPr && findChild(rPr, "w:sz")?.attrs["w:val"];

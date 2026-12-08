@@ -1,10 +1,8 @@
-import { twipsToPx, type DocumentParagraphSpacing, type DocxBlock, type DocxImportModel, type DocxSpacing, type LineSpacing } from "@scrivr/core";
+import { twipsToPx, WORD_AUTOSPACING, type DocumentParagraphSpacing, type DocxBlock, type DocxImportModel, type DocxSpacing, type LineSpacing } from "@scrivr/core";
 import { attr, findChild, type OoxmlElement } from "./xml";
 import { isOoxmlOn } from "./parser";
 import type { DocxStyleSheet } from "./styles";
 
-/** Word's HTML autospacing: 14pt, in px. */
-const AUTOSPACING = (14 * 4) / 3;
 
 /** A line, in `w:beforeLines` / `w:afterLines`: 12pt whatever the font, in px. */
 const SPACING_LINE = 16;
@@ -43,7 +41,7 @@ export function readSpacing(pPr: OoxmlElement | undefined): DocxSpacing {
   const contextual = pPr && findChild(pPr, "w:contextualSpacing");
   const out: DocxSpacing = {};
   if (spacing) {
-    // A space in lines wins over the same element's points.
+    // A space in lines wins over the same element's twips.
     const before = linesAttr(spacing, "w:beforeLines") ?? spaceAttr(spacing, "w:before");
     const after = linesAttr(spacing, "w:afterLines") ?? spaceAttr(spacing, "w:after");
     const beforeAutospacing = onOffAttr(spacing, "w:beforeAutospacing");
@@ -88,7 +86,7 @@ export function cellsOf(styleId: string | undefined, styles: DocxStyleSheet): Sp
 
 /**
  * Every paragraph spaced as Word spaces it: its spacing resolved through the
- * document's defaults, its style's `basedOn` chain and its own, with every
+ * document's defaults, its table's style, its style's `basedOn` chain and its own, with every
  * attribute set, so a paragraph lays out as Word's rather than by Scrivr's
  * block styles.
  */
@@ -113,18 +111,24 @@ function spacedIn(blocks: DocxBlock[], sources: SpacingSources, within: SpacingP
   });
 }
 
-/** One paragraph's spacing as Word spaces it, every attribute set, from its style and its own `<w:spacing>`. */
+/** A paragraph's spacing as Word spaces it: every attribute set, and the style it compares when not the default. */
+type ResolvedSpacing = Required<Pick<DocxSpacing, "before" | "after" | "line" | "contextual">> & Pick<DocxSpacing, "style">;
+
+/**
+ * One paragraph's spacing as Word spaces it, every attribute set, from the
+ * document's defaults, its table's style, its own style and its own `<w:spacing>`.
+ */
 export function resolveParagraphSpacing(
   attrs: { styleId?: string; spacing?: DocxSpacing },
   { styles }: SpacingSources,
   place: SpacingPlace,
-): DocxSpacing {
+): ResolvedSpacing {
   // A paragraph naming no style, or one the document lacks, has the default.
   const named = attrs.styleId;
   const style = named !== undefined && styles.raw(named) ? named : styles.defaultParagraphStyle;
   const spacing = layerSpacing(styles.paragraphSpacing(style, place.tableStyle), attrs.spacing ?? {});
   const autospaced = (on: boolean | undefined, atCellEdge: boolean, space: number | undefined) =>
-    on ? (atCellEdge ? 0 : AUTOSPACING) : space ?? 0;
+    on ? (atCellEdge ? 0 : WORD_AUTOSPACING) : space ?? 0;
   return {
     before: autospaced(spacing.beforeAutospacing, place.top, spacing.before),
     after: autospaced(spacing.afterAutospacing, place.bottom, spacing.after),
@@ -138,6 +142,6 @@ export function resolveParagraphSpacing(
 
 /** How the document spaces a paragraph that sets nothing: one in its default style, in the body. */
 export function paragraphDefaultsOf(styles: DocxStyleSheet): DocumentParagraphSpacing {
-  const { before = 0, after = 0, line = { rule: "auto", value: 1 } } = resolveParagraphSpacing({}, { styles }, IN_THE_BODY);
+  const { before, after, line } = resolveParagraphSpacing({}, { styles }, IN_THE_BODY);
   return { before, after, line };
 }

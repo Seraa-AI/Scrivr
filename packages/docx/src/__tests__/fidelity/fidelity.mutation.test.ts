@@ -176,6 +176,7 @@ describe("the edited-document scores notice", () => {
       text: TYPED_AT_END,
       pPr,
       segments: [{ text: TYPED_AT_END, rPr }],
+      mark: rPr,
     });
     const exportedWith = (paragraph: WordParagraph) => [...original.slice(0, at + 1), paragraph];
 

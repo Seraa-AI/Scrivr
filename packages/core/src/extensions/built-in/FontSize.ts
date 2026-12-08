@@ -173,7 +173,7 @@ export function docxSizePx(mark: DocxMark): number | null {
   return Number.isFinite(halfPoints) && halfPoints > 0 ? halfPoints / 1.5 : null;
 }
 
-/** A size in px as `<w:sz>`'s half points. */
+/** A size in px as `<w:sz>`'s half points, which are whole: a finer size goes to the nearest. */
 export const docxHalfPoints = (px: number): string => String(Math.round(px * 1.5));
 
 function sizeAttrs(px: number | null) {

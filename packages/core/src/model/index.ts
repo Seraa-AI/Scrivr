@@ -73,6 +73,7 @@ export { textblockIndent, type TextblockIndent } from "./textblockIndent";
 export {
   documentParagraphSpacing,
   paragraphSpacing,
+  WORD_AUTOSPACING,
   type DocumentParagraphSpacing,
   type ParagraphSpacing,
   type LineSpacing,

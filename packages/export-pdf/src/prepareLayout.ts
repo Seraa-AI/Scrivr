@@ -2,6 +2,7 @@ import { PDFDocument, type PDFFont } from "pdf-lib";
 import {
   createLayoutFontResolver,
   readVerticalMetrics,
+  verticalMetricsAt,
   resolvedKeyOf,
   usedResolutions,
   type FontProvider,
@@ -173,7 +174,7 @@ function retypeset(
       const face = verticalMetrics.get(font);
       return {
         ascent, descent, lineHeight: (ascent + descent) * 1.2, xHeight: ascent * 0.5,
-        ...(face ? { face: { ascent: face.ascent * size, descent: face.descent * size, lineGap: face.lineGap * size } } : {}),
+        ...(face ? { face: verticalMetricsAt(face, size) } : {}),
       };
     },
     measureRun: (text, css) => ({

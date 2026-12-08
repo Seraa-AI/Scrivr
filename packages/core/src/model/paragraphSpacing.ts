@@ -24,7 +24,8 @@ const RULES: ReadonlySet<string> = new Set<LineSpacingRule>(["auto", "exact", "a
 const isLineSpacingRule = (value: unknown): value is LineSpacingRule => typeof value === "string" && RULES.has(value);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-const spaceOf = (value: unknown): number | null =>
+/** A space in px, or null for anything that is not one. */
+export const spaceOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 /** A line spacing, or null for anything that is not one. */
@@ -34,6 +35,23 @@ export function lineSpacingOf(value: unknown): LineSpacing | null {
   if (!isLineSpacingRule(rule) || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null;
   return { rule, value: amount };
 }
+
+/** Word's HTML autospacing above or below a paragraph, in px: 14pt, as Word lays it out. */
+export const WORD_AUTOSPACING = (14 * 4) / 3;
+
+/** The spacing attrs of a paragraph or heading, each read through `paragraphSpacing`. */
+export const SPACING_ATTRS = {
+  // Spacing in px and the line rule; null is the block style's and the default line.
+  spaceBefore: { default: null },
+  spaceAfter: { default: null },
+  lineSpacing: { default: null },
+  contextualSpacing: { default: false },
+  // The Word paragraph style it came with, which contextualSpacing compares.
+  paragraphStyle: { default: null },
+} as const;
+
+/** The spacing attrs as a block that sets none has them. */
+export const NO_OWN_SPACING = Object.fromEntries(Object.entries(SPACING_ATTRS).map(([name, spec]) => [name, spec.default]));
 
 /** How a document spaces a paragraph that sets nothing itself: Word's Normal paragraph. */
 export interface DocumentParagraphSpacing {

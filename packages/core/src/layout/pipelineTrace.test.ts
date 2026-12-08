@@ -12,7 +12,7 @@ import {
   type DocumentLayout,
   type MeasureCacheEntry,
 } from "./PageLayout";
-import { assignGlobalY } from "./FlowPlacement";
+import { assignGlobalY, OVERFLOW_TOP } from "./FlowPlacement";
 import {
   createPageGeometry,
   EMPTY_RESOLVED_CHROME,
@@ -283,7 +283,7 @@ function pressurePagination(blocks: number): {
     pages: [],
     page: { pageNumber: 1, blocks: [] },
     y: geometry.metricsFor(1).contentTop,
-    above: undefined,
+    above: OVERFLOW_TOP,
   });
 
   const result = paginateFlow(
@@ -311,14 +311,14 @@ function pressurePagination(blocks: number): {
   metricsForCalls = 0;
   // Counted and timed separately — a counting wrapper on a seven-figure call
   // count would dominate the timed run.
-  assignGlobalY(flows, { y: seedY, page: 1 }, defaultPageConfig, geometry);
+  assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
   const globalYCalls = metricsForCalls;
   const globalYMs = median(
-    () => void assignGlobalY(flows, { y: seedY, page: 1 }, defaultPageConfig, inner),
+    () => void assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, inner),
     3,
   );
 
-  const laidOut = assignGlobalY(flows, { y: seedY, page: 1 }, defaultPageConfig, inner);
+  const laidOut = assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, inner);
   const paged = paginateFlow(
     laidOut,
     defaultPageConfig,

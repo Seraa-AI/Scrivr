@@ -160,8 +160,7 @@ export const FontFamily = Extension.create<FontFamilyOptions>({
   },
 
   addImports() {
-    // OOXML `<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" .../>`. Prefer
-    // `w:ascii`; fall back to `w:hAnsi` then `w:cs`.
+    // OOXML `<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" .../>`.
     const handler: DocxMarkTransform = (mark, ctx) => {
       const attrs = mark.attrs ?? {};
       const family = docxFontFamily(mark);

@@ -20,6 +20,7 @@ import { recloneDocumentIds } from "../model/assignBlockIds";
 import { SLICE_DATA_ATTR } from "./ClipboardSerializer";
 import { safeImageUrl } from "../model/safeUrl";
 import { cssLengthToPx } from "../model/cssValues";
+import { WORD_AUTOSPACING } from "../model/paragraphSpacing";
 
 /** Markdown detection heuristic */
 // Require intentional block-level structure — mid-sentence asterisks are NOT markdown.
@@ -608,9 +609,6 @@ interface WordListItem {
   ordered: boolean;
 }
 
-/** Word's HTML autospacing above or below a paragraph: 14pt, as Word lays it out. */
-const WORD_AUTOSPACING = "14pt";
-
 /**
  * Word's spacing, measured from the HTML Word writes: a percentage
  * line-height is its multiple of a single line, a bare length is "at least",
@@ -628,8 +626,9 @@ function convertWordSpacing(root: HTMLElement): void {
     const rule = /mso-line-height-rule:\s*exactly/i.test(declared) ? "exact" : "atLeast";
     if (percent) el.setAttribute("data-line-spacing", `auto ${Number(percent[1]) / 100}`);
     else if (length !== null) el.setAttribute("data-line-spacing", `${rule} ${length}`);
-    if (/mso-margin-top-alt:\s*auto/i.test(declared)) el.style.marginTop = WORD_AUTOSPACING;
-    if (/mso-margin-bottom-alt:\s*auto/i.test(declared)) el.style.marginBottom = WORD_AUTOSPACING;
+    // In points, which CSS keeps exactly where 18.67px would be rounded.
+    if (/mso-margin-top-alt:\s*auto/i.test(declared)) el.style.marginTop = `${WORD_AUTOSPACING * 0.75}pt`;
+    if (/mso-margin-bottom-alt:\s*auto/i.test(declared)) el.style.marginBottom = `${WORD_AUTOSPACING * 0.75}pt`;
   });
 }
 
@@ -772,8 +771,8 @@ export function cleanPastedHtml(root: HTMLElement): void {
   convertWordSpacing(root);
 
   // Word's lists are paragraphs pretending to be list items — rebuild them as
-  // real <ul>/<ol> before anything else reads the tree. Runs first because it
-  // reads the `mso-list` styles that the CSS stripping below would discard.
+  // real <ul>/<ol>. Before the CSS stripping below, which would discard the
+  // `mso-list` styles they are read from.
   convertWordLists(root);
 
   // Unwrap Google Docs' outer bold wrapper — <b id="docs-internal-guid-…"

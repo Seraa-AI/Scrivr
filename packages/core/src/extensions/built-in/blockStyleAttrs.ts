@@ -13,7 +13,7 @@ export function blockStyleAttrs(el: HTMLElement) {
     indentRight: cssLengthToPx(el.style.marginRight, DEFAULT_FONT_PX) ?? 0,
     textIndent: cssLengthToPx(el.style.textIndent, DEFAULT_FONT_PX) ?? 0,
     fontFamily: cssPrimaryFamily(el.style.fontFamily),
-    fontSize: cssLengthToPx(el.style.fontSize, DEFAULT_FONT_PX),
+    fontSize: positive(cssLengthToPx(el.style.fontSize, DEFAULT_FONT_PX)),
     nodeId: el.getAttribute("data-node-id") ?? null,
     spaceBefore: cssLengthToPx(el.style.marginTop, DEFAULT_FONT_PX),
     spaceAfter: cssLengthToPx(el.style.marginBottom, DEFAULT_FONT_PX),
@@ -22,6 +22,9 @@ export function blockStyleAttrs(el: HTMLElement) {
     paragraphStyle: el.getAttribute("data-paragraph-style"),
   };
 }
+
+/** A size that draws something, or none: `font-size:0` is a whitespace trick, not a size. */
+const positive = (px: number | null): number | null => (px !== null && px > 0 ? px : null);
 
 /** CSS's normal line is about 1.2 of the font; Word's single line is the font's own, so a CSS multiple is that much of Word's. */
 const CSS_NORMAL_LINE = 1.2;

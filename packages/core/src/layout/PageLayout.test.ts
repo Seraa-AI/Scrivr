@@ -1,3 +1,4 @@
+import { OVERFLOW_TOP } from "./FlowPlacement";
 import { describe, it, expect } from "vitest";
 import type { Node, Schema } from "prosemirror-model";
 import {
@@ -2643,7 +2644,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: undefined } },
+      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
     );
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(1);
@@ -2662,7 +2663,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: undefined } },
+      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
     );
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(2);
@@ -2679,7 +2680,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: undefined } },
+      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
     );
     expect(pr.earlyTerminated).toBe(false);
   });
@@ -2707,7 +2708,7 @@ describe("paginateFlow — Stage 2", () => {
     const geometry = makeGeometry();
     const pr = paginateFlow(
       flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: undefined } },
+      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
     );
     expect(pr.earlyTerminated).toBe(false);
     expect(pr.pages.length).toBeGreaterThanOrEqual(1);

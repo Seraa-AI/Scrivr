@@ -23,8 +23,8 @@
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":381.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":397.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":413.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":429.333,"width":650,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":445.333,"width":650,"height":21.333,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":429.333,"width":650,"height":14,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":443.333,"width":650,"height":21.333,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":4,"width":126.821,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["Concept:"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":223.421,"y":4,"width":4.233,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":239.655,"y":4,"width":128.687,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["Concept:"]}
@@ -32,7 +32,7 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":396.574,"y":4,"width":136.803,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["Concept:"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":545.378,"y":4,"width":4.233,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":4,"width":154.389,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["Concept:"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":466.667,"width":650,"height":232,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":464.667,"width":650,"height":232,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":4,"width":126.821,"height":168,"spaceBefore":0,"spaceAfter":0,"lines":["Students ","will create ","a drawing, ","using both ","basic shapes ","and grid ","drawing to ","get accurate ","proportions."]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":223.421,"y":4,"width":4.233,"height":18.667,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":239.655,"y":4,"width":128.687,"height":224,"spaceBefore":0,"spaceAfter":0,"lines":["Students ","will create ","both an ","acrylic and ","watercolor ","painting to ","learn ","proficiency ","and the ","differences ","between the ","two mediums."]}
@@ -40,7 +40,7 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":396.574,"y":4,"width":136.803,"height":130.667,"spaceBefore":0,"spaceAfter":0,"lines":["Students will ","create a ","basic linocut ","print using ","linocut ","blocks and ","tools."]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":545.378,"y":4,"width":4.233,"height":18.667,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":4,"width":154.389,"height":80,"spaceBefore":0,"spaceAfter":0,"lines":["Students will us","magazines and ","other materials ","create a mixed ","media collage. "]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":698.667,"width":650,"height":48,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":696.667,"width":650,"height":48,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":4,"width":126.821,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":17.333,"width":126.821,"height":26.667,"spaceBefore":0,"spaceAfter":0,"lines":["Lesson Essential","Questions:"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":223.421,"y":4,"width":4.233,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
@@ -52,7 +52,7 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":545.378,"y":4,"width":4.233,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":4,"width":154.389,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":17.333,"width":154.389,"height":26.667,"spaceBefore":0,"spaceAfter":0,"lines":["Lesson Essential","Questions:"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":746.667,"width":650,"height":248,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":744.667,"width":650,"height":248,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":4,"width":126.821,"height":80,"spaceBefore":0,"spaceAfter":0,"lines":["How can I use ","achieve ","accurate ","proportions ","when drawing?"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":84,"width":126.821,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":["What is a ","value scale?"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":116,"width":126.821,"height":80,"spaceBefore":0,"spaceAfter":0,"lines":["How can I use ","value and ","texture to ","shade a ","drawing?"]}
@@ -72,7 +72,7 @@
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":4,"width":154.389,"height":64,"spaceBefore":0,"spaceAfter":0,"lines":["How do artists ","express views an","opinions with ","artworks?"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":68,"width":154.389,"height":96,"spaceBefore":0,"spaceAfter":0,"lines":["How can I combin","different ","materials and ","techniques to ","create a mixed ","media artwork?"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":561.611,"y":164,"width":154.389,"height":64,"spaceBefore":0,"spaceAfter":0,"lines":["What kinds of ","materials can I ","include in a ","collage?"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":994.667,"width":650,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":992.667,"width":650,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":[]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":84.6,"y":4,"width":126.821,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["Vocabulary:"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":223.421,"y":4,"width":4.233,"height":16,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
 {"op":"block","page":1,"depth":1,"type":"paragraph","x":246.255,"y":4,"width":122.087,"height":13.333,"spaceBefore":0,"spaceAfter":0,"lines":["Vocabulary:"]}

@@ -1,5 +1,5 @@
 import type { Node } from "prosemirror-model";
-import { substituteFamily } from "./StyleResolver";
+import { substituteFamily, substituteSize } from "./StyleResolver";
 import { documentParagraphSpacing, paragraphSpacing, type LineSpacing } from "../model/paragraphSpacing";
 
 /**
@@ -101,7 +101,7 @@ export function blockFontOf(node: Node, config: FontConfig): string {
   const style = blockStyleOf(node, config);
   const family = node.attrs["fontFamily"];
   const size = node.attrs["fontSize"];
-  const sized = typeof size === "number" && size > 0 ? style.font.replace(/\d*\.?\d+px/, `${size}px`) : style.font;
+  const sized = typeof size === "number" && size > 0 ? substituteSize(style.font, size) : style.font;
   return typeof family === "string" && family.length > 0 ? substituteFamily(sized, family) : sized;
 }
 

@@ -313,10 +313,15 @@ function parseTable(el: OoxmlElement, diag: ParserDiagnostics): DocxBlock {
     rows.push({ repeatHeader, cells });
   }
 
-  const tblPr = findChild(el, "w:tblPr");
-  const tblStyle = tblPr && findChild(tblPr, "w:tblStyle");
-  const styleId = tblStyle && attr(tblStyle, "w:val");
+  const styleId = tableStyleIdOf(el);
   return { type: "table", grid, rows, ...(styleId ? { styleId } : {}) };
+}
+
+/** The style a `<w:tbl>` names (`<w:tblPr><w:tblStyle>`), if any. */
+export function tableStyleIdOf(tbl: OoxmlElement): string | undefined {
+  const tblPr = findChild(tbl, "w:tblPr");
+  const tblStyle = tblPr && findChild(tblPr, "w:tblStyle");
+  return tblStyle && attr(tblStyle, "w:val");
 }
 
 function parseTableCell(tc: OoxmlElement, diag: ParserDiagnostics): DocxTableCell {

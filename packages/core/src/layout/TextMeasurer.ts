@@ -1,6 +1,6 @@
 import { installCanvasFont } from "../fonts/canvasFonts";
 import type { FontResource } from "../fonts/types";
-import { readVerticalMetrics, type VerticalMetrics } from "../fonts/verticalMetrics";
+import { readVerticalMetrics, verticalMetricsAt, type VerticalMetrics } from "../fonts/verticalMetrics";
 import { parseFont } from "./StyleResolver";
 /**
  * TextMeasurer — wraps canvas.measureText() with caching and font metric stability.
@@ -26,7 +26,7 @@ export interface FontMetrics {
   ascent: number;
   /** Distance from baseline to bottom of deepest possible glyph in this font */
   descent: number;
-  /** ascent + descent — height to allocate per line */
+  /** (ascent + descent) × lineHeightMultiplier — Scrivr's own line, for a paragraph that sets no line rule */
   lineHeight: number;
   /**
    * The face's own vertical metrics, from its tables, when the measurer
@@ -34,7 +34,7 @@ export interface FontMetrics {
    * lineGap, unrounded, where canvas rounds its own to whole pixels and
    * reports no gap.
    */
-  face?: { ascent: number; descent: number; lineGap: number };
+  face?: VerticalMetrics;
   /**
    * Height of a lowercase "x" in this font — the CSS x-height.
    * Used for vertical-align: middle (centers the element on the x-height
@@ -250,7 +250,7 @@ export class TextMeasurer implements TextMeasurerLike {
       descent,
       lineHeight: (ascent + descent) * this.lineHeightMultiplier,
       xHeight,
-      ...(face && Number.isFinite(px) ? { face: { ascent: face.ascent * px, descent: face.descent * px, lineGap: face.lineGap * px } } : {}),
+      ...(face && Number.isFinite(px) ? { face: verticalMetricsAt(face, px) } : {}),
     };
 
     this.metricCache.set(font, metrics);

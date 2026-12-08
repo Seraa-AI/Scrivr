@@ -105,3 +105,21 @@ describe("a document's default paragraph spacing, exported", () => {
     expect(pPrDefault(styles)).toEqual({ after: "150", line: "276", lineRule: "auto" });
   });
 });
+
+describe("a block's own font, exported", () => {
+  it("sets its runs in Word, where a run of its own font keeps that", async () => {
+    const { document } = await exported({
+      type: "paragraph",
+      attrs: { fontFamily: "Georgia", fontSize: 20 },
+      content: [
+        { type: "text", text: "plain " },
+        { type: "text", text: "marked", marks: [{ type: "fontFamily", attrs: { family: "Arial" } }, { type: "fontSize", attrs: { size: 12 } }] },
+      ],
+    });
+    const runOf = (text: string) => document.split("<w:r>").find((r) => r.includes(`>${text}<`)) ?? "";
+    expect(runOf("plain ")).toContain('<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/>');
+    expect(runOf("plain ")).toContain('<w:sz w:val="30"/>');
+    expect(runOf("marked")).toContain('<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>');
+    expect(runOf("marked")).toContain('<w:sz w:val="18"/>');
+  });
+});

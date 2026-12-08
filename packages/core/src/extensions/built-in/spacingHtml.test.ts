@@ -59,6 +59,10 @@ describe("a paragraph's spacing in HTML", () => {
     expect(spacingOf("<p>x</p>")).toEqual({ before: null, after: null, line: null, contextual: false, style: null });
   });
 
+  it("reads no block size from a font-size of nothing, the whitespace trick", () => {
+    expect(parsed('<p style="font-size:0">x</p>').firstChild?.attrs["fontSize"]).toBeNull();
+  });
+
   it("is read the same way on a heading", () => {
     const heading = schema.nodes["heading"]!.create({ level: 2, spaceAfter: 6, lineSpacing: { rule: "exact", value: 20 } }, schema.text("h"));
     expect(spacingOf(html(heading).outerHTML)).toMatchObject({ after: 6, line: { rule: "exact", value: 20 } });

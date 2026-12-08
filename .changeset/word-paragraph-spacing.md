@@ -17,8 +17,14 @@ What changes for documents already in use:
 
 - A paragraph with no `lineSpacing` keeps Scrivr's own line, so saved documents do not move. At a page top, a space that only a block style gives is still dropped.
 - DOCX import keeps font sizes exactly as Word sets them (11pt is 14.67px). It used to round them to a whole pixel and report it.
-- A blank paragraph is as tall as its paragraph mark's font: imported paragraphs and headings carry the mark's face in `fontFamily`, as before, and its size in a new `fontSize`. Export writes both as the paragraph mark's font; "font not written" is no longer reported.
+- A blank paragraph is as tall as its paragraph mark's font: imported paragraphs and headings carry the mark's face in `fontFamily` and its size in a new `fontSize`. Export writes a block's own font onto its runs, where Word reads it, and onto its paragraph mark; "font not written" is no longer reported.
 - Runs in a paragraph that names no style take the default paragraph style's formatting, as Word's do.
 - PDF export no longer fails with "Font request changed during PDF layout" when every run names its own font and that font is still installing.
 
-New public API: `paragraphSpacing`, `documentParagraphSpacing`, `readVerticalMetrics`, `docxSpacingAttrs`, `DOCX_DEFAULT_PARAGRAPH_STYLE` and the `Spacing` extension; `FontMetrics.face`; `DocxSpacing` and the `spacing` and `mark` fields of `DocxParagraphAttrs`; `styleId` on the import model's table; `styles.paragraphDefaults` on the import context and `styles.setParagraphDefaults` on the export context; an optional `install` on `TextMeasurer`; and `lineSpacing` on `BlockStyle`.
+New public API:
+
+- `paragraphSpacing`, `documentParagraphSpacing`, `readVerticalMetrics`, `verticalMetricsAt`, `docxSpacingAttrs`, `DOCX_DEFAULT_PARAGRAPH_STYLE` and `WORD_AUTOSPACING`; the types `ParagraphSpacing`, `LineSpacing`, `LineSpacingRule`, `DocumentParagraphSpacing` and `VerticalMetrics`.
+- The `Spacing` extension, in `StarterKit` unless `spacing: false`, with the `spacing` commands.
+- Paragraph and heading attrs `spaceBefore`, `spaceAfter`, `lineSpacing`, `contextualSpacing`, `paragraphStyle` and `fontSize`; the doc attr `defaultParagraphSpacing`.
+- `FontMetrics.face`; an `install` option on `TextMeasurerOptions`; `lineSpacing` on `BlockStyle`.
+- DOCX: `DocxSpacing` and the `spacing` and `mark` fields of `DocxParagraphAttrs`; `styleId` on the import model's table; `styles.paragraphDefaults` on the import context and `styles.setParagraphDefaults` on the export context.

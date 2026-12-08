@@ -2,7 +2,7 @@ import { docxSpacingAttrs, twipsToPx, type DocxMark, type DocxSpacing } from "@s
 import { readDocxPackage } from "../../import/opc";
 import { attr, findChild, parseOoxml, textContent, type OoxmlElement } from "../../import/xml";
 import { layer, readStyleSheet, type DocxStyleSheet } from "../../import/styles";
-import { parseRunProperties } from "../../import/parser";
+import { parseRunProperties, tableStyleIdOf } from "../../import/parser";
 import { cellsOf, IN_THE_BODY, readSpacing, resolveParagraphSpacing, type SpacingPlace } from "../../import/spacing";
 
 /**
@@ -164,13 +164,15 @@ export interface WordParagraph {
   pPr: string;
   /** Its text by visible run properties, adjacent runs with the same ones joined. */
   segments: Segment[];
+  /** Its paragraph mark's visible run properties: what a blank paragraph's text would be set in. */
+  mark: string;
 }
 
 /**
- * The properties a reader can see. Formatting is compared on these alone: a
- * complex-script size, the paragraph mark's own formatting or a proofing
- * language never shows on the page, so losing one is no loss to a reader,
- * and comparing it would fail every paragraph that carries one.
+ * The properties a reader can see in a paragraph's text. Formatting is compared
+ * on these alone: a complex-script size or a proofing language never shows,
+ * and the paragraph mark's formatting shows only as a blank line's height,
+ * which the layout comparisons check, not this one.
  */
 const VISIBLE_PARAGRAPH = new Set([
   "w:pStyle", "w:jc", "w:ind", "w:pBdr", "w:shd", "w:tabs",
@@ -211,21 +213,15 @@ function paragraphsOf(body: OoxmlElement, styles: DocxStyleSheet): WordParagraph
       }
       // A text box's paragraphs are in no table, whatever holds its anchor.
       const inner =
-        node.name === "w:tbl" ? cellsOf(tableStyleOf(node), styles)
+        node.name === "w:tbl" ? cellsOf(tableStyleIdOf(node), styles)
         : node.name === "w:txbxContent" ? IN_THE_BODY
-        : node.name === "w:tc" ? place
-        : node.name === "w:tr" ? place
+        : node.name === "w:tc" || node.name === "w:tr" ? place
         : { ...place, top: false, bottom: false };
       walk(node, inner);
     }
   };
   walk(body, IN_THE_BODY);
   return out;
-}
-
-function tableStyleOf(tbl: OoxmlElement): string | undefined {
-  const tblStyle = findChild(findChild(tbl, "w:tblPr") ?? tbl, "w:tblStyle");
-  return tblStyle && attr(tblStyle, "w:val");
 }
 
 /** A paragraph's spacing as Word applies it, as one canonical `<w:spacing>` and its `<w:contextualSpacing>`. */
@@ -284,7 +280,9 @@ function paragraph(p: OoxmlElement, styles: DocxStyleSheet, place: SpacingPlace)
   };
   walk(p);
   const properties = visible(pPr ?? { name: "w:pPr", attrs: {}, children: [] }, VISIBLE_PARAGRAPH, effectiveSpacing(pPr, styles, place));
-  return { text: segments.map((s) => s.text).join(""), pPr: properties, segments };
+  const markProperties = pPr && findChild(pPr, "w:rPr");
+  const mark = visible(effectiveRunProperties(markProperties, styleMarks), VISIBLE_RUN);
+  return { text: segments.map((s) => s.text).join(""), pPr: properties, segments, mark };
 }
 
 /** Attributes that change with every save and say nothing about formatting: every `w:rsid*`, and Word 2010's paragraph ids. */

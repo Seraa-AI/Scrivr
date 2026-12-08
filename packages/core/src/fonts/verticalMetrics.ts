@@ -10,6 +10,11 @@ export interface VerticalMetrics {
   lineGap: number;
 }
 
+/** Metrics per em at a size: the same face's, in px. */
+export function verticalMetricsAt(metrics: VerticalMetrics, px: number): VerticalMetrics {
+  return { ascent: metrics.ascent * px, descent: metrics.descent * px, lineGap: metrics.lineGap * px };
+}
+
 const SFNT_TRUETYPE = 0x00010000;
 const SFNT_TRUE = 0x74727565; // "true", Apple's TrueType tag
 const SFNT_OPENTYPE = 0x4f54544f; // "OTTO"

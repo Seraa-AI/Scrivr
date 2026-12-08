@@ -16,9 +16,11 @@ import { parseRunProperties } from "./parser";
  */
 export interface DocxStyleSheet {
   /**
-   * The run marks a style contributes, with `docDefaults` and the whole
-   * `basedOn` ancestry already folded in. Direct `<w:rPr>` on a run layers over
-   * the result.
+   * The run marks a paragraph style contributes, with `docDefaults` and the
+   * whole `basedOn` ancestry already folded in. A paragraph naming no style, or
+   * one the document lacks, is in the default paragraph style, and its runs
+   * take that style's, as Word's do. Direct `<w:rPr>` on a run layers over the
+   * result.
    */
   runMarks(styleId: string | undefined): readonly DocxMark[];
   /**
@@ -92,8 +94,6 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
     return chain;
   };
 
-  // A paragraph naming no style, or one the document lacks, is in the default
-  // paragraph style, and its runs take that style's properties as Word's do.
   const defaultStyleOf = (type: string) => {
     const style = findChildren(root, "w:style").find((s) => attr(s, "w:type") === type && attr(s, "w:default") === "1");
     return style && attr(style, "w:styleId");

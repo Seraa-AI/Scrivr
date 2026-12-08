@@ -28,7 +28,7 @@ import { docxFontFamily } from "./FontFamily";
 import { docxHalfPoints, docxSizePx } from "./FontSize";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
-import { documentParagraphSpacing, paragraphSpacing, type LineSpacing } from "../../model/paragraphSpacing";
+import { documentParagraphSpacing, paragraphSpacing, SPACING_ATTRS, type LineSpacing } from "../../model/paragraphSpacing";
 
 /**
  * The single image a paragraph holds with nothing else but whitespace, or null.
@@ -73,7 +73,11 @@ export function paragraphMarkProperty(node: PmNode): XmlNode | null {
   return children.length > 0 ? xml("w:rPr", undefined, children) : null;
 }
 
-/** An imported paragraph mark's font, as a text block's own font attrs. */
+/**
+ * An imported paragraph mark's font, as a blank text block's own font attrs:
+ * the line is as tall as it, and typing starts in it. A block with text is set
+ * by its runs, which carry their own.
+ */
 export function importedMarkFontAttrs(mark: readonly DocxMark[] | undefined): Record<string, unknown> {
   // The last of a kind wins, as the importer layered them.
   const rFonts = mark?.findLast((m) => m.kind === "rFonts" && !m.off);
@@ -95,7 +99,7 @@ export function indentProperty(node: PmNode): XmlNode | null {
   });
 }
 
-/** A text block's own spacing as Word's `<w:spacing>`: twips, and a multiple in 240ths. Null where it sets none. */
+/** A text block's own `<w:spacing>`, or null where it sets none. */
 export function spacingProperty(node: PmNode): XmlNode | null {
   const attrs = docxSpacingAttrs(paragraphSpacing(node));
   return Object.keys(attrs).length > 0 ? xml("w:spacing", attrs) : null;
@@ -176,7 +180,7 @@ const splitParagraph = splitBlockAs((parent, _atEnd, $from) => {
   // A paragraph goes on in its own spacing and Word style; a heading's next
   // paragraph is body text, which Word's heading styles name as their next.
   if (newType === parent.type) {
-    for (const name of ["spaceBefore", "spaceAfter", "lineSpacing", "contextualSpacing", "paragraphStyle"]) {
+    for (const name of Object.keys(SPACING_ATTRS)) {
       if (name in (newType.spec.attrs ?? {})) attrs[name] = parent.attrs[name];
     }
   }
@@ -247,13 +251,7 @@ export const Paragraph = Extension.create({
           indentRight: { default: 0 },
           // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
-          // Spacing in px and the line rule; null is the block style's and the default line. Read through paragraphSpacing.
-          spaceBefore: { default: null },
-          spaceAfter: { default: null },
-          lineSpacing: { default: null },
-          contextualSpacing: { default: false },
-          // The Word paragraph style it came with, which contextualSpacing compares.
-          paragraphStyle: { default: null },
+          ...SPACING_ATTRS,
           fontFamily: { default: null },
           // The size its paragraph mark sets, in px; a blank line is as tall as it. Null is the block style's.
           fontSize: { default: null },
@@ -276,7 +274,7 @@ export const Paragraph = Extension.create({
           let style = [`text-align:${node.attrs.align as string}`, ...indentStyles(node), ...spacing.styles].join(";");
           if (node.attrs.fontFamily)
             style += `;font-family:${node.attrs.fontFamily as string}`;
-          if (typeof node.attrs.fontSize === "number")
+          if (typeof node.attrs.fontSize === "number" && node.attrs.fontSize > 0)
             style += `;font-size:${node.attrs.fontSize}px`;
           const attrs: Record<string, string> = { style, ...spacing.attrs };
           if (node.attrs.nodeId)
@@ -362,7 +360,7 @@ export const Paragraph = Extension.create({
       const attrs: Record<string, unknown> = {
         ...importedIndentAttrs(block.attrs.indent),
         ...importedSpacingAttrs(block.attrs.spacing),
-        ...importedMarkFontAttrs(block.attrs.mark),
+        ...(content.length === 0 ? importedMarkFontAttrs(block.attrs.mark) : {}),
       };
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;

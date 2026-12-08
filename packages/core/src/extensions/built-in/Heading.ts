@@ -4,7 +4,7 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { textblockTypeInputRule } from "prosemirror-inputrules";
 import { Extension } from "../Extension";
 import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
-import type { LineSpacing } from "../../model/paragraphSpacing";
+import { SPACING_ATTRS, type LineSpacing } from "../../model/paragraphSpacing";
 import type {
   SlashCommandContribution,
   SlashCommandSpec,
@@ -98,13 +98,7 @@ export const Heading = Extension.create<HeadingOptions>({
           indentRight: { default: 0 },
           // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
-          // Spacing in px and the line rule; null is the block style's and the default line. Read through paragraphSpacing.
-          spaceBefore: { default: null },
-          spaceAfter: { default: null },
-          lineSpacing: { default: null },
-          contextualSpacing: { default: false },
-          // The Word paragraph style it came with, which contextualSpacing compares.
-          paragraphStyle: { default: null },
+          ...SPACING_ATTRS,
           fontFamily: { default: null },
           // The size its paragraph mark sets, in px. Null is the heading level's.
           fontSize: { default: null },
@@ -126,7 +120,7 @@ export const Heading = Extension.create<HeadingOptions>({
           styles.push(...spacing.styles);
           if (node.attrs.fontFamily)
             styles.push(`font-family:${node.attrs.fontFamily as string}`);
-          if (typeof node.attrs.fontSize === "number")
+          if (typeof node.attrs.fontSize === "number" && node.attrs.fontSize > 0)
             styles.push(`font-size:${node.attrs.fontSize}px`);
           const attrs: Record<string, string> = { ...spacing.attrs };
           if (styles.length) attrs["style"] = styles.join(";");
@@ -242,7 +236,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing), ...importedMarkFontAttrs(block.attrs.mark) };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing), ...(content.length === 0 ? importedMarkFontAttrs(block.attrs.mark) : {}) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }
@@ -453,7 +447,7 @@ declare module "@scrivr/core" {
       spaceBefore?: number | null;
       /** Space below in px; null is the block style's. */
       spaceAfter?: number | null;
-      /** Its line rule; null is the document's line. */
+      /** Its line rule; null is Scrivr's own line for the heading's size. */
       lineSpacing?: LineSpacing | null;
       /** Drops its own space against a neighbour of the same `paragraphStyle`. */
       contextualSpacing?: boolean;

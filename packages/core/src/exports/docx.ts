@@ -707,8 +707,8 @@ export interface DocxParagraphAttrs {
 /**
  * A paragraph's spacing in px, as `<w:spacing>` and `<w:contextualSpacing>`
  * set it. Each is absent where nothing sets it; the importer settles HTML
- * autospacing and fills in the rest from the document's defaults and the
- * paragraph's style.
+ * autospacing and fills in the rest from the document's defaults, the table's
+ * style and the paragraph's style.
  */
 export interface DocxSpacing {
   before?: number;
@@ -853,7 +853,7 @@ export interface DocxImportContext {
   styles: {
     runMarks(styleId: string | undefined): readonly DocxMark[];
     raw(styleId: string): unknown;
-    /** How the document spaces a paragraph that sets nothing: its default style's spacing, resolved. Null without a style sheet. */
+    /** How the document spaces a paragraph that sets nothing: its default style's spacing, resolved. Null on a context the importer has not prepared. */
     paragraphDefaults: DocumentParagraphSpacing | null;
   };
   /**
