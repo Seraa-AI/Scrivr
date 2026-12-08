@@ -47,6 +47,17 @@ describe("how an attribute change reads", () => {
     )).toBe("Signer: Client → Witness · Required: Yes → No · Choices: Yes, No → Yes, No, Maybe");
   });
 
+  it("names who fills a field, its type and its prompt, and a signer not yet named", () => {
+    expect(describeAttrChanges(
+      { kind: "text", fill: "author", role: null, prompt: "Name" },
+      { kind: "signature", fill: "signer", role: "Client", prompt: "Client name" },
+    )).toBe("Field type: text → signature · Filled by: author → signer · Signer: Unassigned → Client · Prompt: Name → Client name");
+  });
+
+  it("names a field with no choices yet", () => {
+    expect(describeAttrChanges({ options: [] }, { options: [{ id: "a", label: "Yes" }] })).toBe("Choices: none → Yes");
+  });
+
   it("names a checkbox ticked", () => {
     expect(describeAttrChanges({ checked: false }, { checked: true })).toBe("Checked: No → Yes");
   });

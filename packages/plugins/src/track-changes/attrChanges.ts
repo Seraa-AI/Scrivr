@@ -19,10 +19,13 @@ const ATTR_LABELS: Record<string, string> = {
   floatOffset: "Offset",
   width: "Width",
   height: "Height",
+  kind: "Field type",
+  fill: "Filled by",
   role: "Signer",
   required: "Required",
   options: "Choices",
   checked: "Checked",
+  prompt: "Prompt",
 };
 
 const ALIGN_LABELS: Record<string, string> = { left: "Left", center: "Center", right: "Right", justify: "Justify" };
@@ -32,11 +35,13 @@ const UNREVIEWED = new Set(["nodeId", "dataTracked"]);
 
 function valueLabel(key: string, value: unknown): string {
   if (key === "level") return value == null ? "Paragraph" : `Heading ${String(value)}`;
+  if (key === "role") return value == null || value === "" ? "Unassigned" : String(value);
+  if (key === "options" && Array.isArray(value) && value.length === 0) return "none";
   if (value == null) return "default";
   if (key === "align") return ALIGN_LABELS[String(value)] ?? String(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.map((item) => valueLabel("", item)).join(", ");
-  // A field's choice reads as what the signer is shown.
+  // A choice reads as its label, what the signer is shown.
   if (typeof value === "object" && "label" in value && typeof value.label === "string") return value.label;
   if (typeof value === "object") {
     return Object.entries(value).map(([name, inner]) => `${name} ${valueLabel(name, inner)}`).join(", ");

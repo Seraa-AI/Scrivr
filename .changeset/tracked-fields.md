@@ -3,4 +3,4 @@
 "@scrivr/plugins": patch
 ---
 
-A field added, removed or changed in suggesting mode is a pending change, as text is. `field`, `fieldBlock` and the `fieldRange` mark carry a `dataTracked` record, so inserting a signer's field, deleting one or changing its role, whether it is required or its choices is reviewed with accept and reject. A field's change reads by name on its card: "Signer: Client → Witness · Required: Yes → No".
+A field added, removed or changed in suggesting mode is a pending change, as text is: `field` and `fieldBlock` carry `dataTracked`, so accept and reject decide them; an author's field was already tracked as the text it is. A field's change reads by name on its card: "Signer: Client → Witness · Required: Yes → No". Any attribute change that is yes or no now reads "Yes"/"No" rather than "true"/"false", and a choice reads as its label.

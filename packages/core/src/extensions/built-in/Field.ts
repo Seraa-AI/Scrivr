@@ -901,7 +901,6 @@ export const Field = Extension.create<FieldOptions>({
           kind: { default: "text" },
           prompt: { default: "" },
           placeholder: { default: false },
-          dataTracked: { default: [] },
         },
         // Typing at the end stays inside, as in Word; ArrowRight steps out.
         inclusive: true,
