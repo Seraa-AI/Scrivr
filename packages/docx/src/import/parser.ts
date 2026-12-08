@@ -29,6 +29,7 @@ import {
 } from "./xml";
 import { isIgnored } from "./ignored";
 import { readIndent } from "./indent";
+import { readSpacing } from "./spacing";
 import type {
   DocxBlock,
   DocxDiagnostic,
@@ -312,7 +313,15 @@ function parseTable(el: OoxmlElement, diag: ParserDiagnostics): DocxBlock {
     rows.push({ repeatHeader, cells });
   }
 
-  return { type: "table", grid, rows };
+  const styleId = tableStyleIdOf(el);
+  return { type: "table", grid, rows, ...(styleId ? { styleId } : {}) };
+}
+
+/** The style a `<w:tbl>` names (`<w:tblPr><w:tblStyle>`), if any. */
+export function tableStyleIdOf(tbl: OoxmlElement): string | undefined {
+  const tblPr = findChild(tbl, "w:tblPr");
+  const tblStyle = tblPr && findChild(tblPr, "w:tblStyle");
+  return tblStyle && attr(tblStyle, "w:val");
 }
 
 function parseTableCell(tc: OoxmlElement, diag: ParserDiagnostics): DocxTableCell {
@@ -388,11 +397,15 @@ function parseParagraphProperties(el: OoxmlElement): DocxParagraphAttrs {
   }
 
   const markProperties = findChild(pPr, "w:rPr");
+  if (markProperties) attrs.mark = parseRunProperties(markProperties);
   const vanish = markProperties && findChild(markProperties, "w:vanish");
   if (vanish && isOoxmlOn(attr(vanish, "w:val"))) attrs.hiddenMark = true;
 
   const ind = findChild(pPr, "w:ind");
   if (ind) attrs.indent = readIndent(ind);
+
+  const spacing = readSpacing(pPr);
+  if (Object.keys(spacing).length > 0) attrs.spacing = spacing;
 
   return attrs;
 }

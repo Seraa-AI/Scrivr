@@ -827,15 +827,15 @@ describe("exportDocx — what each extension says it could not write", () => {
     return result.report;
   };
 
-  it("names the paragraph and heading attributes Word is not given", async () => {
-    const attrs = { indent: 2, textIndent: 24, fontFamily: "Georgia" };
+  it("says nothing about a block's font, which Word is given as its paragraph mark's", async () => {
+    const attrs = { indent: 2, textIndent: 24, fontFamily: "Georgia", fontSize: 20 };
     const report = await exportOf([
       { type: "paragraph", attrs, content: [{ type: "text", text: "p" }] },
       { type: "heading", attrs: { level: 2, ...attrs }, content: [{ type: "text", text: "h" }] },
     ]);
 
-    expect(changesBy(report, "paragraph")).toEqual(["paragraph: font not written"]);
-    expect(changesBy(report, "heading")).toEqual(["heading: font not written"]);
+    expect(changesBy(report, "paragraph")).toEqual([]);
+    expect(changesBy(report, "heading")).toEqual([]);
   });
 
   it("says nothing about indents, which Word is given, hanging ones too", async () => {
@@ -963,13 +963,28 @@ describe("importDocx — what each extension says it could not keep", () => {
         `${run(`<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="MS Mincho"/>`)}</w:p>`,
     );
     expect(changesBy(report, "underline")).toEqual([`u: "double" underline imported as single`]);
-    expect(changesBy(report, "fontSize")).toEqual(["sz: rounded to a whole pixel"]);
+    // A size is kept exactly, fractions of a pixel and all: 11.5pt is 15.33px.
+    expect(changesBy(report, "fontSize")).toEqual([]);
     expect(changesBy(report, "highlight")).toEqual([
       "highlight: color not kept: the editor has one highlight color",
       `shd: pattern "pct25" not kept`,
       "shd: color not kept: the editor has one highlight color",
     ]);
     expect(changesBy(report, "fontFamily")).toEqual(["rFonts: one font kept of several named"]);
+  });
+
+  it("keeps a run's size exactly as Word sets it, in half-points", async () => {
+    const { doc } = await importDocx(new ServerEditor({ extensions: [StarterKit] }), await docWithBody(`<w:p>${run(`<w:sz w:val="23"/>`)}${run(`<w:sz w:val="22"/>`, "y")}</w:p>`));
+    const sizes: unknown[] = [];
+    doc.descendants((node) => {
+      for (const mark of node.marks) if (mark.type.name === "fontSize") sizes.push(mark.attrs["size"]);
+    });
+    expect(sizes).toEqual([23 / 1.5, 22 / 1.5]);
+    const editor = new ServerEditor({ extensions: [StarterKit] });
+    editor.setContent(doc.toJSON());
+    const out = await exportDocxBytes(editor);
+    const xml = strFromU8(unzipSync(out)["word/document.xml"] ?? new Uint8Array());
+    expect(xml.match(/<w:sz w:val="(\d+)"/g)).toEqual(['<w:sz w:val="23"', '<w:sz w:val="22"']);
   });
 
   it("says why it built nothing for formatting it cannot read", async () => {

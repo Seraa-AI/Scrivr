@@ -44,7 +44,7 @@
       "sz": {
         "kept": 264,
         "dropped": 0,
-        "changed": 264
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -68,13 +68,6 @@
       }
     },
     "entries": [
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 264
-      },
       {
         "outcome": "dropped",
         "kind": "szCs",
@@ -128,36 +121,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 32
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 32
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 10
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:bCs",
-        "outcome": "unread",
-        "count": 10
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 1
@@ -206,12 +169,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:sectPr/w:pgSz",
         "outcome": "examined",
         "count": 1
@@ -244,12 +201,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -484,7 +435,7 @@
       "fontSize": {
         "kept": 24,
         "dropped": 0,
-        "changed": 24
+        "changed": 0
       },
       "link": {
         "kept": 4,
@@ -502,14 +453,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 24
-      }
-    ]
+    "entries": []
   }
 }

@@ -39,7 +39,7 @@
       "sz": {
         "kept": 2,
         "dropped": 0,
-        "changed": 2
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -53,13 +53,6 @@
         "kind": "rFonts",
         "reason": "theme font not resolved",
         "owner": "fontFamily",
-        "count": 2
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
         "count": 2
       },
       {
@@ -239,12 +232,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
         "count": 1
       },
       {

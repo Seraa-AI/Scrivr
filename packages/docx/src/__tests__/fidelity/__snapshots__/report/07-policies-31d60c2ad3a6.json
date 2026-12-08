@@ -57,9 +57,9 @@
         "changed": 0
       },
       "rFonts": {
-        "kept": 143,
-        "dropped": 60,
-        "changed": 44
+        "kept": 126,
+        "dropped": 77,
+        "changed": 27
       },
       "rStyle": {
         "kept": 0,
@@ -69,11 +69,11 @@
       "sz": {
         "kept": 39,
         "dropped": 0,
-        "changed": 20
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
-        "dropped": 185,
+        "dropped": 203,
         "changed": 0
       },
       "table": {
@@ -113,7 +113,7 @@
         "kind": "rFonts",
         "reason": "no Latin font named",
         "owner": "fontFamily",
-        "count": 60
+        "count": 77
       },
       {
         "outcome": "dropped",
@@ -127,14 +127,14 @@
         "kind": "szCs",
         "reason": "no handler",
         "owner": null,
-        "count": 185
+        "count": 203
       },
       {
         "outcome": "changed",
         "kind": "rFonts",
         "reason": "one font kept of several named",
         "owner": "fontFamily",
-        "count": 44
+        "count": 27
       },
       {
         "outcome": "dropped",
@@ -156,13 +156,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 22
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 20
       },
       {
         "outcome": "changed",
@@ -201,24 +194,6 @@
       }
     ],
     "unread": [
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 4
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 12
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 11
-      },
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:lang",
@@ -287,13 +262,31 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
         "outcome": "unread",
-        "count": 3
+        "count": 1
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblInd",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblBorders",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblCellMar",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 1
       },
@@ -302,12 +295,6 @@
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:tcPr/w:tcW",
         "outcome": "unread",
         "count": 7
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -494,12 +481,6 @@
         "path": "w:styles/w:style/w:rsid",
         "outcome": "ignored",
         "count": 60
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 6
       },
       {
         "part": "word/styles.xml",
@@ -797,14 +778,14 @@
         "changed": 0
       },
       "fontFamily": {
-        "kept": 85,
+        "kept": 72,
         "dropped": 0,
         "changed": 0
       },
       "fontSize": {
         "kept": 23,
         "dropped": 0,
-        "changed": 8
+        "changed": 0
       },
       "heading": {
         "kept": 8,
@@ -862,14 +843,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 8
-      }
-    ]
+    "entries": []
   }
 }

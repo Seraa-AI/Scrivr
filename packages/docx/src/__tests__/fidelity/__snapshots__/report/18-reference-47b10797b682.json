@@ -106,33 +106,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 36
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 36
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:proofErr",
         "outcome": "ignored",
         "count": 14
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:i",
-        "outcome": "unread",
-        "count": 2
       },
       {
         "part": "word/document.xml",
@@ -277,12 +253,6 @@
         "path": "w:styles/w:style/w:rPr",
         "outcome": "unread",
         "count": 3
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/settings.xml",

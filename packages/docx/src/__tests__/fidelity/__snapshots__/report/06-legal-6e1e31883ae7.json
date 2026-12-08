@@ -52,13 +52,13 @@
         "changed": 0
       },
       "sz": {
-        "kept": 40,
+        "kept": 161,
         "dropped": 0,
-        "changed": 37
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
-        "dropped": 40,
+        "dropped": 161,
         "changed": 0
       },
       "text": {
@@ -95,7 +95,7 @@
         "kind": "szCs",
         "reason": "no handler",
         "owner": null,
-        "count": 40
+        "count": 161
       },
       {
         "outcome": "dropped",
@@ -117,13 +117,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 33
-      },
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 37
       },
       {
         "outcome": "dropped",
@@ -248,24 +241,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 10
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 9
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 21
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 22
@@ -281,12 +256,6 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 40
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:bCs",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -317,12 +286,6 @@
         "path": "w:document/w:body/w:p/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:iCs",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -535,12 +498,6 @@
         "count": 3
       },
       {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
         "part": "word/settings.xml",
         "path": "w:settings/w:zoom",
         "outcome": "unread",
@@ -693,9 +650,9 @@
         "changed": 0
       },
       "fontSize": {
-        "kept": 11,
+        "kept": 32,
         "dropped": 0,
-        "changed": 9
+        "changed": 0
       },
       "heading": {
         "kept": 1,
@@ -723,14 +680,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 9
-      }
-    ]
+    "entries": []
   }
 }

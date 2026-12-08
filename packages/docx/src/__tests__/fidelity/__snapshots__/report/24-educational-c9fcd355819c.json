@@ -39,7 +39,7 @@
       "sz": {
         "kept": 153,
         "dropped": 0,
-        "changed": 146
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -86,13 +86,6 @@
       },
       {
         "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 146
-      },
-      {
-        "outcome": "changed",
         "kind": "rFonts",
         "reason": "one font kept of several named",
         "owner": "fontFamily",
@@ -116,31 +109,19 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 7
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:proofErr",
         "outcome": "ignored",
         "count": 2
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
+        "outcome": "unread",
+        "count": 8
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 8
       },
@@ -152,9 +133,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblpPr",
         "outcome": "unread",
-        "count": 26
+        "count": 6
       },
       {
         "part": "word/document.xml",
@@ -176,21 +157,15 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:spacing",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblOverlap",
         "outcome": "unread",
-        "count": 16
+        "count": 5
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:sz",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLayout",
         "outcome": "unread",
-        "count": 16
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 7
+        "count": 5
       },
       {
         "part": "word/document.xml",
@@ -290,12 +265,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -338,25 +307,13 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:basedOn",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:rsid",
         "outcome": "ignored",
         "count": 3
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
+        "path": "w:styles/w:style/w:basedOn",
         "outcome": "unread",
         "count": 1
       },
@@ -478,7 +435,7 @@
       "fontSize": {
         "kept": 91,
         "dropped": 0,
-        "changed": 88
+        "changed": 0
       },
       "listItem": {
         "kept": 43,
@@ -516,14 +473,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 88
-      }
-    ]
+    "entries": []
   }
 }

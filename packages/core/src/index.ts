@@ -44,6 +44,7 @@ export * from "./exports/pdf";
 export { normalizeDrawNumber } from "./exports/drawNumber";
 export { DocumentMarkdownSerializer, markdownDocumentOf } from "./exports/markdown";
 export * from "./fonts/types";
+export { readVerticalMetrics, verticalMetricsAt, type VerticalMetrics } from "./fonts/verticalMetrics";
 export { SYNTHETIC_ITALIC_SHEAR, emboldenWidth, fontSizeOf } from "./fonts/synthesis";
 export {
   DefaultFontProvider,

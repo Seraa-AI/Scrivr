@@ -6,7 +6,7 @@
  * is the backing store the OPC builder walks when assembling the ZIP parts.
  */
 
-import { pxToTwips, type IBaseEditor } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, pxToTwips, type DocumentParagraphSpacing, type IBaseEditor } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { xml, serializeXml } from "./xml";
 import { walkDocument, type WalkerHandlers } from "./walker";
@@ -94,6 +94,8 @@ export interface DocxBuildState {
   evenAndOddHeaders: boolean;
   /** `<w:defaultTabStop>` in twips, or null to leave Word's own. */
   defaultTabStop: number | null;
+  /** `<w:pPrDefault>`'s spacing, or null for Scrivr's own. */
+  paragraphDefaults: DocumentParagraphSpacing | null;
   diagnostics: DocxDiagnostic[];
 }
 
@@ -118,6 +120,7 @@ export function createDocxContext(
     parts: [],
     evenAndOddHeaders: false,
     defaultTabStop: null,
+    paragraphDefaults: null,
     diagnostics: [],
   };
 
@@ -155,6 +158,9 @@ export function createDocxContext(
       paragraph: { getOrCreate: (n, s) => getOrCreateStyle("paragraph", n, s) },
       character: { getOrCreate: (n, s) => getOrCreateStyle("character", n, s) },
       table: { getOrCreate: (n, s) => getOrCreateStyle("table", n, s) },
+      setParagraphDefaults(spacing) {
+        state.paragraphDefaults = spacing;
+      },
     },
     numbering: {
       getOrCreate({ instance, start, level, sequence, restartAt, ...config }) {
@@ -281,15 +287,17 @@ export function createDocxContext(
 }
 
 function sanitizeStyleId(name: string): string {
-  // Word style IDs are case-sensitive, alphanumeric-only by convention.
-  return name.replace(/[^A-Za-z0-9]/g, "") || "Style";
+  // A style ID is any string (ST_String); Word derives one from a name by
+  // dropping its spaces, so an imported ID such as "Sub-Header" goes out as it came.
+  return name.replace(/\s+/g, "") || "Style";
 }
 
 function uniqueStyleId(
   base: string,
   styles: StyleEntry[],
 ): string {
-  const used = new Set(styles.map((s) => s.id));
+  // The default paragraph style is written whatever the document registers.
+  const used = new Set([DOCX_DEFAULT_PARAGRAPH_STYLE, ...styles.map((s) => s.id)]);
   if (!used.has(base)) return base;
   let i = 2;
   while (used.has(`${base}${i}`)) i++;

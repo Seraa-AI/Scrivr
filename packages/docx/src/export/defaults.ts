@@ -14,7 +14,7 @@
  *     this when page-size is wired through `doc.attrs`.
  */
 
-import { WORD_PART_NAMESPACES } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, WORD_PART_NAMESPACES, type DocumentParagraphSpacing } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
@@ -68,7 +68,7 @@ export function buildDocxPackage(
   state: DocxBuildState,
 ): DocxPackage {
   const documentXml = serializeXml(documentRoot, { declaration: true });
-  const stylesXml = serializeXml(buildStylesRoot(state.styles), {
+  const stylesXml = serializeXml(buildStylesRoot(state.styles, state.paragraphDefaults), {
     declaration: true,
   });
   const numberingXml = serializeXml(buildNumberingRoot(state.numbering), {
@@ -171,28 +171,19 @@ function defaultSectionProperties(): XmlNode {
   ]);
 }
 
-function buildStylesRoot(styles: StyleEntry[]): XmlNode {
-  // Document-wide paragraph defaults — Word reads these when a paragraph
-  // doesn't set its own pPr.spacing. 150 twips after = 10px after × 15 twips/px,
-  // mirroring Paragraph.ts's `addBlockStyles().paragraph.spaceAfter = 10`
-  // (the canvas convention). 276 line ≈ 1.15x line height (Word default).
+function buildStylesRoot(styles: StyleEntry[], paragraphDefaults: DocumentParagraphSpacing | null): XmlNode {
+  // The document's own paragraph defaults (an imported Normal), else Scrivr's:
+  // 10px after, as Paragraph's block style, and Word 2007's 1.15 line.
+  const defaultSpacing = paragraphDefaults ? docxSpacingAttrs(paragraphDefaults) : { "w:after": "150", "w:line": "276", "w:lineRule": "auto" };
   const children: XmlNode[] = [
     xml("w:docDefaults", undefined, [
       xml("w:rPrDefault", undefined, [xml("w:rPr")]),
-      xml("w:pPrDefault", undefined, [
-        xml("w:pPr", undefined, [
-          xml("w:spacing", {
-            "w:after": "150",
-            "w:line": "276",
-            "w:lineRule": "auto",
-          }),
-        ]),
-      ]),
+      xml("w:pPrDefault", undefined, [xml("w:pPr", undefined, [xml("w:spacing", defaultSpacing)])]),
     ]),
     xml(
       "w:style",
-      { "w:type": "paragraph", "w:styleId": "Normal", "w:default": "1" },
-      [xml("w:name", { "w:val": "Normal" })],
+      { "w:type": "paragraph", "w:styleId": DOCX_DEFAULT_PARAGRAPH_STYLE, "w:default": "1" },
+      [xml("w:name", { "w:val": DOCX_DEFAULT_PARAGRAPH_STYLE })],
     ),
   ];
 

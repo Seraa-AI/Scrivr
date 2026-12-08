@@ -3,7 +3,8 @@ import type { Command, EditorState } from "prosemirror-state";
 import type { PdfNodeHandler } from "../../exports/pdf";
 import { textblockTypeInputRule } from "prosemirror-inputrules";
 import { Extension } from "../Extension";
-import { blockStyleAttrs, indentStyles } from "./blockStyleAttrs";
+import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
+import { SPACING_ATTRS, type LineSpacing } from "../../model/paragraphSpacing";
 import type {
   SlashCommandContribution,
   SlashCommandSpec,
@@ -19,7 +20,16 @@ import {
   type XmlNode,
 } from "../../exports/docx";
 import type { SemanticNodeHandler } from "../../exports/semantic";
-import { alignToJc, importedIndentAttrs, indentProperty, reportUnwrittenTextblockAttrs } from "./Paragraph";
+import {
+  alignToJc,
+  contextualSpacingProperty,
+  importedIndentAttrs,
+  importedMarkFontAttrs,
+  importedSpacingAttrs,
+  paragraphMarkProperty,
+  indentProperty,
+  spacingProperty,
+} from "./Paragraph";
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -88,7 +98,10 @@ export const Heading = Extension.create<HeadingOptions>({
           indentRight: { default: 0 },
           // From indentLeft; negative hangs the first line.
           textIndent: { default: 0 },
+          ...SPACING_ATTRS,
           fontFamily: { default: null },
+          // The size its paragraph mark sets, in px. Null is the heading level's.
+          fontSize: { default: null },
           nodeId: { default: null },
           dataTracked: { default: [] },
         },
@@ -103,9 +116,13 @@ export const Heading = Extension.create<HeadingOptions>({
           if (node.attrs.align && node.attrs.align !== "left")
             styles.push(`text-align:${node.attrs.align as string}`);
           styles.push(...indentStyles(node));
+          const spacing = spacingDomAttrs(node);
+          styles.push(...spacing.styles);
           if (node.attrs.fontFamily)
             styles.push(`font-family:${node.attrs.fontFamily as string}`);
-          const attrs: Record<string, string> = {};
+          if (typeof node.attrs.fontSize === "number" && node.attrs.fontSize > 0)
+            styles.push(`font-size:${node.attrs.fontSize}px`);
+          const attrs: Record<string, string> = { ...spacing.attrs };
           if (styles.length) attrs["style"] = styles.join(";");
           if (node.attrs.nodeId)
             attrs["data-node-id"] = node.attrs.nodeId as string;
@@ -176,7 +193,6 @@ export const Heading = Extension.create<HeadingOptions>({
       return levels[0] ?? 1;
     };
     const headingHandler: DocxNodeHandler = (node, children, ctx) => {
-      reportUnwrittenTextblockAttrs(node, ctx);
       const level = readLevel(node.attrs["level"]);
       const spec = HEADING_LEVEL_SPEC[level];
       const styleId = ctx.styles.paragraph.getOrCreate(`Heading ${level}`, {
@@ -185,11 +201,16 @@ export const Heading = Extension.create<HeadingOptions>({
         spacingBefore: spec ? pxToTwips(spec.spaceBefore) : 0,
         spacingAfter: spec ? pxToTwips(spec.spaceAfter) : 0,
       });
-      const pPr: XmlNode[] = [xml("w:pStyle", { "w:val": styleId })];
-      const ind = indentProperty(node);
-      if (ind) pPr.push(ind);
       const jc = alignToJc(node.attrs["align"]);
-      if (jc) pPr.push(xml("w:jc", { "w:val": jc }));
+      // In the order CT_PPr requires; its own spacing over its style's.
+      const pPr: XmlNode[] = [
+        xml("w:pStyle", { "w:val": styleId }),
+        spacingProperty(node),
+        indentProperty(node),
+        contextualSpacingProperty(node),
+        jc ? xml("w:jc", { "w:val": jc }) : null,
+        paragraphMarkProperty(node),
+      ].filter((property) => property !== null);
       return xml("w:p", undefined, [xml("w:pPr", undefined, pPr), ...children]);
     };
     const semanticHandler: SemanticNodeHandler = () => ({ type: "heading" });
@@ -215,7 +236,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent) };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing), ...(content.length === 0 ? importedMarkFontAttrs(block.attrs.mark) : {}) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }
@@ -412,6 +433,8 @@ declare module "@scrivr/core" {
       align?: "left" | "center" | "right" | "justify";
       /** Font family override. */
       fontFamily?: string | null;
+      /** The size its paragraph mark sets, in px. */
+      fontSize?: number | null;
       /** Left indent in px; read with `textblockIndent`, which folds in a saved step `indent`. */
       indentLeft?: number;
       /** Right indent in px. */
@@ -420,6 +443,16 @@ declare module "@scrivr/core" {
       textIndent?: number;
       /** Legacy step indent, 24px a step, from before indents were lengths. */
       indent?: number;
+      /** Space above in px; null is the block style's. Read with `paragraphSpacing`. */
+      spaceBefore?: number | null;
+      /** Space below in px; null is the block style's. */
+      spaceAfter?: number | null;
+      /** Its line rule; null is Scrivr's own line for the heading's size. */
+      lineSpacing?: LineSpacing | null;
+      /** Drops its own space against a neighbour of the same `paragraphStyle`. */
+      contextualSpacing?: boolean;
+      /** The Word paragraph style it came with, which `contextualSpacing` compares. */
+      paragraphStyle?: string | null;
     };
   }
 }

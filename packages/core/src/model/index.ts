@@ -70,5 +70,14 @@ export type {
 export { outlineLevelOf, outlineTitleOf } from "./outline";
 // A text block's own indents in px, the one reader of its indent attrs.
 export { textblockIndent, type TextblockIndent } from "./textblockIndent";
+export {
+  documentParagraphSpacing,
+  paragraphSpacing,
+  WORD_AUTOSPACING,
+  type DocumentParagraphSpacing,
+  type ParagraphSpacing,
+  type LineSpacing,
+  type LineSpacingRule,
+} from "./paragraphSpacing";
 // How far apart a document's default tab stops are, Word's own when it sets none.
 export { defaultTabStop, WORD_DEFAULT_TAB_STOP } from "./defaultTabStop";

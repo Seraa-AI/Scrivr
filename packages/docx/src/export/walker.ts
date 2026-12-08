@@ -97,9 +97,10 @@ function walk(
       // are gathered before anything else interrupts them.
       const children: XmlNode[] = [];
       let runs: PendingRun[] = [];
+      const base = blockRunProps(node);
       node.forEach((child) => {
         if (child.isText) {
-          runs.push(textRun(child, ctx, handlers, recorder));
+          runs.push(textRun(child, ctx, handlers, recorder, base));
           return;
         }
         // A line break inside a link or a field belongs to its stretch.
@@ -192,16 +193,31 @@ interface PendingRun {
   wrapping: readonly Mark[];
 }
 
+/**
+ * The run properties a text block's own font gives every run in it. Word
+ * reads a run's face and size from the run, so a block's own goes onto each
+ * one; a run's own marks win over it.
+ */
+function blockRunProps(node: Node): DocxRunProps {
+  if (!node.isTextblock) return {};
+  const { fontFamily, fontSize } = node.attrs;
+  return {
+    ...(typeof fontFamily === "string" && fontFamily.length > 0 ? { fontFamily } : {}),
+    ...(typeof fontSize === "number" && fontSize > 0 ? { fontSize } : {}),
+  };
+}
+
 /** A text node's run, with the marks that will wrap it. */
 function textRun(
   node: Node,
   ctx: DocxContext,
   handlers: WalkerHandlers,
   recorder: DocxReportRecorder,
+  base: DocxRunProps = {},
 ): PendingRun {
   recorder.carried("text");
   return {
-    xml: renderRun(node.text ?? "", mergeMarks(node.marks, ctx, handlers, recorder)),
+    xml: renderRun(node.text ?? "", { ...base, ...mergeMarks(node.marks, ctx, handlers, recorder) }),
     wrapping: wrappingMarks(node, handlers),
   };
 }

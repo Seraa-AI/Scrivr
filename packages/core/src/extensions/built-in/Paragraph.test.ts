@@ -154,6 +154,30 @@ describe("Enter key — font inheritance", () => {
 
 // ── Enter key: indent inheritance ────────────────────────────────────────────
 
+describe("Enter key — spacing inheritance", () => {
+  const spacing = {
+    spaceBefore: 8, spaceAfter: 0, lineSpacing: { rule: "auto", value: 1.15 }, contextualSpacing: true, paragraphStyle: "ListParagraph",
+  };
+  const pressEnterAtEnd = (type: "paragraph" | "heading", attrs: Record<string, unknown>) => {
+    const { schema, keymap, state } = makeContext();
+    const block = schema.nodes[type]!.create(attrs, schema.text("Spaced"));
+    const s1 = state.apply(state.tr.replaceWith(0, state.doc.content.size, block));
+    return pressEnter(moveTo(s1, s1.doc.firstChild!.nodeSize - 1), keymap)!.doc.child(1);
+  };
+
+  it("a new paragraph keeps its paragraph's spacing and Word style, as Word's Enter does", () => {
+    const next = pressEnterAtEnd("paragraph", spacing);
+    expect(next.type.name).toBe("paragraph");
+    expect(next.attrs).toMatchObject(spacing);
+  });
+
+  it("a paragraph after a heading is a body paragraph, spaced as one", () => {
+    const next = pressEnterAtEnd("heading", { level: 1, ...spacing, paragraphStyle: "Heading1" });
+    expect(next.type.name).toBe("paragraph");
+    expect(next.attrs).toMatchObject({ spaceBefore: null, spaceAfter: null, lineSpacing: null, contextualSpacing: false, paragraphStyle: null });
+  });
+});
+
 describe("Enter key — indent inheritance", () => {
   it("new paragraph inherits indent from the source paragraph", () => {
     const { schema, keymap, state } = makeContext();
