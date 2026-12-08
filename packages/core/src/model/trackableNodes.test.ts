@@ -14,13 +14,14 @@ import { describe, expect, it } from "vitest";
 import { ServerEditor } from "../ServerEditor";
 import { StarterKit } from "../extensions/StarterKit";
 import { Table } from "../extensions/built-in/Table";
+import { Field } from "../extensions/built-in/Field";
 
 const EXEMPT = new Set(["doc", "text"]);
 
 describe("schema tracking coverage", () => {
   it("declares dataTracked on every node a change can land on", () => {
     const editor = new ServerEditor({
-      extensions: [StarterKit, Table],
+      extensions: [StarterKit, Table, Field],
       content: { type: "doc", content: [{ type: "paragraph" }] },
     });
 
