@@ -1,5 +1,117 @@
 # @scrivr/core
 
+## 1.0.27
+
+### Patch Changes
+
+- 74015db: Blocks in a table cell are spaced as Word spaces them. A heading in a cell keeps its space above it, not below; the first block in a cell keeps its space before and the last its space after; and between two blocks the larger of their spaces is kept, where both used to be added. Rows whose blocks keep space above them, such as headings, code and rules, can be a little shorter than before. Nested tables are spaced the same way.
+- f3d4186: Dependency updates, including the ones that fix known security advisories. `@scrivr/docx` moves to `fast-xml-parser` 5 and `@scrivr/html` to `happy-dom` 21. `@scrivr/core` no longer depends on `@floating-ui/dom`, which it did not use.
+
+  Importing a Word file keeps text that looks like a number as it was written: `007` came in as `7` and `1.50` as `1.5`. Numeric character references such as `&#8217;` are read as the character they stand for, and an error for a file that cannot be read no longer quotes the file's text. A file with elements after the end of its root element is refused instead of losing them. Exporting leaves out characters that XML does not allow, which made the file unreadable.
+
+  `@scrivr/core` pins two ProseMirror packages whose newest releases change behavior. With `prosemirror-history` 1.5.2, redoing an alignment or heading moved the selection to the next paragraph. With `prosemirror-markdown` 1.14, bold text that also has a color, font, link or underline and ends in a space was written as literal asterisks. A new install of an earlier Scrivr release could already pick these up. Import ProseMirror from `@scrivr/core/pm`: a second copy of `prosemirror-history` in your app does not see the editor's history.
+
+  Markdown export writes the space at the end of struck text outside the `~~`, so it is read back as struck text.
+
+- ddbd203: A block is no longer sent to the next page, leaving most of a page empty, because an image briefly reached it while the page was being laid out. It happened below a table that an image reaching back moved down and then left.
+- 18478ed: A table row, or another block that cannot split, that is taller than a page starts a page of its own, as Word starts it, instead of being drawn over the rest of the page it was met on. It still does not split, so what does not fit on its page is not shown. What follows such a block, or a line taller than a page, starts the next page: no blank pages are left after it.
+- cbadac7: An image after two page breaks in a row, or after a page break on a page holding only another image, is placed on its paragraph's page. It was placed one page early, over whatever is there.
+- 424e813: A layout that reuses the last one's unchanged tail now equals a fresh one:
+
+  - A deleted block no longer stays on the page. It did in a document with a table, or when one layout covered the deletion and an edit before it; deleted page breaks, section breaks that stop moving the flow, moved blocks, split lists and restyled wrappers had the same cause.
+  - Text below an edit keeps its document positions. After a letter and then Enter it mapped one position off, and the end of a Shift+Enter line fell one further behind with every letter typed above it, so a click there could land in another paragraph.
+  - Without pages, typing near the top no longer shrinks the document's height to just below the edit.
+  - A float's new margin re-wraps the text beside it.
+  - A paragraph split across pages has the right `sourceNodePos` on both parts.
+
+- dea14d6: A paragraph that wrapped an image and is then carried to another page by an image above it is laid out again for the page it lands on. It keeps its first-line indent, fills that page before it goes on to the next, wraps any image there, and the paragraph after it follows after one gap instead of up to several lines lower.
+- 867d7e2: Headings take their level as an argument: `editor.commands.setHeading({ level: 2 })`. The new `toggleHeading({ level })` sets the selected blocks to that heading, or turns them back into paragraphs when every one already is a heading of that level. Both return `false` for a level the editor was not configured with, when no level is passed, or when nothing would change. Changing a block between paragraph and heading, or a heading's level, now keeps its alignment, indent and id, through the commands and the `Mod-Alt-0…6` shortcuts alike. With Select All, the empty paragraph a document ends in is not turned into a heading, so pressing a heading button repeatedly no longer adds an empty heading each time. `HeadingLevel` is exported from `@scrivr/core` for a host that holds a level in a variable.
+
+  **Breaking:** `setHeading1()` … `setHeading6()` are removed. Replace each with `setHeading({ level: N })`.
+
+  - TypeScript reports every old call. In plain JavaScript, `editor.commands.setHeading1` is now undefined, and `runCommand("setHeading1")` or a saved spec naming it returns `false`.
+  - The toolbar and slash-menu heading entries now run `setHeading` with `args: [{ level }]`. A host that told them apart by `command` should use the slash entry's `id` (`heading.1` …) or the toolbar item's `args`.
+
+  `useSlashMenu` picks its glyphs by entry `id`, so H1, H2 and H3 keep their own. A host's own entry gets a glyph only under one of the built-in ids, even when it runs a built-in command.
+
+- cbadac7: A long paged document with images is laid out the same while it streams in as when it is laid out whole. Text and tables beside an image wrap it and move clear of it wherever the streaming cutoff falls, and an image that reaches back over text laid out earlier re-wraps that text; before, text could be drawn under an image until something else laid the document out again. An image whose own wrap pushes its paragraph onto the next page is placed from the top of that page, as Word places it, rather than at the height it had on the page before. The page the first 100 blocks end on is repainted when the rest of it arrives. Documents where images reach back over one another or carry a table to another page, and documents without pages, can still differ.
+- 54b21ca: The empty line added after a document's last heading, list, table or other block is taken away again after Select All, and after an undo or redo that brought it back. A caret placed in it, or text typed in it, still keeps it, and so does making it part of something else, such as a list. After an undo or redo, an empty last line someone made themselves is no longer taken away. The added line is removed only in response to an edit, never as a side effect of an undo or redo; removing it there could make a later undo throw "Position out of range". Adding or removing it no longer drops bold or other marks waiting for the next typing. With collaborative editing, or without `UniqueId`, a line an undo brings back is kept.
+- 3e2de7c: DOCX import reads Word's complex fields, the runs from a `w:fldChar` `begin` to its `end` with the instruction in `w:instrText`, as one field, the same as a `w:fldSimple`. A footer's `Page {PAGE} of {NUMPAGES}` now imports as live page numbers instead of the numbers Word last showed, frozen on every page.
+
+  A field nothing builds shows the result Word last showed (a cross-reference's "4.2.1", a table of contents' entries), in that result's own formatting, as Word shows it until the field is updated, and the report lists it as changed: `"REF" field kept as its last result`. Before, a complex field's result came through as plain text with no report entry, and a simple field's was dropped. A HYPERLINK field's result is linked to the target it names, as a `w:hyperlink` is. A field nested in another's instruction gives that instruction the text it shows. A field that runs on past its paragraph keeps its text and is reported. Anything in a field's instruction that is not its instruction, which Word does not show either, is reported dropped.
+
+  What changes for documents already in use:
+
+  - An unknown field no longer fails an import under `unsupported: "throw"`: a field with a result keeps it, and one with nothing to show is reported dropped. The `unsupported-docx-field` diagnostic is gone.
+  - A simple field's inner runs, its last result, are kept where nothing builds the field; they used to be dropped.
+
+  New public API: `DocxFieldInline.result`; `fieldArguments(instr)` and `fieldKeyword(instr)`, which read a field instruction as Word does, for field handlers; and a `target` attr on the import model's `hyperlink` mark, for a link that names its URL itself.
+
+- 23519e8: Lists are numbered as Word numbers them. An ordered list can carry its own numbering (each level's format, text such as `%1.%2.%3`, start, restart and indent) and the sequence it counts in, so lists anywhere in a document count together, as Word's do. DOCX import reads Word's numbering whole, lists in table cells and content controls included, and export writes it back, one numbering definition per sequence. Word's hidden counter paragraphs count and take no space. Editing keeps lists that count apart from merging, and `restartNumbering`, `continueNumbering` and `setListNumbering` are Word's Restart at 1, Continue numbering and a sequence's look. `resolveListNumbering(doc)` gives every item's marker as Word draws it; canvas, PDF, DOCX, markdown, semantic text and copied HTML all read it.
+
+  What changes for documents already in use:
+
+  - A level a numbering does not define now draws no number, as in Word; it used to draw the built-in look.
+  - An empty paragraph whose mark is hidden takes no space in any list, its bullet or number hidden with it, and is left out of markdown and hidden in copied HTML. Pasted HTML marks a paragraph hidden only when it is empty.
+  - Each ordered list that counts on its own is written to Word with its own numbering definition, so a list that resumes after another no longer counts on from it.
+  - A copied `<ol>` starts at the number its first copied item is drawn with, and each copied item at its list's own level carries the number it is drawn with. A copied item keeps its Tab indent when pasted back into Scrivr.
+  - Backspace or Delete beside a hidden counter joins the text past it, never into or out of a table cell, and the counter keeps counting. Where Backspace cannot join a line that leads its item, because nothing visible comes before it or the join would cross a cell or land where the line cannot go, the item comes out of its list, as Word takes its number away. Delete never takes an item out of its list.
+
+  New in the public surface: `resolveListNumbering`, `ListNumbering`, `ListLevelNumbering`, `ResolvedListItem`, `NumberFormat`, `isNumberFormat`, `CopiedRange`, `DocumentMarkdownSerializer` and `markdownDocumentOf`. Types that change: `WrapperLayout.enter` takes the node's position as a third argument and a wrapper may declare `fromDocument`; `BlockLayoutOptions.unit` is a `UnitItem`, now exported, which also carries its `documentScope`; `DocxNumberingLevel.format` is any Word `w:numFmt`, not only the four built-in formats. `DocxParagraphAttrs` gains `hiddenMark`, a list `DocxBlock` gains `numbering`, `sequence`, `numberingLevel` and `restartAt`, and `DocxContext.numbering.getOrCreate` takes a `sequence` and `restartAt`. `getMarkdownSerializer()` returns a `DocumentMarkdownSerializer`, which tells markdown rules the document they write from, and a `CopyHtmlTransform` is told the copied document, ranges and span.
+
+- 0f6de16: Paragraph indents are lengths, as Word sets them, and lay out as Word lays them out. Paragraphs and headings carry `indentLeft` and `indentRight` in px, and a negative `textIndent` hangs the first line; any of them may take the text into the margin, as in Word. A list item's `ownIndent` (`{ left?, hanging? }`) replaces its level's indent, each length on its own, as a direct indent on a numbered paragraph does in Word; a negative `hanging` sets the number in past the text. `textblockIndent(node)` and `itemIndent(item)` read them.
+
+  Lists place their numbers and bullets as Word does, measured against Word:
+
+  - A number that reaches its text sends the text on to the next default tab stop, counted from the content edge. The document's default tab stop is the `defaultTabStop` doc attr (Word's half inch when unset), read with `defaultTabStop(doc)`.
+  - A numbered paragraph's own first-line indent moves its number, as in Word.
+  - A bullet list carries its Word numbering, so each level sits where Word puts it. A level the numbering leaves undefined draws no bullet, as Word draws no number.
+
+  DOCX import resolves each paragraph's indent the way Word does: document defaults, then the style chain, then the numbering level, then the paragraph's own `w:ind`, each length on its own. It also reads `w:defaultTabStop`, and a bullet level's indent, glyph and glyph font. Export writes all of it back. Copy and paste and `importHtml` keep indents exactly, no longer rounded to 24px steps.
+
+  What changes for documents already in use:
+
+  - A saved document's step `indent` (0–8) still draws where it did: it is read as 24px a step. Increase Indent and Decrease Indent now set `indentLeft`, to the next or previous 24px step from any length, and clear the step.
+  - A number wider than its hang now sends its text to the next default tab stop, where it used to start the text where the number ended.
+  - A first-line indent on a list item's first paragraph now moves the number with the text, where it used to move only the text.
+  - DOCX export writes the indents it used to report as not written.
+  - Track changes names a left or right indent change, and reads a step indent as the length it draws at.
+  - Tab, Shift-Tab and Backspace that change a list item's level clear the item's own indent and its first paragraph's left and first-line indents, as Word's list level change does, so the item moves to its new level's place. Its right indent stays.
+  - Paste keeps a paragraph's left and right margins as its indent, from Scrivr, Word and Google Docs alike; only top and bottom margins are dropped.
+  - Every indent stays within Word's range, 22 inches either way, however it was set.
+
+  New public API:
+
+  - Readers: `textblockIndent`, `TextblockIndent`, `itemIndent`, `ItemIndent`, `defaultTabStop`, `WORD_DEFAULT_TAB_STOP`.
+  - Node attrs: `indentLeft` and `indentRight` on paragraph and heading; `listItem`'s `ownIndent`; `bulletList`'s `numbering`; the Document extension's `defaultTabStop` doc attr, read with `defaultTabStop(doc)`. The node attrs are declared in `NodeAttributes`, whose list entries now use the real node names (`bulletList`, `orderedList`, `listItem`) instead of `bullet_list` / `ordered_list`.
+  - DOCX: `DocxIndent` (also from `@scrivr/docx`, with `DocxListItem`), `DocxParagraphAttrs.indent`, `DocxListItem.ownIndent`, `DocxNumberingLevel.font`.
+  - Two new required members, for anyone who builds a DOCX context by hand: `DocxImportContext.settings` and `DocxContext.settings.setDefaultTabStop`.
+  - Agents read and set `indentLeft`, `indentRight` and a signed `textIndent`: the semantic view shows a saved step `indent` as the `indentLeft` it draws at, and `applyRichDiffAsSuggestion` / `pickAgentAttrs` no longer accept the step.
+
+- 43a9be2: Paragraphs and headings are spaced as Word spaces them, measured against Word for Mac (the probes are in `packages/docx/src/import/spacingProbes/`).
+
+  - **Line spacing:** `lineSpacing` is Word's model: `{ rule: "auto", value }` is a multiple of the font's single line, `{ rule: "exact" | "atLeast", value }` a length in px. A single line is the face's own ascent + descent + line gap from its `hhea` table, read as the face installs, so a registered font lines up with Word to the fraction of a pixel. A font Scrivr has no file for uses canvas ascent + descent.
+  - **Space before and after:** `spaceBefore` and `spaceAfter`, in px. The larger of after and before wins between two paragraphs. A paragraph with `contextualSpacing` drops its own space next to one of the same Word style (`paragraphStyle`). At a page top, a paragraph's own space before is kept at the start of the document and after a page break, kept in part after a section break, and dropped after an overflow.
+  - **DOCX:** import resolves `w:spacing` and `w:contextualSpacing` per attribute through the document defaults, a table's style, the paragraph's style and its own, with HTML autospacing (14pt, none at a table cell's top and bottom) and space set in lines (hundredths of 12pt). Export writes them back, with the paragraph's Word style as `w:pStyle`. A document's own default paragraph spacing is kept as `defaultParagraphSpacing` and written as `w:pPrDefault`.
+  - **HTML:** copy writes spacing as CSS plus `data-` attributes paste reads back exactly. Paste reads another page's `line-height` and vertical margins as CSS means them, and Word's HTML as Word means it. The paste cleaner no longer strips them.
+  - **Editing:** the `Spacing` extension adds `setLineSpacing`, `setParagraphSpacing`, `toggleSpaceBefore` and `toggleSpaceAfter` (Word's Add/Remove Space Before/After Paragraph), and line spacing presets 1.0 / 1.15 / 1.5 / 2.0 for the toolbar. Enter carries a paragraph's spacing, and clear formatting takes it back to the document's.
+
+  What changes for documents already in use:
+
+  - A paragraph with no `lineSpacing` keeps Scrivr's own line, so saved documents do not move. At a page top, a space that only a block style gives is still dropped.
+  - DOCX import keeps font sizes exactly as Word sets them (11pt is 14.67px). It used to round them to a whole pixel and report it.
+  - A blank paragraph is as tall as its paragraph mark's font: imported paragraphs and headings carry the mark's face in `fontFamily` and its size in a new `fontSize`. Export writes a block's own font onto its runs, where Word reads it, and onto its paragraph mark; "font not written" is no longer reported.
+  - Runs in a paragraph that names no style take the default paragraph style's formatting, as Word's do.
+  - PDF export no longer fails with "Font request changed during PDF layout" when every run names its own font and that font is still installing.
+
+  New public API:
+
+  - `paragraphSpacing`, `documentParagraphSpacing`, `readVerticalMetrics`, `verticalMetricsAt`, `docxSpacingAttrs`, `DOCX_DEFAULT_PARAGRAPH_STYLE` and `WORD_AUTOSPACING`; the types `ParagraphSpacing`, `LineSpacing`, `LineSpacingRule`, `DocumentParagraphSpacing` and `VerticalMetrics`.
+  - The `Spacing` extension, in `StarterKit` unless `spacing: false`, with the `spacing` commands.
+  - Paragraph and heading attrs `spaceBefore`, `spaceAfter`, `lineSpacing`, `contextualSpacing`, `paragraphStyle` and `fontSize`; the doc attr `defaultParagraphSpacing`.
+  - `FontMetrics.face`; an `install` option on `TextMeasurerOptions`; `lineSpacing` on `BlockStyle`.
+  - DOCX: `DocxSpacing` and the `spacing` and `mark` fields of `DocxParagraphAttrs`; `styleId` on the import model's table; `styles.paragraphDefaults` on the import context and `styles.setParagraphDefaults` on the export context.
+
 ## 1.0.26
 
 ### Patch Changes

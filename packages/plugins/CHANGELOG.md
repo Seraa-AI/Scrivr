@@ -1,5 +1,68 @@
 # @scrivr/plugins
 
+## 1.0.27
+
+### Patch Changes
+
+- 511a952: A suggested block's card, and `changePreviewText`, show only what accepting the block adds. Typing inside the block that is a change of its own, with its own card, used to read as part of the block's addition. The block's author's own typing still shows until someone else's work closes the block. Pass `changePreviewText` every pending change, as the panel and popover do: a formatted paste's later pieces are recognised through the act review groups, which needs them all.
+- f2b102b: A word typed one key at a time inside a suggested block is one change, as it is in any other paragraph. Each key used to be its own change, so rejecting the block listed every key as a separate dependent change, and the block's own author got the same split. Keys already recorded one by one are not merged after the fact.
+- 55b74a9: In Suggesting mode, a word typed quickly undoes in one step, as it does with Suggesting off and in Word and Google Docs. It used to undo one letter at a time, including inside a paragraph another author proposed. Keys typed further apart than the editor's group delay (500 ms by default) still undo one at a time.
+- 3e2de7c: DOCX import reads Word's complex fields, the runs from a `w:fldChar` `begin` to its `end` with the instruction in `w:instrText`, as one field, the same as a `w:fldSimple`. A footer's `Page {PAGE} of {NUMPAGES}` now imports as live page numbers instead of the numbers Word last showed, frozen on every page.
+
+  A field nothing builds shows the result Word last showed (a cross-reference's "4.2.1", a table of contents' entries), in that result's own formatting, as Word shows it until the field is updated, and the report lists it as changed: `"REF" field kept as its last result`. Before, a complex field's result came through as plain text with no report entry, and a simple field's was dropped. A HYPERLINK field's result is linked to the target it names, as a `w:hyperlink` is. A field nested in another's instruction gives that instruction the text it shows. A field that runs on past its paragraph keeps its text and is reported. Anything in a field's instruction that is not its instruction, which Word does not show either, is reported dropped.
+
+  What changes for documents already in use:
+
+  - An unknown field no longer fails an import under `unsupported: "throw"`: a field with a result keeps it, and one with nothing to show is reported dropped. The `unsupported-docx-field` diagnostic is gone.
+  - A simple field's inner runs, its last result, are kept where nothing builds the field; they used to be dropped.
+
+  New public API: `DocxFieldInline.result`; `fieldArguments(instr)` and `fieldKeyword(instr)`, which read a field instruction as Word does, for field handlers; and a `target` attr on the import model's `hyperlink` mark, for a link that names its URL itself.
+
+- 0f6de16: Paragraph indents are lengths, as Word sets them, and lay out as Word lays them out. Paragraphs and headings carry `indentLeft` and `indentRight` in px, and a negative `textIndent` hangs the first line; any of them may take the text into the margin, as in Word. A list item's `ownIndent` (`{ left?, hanging? }`) replaces its level's indent, each length on its own, as a direct indent on a numbered paragraph does in Word; a negative `hanging` sets the number in past the text. `textblockIndent(node)` and `itemIndent(item)` read them.
+
+  Lists place their numbers and bullets as Word does, measured against Word:
+
+  - A number that reaches its text sends the text on to the next default tab stop, counted from the content edge. The document's default tab stop is the `defaultTabStop` doc attr (Word's half inch when unset), read with `defaultTabStop(doc)`.
+  - A numbered paragraph's own first-line indent moves its number, as in Word.
+  - A bullet list carries its Word numbering, so each level sits where Word puts it. A level the numbering leaves undefined draws no bullet, as Word draws no number.
+
+  DOCX import resolves each paragraph's indent the way Word does: document defaults, then the style chain, then the numbering level, then the paragraph's own `w:ind`, each length on its own. It also reads `w:defaultTabStop`, and a bullet level's indent, glyph and glyph font. Export writes all of it back. Copy and paste and `importHtml` keep indents exactly, no longer rounded to 24px steps.
+
+  What changes for documents already in use:
+
+  - A saved document's step `indent` (0–8) still draws where it did: it is read as 24px a step. Increase Indent and Decrease Indent now set `indentLeft`, to the next or previous 24px step from any length, and clear the step.
+  - A number wider than its hang now sends its text to the next default tab stop, where it used to start the text where the number ended.
+  - A first-line indent on a list item's first paragraph now moves the number with the text, where it used to move only the text.
+  - DOCX export writes the indents it used to report as not written.
+  - Track changes names a left or right indent change, and reads a step indent as the length it draws at.
+  - Tab, Shift-Tab and Backspace that change a list item's level clear the item's own indent and its first paragraph's left and first-line indents, as Word's list level change does, so the item moves to its new level's place. Its right indent stays.
+  - Paste keeps a paragraph's left and right margins as its indent, from Scrivr, Word and Google Docs alike; only top and bottom margins are dropped.
+  - Every indent stays within Word's range, 22 inches either way, however it was set.
+
+  New public API:
+
+  - Readers: `textblockIndent`, `TextblockIndent`, `itemIndent`, `ItemIndent`, `defaultTabStop`, `WORD_DEFAULT_TAB_STOP`.
+  - Node attrs: `indentLeft` and `indentRight` on paragraph and heading; `listItem`'s `ownIndent`; `bulletList`'s `numbering`; the Document extension's `defaultTabStop` doc attr, read with `defaultTabStop(doc)`. The node attrs are declared in `NodeAttributes`, whose list entries now use the real node names (`bulletList`, `orderedList`, `listItem`) instead of `bullet_list` / `ordered_list`.
+  - DOCX: `DocxIndent` (also from `@scrivr/docx`, with `DocxListItem`), `DocxParagraphAttrs.indent`, `DocxListItem.ownIndent`, `DocxNumberingLevel.font`.
+  - Two new required members, for anyone who builds a DOCX context by hand: `DocxImportContext.settings` and `DocxContext.settings.setDefaultTabStop`.
+  - Agents read and set `indentLeft`, `indentRight` and a signed `textIndent`: the semantic view shows a saved step `indent` as the `indentLeft` it draws at, and `applyRichDiffAsSuggestion` / `pickAgentAttrs` no longer accept the step.
+
+- Updated dependencies [74015db]
+- Updated dependencies [f3d4186]
+- Updated dependencies [ddbd203]
+- Updated dependencies [18478ed]
+- Updated dependencies [cbadac7]
+- Updated dependencies [424e813]
+- Updated dependencies [dea14d6]
+- Updated dependencies [867d7e2]
+- Updated dependencies [cbadac7]
+- Updated dependencies [54b21ca]
+- Updated dependencies [3e2de7c]
+- Updated dependencies [23519e8]
+- Updated dependencies [0f6de16]
+- Updated dependencies [43a9be2]
+  - @scrivr/core@1.0.27
+
 ## 1.0.26
 
 ### Patch Changes
