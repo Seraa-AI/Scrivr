@@ -15,7 +15,7 @@ const editorFor = (canAcceptReject = true) =>
 const pluginState = (editor: ServerEditor) => trackChangesPluginKey.getState(editor.getState())!;
 
 describe("the engine's verdicts", () => {
-  it("can't be forged by a host writing the review message", () => {
+  it("can't be forged by a host writing the review meta", () => {
     const editor = editorFor();
     const before = pluginState(editor).lastReview;
 
@@ -24,7 +24,7 @@ describe("the engine's verdicts", () => {
     expect(pluginState(editor).lastReview).toBe(before);
   });
 
-  it("can't be forged by a host writing the tracking message", () => {
+  it("can't be forged by a host writing the tracking meta", () => {
     const editor = editorFor();
     const before = pluginState(editor).lastTracking;
 

@@ -69,7 +69,7 @@ should get the same behaviour by going through the same path.
 | Block attrs and type | rich, a hand-built `set_node_attributes` record | Same: `tr.setNodeMarkup` → `trackSetNodeMarkupStep` |
 | A `"\n"` in the proposal | written as a space (plain, AI, `insertAsSuggestion`) | A break where the block allows one (`spansToFragment`) |
 | Pieces of one insertion (marked runs, a break) | one act through a shared `creationId` (`suggestedContent.ts:23-27`) | **One record each** (`trackReplaceStep.ts:101`); Decision 7 |
-| Another author's struck text inside the range | struck again by the lane (`splitRangeForNewMark.ts:66-72`) | Left alone: struck text gets no second record (`deleteOrStrikeText.ts`, then `deleteTextIfInserted.ts:33`) |
+| Another author's struck text inside the range | struck again by the lane (`splitRangeForNewMark.ts:66-72`) | Left alone: struck text gets no second record (`deleteOrStrikeText.ts:33`) |
 | A block attr change over another author's pending one | a second record, the lane's | Folded into the pending one, which keeps its author (`processReplaceStep.ts:147-167`) |
 | Text deleted in one place and inserted elsewhere | a deletion and an insertion | **A move** (`groupMoveSteps`), as for a person, unless the deletion only takes back the author's own pending inline insertion: nothing was there before to move from |
 

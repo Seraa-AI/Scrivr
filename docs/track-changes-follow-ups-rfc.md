@@ -1,6 +1,6 @@
 # Track Changes Follow-ups RFC — closing what #228's review left open
 
-Status: proposed (2026-11-24); phases 2 to 5 are done, as *What shipped*
+Status: shipped. Proposed 2026-11-24; every phase is done, as *What shipped*
 records. Answers parts 1, 3, 4 and 5 of #232. Part 2 was answered by the
 [overlapping steps RFC](./overlapping-steps-rfc.md) (#257).
 

@@ -42,7 +42,7 @@ the playground's "A change something depends on" section.
   undo, which it did when the step's content was the same size. That isn't
   always a mirror: `diffChangeSteps` can trim or open the write-back
   afterwards, and *What shipped* records what that cost. Only
-  `fixAndSetSelectionAfterTracking` used them, by building a second `Mapping`
+  `carrySelectionThroughReplay` used them, by building a second `Mapping`
   with mirrors for the selection. The transaction's own mapping, which history
   reads, had none.
 
