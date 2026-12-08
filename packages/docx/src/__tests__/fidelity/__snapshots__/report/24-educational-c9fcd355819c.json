@@ -109,24 +109,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 7
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:proofErr",
         "outcome": "ignored",
         "count": 2
@@ -151,12 +133,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 26
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tblPr/w:tblpPr",
         "outcome": "unread",
         "count": 6
@@ -178,12 +154,6 @@
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:tcPr/w:vAlign",
         "outcome": "unread",
         "count": 30
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 16
       },
       {
         "part": "word/document.xml",

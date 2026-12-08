@@ -52,9 +52,9 @@
         "changed": 0
       },
       "rFonts": {
-        "kept": 84,
-        "dropped": 83,
-        "changed": 72
+        "kept": 155,
+        "dropped": 12,
+        "changed": 143
       },
       "rStyle": {
         "kept": 0,
@@ -103,7 +103,7 @@
         "kind": "rFonts",
         "reason": "one font kept of several named",
         "owner": "fontFamily",
-        "count": 72
+        "count": 143
       },
       {
         "outcome": "dropped",
@@ -131,7 +131,7 @@
         "kind": "rFonts",
         "reason": "theme font not resolved",
         "owner": "fontFamily",
-        "count": 83
+        "count": 12
       },
       {
         "outcome": "dropped",
@@ -172,12 +172,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 20
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:lang",
         "outcome": "ignored",
         "count": 20
@@ -208,18 +202,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 19
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 16
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 16
@@ -229,12 +211,6 @@
         "path": "w:document/w:body/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 6
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -388,18 +364,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 17
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 10
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:noProof",
         "outcome": "ignored",
         "count": 17
@@ -469,12 +433,6 @@
         "path": "w:document/w:body/w:p/w:r/w:lastRenderedPageBreak",
         "outcome": "ignored",
         "count": 3
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:bCs",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/document.xml",
@@ -904,7 +862,7 @@
         "changed": 0
       },
       "fontFamily": {
-        "kept": 28,
+        "kept": 81,
         "dropped": 0,
         "changed": 0
       },

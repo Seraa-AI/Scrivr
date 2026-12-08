@@ -13,6 +13,7 @@ export function blockStyleAttrs(el: HTMLElement) {
     indentRight: cssLengthToPx(el.style.marginRight, DEFAULT_FONT_PX) ?? 0,
     textIndent: cssLengthToPx(el.style.textIndent, DEFAULT_FONT_PX) ?? 0,
     fontFamily: cssPrimaryFamily(el.style.fontFamily),
+    fontSize: cssLengthToPx(el.style.fontSize, DEFAULT_FONT_PX),
     nodeId: el.getAttribute("data-node-id") ?? null,
     spaceBefore: cssLengthToPx(el.style.marginTop, DEFAULT_FONT_PX),
     spaceAfter: cssLengthToPx(el.style.marginBottom, DEFAULT_FONT_PX),

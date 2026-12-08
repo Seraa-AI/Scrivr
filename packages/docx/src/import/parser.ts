@@ -392,6 +392,7 @@ function parseParagraphProperties(el: OoxmlElement): DocxParagraphAttrs {
   }
 
   const markProperties = findChild(pPr, "w:rPr");
+  if (markProperties) attrs.mark = parseRunProperties(markProperties);
   const vanish = markProperties && findChild(markProperties, "w:vanish");
   if (vanish && isOoxmlOn(attr(vanish, "w:val"))) attrs.hiddenMark = true;
 

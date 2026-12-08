@@ -47,7 +47,7 @@
         "changed": 1
       },
       "sz": {
-        "kept": 22,
+        "kept": 40,
         "dropped": 0,
         "changed": 0
       },
@@ -107,24 +107,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 18
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 3
@@ -161,12 +143,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 8
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
         "outcome": "unread",
         "count": 1
@@ -194,18 +170,6 @@
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:tcPr/w:tcW",
         "outcome": "unread",
         "count": 10
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 9
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 11
       },
       {
         "part": "word/document.xml",
@@ -242,12 +206,6 @@
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 8
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/document.xml",
@@ -568,7 +526,7 @@
         "changed": 0
       },
       "fontSize": {
-        "kept": 14,
+        "kept": 20,
         "dropped": 0,
         "changed": 0
       },

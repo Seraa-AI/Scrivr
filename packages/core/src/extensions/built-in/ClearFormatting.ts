@@ -66,6 +66,7 @@ function clearFormatting(): Command {
             ...node.attrs,
             align: undefined,
             fontFamily: null,
+            fontSize: null,
             ...SPACING_CLEARED,
           });
         }
@@ -91,7 +92,7 @@ function clearFormatting(): Command {
           item.forEach((block) => {
             // Ensure the block is a plain paragraph (strip any residual attrs).
             const para = block.type === paragraph
-              ? paragraph.create({ ...block.attrs, align: undefined, fontFamily: null, ...SPACING_CLEARED }, block.content, block.marks)
+              ? paragraph.create({ ...block.attrs, align: undefined, fontFamily: null, fontSize: null, ...SPACING_CLEARED }, block.content, block.marks)
               : paragraph.create({}, block.content, block.marks);
             content.push(para);
           });

@@ -204,21 +204,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 77
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:spacing",
         "outcome": "ignored",
         "count": 74
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 77
       },
       {
         "part": "word/document.xml",
@@ -237,18 +225,6 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:spacing",
         "outcome": "ignored",
         "count": 92
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/document.xml",

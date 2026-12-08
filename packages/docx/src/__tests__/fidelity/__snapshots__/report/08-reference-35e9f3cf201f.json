@@ -131,18 +131,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 20
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 7
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 3
@@ -167,12 +155,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 45
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:r/w:pict",
         "outcome": "examined",
         "count": 6
@@ -188,24 +170,6 @@
         "path": "w:document/w:body/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 5
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rStyle",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:i",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:iCs",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/document.xml",

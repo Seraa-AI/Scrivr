@@ -1,7 +1,7 @@
 import { Extension } from "../Extension";
 import type { FontModifier, ToolbarItemSpec } from "../types";
 import type { ParsedFont } from "../../layout/StyleResolver";
-import type { DocxMarkHandler, DocxMarkTransform } from "../../exports/docx";
+import type { DocxMark, DocxMarkHandler, DocxMarkTransform } from "../../exports/docx";
 import { DEFAULT_FONT_PX, cssLengthToPx, htmlFontSizeToPx, isCssReset, parseCssLength } from "../../model/cssValues";
 
 interface FontSizeOptions {
@@ -120,16 +120,14 @@ export const FontSize = Extension.create<FontSizeOptions>({
     // OOXML `<w:sz w:val="HALFPOINTS"/>`. Inverse of the exporter:
     // half-points ÷ 1.5 = px (exporter does px × 1.5).
     const handler: DocxMarkTransform = (mark, ctx) => {
-      const raw = mark.attrs?.["val"];
-      const halfPoints = typeof raw === "string" && raw.length > 0 ? Number(raw) : NaN;
-      if (!Number.isFinite(halfPoints) || halfPoints <= 0) {
+      const size = docxSizePx(mark);
+      if (size === null) {
         ctx.report.dropped(mark.kind, "not a valid size");
         return null;
       }
       const t = ctx.schema.marks["fontSize"];
       if (!t) return null;
-      // Exactly as Word sets it: 11pt is 14.67px, and rounding it moves every line.
-      return t.create({ size: halfPoints / 1.5 });
+      return t.create({ size });
     };
     return { docx: { marks: { sz: handler } } };
   },
@@ -164,6 +162,19 @@ declare module "@scrivr/core" {
     };
   }
 }
+
+/**
+ * A `<w:sz>`'s size in px, exactly as Word sets it in half points — 11pt is
+ * 14.67px, and rounding it moves every line — or null for no valid size.
+ */
+export function docxSizePx(mark: DocxMark): number | null {
+  const raw = mark.attrs?.["val"];
+  const halfPoints = typeof raw === "string" && raw.length > 0 ? Number(raw) : NaN;
+  return Number.isFinite(halfPoints) && halfPoints > 0 ? halfPoints / 1.5 : null;
+}
+
+/** A size in px as `<w:sz>`'s half points. */
+export const docxHalfPoints = (px: number): string => String(Math.round(px * 1.5));
 
 function sizeAttrs(px: number | null) {
   return px === null || px <= 0 ? false : { size: px };

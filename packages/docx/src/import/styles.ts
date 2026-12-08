@@ -92,7 +92,16 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
     return chain;
   };
 
-  const runMarks = (styleId: string | undefined): readonly DocxMark[] => {
+  // A paragraph naming no style, or one the document lacks, is in the default
+  // paragraph style, and its runs take that style's properties as Word's do.
+  const defaultStyleOf = (type: string) => {
+    const style = findChildren(root, "w:style").find((s) => attr(s, "w:type") === type && attr(s, "w:default") === "1");
+    return style && attr(style, "w:styleId");
+  };
+  const defaultParagraphStyle = defaultStyleOf("paragraph");
+  const defaultTableStyle = defaultStyleOf("table");
+  const runMarks = (named: string | undefined): readonly DocxMark[] => {
+    const styleId = named !== undefined && byId.has(named) ? named : defaultParagraphStyle;
     if (styleId === undefined) return defaults;
     const cached = resolved.get(styleId);
     if (cached) return cached;
@@ -134,10 +143,6 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
   const paragraphSpacing = (styleId: string | undefined, tableStyleId?: string): DocxSpacing =>
     layerSpacing(defaultSpacing, ...spacingOf(tableStyleId), ...spacingOf(styleId));
 
-  const defaultStyleOf = (type: string) =>
-    findChildren(root, "w:style").find((style) => attr(style, "w:type") === type && attr(style, "w:default") === "1");
-  const defaultParagraphStyle = defaultStyleOf("paragraph");
-  const defaultTableStyle = defaultStyleOf("table");
 
   return {
     runMarks,
@@ -145,8 +150,8 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
     numbering,
     paragraphIndent,
     paragraphSpacing,
-    defaultParagraphStyle: defaultParagraphStyle && attr(defaultParagraphStyle, "w:styleId"),
-    defaultTableStyle: defaultTableStyle && attr(defaultTableStyle, "w:styleId"),
+    defaultParagraphStyle,
+    defaultTableStyle,
   };
 }
 

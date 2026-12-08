@@ -37,8 +37,8 @@
         "changed": 0
       },
       "rFonts": {
-        "kept": 43,
-        "dropped": 1,
+        "kept": 44,
+        "dropped": 0,
         "changed": 0
       },
       "sz": {
@@ -95,28 +95,9 @@
         "reason": "no handler",
         "owner": null,
         "count": 2
-      },
-      {
-        "outcome": "dropped",
-        "kind": "rFonts",
-        "reason": "theme font not resolved",
-        "owner": "fontFamily",
-        "count": 1
       }
     ],
     "unread": [
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 40
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 33
-      },
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
@@ -209,12 +190,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 7
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:r/w:drawing/wp:anchor/wp:simplePos",
         "outcome": "unread",
         "count": 2
@@ -296,18 +271,6 @@
         "path": "w:document/w:body/w:p/w:pPr/w:rPr",
         "outcome": "unread",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 6
       },
       {
         "part": "word/document.xml",

@@ -85,12 +85,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:bookmarkStart",
         "outcome": "ignored",
         "count": 1
@@ -118,18 +112,6 @@
         "path": "w:document/w:body/w:p/w:proofErr",
         "outcome": "ignored",
         "count": 4
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 4
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/document.xml",
@@ -163,24 +145,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 128
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 13
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:highlight",
-        "outcome": "unread",
-        "count": 11
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:tcPr/w:tcBorders",
         "outcome": "unread",
         "count": 13
@@ -194,12 +158,6 @@
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:tbl/w:tr/w:trPr/w:trHeight",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:i",
         "outcome": "unread",
         "count": 1
       },

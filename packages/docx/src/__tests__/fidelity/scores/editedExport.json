@@ -57,7 +57,7 @@
   },
   "05-forms-b63ecf363ed1": {
     "untouched": [
-      62,
+      63,
       66
     ],
     "blank": [
@@ -71,7 +71,7 @@
   },
   "06-legal-6e1e31883ae7": {
     "untouched": [
-      0,
+      8,
       18
     ],
     "blank": [
@@ -79,13 +79,13 @@
       30
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
   "07-policies-31d60c2ad3a6": {
     "untouched": [
-      13,
+      31,
       103
     ],
     "blank": [
@@ -99,7 +99,7 @@
   },
   "08-reference-35e9f3cf201f": {
     "untouched": [
-      0,
+      48,
       55
     ],
     "blank": [
@@ -121,13 +121,13 @@
       20
     ],
     "edits": [
-      3,
+      2,
       3
     ]
   },
   "10-technical-0cd38f008009": {
     "untouched": [
-      106,
+      123,
       159
     ],
     "blank": [
@@ -145,17 +145,17 @@
       46
     ],
     "blank": [
-      50,
+      51,
       61
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
   "12-correspondence-4b5e3f82537d": {
     "untouched": [
-      0,
+      27,
       42
     ],
     "blank": [
@@ -169,7 +169,7 @@
   },
   "13-creative-e32ddad8ec22": {
     "untouched": [
-      2,
+      19,
       19
     ],
     "blank": [
@@ -177,13 +177,13 @@
       12
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
   "14-educational-3f8be22a9ba5": {
     "untouched": [
-      10,
+      49,
       49
     ],
     "blank": [
@@ -191,7 +191,7 @@
       13
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
@@ -211,7 +211,7 @@
   },
   "16-legal-319db254cfb3": {
     "untouched": [
-      0,
+      1,
       38
     ],
     "blank": [
@@ -225,7 +225,7 @@
   },
   "17-policies-099c9111d52e": {
     "untouched": [
-      2,
+      11,
       18
     ],
     "blank": [
@@ -233,7 +233,7 @@
       13
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
@@ -267,7 +267,7 @@
   },
   "20-technical-2f0f92beec3b": {
     "untouched": [
-      2,
+      75,
       81
     ],
     "blank": [
@@ -323,7 +323,7 @@
   },
   "24-educational-c9fcd355819c": {
     "untouched": [
-      2,
+      82,
       82
     ],
     "blank": [
@@ -331,13 +331,13 @@
       13
     ],
     "edits": [
-      2,
+      3,
       3
     ]
   },
   "25-forms-f1be83375e8e": {
     "untouched": [
-      8,
+      9,
       18
     ],
     "blank": [

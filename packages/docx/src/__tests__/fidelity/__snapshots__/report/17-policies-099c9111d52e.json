@@ -80,18 +80,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 15
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:suppressAutoHyphens",
         "outcome": "unread",
         "count": 8
@@ -107,12 +95,6 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 43
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 6
       },
       {
         "part": "word/document.xml",
@@ -143,18 +125,6 @@
         "path": "w:document/w:body/w:p/w:hyperlink/w:r/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 2
       },
       {
         "part": "word/document.xml",

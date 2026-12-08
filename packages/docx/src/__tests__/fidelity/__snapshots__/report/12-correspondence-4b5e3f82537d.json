@@ -8,11 +8,11 @@
       },
       "cntxtAlts": {
         "kept": 0,
-        "dropped": 1,
+        "dropped": 142,
         "changed": 0
       },
       "color": {
-        "kept": 47,
+        "kept": 142,
         "dropped": 0,
         "changed": 0
       },
@@ -26,6 +26,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "kern": {
+        "kept": 0,
+        "dropped": 142,
+        "changed": 0
+      },
       "lang": {
         "kept": 0,
         "dropped": 142,
@@ -33,7 +38,7 @@
       },
       "ligatures": {
         "kept": 0,
-        "dropped": 1,
+        "dropped": 142,
         "changed": 0
       },
       "noProof": {
@@ -47,9 +52,9 @@
         "changed": 0
       },
       "rFonts": {
-        "kept": 141,
-        "dropped": 1,
-        "changed": 0
+        "kept": 142,
+        "dropped": 0,
+        "changed": 1
       },
       "rStyle": {
         "kept": 0,
@@ -84,9 +89,9 @@
     },
     "entries": [
       {
-        "outcome": "dropped",
+        "outcome": "changed",
         "kind": "rFonts",
-        "reason": "theme font not resolved",
+        "reason": "one font kept of several named",
         "owner": "fontFamily",
         "count": 1
       },
@@ -106,21 +111,28 @@
       },
       {
         "outcome": "dropped",
-        "kind": "noProof",
+        "kind": "kern",
         "reason": "no handler",
         "owner": null,
-        "count": 1
+        "count": 142
       },
       {
         "outcome": "dropped",
         "kind": "ligatures",
         "reason": "no handler",
         "owner": null,
-        "count": 1
+        "count": 142
       },
       {
         "outcome": "dropped",
         "kind": "cntxtAlts",
+        "reason": "no handler",
+        "owner": null,
+        "count": 142
+      },
+      {
+        "outcome": "dropped",
+        "kind": "noProof",
         "reason": "no handler",
         "owner": null,
         "count": 1
@@ -221,20 +233,8 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 56
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:kern",
         "outcome": "ignored",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
         "count": 5
       },
       {
@@ -245,51 +245,15 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:bdr",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:lang",
         "outcome": "ignored",
         "count": 5
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w14:ligatures",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w14:cntxtAlts",
-        "outcome": "unread",
-        "count": 5
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 15
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:vertAlign",
         "outcome": "ignored",
         "count": 5
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 9
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 7
       },
       {
         "part": "word/document.xml",
@@ -401,9 +365,21 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:rPr",
-        "outcome": "unread",
-        "count": 6
+        "path": "w:styles/w:style/w:rPr/w:kern",
+        "outcome": "ignored",
+        "count": 1
+      },
+      {
+        "part": "word/styles.xml",
+        "path": "w:styles/w:style/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 1
+      },
+      {
+        "part": "word/styles.xml",
+        "path": "w:styles/w:style/w:rPr/w:lang",
+        "outcome": "ignored",
+        "count": 2
       },
       {
         "part": "word/styles.xml",
@@ -443,6 +419,12 @@
       },
       {
         "part": "word/styles.xml",
+        "path": "w:styles/w:style/w:rPr",
+        "outcome": "unread",
+        "count": 5
+      },
+      {
+        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:basedOn",
         "outcome": "unread",
         "count": 5
@@ -457,12 +439,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr/w:pBdr",
         "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:rPr/w:lang",
-        "outcome": "ignored",
         "count": 1
       },
       {
@@ -555,6 +531,11 @@
     "counts": {
       "bold": {
         "kept": 9,
+        "dropped": 0,
+        "changed": 0
+      },
+      "color": {
+        "kept": 37,
         "dropped": 0,
         "changed": 0
       },

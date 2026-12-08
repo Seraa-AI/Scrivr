@@ -67,8 +67,8 @@
         "changed": 0
       },
       "rFonts": {
-        "kept": 54,
-        "dropped": 338,
+        "kept": 55,
+        "dropped": 337,
         "changed": 47
       },
       "rStyle": {
@@ -115,13 +115,6 @@
     "entries": [
       {
         "outcome": "dropped",
-        "kind": "rFonts",
-        "reason": "theme font not resolved",
-        "owner": "fontFamily",
-        "count": 338
-      },
-      {
-        "outcome": "dropped",
         "kind": "szCs",
         "reason": "no handler",
         "owner": null,
@@ -140,6 +133,13 @@
         "reason": "no handler",
         "owner": null,
         "count": 1
+      },
+      {
+        "outcome": "dropped",
+        "kind": "rFonts",
+        "reason": "theme font not resolved",
+        "owner": "fontFamily",
+        "count": 337
       },
       {
         "outcome": "dropped",
@@ -206,36 +206,6 @@
       }
     ],
     "unread": [
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rFonts",
-        "outcome": "unread",
-        "count": 68
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 11
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:bCs",
-        "outcome": "unread",
-        "count": 12
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:color",
-        "outcome": "unread",
-        "count": 35
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 68
-      },
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
@@ -358,27 +328,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:i",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:tabs",
         "outcome": "unread",
         "count": 6
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:rStyle",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:u",
-        "outcome": "unread",
-        "count": 2
       },
       {
         "part": "word/document.xml",

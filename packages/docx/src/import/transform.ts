@@ -202,10 +202,12 @@ function transformParagraph(
     const content = transformInlines(block.content, ctx, handlers, recorder, styleMarks);
     settleUnlanded(recorder);
     if (!dispatch) return fallbackParagraph(block, content, ctx, recorder);
+    // The paragraph mark inherits its style's run properties as its runs do.
+    const marked = { ...block, attrs: { ...block.attrs, mark: layer(styleMarks, block.attrs.mark ?? []) } };
     const result = recorder.handle(
       dispatch.owner,
       "paragraph",
-      () => dispatch.handler(block, content, ctx),
+      () => dispatch.handler(marked, content, ctx),
       producedNodes,
     );
     chargeLeftOut(content, result, styleMarks, dispatch.owner, recorder);

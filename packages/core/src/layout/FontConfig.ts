@@ -95,12 +95,14 @@ export function withOwnSpacing(style: BlockStyle, node: Node): BlockStyle {
 
 /**
  * The font a block's unmarked text is drawn in: its style's, with the block's
- * own `fontFamily` attr in place of the style's family when it names one.
+ * own `fontFamily` and `fontSize` in place of the style's where it sets them.
  */
 export function blockFontOf(node: Node, config: FontConfig): string {
   const style = blockStyleOf(node, config);
   const family = node.attrs["fontFamily"];
-  return typeof family === "string" && family.length > 0 ? substituteFamily(style.font, family) : style.font;
+  const size = node.attrs["fontSize"];
+  const sized = typeof size === "number" && size > 0 ? style.font.replace(/\d*\.?\d+px/, `${size}px`) : style.font;
+  return typeof family === "string" && family.length > 0 ? substituteFamily(sized, family) : sized;
 }
 
 /**

@@ -24,9 +24,10 @@ import {
   alignToJc,
   contextualSpacingProperty,
   importedIndentAttrs,
+  importedMarkFontAttrs,
   importedSpacingAttrs,
+  paragraphMarkProperty,
   indentProperty,
-  reportUnwrittenTextblockAttrs,
   spacingProperty,
 } from "./Paragraph";
 
@@ -105,6 +106,8 @@ export const Heading = Extension.create<HeadingOptions>({
           // The Word paragraph style it came with, which contextualSpacing compares.
           paragraphStyle: { default: null },
           fontFamily: { default: null },
+          // The size its paragraph mark sets, in px. Null is the heading level's.
+          fontSize: { default: null },
           nodeId: { default: null },
           dataTracked: { default: [] },
         },
@@ -123,6 +126,8 @@ export const Heading = Extension.create<HeadingOptions>({
           styles.push(...spacing.styles);
           if (node.attrs.fontFamily)
             styles.push(`font-family:${node.attrs.fontFamily as string}`);
+          if (typeof node.attrs.fontSize === "number")
+            styles.push(`font-size:${node.attrs.fontSize}px`);
           const attrs: Record<string, string> = { ...spacing.attrs };
           if (styles.length) attrs["style"] = styles.join(";");
           if (node.attrs.nodeId)
@@ -194,7 +199,6 @@ export const Heading = Extension.create<HeadingOptions>({
       return levels[0] ?? 1;
     };
     const headingHandler: DocxNodeHandler = (node, children, ctx) => {
-      reportUnwrittenTextblockAttrs(node, ctx);
       const level = readLevel(node.attrs["level"]);
       const spec = HEADING_LEVEL_SPEC[level];
       const styleId = ctx.styles.paragraph.getOrCreate(`Heading ${level}`, {
@@ -211,6 +215,7 @@ export const Heading = Extension.create<HeadingOptions>({
         indentProperty(node),
         contextualSpacingProperty(node),
         jc ? xml("w:jc", { "w:val": jc }) : null,
+        paragraphMarkProperty(node),
       ].filter((property) => property !== null);
       return xml("w:p", undefined, [xml("w:pPr", undefined, pPr), ...children]);
     };
@@ -237,7 +242,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing) };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing), ...importedMarkFontAttrs(block.attrs.mark) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }
@@ -434,6 +439,8 @@ declare module "@scrivr/core" {
       align?: "left" | "center" | "right" | "justify";
       /** Font family override. */
       fontFamily?: string | null;
+      /** The size its paragraph mark sets, in px. */
+      fontSize?: number | null;
       /** Left indent in px; read with `textblockIndent`, which folds in a saved step `indent`. */
       indentLeft?: number;
       /** Right indent in px. */

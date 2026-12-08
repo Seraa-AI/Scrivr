@@ -52,13 +52,13 @@
         "changed": 0
       },
       "sz": {
-        "kept": 40,
+        "kept": 161,
         "dropped": 0,
         "changed": 0
       },
       "szCs": {
         "kept": 0,
-        "dropped": 40,
+        "dropped": 161,
         "changed": 0
       },
       "text": {
@@ -95,7 +95,7 @@
         "kind": "szCs",
         "reason": "no handler",
         "owner": null,
-        "count": 40
+        "count": 161
       },
       {
         "outcome": "dropped",
@@ -241,18 +241,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:b",
-        "outcome": "unread",
-        "count": 10
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:sz",
-        "outcome": "unread",
-        "count": 21
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 22
@@ -268,12 +256,6 @@
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:szCs",
         "outcome": "ignored",
         "count": 40
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:bCs",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -304,12 +286,6 @@
         "path": "w:document/w:body/w:p/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:iCs",
-        "outcome": "unread",
-        "count": 3
       },
       {
         "part": "word/document.xml",
@@ -674,7 +650,7 @@
         "changed": 0
       },
       "fontSize": {
-        "kept": 11,
+        "kept": 32,
         "dropped": 0,
         "changed": 0
       },

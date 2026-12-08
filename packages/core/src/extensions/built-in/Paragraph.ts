@@ -13,6 +13,7 @@ import {
   type DocxNodeHandler,
   type DocxBlockTransform,
   type DocxIndent,
+  type DocxMark,
   type DocxSpacing,
   type XmlNode,
 } from "../../exports/docx";
@@ -23,6 +24,8 @@ import type { Node as PmNode } from "prosemirror-model";
 import { floats } from "../../layout/AnchoredObjects";
 import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
+import { docxFontFamily } from "./FontFamily";
+import { docxHalfPoints, docxSizePx } from "./FontSize";
 import { isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
 import { documentParagraphSpacing, paragraphSpacing, type LineSpacing } from "../../model/paragraphSpacing";
@@ -55,13 +58,29 @@ export function alignToJc(align: unknown): string | null {
 }
 
 /**
- * The textblock attrs neither the Paragraph nor the Heading export writes yet,
- * reported so a file that loses them says so.
+ * A text block's paragraph mark as Word's `<w:rPr>`: its own font, which a
+ * blank line is as tall as, and Word's hidden mark. Null where it has neither.
  */
-export function reportUnwrittenTextblockAttrs(node: PmNode, ctx: DocxContext): void {
-  if (typeof node.attrs["fontFamily"] === "string" && node.attrs["fontFamily"].length > 0) {
-    ctx.report.changed(node.type.name, "font not written");
-  }
+export function paragraphMarkProperty(node: PmNode): XmlNode | null {
+  const family = node.attrs["fontFamily"];
+  const size = node.attrs["fontSize"];
+  // In the order CT_ParaRPr requires.
+  const children = [
+    typeof family === "string" && family.length > 0 ? xml("w:rFonts", { "w:ascii": family, "w:hAnsi": family }) : null,
+    isHiddenParagraph(node) ? xml("w:vanish") : null,
+    typeof size === "number" && size > 0 ? xml("w:sz", { "w:val": docxHalfPoints(size) }) : null,
+  ].filter((child) => child !== null);
+  return children.length > 0 ? xml("w:rPr", undefined, children) : null;
+}
+
+/** An imported paragraph mark's font, as a text block's own font attrs. */
+export function importedMarkFontAttrs(mark: readonly DocxMark[] | undefined): Record<string, unknown> {
+  // The last of a kind wins, as the importer layered them.
+  const rFonts = mark?.findLast((m) => m.kind === "rFonts" && !m.off);
+  const sz = mark?.findLast((m) => m.kind === "sz" && !m.off);
+  const family = rFonts && docxFontFamily(rFonts);
+  const size = sz && docxSizePx(sz);
+  return { ...(family ? { fontFamily: family } : {}), ...(size ? { fontSize: size } : {}) };
 }
 
 /** A text block's own indents as Word's `<w:ind>`, in twips, or null for none. */
@@ -148,6 +167,7 @@ const splitParagraph = splitBlockAs((parent, _atEnd, $from) => {
         : null;
     attrs["fontFamily"] = blockFamily ?? markFamily;
   }
+  if ("fontSize" in (newType.spec.attrs ?? {}) && newType === parent.type) attrs["fontSize"] = parent.attrs["fontSize"];
   if ("align" in (newType.spec.attrs ?? {}))
     attrs["align"] = parent.attrs["align"] ?? "left";
   for (const name of ["indent", "indentLeft", "indentRight", "textIndent"]) {
@@ -235,6 +255,8 @@ export const Paragraph = Extension.create({
           // The Word paragraph style it came with, which contextualSpacing compares.
           paragraphStyle: { default: null },
           fontFamily: { default: null },
+          // The size its paragraph mark sets, in px; a blank line is as tall as it. Null is the block style's.
+          fontSize: { default: null },
           // Word's hidden paragraph mark: an empty paragraph with one takes no space; in a list it still counts.
           hiddenMark: { default: false },
           nodeId: { default: null },
@@ -254,6 +276,8 @@ export const Paragraph = Extension.create({
           let style = [`text-align:${node.attrs.align as string}`, ...indentStyles(node), ...spacing.styles].join(";");
           if (node.attrs.fontFamily)
             style += `;font-family:${node.attrs.fontFamily as string}`;
+          if (typeof node.attrs.fontSize === "number")
+            style += `;font-size:${node.attrs.fontSize}px`;
           const attrs: Record<string, string> = { style, ...spacing.attrs };
           if (node.attrs.nodeId)
             attrs["data-node-id"] = node.attrs.nodeId as string;
@@ -291,7 +315,6 @@ export const Paragraph = Extension.create({
 
   addExports() {
     const handler: DocxNodeHandler = (node, children, ctx) => {
-      reportUnwrittenTextblockAttrs(node, ctx);
       const jc = alignToJc(node.attrs["align"]);
       // In the order CT_PPr requires.
       const properties = [
@@ -300,7 +323,7 @@ export const Paragraph = Extension.create({
         indentProperty(node),
         contextualSpacingProperty(node),
         jc ? xml("w:jc", { "w:val": jc }) : null,
-        isHiddenParagraph(node) ? xml("w:rPr", undefined, [xml("w:vanish")]) : null,
+        paragraphMarkProperty(node),
       ].filter((property) => property !== null);
       const lead = properties.length > 0 ? [xml("w:pPr", undefined, properties)] : [];
       return xml("w:p", undefined, [...lead, ...children]);
@@ -336,7 +359,11 @@ export const Paragraph = Extension.create({
       if (block.type !== "paragraph") return null;
       const t = ctx.schema.nodes["paragraph"];
       if (!t) return null;
-      const attrs: Record<string, unknown> = { ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing) };
+      const attrs: Record<string, unknown> = {
+        ...importedIndentAttrs(block.attrs.indent),
+        ...importedSpacingAttrs(block.attrs.spacing),
+        ...importedMarkFontAttrs(block.attrs.mark),
+      };
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }
@@ -382,6 +409,8 @@ declare module "@scrivr/core" {
       align?: "left" | "center" | "right" | "justify";
       /** Font family override. */
       fontFamily?: string | null;
+      /** The size its paragraph mark sets, in px; a blank line is as tall as it. */
+      fontSize?: number | null;
       /** Left indent in px; read with `textblockIndent`, which folds in a saved step `indent`. */
       indentLeft?: number;
       /** Right indent in px. */

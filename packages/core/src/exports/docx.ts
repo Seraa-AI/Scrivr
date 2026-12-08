@@ -678,6 +678,11 @@ export interface DocxParagraphAttrs {
   styleId?: string;
   /** Its own spacing as parsed, then Word's resolved spacing once the importer has layered it. */
   spacing?: DocxSpacing;
+  /**
+   * Its paragraph mark's run properties (`<w:pPr><w:rPr>`), with its style's
+   * folded in by the importer: the font a blank line is as tall as.
+   */
+  mark?: readonly DocxMark[];
   /** From `<w:pPr><w:jc w:val="…"/>`. */
   align?: "left" | "center" | "right" | "justify";
   /**

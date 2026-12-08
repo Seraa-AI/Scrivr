@@ -9,7 +9,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { documentParagraphSpacing, paragraphSpacing, ServerEditor, StarterKit, twipsToPx, type ParagraphSpacing } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { importDocx } from "./import";
-import { exportDocxBytes } from "../export/export";
+import { exportDocx, exportDocxBytes } from "../export/export";
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 
@@ -194,5 +194,55 @@ describe("an imported document's default paragraph spacing", () => {
   it("is Word's own where the document sets none", async () => {
     const { doc } = await imported(para("a"));
     expect(documentParagraphSpacing(doc)).toEqual({ before: 0, after: 0, line: { rule: "auto", value: 1 } });
+  });
+});
+
+describe("an imported paragraph's mark", () => {
+  const fontOf = (doc: PmNode, text: string) => {
+    let attrs: Record<string, unknown> | undefined;
+    doc.descendants((node) => {
+      if (node.isTextblock && node.textContent === text && !attrs) attrs = { fontFamily: node.attrs["fontFamily"], fontSize: node.attrs["fontSize"] };
+      return !attrs;
+    });
+    return attrs;
+  };
+
+  it("gives a paragraph its font, which a blank line is as tall as, its own over its style's", async () => {
+    const styles =
+      '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Book Antiqua" w:hAnsi="Book Antiqua"/></w:rPr></w:style>';
+    const { doc } = await imported(
+      '<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr></w:p>' +
+      '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr></w:pPr><w:r><w:t>own</w:t></w:r></w:p>',
+      styles,
+    );
+    expect(fontOf(doc, "")).toEqual({ fontFamily: "Book Antiqua", fontSize: 28 / 1.5 });
+    expect(fontOf(doc, "own")).toEqual({ fontFamily: "Georgia", fontSize: 22 / 1.5 });
+  });
+
+  it("gives a run in a paragraph naming no style the default style's font, as Word does", async () => {
+    const styles = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/></w:rPr></w:style>';
+    const { doc } = await imported(para("run"), styles);
+    const families: unknown[] = [];
+    doc.descendants((node) => {
+      for (const mark of node.marks) if (mark.type.name === "fontFamily") families.push(mark.attrs["family"]);
+    });
+    expect(families).toEqual(["Aptos"]);
+  });
+
+  it("is a heading's too", async () => {
+    const styles = '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:sz w:val="32"/></w:rPr></w:style>';
+    const { doc } = await imported(para("Title", '<w:pStyle w:val="Heading1"/>'), styles);
+    expect(fontOf(doc, "Title")).toMatchObject({ fontSize: 32 / 1.5 });
+  });
+
+  it("goes back out as the paragraph mark's font, nothing reported lost", async () => {
+    const { doc } = await imported('<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="28"/></w:rPr></w:pPr></w:p>');
+    const editor = new ServerEditor({ extensions: [StarterKit.configure({ table: true })] });
+    editor.setContent(doc.toJSON());
+    const { bytes, report } = await exportDocx(editor);
+    expect(report.entries).not.toContainEqual(expect.objectContaining({ reason: "font not written" }));
+    const back = await importDocx(new ServerEditor({ extensions: [StarterKit] }), bytes);
+    expect(fontOf(back.doc, "")).toEqual({ fontFamily: "Georgia", fontSize: 28 / 1.5 });
   });
 });

@@ -1,7 +1,8 @@
-import { docxSpacingAttrs, twipsToPx, type DocxSpacing } from "@scrivr/core";
+import { docxSpacingAttrs, twipsToPx, type DocxMark, type DocxSpacing } from "@scrivr/core";
 import { readDocxPackage } from "../../import/opc";
 import { attr, findChild, parseOoxml, textContent, type OoxmlElement } from "../../import/xml";
-import { readStyleSheet, type DocxStyleSheet } from "../../import/styles";
+import { layer, readStyleSheet, type DocxStyleSheet } from "../../import/styles";
+import { parseRunProperties } from "../../import/parser";
 import { cellsOf, IN_THE_BODY, readSpacing, resolveParagraphSpacing, type SpacingPlace } from "../../import/spacing";
 
 /**
@@ -237,8 +238,28 @@ function effectiveSpacing(pPr: OoxmlElement | undefined, styles: DocxStyleSheet,
   return [{ name: "w:spacing", attrs, children: [] }, ...(spacing.contextual ? [{ name: "w:contextualSpacing", attrs: {}, children: [] }] : [])];
 }
 
+/**
+ * A run's properties as Word applies them: its paragraph style's, the run's
+ * own over them. A file that writes a run's font and one that leaves it to
+ * the style show the same text.
+ */
+function effectiveRunProperties(rPr: OoxmlElement | undefined, styleMarks: readonly DocxMark[]): OoxmlElement {
+  // In one order, as two files that set the same properties need not write them in one.
+  const marks = layer(styleMarks, rPr ? parseRunProperties(rPr) : [])
+    .filter((mark) => !mark.off)
+    .sort((a, b) => a.kind.localeCompare(b.kind));
+  const children = marks.map((mark) => ({
+    name: `w:${mark.kind}`,
+    attrs: Object.fromEntries(Object.entries(mark.attrs ?? {}).map(([name, value]) => [`w:${name}`, String(value)])),
+    children: [],
+  }));
+  return { name: "w:rPr", attrs: {}, children };
+}
+
 function paragraph(p: OoxmlElement, styles: DocxStyleSheet, place: SpacingPlace): WordParagraph {
   const pPr = findChild(p, "w:pPr");
+  const pStyle = pPr && findChild(pPr, "w:pStyle");
+  const styleMarks = styles.runMarks(pStyle && attr(pStyle, "w:val"));
   const segments: Segment[] = [];
   const walk = (el: OoxmlElement): void => {
     for (const node of el.children) {
@@ -255,7 +276,7 @@ function paragraph(p: OoxmlElement, styles: DocxStyleSheet, place: SpacingPlace)
         else if (c.name === "w:tab") text += "\t";
       }
       if (text.length === 0) continue;
-      const props = rPr ? visible(rPr, VISIBLE_RUN) : "";
+      const props = visible(effectiveRunProperties(rPr, styleMarks), VISIBLE_RUN);
       const last = segments.at(-1);
       if (last && last.rPr === props) last.text += text;
       else segments.push({ text, rPr: props });

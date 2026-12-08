@@ -827,15 +827,15 @@ describe("exportDocx — what each extension says it could not write", () => {
     return result.report;
   };
 
-  it("names the paragraph and heading attributes Word is not given", async () => {
-    const attrs = { indent: 2, textIndent: 24, fontFamily: "Georgia" };
+  it("says nothing about a block's font, which Word is given as its paragraph mark's", async () => {
+    const attrs = { indent: 2, textIndent: 24, fontFamily: "Georgia", fontSize: 20 };
     const report = await exportOf([
       { type: "paragraph", attrs, content: [{ type: "text", text: "p" }] },
       { type: "heading", attrs: { level: 2, ...attrs }, content: [{ type: "text", text: "h" }] },
     ]);
 
-    expect(changesBy(report, "paragraph")).toEqual(["paragraph: font not written"]);
-    expect(changesBy(report, "heading")).toEqual(["heading: font not written"]);
+    expect(changesBy(report, "paragraph")).toEqual([]);
+    expect(changesBy(report, "heading")).toEqual([]);
   });
 
   it("says nothing about indents, which Word is given, hanging ones too", async () => {
