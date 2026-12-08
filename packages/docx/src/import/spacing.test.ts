@@ -172,9 +172,15 @@ describe("an imported paragraph's spacing", () => {
     expect(spacingByText(doc).get("item")).toMatchObject({ after: 0, line: { rule: "auto", value: 276 / 240 } });
   });
 
-  it("reports a space set in lines, which it does not read", async () => {
-    const { report } = await imported(para("lines", '<w:spacing w:beforeLines="100" w:before="240"/>'));
-    expect(report.entries).toContainEqual(expect.objectContaining({ outcome: "dropped", kind: "w:spacing" }));
+  it("reads a space set in lines as hundredths of 12pt, over the same element's points", async () => {
+    const { doc, report } = await imported(
+      para("lines", '<w:spacing w:beforeLines="100" w:before="480" w:afterLines="50"/>') +
+      para("two", '<w:spacing w:before="0" w:beforeLines="200"/>'),
+    );
+    const spacing = spacingByText(doc);
+    expect(spacing.get("lines")).toMatchObject({ before: pt(12), after: pt(6) });
+    expect(spacing.get("two")).toMatchObject({ before: pt(24) });
+    expect(report.entries).not.toContainEqual(expect.objectContaining({ kind: "w:spacing" }));
   });
 });
 

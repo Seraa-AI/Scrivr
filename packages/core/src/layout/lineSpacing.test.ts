@@ -61,6 +61,14 @@ describe("a line by Word's line rules", () => {
     }
   });
 
+  it("below a single line, is the multiple, with the text scaled up into it as Word draws it", () => {
+    for (const value of [0.5, 0.8]) {
+      const [line] = lines({ rule: "auto", value });
+      expectSamePosition(line?.lineHeight ?? NaN, value * single);
+      expectSamePosition(line?.ascent ?? NaN, value * ((metrics.lineGap ?? 0) + metrics.ascent));
+    }
+  });
+
   it("is exactly its length, the baseline 80% of the way down, however tall the text", () => {
     for (const value of [8, 32]) {
       const [line] = lines({ rule: "exact", value });

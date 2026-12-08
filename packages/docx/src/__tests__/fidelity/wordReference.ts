@@ -232,7 +232,7 @@ function effectiveSpacing(pPr: OoxmlElement | undefined, styles: DocxStyleSheet,
   const style = pPr && findChild(pPr, "w:pStyle");
   const styleId = style && attr(style, "w:val");
   const direct: DocxSpacing = readSpacing(pPr);
-  const spacing = resolveParagraphSpacing({ ...(styleId ? { styleId } : {}), spacing: direct }, { styles, diagnostics: { dropped: () => {} } }, place);
+  const spacing = resolveParagraphSpacing({ ...(styleId ? { styleId } : {}), spacing: direct }, { styles }, place);
   const attrs = docxSpacingAttrs(spacing);
   return [{ name: "w:spacing", attrs, children: [] }, ...(spacing.contextual ? [{ name: "w:contextualSpacing", attrs: {}, children: [] }] : [])];
 }

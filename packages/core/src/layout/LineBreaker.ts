@@ -1014,12 +1014,12 @@ type TextMetrics = LineBox & { lineGap?: number };
 /**
  * Word's line rules, measured in Word: `auto` is a multiple of the font's
  * single line (ascent + descent + line gap) with the text where a single line
- * puts it; `exact` is the length with the baseline 80% down, the text free to
+ * puts it, scaled up into a line shorter than a single one; `exact` is the length with the baseline 80% down, the text free to
  * rise out of it; `atLeast` is at least the single line, the text at its bottom.
  */
 const LINE_RULES: Record<LineSpacingRule, (value: number, text: TextMetrics, single: number) => LineBox> = {
   auto: (value, text, single) => {
-    const ascent = (text.lineGap ?? 0) + text.ascent;
+    const ascent = Math.min(value, 1) * ((text.lineGap ?? 0) + text.ascent);
     const lineHeight = value * single;
     return { ascent, descent: lineHeight - ascent, lineHeight };
   },

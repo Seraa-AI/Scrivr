@@ -713,8 +713,6 @@ export interface DocxSpacing {
   afterAutospacing?: boolean;
   line?: LineSpacing;
   contextual?: boolean;
-  /** Set in lines (`w:beforeLines`, `w:afterLines`), which the importer does not read. */
-  inLines?: boolean;
   /** The style `contextual` compares; absent for the document's default style, which Scrivr's own paragraphs are in. */
   style?: string;
 }

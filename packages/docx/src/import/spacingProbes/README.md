@@ -24,6 +24,14 @@ points from the page's top-left. Each paragraph starts with its case label.
   document's defaults (N1–N2), and their own style, `Normal` included (6b: after 6pt,
   1.5 lines), wins over it, as does direct spacing (D1–D2) and any other style (S1–S2).
   A cell's last paragraph keeps its space after. An unstyled table is the control (U).
+- `probe7`: auto lines below a single one (H: 0.5, E: 0.8, S: 1.0, each two one-line
+  paragraphs indented so their glyphs do not merge with the lines around them), and
+  space set in lines (B1–B6, C1–C3 at 20pt). Overlapping lines merge in `pdflines.swift`'s
+  labels, so `probe7.glyphs.txt` reads the H case from each label's own glyph with
+  `glyphs.swift`. Below a single line the baseline scales with the multiple:
+  `min(multiple, 1) × (line gap + ascent)` from the line's top. `w:beforeLines` /
+  `w:afterLines` are hundredths of 12pt whatever the font, and win over the same
+  element's `w:before` / `w:after`.
 - `probe4`: single line pitch by font (`metrics.swift` prints each font's ascent,
   descent and line gap as macOS reads them, to compare).
 

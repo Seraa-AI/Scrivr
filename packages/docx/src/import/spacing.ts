@@ -6,6 +6,16 @@ import type { DocxStyleSheet } from "./styles";
 /** Word's HTML autospacing: 14pt, in px. */
 const AUTOSPACING = (14 * 4) / 3;
 
+/** A line, in `w:beforeLines` / `w:afterLines`: 12pt whatever the font, in px. */
+const SPACING_LINE = 16;
+
+/** Hundredths of a line in an attribute, as px, or undefined. */
+function linesAttr(el: OoxmlElement, name: string): number | undefined {
+  const raw = attr(el, name);
+  const value = raw === undefined ? NaN : Number(raw);
+  return Number.isInteger(value) && value >= 0 ? (value / 100) * SPACING_LINE : undefined;
+}
+
 /** A whole number of twips of 0 or more in an attribute, as px, or undefined. */
 function spaceAttr(el: OoxmlElement, name: string): number | undefined {
   const raw = attr(el, name);
@@ -33,8 +43,9 @@ export function readSpacing(pPr: OoxmlElement | undefined): DocxSpacing {
   const contextual = pPr && findChild(pPr, "w:contextualSpacing");
   const out: DocxSpacing = {};
   if (spacing) {
-    const before = spaceAttr(spacing, "w:before");
-    const after = spaceAttr(spacing, "w:after");
+    // A space in lines wins over the same element's points.
+    const before = linesAttr(spacing, "w:beforeLines") ?? spaceAttr(spacing, "w:before");
+    const after = linesAttr(spacing, "w:afterLines") ?? spaceAttr(spacing, "w:after");
     const beforeAutospacing = onOffAttr(spacing, "w:beforeAutospacing");
     const afterAutospacing = onOffAttr(spacing, "w:afterAutospacing");
     const line = lineOf(spacing);
@@ -43,7 +54,6 @@ export function readSpacing(pPr: OoxmlElement | undefined): DocxSpacing {
     if (beforeAutospacing !== undefined) out.beforeAutospacing = beforeAutospacing;
     if (afterAutospacing !== undefined) out.afterAutospacing = afterAutospacing;
     if (line) out.line = line;
-    if (attr(spacing, "w:beforeLines") !== undefined || attr(spacing, "w:afterLines") !== undefined) out.inLines = true;
   }
   if (contextual) out.contextual = isOoxmlOn(attr(contextual, "w:val"));
   return out;
@@ -56,7 +66,6 @@ export function layerSpacing(...layers: DocxSpacing[]): DocxSpacing {
 
 export interface SpacingSources {
   styles: DocxStyleSheet;
-  diagnostics: { dropped(kind: string, reason: string): void };
 }
 
 /**
@@ -107,14 +116,13 @@ function spacedIn(blocks: DocxBlock[], sources: SpacingSources, within: SpacingP
 /** One paragraph's spacing as Word spaces it, every attribute set, from its style and its own `<w:spacing>`. */
 export function resolveParagraphSpacing(
   attrs: { styleId?: string; spacing?: DocxSpacing },
-  { styles, diagnostics }: SpacingSources,
+  { styles }: SpacingSources,
   place: SpacingPlace,
 ): DocxSpacing {
   // A paragraph naming no style, or one the document lacks, has the default.
   const named = attrs.styleId;
   const style = named !== undefined && styles.raw(named) ? named : styles.defaultParagraphStyle;
   const spacing = layerSpacing(styles.paragraphSpacing(style, place.tableStyle), attrs.spacing ?? {});
-  if (spacing.inLines) diagnostics.dropped("w:spacing", "space set in lines; the space in points is kept");
   const autospaced = (on: boolean | undefined, atCellEdge: boolean, space: number | undefined) =>
     on ? (atCellEdge ? 0 : AUTOSPACING) : space ?? 0;
   return {
@@ -130,6 +138,6 @@ export function resolveParagraphSpacing(
 
 /** How the document spaces a paragraph that sets nothing: one in its default style, in the body. */
 export function paragraphDefaultsOf(styles: DocxStyleSheet): DocumentParagraphSpacing {
-  const { before = 0, after = 0, line = { rule: "auto", value: 1 } } = resolveParagraphSpacing({}, { styles, diagnostics: { dropped: () => {} } }, IN_THE_BODY);
+  const { before = 0, after = 0, line = { rule: "auto", value: 1 } } = resolveParagraphSpacing({}, { styles }, IN_THE_BODY);
   return { before, after, line };
 }
