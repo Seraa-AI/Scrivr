@@ -45,7 +45,7 @@ function fontBytes(lineGap: number): ArrayBuffer {
 
 describe("a line by Word's line rules", () => {
   const metrics = createMeasurer().getFontMetrics(FONT);
-  const single = metrics.ascent + metrics.descent + (metrics.lineGap ?? 0);
+  const single = metrics.ascent + metrics.descent;
 
   it("is today's line when the paragraph sets none", () => {
     const [line] = lines(undefined);
@@ -57,7 +57,7 @@ describe("a line by Word's line rules", () => {
     for (const value of [1, 1.15, 2]) {
       const [line] = lines({ rule: "auto", value });
       expectSamePosition(line?.lineHeight ?? NaN, value * single);
-      expectSamePosition(line?.ascent ?? NaN, (metrics.lineGap ?? 0) + metrics.ascent);
+      expectSamePosition(line?.ascent ?? NaN, metrics.ascent);
     }
   });
 
@@ -65,7 +65,7 @@ describe("a line by Word's line rules", () => {
     for (const value of [0.5, 0.8]) {
       const [line] = lines({ rule: "auto", value });
       expectSamePosition(line?.lineHeight ?? NaN, value * single);
-      expectSamePosition(line?.ascent ?? NaN, value * ((metrics.lineGap ?? 0) + metrics.ascent));
+      expectSamePosition(line?.ascent ?? NaN, value * metrics.ascent);
     }
   });
 
@@ -86,14 +86,15 @@ describe("a line by Word's line rules", () => {
     expectSamePosition(short?.ascent ?? NaN, single - metrics.descent);
   });
 
-  it("counts the font's line gap in its single line where the measurer knows it", async () => {
+  it("takes its single line from the face's own tables, unrounded, where the measurer has them", async () => {
     const measurer = new TextMeasurer({ context: createNapiCanvasContext(), install: async () => "GapFace" });
     await measurer.installFont({ id: "gap", family: "GapFace", weight: 400, style: "normal", bytes: async () => fontBytes(100) });
-    const face = measurer.getFontMetrics("20px GapFace");
-    expectSamePosition(face.lineGap ?? NaN, 2);
+    // At 20px the tables say ascent 16, descent 4 and a line gap of 2: Word's single line is 22.
     const [line] = lines({ rule: "auto", value: 1.5 }, measurer, "20px GapFace");
-    expectSamePosition(line?.lineHeight ?? NaN, 1.5 * (face.ascent + face.descent + 2));
-    expectSamePosition(line?.ascent ?? NaN, 2 + face.ascent);
+    expectSamePosition(line?.lineHeight ?? NaN, 1.5 * 22);
+    expectSamePosition(line?.ascent ?? NaN, 2 + 16);
+    const [least] = lines({ rule: "atLeast", value: 30 }, measurer, "20px GapFace");
+    expectSamePosition(least?.ascent ?? NaN, 30 - 4);
   });
 });
 

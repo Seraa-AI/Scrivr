@@ -1,6 +1,6 @@
 import type { Node } from "prosemirror-model";
 import type { FontResolutionId } from "../fonts/layoutResolver";
-import type { TextMeasurerLike } from "./TextMeasurer";
+import type { FontMetrics, TextMeasurerLike } from "./TextMeasurer";
 import type { CharacterMap } from "./CharacterMap";
 import { normalizeFont } from "./StyleResolver";
 import type { AvailableSegment, LineSpace } from "./ExclusionManager";
@@ -400,7 +400,8 @@ export class LineBreaker {
     const probeLineHeight = (w: Token): number => {
       const font =
         w.kind === "text" ? w.font : lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-      const fontHeight = textLineBox(this.measurer.getFontMetrics(font), lineSpacing).lineHeight;
+      const metrics = this.measurer.getFontMetrics(font);
+      const fontHeight = textLineBox(metrics, wordLineOf(metrics), lineSpacing).lineHeight;
       return w.kind === "object" ? Math.max(fontHeight, w.height) : fontHeight;
     };
 
@@ -1004,44 +1005,56 @@ function isAnchorSpan(span: LayoutSpan): boolean {
   return span.kind === "object" && span.width === 0 && span.height === 0;
 }
 
-/**
- * @param strutFont — a font the line is sized by though none of its text is
- *   on the line: a line a marker stands alone on.
- */
 type LineBox = Pick<LayoutLine, "ascent" | "descent" | "lineHeight">;
-type TextMetrics = LineBox & { lineGap?: number };
+
+/** Word's single line about its baseline: the line gap and ascent above, the descent below. */
+interface WordLine {
+  above: number;
+  below: number;
+}
+
+/** A font's single line as Word sets it: from the face's own tables, unrounded, where the measurer has them. */
+function wordLineOf(metrics: FontMetrics): WordLine {
+  const { face } = metrics;
+  return face ? { above: face.lineGap + face.ascent, below: face.descent } : { above: metrics.ascent, below: metrics.descent };
+}
 
 /**
  * Word's line rules, measured in Word: `auto` is a multiple of the font's
- * single line (ascent + descent + line gap) with the text where a single line
- * puts it, scaled up into a line shorter than a single one; `exact` is the length with the baseline 80% down, the text free to
- * rise out of it; `atLeast` is at least the single line, the text at its bottom.
+ * single line with the text where a single line puts it, scaled up into a
+ * line shorter than a single one; `exact` is the length with the baseline 80%
+ * down, the text free to rise out of it; `atLeast` is at least the single
+ * line, the text at its bottom.
  */
-const LINE_RULES: Record<LineSpacingRule, (value: number, text: TextMetrics, single: number) => LineBox> = {
-  auto: (value, text, single) => {
-    const ascent = Math.min(value, 1) * ((text.lineGap ?? 0) + text.ascent);
-    const lineHeight = value * single;
+const LINE_RULES: Record<LineSpacingRule, (value: number, single: WordLine) => LineBox> = {
+  auto: (value, { above, below }) => {
+    const ascent = Math.min(value, 1) * above;
+    const lineHeight = value * (above + below);
     return { ascent, descent: lineHeight - ascent, lineHeight };
   },
   exact: (value) => ({ ascent: value * 0.8, descent: value * 0.2, lineHeight: value }),
-  atLeast: (value, text, single) => {
-    const lineHeight = Math.max(value, single);
-    return { ascent: lineHeight - text.descent, descent: text.descent, lineHeight };
+  atLeast: (value, { above, below }) => {
+    const lineHeight = Math.max(value, above + below);
+    return { ascent: lineHeight - below, descent: below, lineHeight };
   },
 };
 
 /** The box a line of this text takes under the paragraph's rule; without one, Scrivr's own line. */
-function textLineBox(text: TextMetrics, spacing: LineSpacing | undefined): LineBox {
+function textLineBox(text: LineBox, single: WordLine, spacing: LineSpacing | undefined): LineBox {
   if (!spacing) return { ascent: text.ascent, descent: text.descent, lineHeight: text.lineHeight };
-  return LINE_RULES[spacing.rule](spacing.value, text, text.ascent + text.descent + (text.lineGap ?? 0));
+  return LINE_RULES[spacing.rule](spacing.value, single);
 }
 
+/**
+ * @param strutFont — a font the line is sized by though none of its text is
+ *   on the line: a line a marker stands alone on.
+ */
 function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, spacing?: LineSpacing, strutFont?: string): LayoutLine {
   // Pass 1: collect text-only metrics.
   let textAscent = 0;
   let textDescent = 0;
   let textLineHeight = 0;
-  let textLineGap = 0;
+  const single: WordLine = { above: 0, below: 0 };
   let xHeight = 0;
   let width = 0;
   const seenFonts = new Set<string>();
@@ -1061,7 +1074,9 @@ function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, spacing?: Li
     if (m.ascent > textAscent) textAscent = m.ascent;
     if (m.descent > textDescent) textDescent = m.descent;
     if (m.lineHeight > textLineHeight) textLineHeight = m.lineHeight;
-    if ((m.lineGap ?? 0) > textLineGap) textLineGap = m.lineGap ?? 0;
+    const word = wordLineOf(m);
+    single.above = Math.max(single.above, word.above);
+    single.below = Math.max(single.below, word.below);
     if (m.xHeight > xHeight) xHeight = m.xHeight;
   }
 
@@ -1074,7 +1089,7 @@ function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, spacing?: Li
   //   "text-bottom" — bottom of object at parent font bottom (ascent + descent).
   //                   Expand ascent if object extends above text top.
   const textBox = fonts.length > 0
-    ? textLineBox({ ascent: textAscent, descent: textDescent, lineHeight: textLineHeight, lineGap: textLineGap }, spacing)
+    ? textLineBox({ ascent: textAscent, descent: textDescent, lineHeight: textLineHeight }, single, spacing)
     : { ascent: 0, descent: 0, lineHeight: 0 };
   let ascent = textBox.ascent;
   let descent = textBox.descent;
@@ -1113,7 +1128,7 @@ function buildLine(spans: LayoutSpan[], measurer: TextMeasurerLike, spacing?: Li
   lineHeight = Math.max(lineHeight, ascent + descent);
 
   // An exact line is its length whatever it holds: Word clips a taller object.
-  if (spacing?.rule === "exact") ({ ascent, descent, lineHeight } = textLineBox({ ascent, descent, lineHeight }, spacing));
+  if (spacing?.rule === "exact") ({ ascent, descent, lineHeight } = textLineBox({ ascent, descent, lineHeight }, single, spacing));
 
   // Object-only line: no text ascent — use lineHeight as ascent so baseline
   // calculations (lineY + ascent) still produce a sensible result.

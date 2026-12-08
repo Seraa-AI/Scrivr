@@ -121,7 +121,7 @@ describe("TextMeasurer.getFontMetrics", () => {
   });
 });
 
-describe("TextMeasurer: a face's line gap, from the bytes it installs", () => {
+describe("TextMeasurer: a face's own vertical metrics, from the bytes it installs", () => {
   /** A font holding only `head` (units per em) and `hhea` (ascender, descender, line gap). */
   function fontBytes(unitsPerEm: number, ascender: number, descender: number, lineGap: number): ArrayBuffer {
     const out = new DataView(new ArrayBuffer(12 + 32 + 54 + 36));
@@ -141,23 +141,26 @@ describe("TextMeasurer: a face's line gap, from the bytes it installs", () => {
   }
   const resource = (id: string) => ({ id, family: id, weight: 400, style: "normal" as const, bytes: async () => fontBytes(2048, 1854, -434, 67) });
 
-  it("is known for a face it installed, scaled to the size", async () => {
+  it("are known for a face it installed, scaled to the size and not rounded as canvas rounds its own", async () => {
     const m = new TextMeasurer({ context: createNapiCanvasContext(), install: async () => "InstalledFace" });
     expect(await m.installFont(resource("arial"))).toBe("InstalledFace");
-    expect(m.getFontMetrics("22px InstalledFace").lineGap).toBeCloseTo((67 / 2048) * 22);
-    expect(m.getFontMetrics('bold 11px "InstalledFace"').lineGap).toBeCloseTo((67 / 2048) * 11);
+    const face = m.getFontMetrics("22px InstalledFace").face;
+    expect(face?.ascent).toBeCloseTo((1854 / 2048) * 22);
+    expect(face?.descent).toBeCloseTo((434 / 2048) * 22);
+    expect(face?.lineGap).toBeCloseTo((67 / 2048) * 22);
+    expect(m.getFontMetrics('bold 11px "InstalledFace"').face?.lineGap).toBeCloseTo((67 / 2048) * 11);
   });
 
-  it("is unknown for a face it has no bytes for", () => {
+  it("are unknown for a face it has no bytes for", () => {
     const { m } = makeRealMeasurer();
-    expect(m.getFontMetrics("14px serif").lineGap).toBeUndefined();
+    expect(m.getFontMetrics("14px serif").face).toBeUndefined();
   });
 
   it("re-measures a face measured before its bytes arrived", async () => {
     const m = new TextMeasurer({ context: createNapiCanvasContext(), install: async () => "LateFace" });
-    expect(m.getFontMetrics("12px LateFace").lineGap).toBeUndefined();
+    expect(m.getFontMetrics("12px LateFace").face).toBeUndefined();
     await m.installFont(resource("late"));
-    expect(m.getFontMetrics("12px LateFace").lineGap).toBeCloseTo((67 / 2048) * 12);
+    expect(m.getFontMetrics("12px LateFace").face?.lineGap).toBeCloseTo((67 / 2048) * 12);
   });
 });
 

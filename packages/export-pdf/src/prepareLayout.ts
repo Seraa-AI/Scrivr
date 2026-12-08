@@ -170,10 +170,10 @@ function retypeset(
       const size = fontSize(css);
       const ascent = font.heightAtSize(size, { descender: false });
       const descent = Math.max(0, font.heightAtSize(size) - ascent);
-      const lineGap = verticalMetrics.get(font)?.lineGap;
+      const face = verticalMetrics.get(font);
       return {
         ascent, descent, lineHeight: (ascent + descent) * 1.2, xHeight: ascent * 0.5,
-        ...(lineGap === undefined ? {} : { lineGap: lineGap * size }),
+        ...(face ? { face: { ascent: face.ascent * size, descent: face.descent * size, lineGap: face.lineGap * size } } : {}),
       };
     },
     measureRun: (text, css) => ({
@@ -192,7 +192,7 @@ function retypeset(
   return { layout, registry };
 }
 
-/** Each embedded face's line gap, read from the bytes the screen measures it from. */
+/** Each embedded face's own vertical metrics, read from the bytes the screen measures it from. */
 async function verticalMetricsOf(
   embedded: Map<string, PDFFont>,
   resources: Map<string, FontResource>,

@@ -29,11 +29,12 @@ export interface FontMetrics {
   /** ascent + descent — height to allocate per line */
   lineHeight: number;
   /**
-   * The font's line gap, from its own tables, when the measurer installed its
-   * bytes. Word's single line is ascent + descent + lineGap; without the
-   * tables only ascent + descent is known.
+   * The face's own vertical metrics, from its tables, when the measurer
+   * installed its bytes: Word's single line is their ascent + descent +
+   * lineGap, unrounded, where canvas rounds its own to whole pixels and
+   * reports no gap.
    */
-  lineGap?: number;
+  face?: { ascent: number; descent: number; lineGap: number };
   /**
    * Height of a lowercase "x" in this font — the CSS x-height.
    * Used for vertical-align: middle (centers the element on the x-height
@@ -147,10 +148,10 @@ export interface TextMeasurerOptions {
 export class TextMeasurer implements TextMeasurerLike {
   /**
    * Installs a face and reads its vertical metrics from the same bytes, so a
-   * line in it can be measured as Word measures one: with its line gap.
+   * line in it can be measured as Word measures one: from its own tables.
    */
   async installFont(resource: FontResource): Promise<string> {
-    // The metrics are extra: bytes that cannot be read leave the face measured without its line gap.
+    // The metrics are extra: bytes that cannot be read leave the face measured by canvas alone.
     const [family, metrics] = await Promise.all([this.install(resource), resource.bytes().then(readVerticalMetrics, () => null)]);
     if (metrics) {
       this.faces.set(family, metrics);
@@ -249,7 +250,7 @@ export class TextMeasurer implements TextMeasurerLike {
       descent,
       lineHeight: (ascent + descent) * this.lineHeightMultiplier,
       xHeight,
-      ...(face && Number.isFinite(px) ? { lineGap: face.lineGap * px } : {}),
+      ...(face && Number.isFinite(px) ? { face: { ascent: face.ascent * px, descent: face.descent * px, lineGap: face.lineGap * px } } : {}),
     };
 
     this.metricCache.set(font, metrics);
