@@ -274,6 +274,27 @@ const { doc, fieldValues } = await importDocx(editor, bytes);
 
 Record them as the signer's, or pass them on to `Field.configure({ values })`. Only a ticked box counts as an answer: an unticked one is how it was handed to the signer. A dropdown comes back as the choice its text names, by id; text that is none of its choices is no answer. A date typed into a date signed never comes back as an answer: it shows when its party signs. A drawing in a signature control is not brought back (the import warns `field-drawing-not-imported`): signatures are captured by your signing host.
 
+## Signatures made in Word
+
+A signature field exports as Word's own signature line, so a signer can sign it in desktop Word. Import the signed file and each Word signature comes back as `wordSignatures`, tied to the field whose line was signed:
+
+```ts
+const { wordSignatures } = await importDocx(editor, bytes);
+// [{
+//   part: "_xmlsignatures/sig1.xml",
+//   fieldId: "client-signature",
+//   signerText: "Ann Lee",                  // what they typed on the line, or null
+//   signedAt: "2026-12-09T03:10:00.000Z",   // Word's signing time, in UTC
+//   certificate: { subject: "CN=Ann Lee,O=Acme", issuer: "…", serialNumber: "…", notBefore: "…", notAfter: "…", der: Uint8Array },
+//   status: { kind: "unchecked", reason: "Scrivr does not verify Word signatures yet" },
+//   fileHash: "…",                          // hashArtifact of the imported bytes
+// }]
+```
+
+A signature on no field, such as one added from File > Info, comes back with `fieldId: null` and the import warns `word-signature-not-on-field`. A signature part that can't be read is left out, with the warning `word-signature-unreadable`. Keep the bytes whose `fileHash` the evidence names.
+
+The signatures are **not verified yet**: every status is `"unchecked"`, which is never a pass. Whether to trust the signer's certificate is always yours to judge; its `der` bytes are there for that.
+
 ## In other formats
 
 | Format | A field becomes |
