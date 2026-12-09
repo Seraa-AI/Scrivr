@@ -1,6 +1,6 @@
 # Track Changes Follow-ups RFC — closing what #228's review left open
 
-Status: proposed (2026-11-24); phases 2 to 4 are done, as *What shipped*
+Status: shipped. Proposed 2026-11-24; every phase is done, as *What shipped*
 records. Answers parts 1, 3, 4 and 5 of #232. Part 2 was answered by the
 [overlapping steps RFC](./overlapping-steps-rfc.md) (#257).
 
@@ -218,7 +218,7 @@ is private to the engine, and no host can put an entry in it.
   with one typed function to write and one to read. There is no `getMeta` and no
   cast.
 - **The early return:** `apply` returns early when a transaction changes nothing
-  and carries no action (`engine/trackChangesPlugin.ts:217`). It must also check
+  and carries no action (`engine/trackChangesPlugin.ts`). It must also check
   the map, or a blocked review, which changes nothing, would never publish its
   outcome.
 - **Reading is unchanged:** a host reads `lastReview` and `lastTracking` from
@@ -466,3 +466,22 @@ issue estimated that about 7 didn't prove theirs.
   that it is stopped: the default run is what proves the refusal. A guard
   checks nothing else is stopped. All its cases pass at 600 seeds.
 
+### Phase 5: names and private verdicts (2026-11-30)
+
+- **Planners:** `planReviewIn` is now `planReviewOfState`, and `planChangeReview`
+  is now `planReviewOfChangeSet`, whose doc comment says it is the narrower
+  check. The old names are removed, with a Breaking note in the changeset.
+  Every caller in the code moved.
+- **Verdicts:** `reviewResult` and `trackingResult` left `TrackChangesAction`.
+  `appendTransaction` collects both while it works, and records them in a
+  `WeakMap` keyed by the transaction it returns (`engine/verdicts.ts`). `apply`
+  reads them from there. Its early return checks the map too, though the same
+  transaction's `refreshChanges` already lets it through.
+- **Engine names:** `fixAndSetSelectionAfterTracking` is now
+  `carrySelectionThroughReplay`, `deleteTextIfInserted` is now
+  `deleteOrStrikeText`, and `updateChangesStatus` is now `executeReviewPlan`.
+  Each file is renamed with its function.
+- **Tests** (`__tests__/engineVerdicts.test.ts`): a host writing the review or
+  the tracking meta changes neither verdict. These fail on main. Guard: a
+  decision the engine refuses, which changes nothing in the document, still
+  publishes its outcome.

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { Fragment, Slice, type Transaction } from "@scrivr/core/pm";
 import { aliceSuggestsParagraph, pasteFormatted, suggestedBlock, TestEditor, typeKeys } from "./helpers";
-import { findChanges, planChangeReview, TrackChanges, TrackChangesStatus } from "../index";
+import { findChanges, planReviewOfChangeSet, TrackChanges, TrackChangesStatus } from "../index";
 import { setAction, TrackChangesAction } from "../actions";
 import { trackChangesPluginKey } from "../engine/trackChangesPlugin";
 
@@ -19,7 +19,7 @@ describe("typing inside a suggested block", () => {
     expect(bob).toHaveLength(1);
     expect(bob[0]!.dataTracked.dependsOn).toEqual([id]);
     const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
-    const plan = planChangeReview(changeSet, { accepted: [], rejected: [id] });
+    const plan = planReviewOfChangeSet(changeSet, { accepted: [], rejected: [id] });
     expect(plan.status === "blocked" && plan.reason === "dependent-changes"
       ? plan.dependencies.flatMap(d => d.dependentIds)
       : []).toEqual([bob[0]!.id]);
@@ -82,7 +82,7 @@ describe("typing inside a suggested block", () => {
     pasteFormatted(editor, 4);
 
     const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
-    expect(planChangeReview(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
+    expect(planReviewOfChangeSet(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
     editor.rejectChanges([id]);
     expect(editor.text).toBe("tail");
   });
@@ -94,7 +94,7 @@ describe("typing inside a suggested block", () => {
     editor.insertAt(5, "q");
 
     const changeSet = trackChangesPluginKey.getState(editor.state)!.changeSet;
-    expect(planChangeReview(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
+    expect(planReviewOfChangeSet(changeSet, { accepted: [], rejected: [id] }).status).not.toBe("blocked");
     editor.rejectChanges([id]);
     expect(editor.text).toBe("tail");
   });

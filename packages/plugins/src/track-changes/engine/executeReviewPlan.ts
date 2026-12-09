@@ -99,7 +99,7 @@ type ReadyPlan = Extract<ReviewPlan, { status: "ready" }>;
  * placements settle last, once the content they carry is final, and accepted
  * break deletions after them, once the blocks either side are final.
  */
-export function updateChangesStatus(
+export function executeReviewPlan(
   createdTr: Transaction,
   changeSet: ChangeSet,
   plan: ReadyPlan,

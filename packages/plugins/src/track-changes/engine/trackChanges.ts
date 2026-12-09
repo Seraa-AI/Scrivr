@@ -14,7 +14,7 @@ import {
 import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
 import { composeGesture, splitAtInsertionEdges } from "./composeGesture";
-import type { ReplayedSelection } from "./fixAndSetSelectionAfterTracking";
+import type { ReplayedSelection } from "./carrySelectionThroughReplay";
 import type { PastedMove } from "../lib/cutAndPaste";
 import { TrackingRefusal, TrackingResult, TrTrackingContext } from "../types";
 import { trackTransaction } from "./trackTransaction";

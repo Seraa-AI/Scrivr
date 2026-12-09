@@ -11,7 +11,7 @@ import { addTrackIdIfDoesntExist, getMergeableMarkTrackedAttrs, NewDeleteAttrs }
  *
  * Returns the position at the end of the possibly deleted text.
  */
-export function deleteTextIfInserted(
+export function deleteOrStrikeText(
   node: PMNode,
   pos: number,
   newTr: Transaction,
