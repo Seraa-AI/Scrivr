@@ -291,7 +291,7 @@ const { wordSignatures } = await importDocx(editor, bytes);
 // }]
 ```
 
-A signature on no field, such as one added from File > Info, comes back with `fieldId: null` and the import warns `word-signature-not-on-field`. A signature part that can't be read is left out, with the warning `word-signature-unreadable`. Keep the bytes whose `fileHash` the evidence names.
+A signature on no field, such as one added from File > Info, comes back with `fieldId: null` and the import warns `word-signature-not-on-field`. A signature part that can't be read is left out, with the warning `word-signature-unreadable`. Keep the bytes whose `fileHash` the evidence names: it describes that file and no other. Two fields sharing one signature line (a pasted field with a copied id) are warned as `field-signature-line-shared`.
 
 The signatures are **not verified yet**: every status is `"unchecked"`, which is never a pass. Whether to trust the signer's certificate is always yours to judge; its `der` bytes are there for that.
 
