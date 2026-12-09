@@ -305,6 +305,15 @@ export const groupMoveSteps = (
 };
 
 /**
+ * The node's own shadow record and, as `movedContent` pairs them, that of a
+ * floating object alone in it: dragging the object takes the paragraph away.
+ */
+function shadowRecordsOf(node: Node): string[] {
+  const only = node.isTextblock && node.childCount === 1 && !node.firstChild?.isText ? node.firstChild : null;
+  return [node, only].flatMap(held => (held && pendingMoveShadowOf(held)?.id) || []);
+}
+
+/**
  * The pending move shadows among the whole blocks a slice carries, keyed by
  * each shadow's own record and where `place` puts its offset, valued by that
  * record. A block cut open at either end of the slice is partial, so it is not
@@ -315,8 +324,7 @@ function shadowsIn(slice: Slice, place: (offset: number) => string): Map<string,
   const last = slice.content.childCount - 1;
   slice.content.forEach((node, offset, index) => {
     if ((index === 0 && slice.openStart > 0) || (index === last && slice.openEnd > 0)) return;
-    const recordId = pendingMoveShadowOf(node)?.id;
-    if (recordId) shadows.set(`${recordId}@${place(offset)}`, recordId);
+    for (const recordId of shadowRecordsOf(node)) shadows.set(`${recordId}@${place(offset)}`, recordId);
   });
   return shadows;
 }

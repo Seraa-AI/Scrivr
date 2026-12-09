@@ -412,7 +412,8 @@ issue estimated that about 7 didn't prove theirs.
   applies. Where such a step does remove whole blocks, places are measured from
   the kept range, so writing the shadow on its other side is a move. A range cut
   open at its ends still carries the whole blocks between them, and those are
-  read too. It checks every top-level block a step carries. Blocks nested
+  read too. A floating object alone in a shadow paragraph is read as that paragraph,
+  since dragging it takes the paragraph away. It checks every top-level block a step carries. Blocks nested
   inside them are not checked, as Part 3 decided.
 - **The copy is known by its record, not its content.** A drag across pages
   writes the shadow back with new placement, so comparing content let that
@@ -436,7 +437,9 @@ issue estimated that about 7 didn't prove theirs.
   range is not mistaken for an in-place rewrite. A text range moved from inside
   one block to inside another, holding a whole shadow, proves an open range is
   read. One shadow restyled while another of the same move is deleted proves
-  shadows are matched across steps by record.
+  shadows are matched across steps by record. A floating image dragged out
+  of the shadow it is alone in proves the image counts as its paragraph, as
+  `movedContent` pairs them.
 - **Guards:**
   - Deleting a shadow while moving the block it shadows, in one transaction, is
     not refused.

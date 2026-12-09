@@ -210,6 +210,26 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
   });
 
+  it("is refused when a floating image is dragged out of the shadow it is alone in", () => {
+    const refused: TrackingRefusal[] = [];
+    const image = { type: "image", attrs: { nodeId: "img", src: "https://example.com/a.png", width: 20, height: 20, wrapMode: "square" } };
+    const editor = editorFor(refused, [paragraph("a", "alpha"), paragraph("b", "beta"), { type: "paragraph", attrs: { nodeId: "p" }, content: [image] }, paragraph("d", "delta")]);
+    // As Editor.moveNode drags an image alone in its paragraph: the paragraph goes, the image lands.
+    const dragImageOut = (paragraphIndex: number, target: number) => {
+      const from = startOf(editor, paragraphIndex);
+      const holder = editor.getState().doc.child(paragraphIndex);
+      const tr = editor.getState().tr.delete(from, from + holder.nodeSize);
+      editor.applyTransaction(tr.insert(tr.mapping.map(target, -1), holder.firstChild!));
+    };
+    dragImageOut(2, 1);
+    const before = editor.getState().doc;
+
+    dragImageOut(2, startOf(editor, 3) + 2);
+
+    expect(editor.getState().doc).toBe(before);
+    expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
   // A guard: deleting a shadow leaves no third copy, so moving its block in the
   // same transaction is an ordinary move.
   it("guards against refusing a shadow deleted while its block moves", () => {
