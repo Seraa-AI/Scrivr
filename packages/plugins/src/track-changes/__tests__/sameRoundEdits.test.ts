@@ -1,0 +1,171 @@
+/**
+ * One dispatch can end in a round of several transactions: the reader's edit,
+ * then what plugins ordered before TrackChanges append to it. Each is recorded
+ * where it landed, even when a later one in the round moved the text around
+ * it.
+ */
+import { describe, expect, it } from "vitest";
+import { EditorState, Plugin, TextSelection, sinkListItem } from "@scrivr/core/pm";
+import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
+import { Extension, ServerEditor, StarterKit } from "@scrivr/core";
+import { doc, p } from "./helpers";
+import { TrackChanges } from "../TrackChanges";
+import { TrackChangesStatus } from "../types";
+import { setAction, TrackChangesAction } from "../actions";
+import { trackChangesPlugin, trackChangesPluginKey } from "../engine/trackChangesPlugin";
+
+/**
+ * A host plugin, ordered before TrackChanges, that answers the reader's next
+ * edit with its own. `armed` holds it back while an editor loads.
+ */
+const hostAnswering = (edit: (tr: Transaction) => Transaction, host = { armed: true }) =>
+  new Plugin({
+    appendTransaction: (trs, _old, state) => {
+      if (!host.armed || !trs.some((tr) => tr.docChanged)) return null;
+      host.armed = false;
+      return edit(state.tr);
+    },
+  });
+
+const suggesting = (host: Plugin, content = doc(p("start"))) =>
+  EditorState.create({ doc: content, plugins: [host, trackChangesPlugin({ userID: "alice" })] });
+
+/** The paragraph's text as runs: `+` marks a tracked insertion, `-` a tracked deletion. */
+const runs = (state: EditorState): string[] => {
+  const out: string[] = [];
+  state.doc.descendants((node: PmNode) => {
+    if (!node.isText) return;
+    const tag = node.marks.some((m) => m.type.name === "trackedInsert")
+      ? "+"
+      : node.marks.some((m) => m.type.name === "trackedDelete")
+        ? "-"
+        : "";
+    out.push(`${node.text}${tag}`);
+  });
+  return out;
+};
+
+const pending = (state: EditorState) => trackChangesPluginKey.getState(state)!.changeSet.pending;
+
+const pendingOps = (state: EditorState) => pending(state).map((c) => c.dataTracked.operation).sort();
+
+/** The text once every pending change is accepted, or every one rejected. */
+const decided = (state: EditorState, decision: "accepted" | "rejected") => {
+  const ids = pending(state).map((c) => c.id);
+  const statuses = decision === "accepted" ? { accepted: ids, rejected: [] } : { accepted: [], rejected: ids };
+  return state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, statuses)).doc.textContent;
+};
+
+describe("a round where a host edit lands in front of the reader's", () => {
+  it("records the reader's typing where it was typed, and touches nothing else", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", 1)));
+
+    const next = state.apply(state.tr.insertText("x", 3));
+
+    expect(next.doc.textContent).toBe("Zstxart");
+    expect(runs(next)).toEqual(["Z+", "st", "x+", "art"]);
+    expect(pendingOps(next)).toEqual(["insert", "insert"]);
+  });
+
+  it("records the reader's deletion on the text they deleted", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", 1)));
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(next.doc.textContent).toBe("Zstart");
+    expect(runs(next)).toEqual(["Z+", "st", "a-", "rt"]);
+    expect(pendingOps(next)).toEqual(["delete", "insert"]);
+  });
+
+  it("records the reader's typing where it was typed when the host's edit removes text in front", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(1, 2)));
+
+    const next = state.apply(state.tr.insertText("x", 3));
+
+    expect(next.doc.textContent).toBe("stxart");
+    expect(runs(next)).toEqual(["s-", "t", "x+", "art"]);
+    expect(pendingOps(next)).toEqual(["delete", "insert"]);
+  });
+});
+
+describe("a round where a host edit lands at the edge of the reader's", () => {
+  it("records both when the host inserts at the start of the reader's typing", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", 3)));
+
+    const next = state.apply(state.tr.insertText("x", 3));
+
+    // One author's insertions side by side read as one.
+    expect(runs(next)).toEqual(["st", "Zx+", "art"]);
+    expect(decided(next, "accepted")).toBe("stZxart");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  // A guard: the reader's typing ends where the host's begins, so nothing of
+  // it moves.
+  it("guards against losing either when the host inserts at the end of the reader's typing", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", 4)));
+
+    const next = state.apply(state.tr.insertText("x", 3));
+
+    expect(runs(next)).toEqual(["st", "xZ+", "art"]);
+    expect(decided(next, "accepted")).toBe("stxZart");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("keeps the reader's deleted text in front of what the host inserts where it was", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", 3)));
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(runs(next)).toEqual(["st", "a-", "Z+", "rt"]);
+    expect(decided(next, "accepted")).toBe("stZrt");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+});
+
+describe("a round where a host edit lands in front of a list move", () => {
+  it("records the move on the item the reader moved", () => {
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const item = (text: string) => ({ type: "listItem", content: [paragraph(text)] });
+    const host = { armed: false };
+    const editor = new ServerEditor({
+      extensions: [
+        StarterKit,
+        Extension.create({ name: "host", addProseMirrorPlugins: () => [hostAnswering((tr) => tr.insertText("Z", 1), host)] }),
+        TrackChanges.configure({ userID: "alice", initialStatus: TrackChangesStatus.enabled }),
+      ],
+      content: { type: "doc", content: [paragraph("start"), { type: "bulletList", content: [item("one"), item("two")] }] },
+    });
+    let inTwo = 0;
+    editor.getState().doc.descendants((node, pos) => {
+      if (node.isText && node.text === "two") inTwo = pos + 1;
+    });
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, inTwo)));
+    const state = editor.getState();
+    host.armed = true;
+
+    const sank = sinkListItem(state.schema.nodes.listItem!)(state, (tr) => editor.applyTransaction(tr));
+
+    const recorded: string[] = [];
+    editor.getState().doc.descendants((node) => {
+      const records: unknown = node.attrs.dataTracked;
+      if (!node.isText && Array.isArray(records) && records.length) recorded.push(`${node.type.name}:${node.textContent}`);
+    });
+    expect(sank).toBe(true);
+    expect(editor.getState().doc.textContent).toBe("Zstartonetwo");
+    expect(recorded).toEqual(["paragraph:two"]);
+  });
+});
+
+describe("a round where a host edit lands behind the reader's", () => {
+  // A guard: positions in front of an edit don't move, so this is recorded
+  // right without mapping through the rest of the round.
+  it("guards against recording either edit anywhere but where it landed", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", tr.doc.content.size - 1)));
+
+    const next = state.apply(state.tr.insertText("x", 3));
+
+    expect(next.doc.textContent).toBe("stxartZ");
+    expect(runs(next)).toEqual(["st", "x+", "art", "Z+"]);
+  });
+});
