@@ -305,3 +305,48 @@ Each phase records here what it shipped and where.
 - **Not done here:** the `importDocxFromFile` command drops the id, as it
   already drops `fieldValues`: it applies the document and returns nothing. A
   host that routes files calls `importDocx` or `readDocumentId`.
+
+**Phase 3: each signature as evidence** (`word-signature-evidence-263-phase-3`).
+
+- `importDocx` returns `wordSignatures`
+  (`packages/docx/src/import/signatures/read.ts`). It follows the package's
+  digital-signature origin relationship to each signature part, in the
+  order the origin lists them. Element names are matched without their
+  prefixes.
+- **The field comes through its line's GUID, read back on import.** The
+  parser reads the `o:signatureline` id inside a content control as
+  `DocxSdtInline.signatureLineId` (`@scrivr/core`). The field's import
+  handler records it against the field id, and `importedSignatureLines(ctx)`
+  hands the map over, as `importedFieldValues` does. Matching ignores case.
+  A field whose id is not a UUID is found the same way, through its random
+  GUID.
+- **The shape, as built.** Each piece of evidence carries `part`, the
+  signature part it came from. `status` is an object: `{ kind, reason }`,
+  where `reason` is present for `"broken"` and `"unchecked"`. Every status
+  is `"unchecked"` in this phase. `uncoveredParts` comes with phase 4, which
+  reads the manifest.
+- **Missing pieces stay null.** A time that is not Word's form, or a
+  certificate that is not readable DER, is `null`, and the signature is still
+  returned. A part that is not readable XML is left out and warned as
+  `word-signature-unreadable`.
+- **The certificate.** A small DER reader reads subject, issuer, serial,
+  validity and the DER bytes (`import/signatures/certificate.ts`). Names are
+  written as RFC 4514 writes them, and both UTCTime and GeneralizedTime are
+  read.
+- `fileHash` is core's `hashArtifact` of the imported bytes.
+- `relatedParts` (`import/opc.ts`) now serves both the document id and the
+  signatures.
+- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 10 tests,
+  through the barrel, and `import/signatures/certificate.test.ts` has 5.
+- **Not yet against a Word-signed file.** The signed packages in the tests
+  are built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
+  part, one XML-DSig part per signature, and `SignatureInfoV1`. They use a
+  real `keytool` certificate. Two attempts to get a genuinely signed file
+  failed:
+  - Word's Sign button on the reviewer's machine offered to install WPS
+    rather than sign.
+  - Signing with Apache POI was not run in this session.
+
+  So a file signed in desktop Word is still owed as a fixture. Phase 4 cannot
+  verify a digest without one, so it starts by committing that file and
+  running these tests against it.
