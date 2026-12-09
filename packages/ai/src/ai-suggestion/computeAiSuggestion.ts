@@ -37,8 +37,8 @@ export interface ComputeAiSuggestionOptions {
     proposedSpans?: InlineSpan[];
     /**
      * The proposed block styling, in the vocabulary a `richText` edit's `attrs`
-     * uses: `level` (1–6 a heading, 0 a paragraph), `align`, `indent`,
-     * `textIndent`. May come without any wording. Styling an agent may not set
+     * uses: `level` (1–6 a heading, 0 a paragraph), `align`, `indentLeft`,
+     * `indentRight`, `textIndent`. May come without any wording. Styling an agent may not set
      * leaves the whole block out, its words too, as applying it would refuse it.
      */
     proposedAttrs?: Record<string, unknown>;
