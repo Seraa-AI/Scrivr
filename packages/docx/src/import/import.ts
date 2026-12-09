@@ -24,11 +24,14 @@ import type { Node as PmNode } from "@scrivr/core/pm";
 import {
   applyPageFont,
   assignBlockIds,
+  hashArtifact,
   importedFieldValues,
+  importedSignatureLines,
   prepareDocumentFonts,
   type FieldValue,
   type FontKey,
   type FontSynthesis,
+  type WordSignatureEvidence,
 } from "@scrivr/core";
 import type {
   DocxImports,
@@ -36,8 +39,9 @@ import type {
   DocxDiagnostic,
   DocxReport,
 } from "@scrivr/core";
-import { readDocxPackage, resolveOpcTarget } from "./opc";
+import { readDocxPackage, relationshipsPartOf, resolveOpcTarget } from "./opc";
 import { documentIdInPackage } from "./documentId";
+import { readWordSignatures } from "./signatures/read";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -90,6 +94,11 @@ export interface DocxImportResult {
    * one. `readDocumentId` reads it without importing.
    */
   documentId: string | null;
+  /**
+   * Each Word signature in the file, tied to the field whose signature line
+   * was signed. Not verified yet: every status is `"unchecked"`.
+   */
+  wordSignatures: WordSignatureEvidence[];
 }
 
 export interface DocxImportCallOptions extends DocxImportOptions {
@@ -260,7 +269,7 @@ export async function importDocx(
       // against word/_rels/header1.xml.rels, never the document's. Always
       // install a part-scoped map for the walk — an empty one when the part
       // has no .rels — so a missing file can't leak document-level rels.
-      const partRels = readRelationshipMap(pkg.readText(partRelsPath(path)));
+      const partRels = readRelationshipMap(pkg.readText(relationshipsPartOf(path)));
       const savedResolveImage = ctx.media.resolveImage;
       const savedResolveHyperlink = ctx.rels.resolveHyperlink;
       ctx.media.resolveImage = buildImageResolver(
@@ -340,6 +349,13 @@ export async function importDocx(
       }
     }
 
+    const wordSignatures = readWordSignatures({
+      readText: (path) => pkg.readText(path),
+      signatureLines: importedSignatureLines(ctx),
+      fileHash: await hashArtifact(bytes),
+      warn: (d) => ctx.diagnostics.warn(d),
+    });
+
     const finalDiagnostics = ctx.diagnostics.list();
     if (ctx.options.unsupported === "throw") {
       // Mirrors export-side semantics: any content the importer couldn't
@@ -357,6 +373,7 @@ export async function importDocx(
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
       documentId: documentIdInPackage((path) => pkg.readText(path)),
+      wordSignatures,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;
@@ -404,12 +421,6 @@ function parsePartOrNull(xml: string, path: string, tracker: ReadTracker | undef
 
 /** Word content parts the import does not read, tracked so what they hold is reported. */
 const UNOPENED_CONTENT_PARTS = ["word/footnotes.xml", "word/endnotes.xml", "word/comments.xml"];
-
-/** `word/header1.xml` → `word/_rels/header1.xml.rels`. */
-function partRelsPath(partPath: string): string {
-  const slash = partPath.lastIndexOf("/");
-  return `${partPath.slice(0, slash)}/_rels/${partPath.slice(slash + 1)}.rels`;
-}
 
 /** Read `<w:evenAndOddHeaders/>` from settings.xml — activates even-page slots. */
 function readEvenAndOddHeaders(settingsXml: string | undefined, tracker?: ReadTracker): boolean {
