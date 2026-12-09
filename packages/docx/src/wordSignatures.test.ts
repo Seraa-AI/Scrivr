@@ -3,9 +3,11 @@
  * in the shape ECMA-376 Part 2 §13 and Office give a signed `.docx`: an
  * origin part the package points to, one XML-DSig part per signature, and
  * Office's `SignatureInfoV1` naming the signature line it signed. The
- * certificate is a real one, made with `keytool` for these tests.
+ * certificate is a real one, made with `keytool` for these tests. The last
+ * block reads a file a real signer produced, so the shape is not only ours.
  */
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Field, ServerEditor, StarterKit, hashArtifact } from "@scrivr/core";
 import { exportDocxBytes, importDocx, type WordSignatureEvidence } from "./index";
@@ -291,5 +293,36 @@ describe("Word signatures as evidence", () => {
     const { diagnostics } = await importFresh(await exportDocxBytes(editor, { documentId: "TEST" }));
 
     expect(diagnostics.map((d) => d.code)).toContain("field-signature-line-shared");
+  });
+});
+
+describe("a .docx signed by a real signer", () => {
+  // Scrivr's export of the two-field contract, with the client's line signed by
+  // Apache POI 5.4.1 using the test certificate. POI writes Office's
+  // `SignatureInfoV1` and a drawn signature image, but no `SignatureText`.
+  const bytes = new Uint8Array(readFileSync(new URL("./__tests__/signatures/poi-signed.docx", import.meta.url)));
+
+  it("reads the signature as evidence on the client's field", async () => {
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
+
+    expect(diagnostics.map((d) => d.code)).not.toContain("word-signature-unreadable");
+    expect(diagnostics.map((d) => d.code)).not.toContain("word-signature-not-on-field");
+    expect(wordSignatures).toHaveLength(1);
+    const [signature] = wordSignatures;
+    expect(signature).toMatchObject({
+      part: "_xmlsignatures/sig1.xml",
+      fieldId: NAMED_FIELD,
+      signedAt: "2026-12-09T07:19:25.000Z",
+      signerText: null,
+      status: { kind: "unchecked" },
+      fileHash: await hashArtifact(bytes),
+    });
+    expect(signature?.certificate).toMatchObject({
+      subject: "CN=Test Signer,O=Scrivr test fixture",
+      issuer: "CN=Test Signer,O=Scrivr test fixture",
+      serialNumber: "E53CA7402C9D0A",
+      notBefore: "2026-12-09T02:56:27.000Z",
+      notAfter: "2126-11-15T02:56:27.000Z",
+    });
   });
 });
