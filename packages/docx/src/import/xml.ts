@@ -58,6 +58,16 @@ export function parseOoxml(xml: string): OoxmlElement | null {
   return roots[0] ?? null;
 }
 
+/** `parseOoxml` for a part whose absence or bad XML means "nothing here", never a failure of the caller. */
+export function parseOoxmlOrNull(xml: string | undefined): OoxmlElement | null {
+  if (xml === undefined) return null;
+  try {
+    return parseOoxml(xml);
+  } catch {
+    return null;
+  }
+}
+
 /** The parser quotes the document in its errors, which apps may show or log. */
 function readXml(xml: string): unknown {
   try {
