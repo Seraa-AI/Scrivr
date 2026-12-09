@@ -211,8 +211,9 @@ Written first in each phase; each fails before its fix unless named a guard.
   - `readDocumentId` and `importDocx` return it.
   - A file from outside Scrivr gives `null`.
   - The id survives a Scrivr export, import and export.
-- **Phase 3.** Against signed packages in Office's shape (a file signed in
-  desktop Word moved to phase 4; see What shipped):
+- **Phase 3.** Against signed packages in Office's shape and one file signed
+  by Apache POI (a file signed in desktop Word moved to phase 4; see What
+  shipped):
   - the signature maps to its field, with `signedAt`, `signerText` and the
     certificate's subject and issuer;
   - a signature on no field is reported;
@@ -238,8 +239,9 @@ Written first in each phase; each fails before its fix unless named a guard.
 | 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx) |
 | 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
 
-Phase 4 cannot verify without a file signed in desktop Word, committed as a
-fixture; phase 3 was built without one (see What shipped).
+Phase 4 verifies against the POI-signed fixture first. A file signed in
+desktop Word is still owed before claiming Word compatibility (see What
+shipped).
 
 ## Before claiming Word compatibility
 
@@ -344,18 +346,24 @@ Each phase records here what it shipped and where.
   signatures. Export keeps its own `partRelsPath` (`export/defaults.ts`), and
   `readRelationshipMap` still parses `.rels` for the walk; folding those in is
   left for a later change.
-- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 14 tests,
+- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 15 tests,
   through the barrel, and `import/signatures/certificate.test.ts` has 8.
-- **Not yet against a Word-signed file.** The signed packages in the tests
-  are built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
+- **Signed by POI, not yet by Word.** Most signed packages in the tests are
+  built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
   part, one XML-DSig part per signature, and `SignatureInfoV1`. They use a
-  real `keytool` certificate. Two attempts to get a genuinely signed file
-  failed:
-  - Word's Sign button on the machine used offered to install WPS rather
-    than sign.
-  - Signing with Apache POI (`XWPFSignatureLine` and `SignatureInfo`) has
-    not been run.
+  real `keytool` certificate. One is a real signed file,
+  `packages/docx/src/__tests__/signatures/poi-signed.docx`:
+  - It is Scrivr's export of the two-field contract, with the client's line
+    signed by Apache POI 5.4.1 (`SignatureInfo`, xmlsec 3.0.5) using the same
+    certificate. POI verifies it.
+  - POI's `XWPFSignatureLine.parse` does not find a line inside a content
+    control, so the signer took the line's `SetupID` from the GUID in
+    `document.xml`.
+  - POI draws a signature image and writes no `SignatureText`, so
+    `signerText` is `null` there.
+  - The import ties it to `client-signature` and reads the certificate, with
+    no warnings.
 
-  So a file signed in desktop Word is still owed as a fixture. Phase 4 cannot
-  verify a digest without one, so it starts by committing that file and
-  running these tests against it.
+  A file signed in desktop Word is still owed: Word's Sign button on the
+  machine used offered to install WPS rather than sign. Phase 4 verifies
+  against the POI file first.
