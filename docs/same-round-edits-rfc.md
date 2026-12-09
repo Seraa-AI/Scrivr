@@ -1,6 +1,6 @@
 # Same-Round Edits RFC — each transaction of a round is recorded where it landed
 
-Status: proposed, 2026-12-05. Fixes #331.
+Status: proposed, 2026-12-05; decision 3 found in phase 2, 2026-12-09. Fixes #331.
 
 **Answer:** when a plugin ordered before TrackChanges appends an edit in the
 same round as the reader's, tracking replays the reader's edit at positions
@@ -9,11 +9,11 @@ produced. A host edit in front of the reader's shifts that text, so the replay
 lands on text the reader never touched. The fix replays each transaction
 through a map from its own document to the one being written: the
 transactions after it in the round, then what the replay has written so far.
-Measured, that map alone fixes every case #331 reports and both edge cases. It
-breaks two existing gestures, where a block is pasted at the end of the
-document and TrailingNode adds a paragraph right after it. A rule for that
-boundary is not yet demonstrated. Phase 2 finds it, with those two gestures as
-its tests.
+That map alone fixes every case #331 reports, but it carries a point the
+reader's step recorded past whatever a later transaction inserted at that
+point. TrailingNode's paragraph after a block pasted or moved to the end is
+the case the suite catches. So a point stays in front of a later
+transaction's insertion, while a range still maps inward.
 
 ## Question
 
@@ -23,21 +23,26 @@ transaction's text now sits?
 
 ## Current state
 
-Line numbers are `main` at `cbadac7c`.
+Line numbers are `main` at `e26560b8`, after #325 and #326.
 
 - `appendTransaction` (`packages/plugins/src/track-changes/engine/trackChangesPlugin.ts`)
   starts the replay from the round's last document (`createdTr = newState.tr`,
-  `:88`) and replays each transaction in order (`:140`). Each one is judged from
-  where it started (`startState`, `:139`).
+  `:90`) and replays each transaction in order (`:96`). Each one is judged from
+  where it started (`startState`, `:141`). The round's outcomes collect in one
+  `verdicts` (`:92`).
 - A replay places each step through a bridge, a mapping from the document
-  after the step to the replay (`engine/replayBridge.ts:10`). The bridge starts
-  empty (`engine/trackChanges.ts:120`). That is right only for the round's last
-  transaction, whose document is the one being written.
+  before the step to the replay (`advanceBridge`, `engine/replayBridge.ts:10`).
+  The bridge starts empty (`engine/trackChanges.ts:124`). That is right only for
+  the round's last transaction, whose document is the one being written.
 - Moves between lists skip the step replay and write at positions from the
-  transaction's own document (`engine/trackChanges.ts:106`). They have the same
+  transaction's own document (`engine/trackChanges.ts:110`). They have the same
   flaw.
 - Every step tracker reads positions through the bridge
   (`step-trackers/*.ts`), so the bridge is the one place to fix.
+- Once the round is replayed, `mirrorWriteBacks` pairs each write-back with the
+  undo it follows, and `carrySelectionThroughReplay` carries the selection
+  through them (`:167-168`). Both read the replay's own mapping, which this
+  change leaves as it is.
 
 Measured on `main`, doc `start`, a host plugin before TrackChanges answering
 the reader's edit with its own (`+` is a tracked insertion, `-` a tracked
@@ -63,25 +68,44 @@ recorded right.
    replay's mapping alone, which is what it gets today when the replay is empty.
 2. **List moves are placed the same way.** Their positions go through the same
    map before they are written.
-3. **What a step records at its end stays on its side of a later edit at that
-   edge.** Without this, decision 1 breaks "cut a rule, paste lower" and "cut a
-   table, paste it back" in `trackedGestures.test.ts`. The paste ends where
-   TrailingNode inserts its paragraph, and a recorded position at the paste's
-   end is carried past that paragraph, so the rule lands after it. The two
-   attempts below each failed, so the rule is not yet demonstrated. Phase 2
-   finds it, and those two gestures are its tests.
+3. **A point a step records stays in front of what a later transaction of the
+   round inserted at it.** A point is where a pure insertion's undo goes back,
+   and every position the step records once its undo is in the replay: where
+   its blocks or text go, a caret. The later transaction was made with the
+   point's text already in place, so its insertion belongs after it.
+   - **Ranges.** The ends of a range the step takes out still map inward,
+     through the bridge as it is. A later insertion at either edge stays out of
+     the range.
+   - **Later steps of the same transaction.** Their work keeps today's rule:
+     a point goes past it.
+   - **How.** The maps of later transactions are marked when the landing map is
+     built (`LaterEditMap`), and `pointsBeforeLaterEdits` reads only those with
+     `assoc` -1. Mirrors are kept, so a position inside what the step deleted
+     still jumps straight to its undo.
 
 ### What was measured
 
 | Approach | Reported cases | Edge: host at the start | Existing tests |
 |---|---|---|---|
-| Decision 1 + 2 alone | fixed | right (`stZxart`, both tracked) | 2 fail (the pastes above) |
+| Decision 1 + 2 alone | fixed | right (`stZxart`, both tracked) | 3 fail: the two pastes, and seed 203 of `reviewProperty.test.ts` |
 | Later edits always keep an edge before them | fixed | **worse**: `stxZxart`, `x` written twice | all pass |
 | Decision 1 + 2, and the step's recorded end mapped past its write without the bridge's mirror | — | — | 8 fail (single-transaction gestures across blocks and table cells) |
+| **Decision 1–3** | fixed | right | all pass |
 
-The second row passes the suite but corrupts text at the start edge, so it
-can't ship. The third shows the step's undo and its mirror can't be split
-apart for one position without breaking ordinary gestures.
+- **Row 2.** It passes the suite but corrupts text at the start edge, so it
+  can't ship: a range's start was kept outside the host's insertion and took
+  it in.
+- **Row 3.** The step's undo and its mirror can't be split apart for one
+  position without breaking ordinary gestures.
+- **Row 1.** All three failures are the same point, carried past TrailingNode's
+  paragraph.
+  - "Cut a rule, paste lower" writes the rule after the empty paragraph
+    TrailingNode added.
+  - Seed 203 moves the last paragraph to the top. Its left-behind copy lands
+    after TrailingNode's paragraph and records that paragraph as part of the
+    move, so the later move of the copy is never refused.
+- **Row 4** (the decision) passes the plugins suite (1285 tests) and the review
+  property test at 600 seeds.
 
 ## Non-goals
 
@@ -106,27 +130,37 @@ apart for one position without breaking ordinary gestures.
 - **Why not order TrackChanges first?** A host decides the plugin order. In the
   usual setup, `[StarterKit, TrackChanges]`, StarterKit's appending plugins come first.
 - **Does a one-transaction round change?** No. Its map is the replay's mapping,
-  which is empty when the replay starts: the same bridge as today.
-- **Is the conflict with the open #232, #297 and #298 PRs a problem?** They
-  edit `trackChangesPlugin.ts` too. Whichever lands second carries the other's
-  change. The change here is one argument at the `trackChanges` call and the
-  map it passes.
+  which is empty when the replay starts: the same bridge as today. It has no
+  later transaction, so decision 3 reads nothing differently.
+- **Why does a point go in front, not behind?** A later transaction was made
+  against a document that already held the reader's edit. When it inserts at
+  the point where the reader's edit sits, it adds next to that edit. It does
+  not reach back in front of it. TrailingNode appends after the last block;
+  a host typing at a deletion's place types after the struck text.
 
 ## Tests
 
 Written before the fix, in
 `packages/plugins/src/track-changes/__tests__/sameRoundEdits.test.ts`; each
-fails without it except the guard:
+fails without it except the guards:
 
 - The reader's typing, with a host insertion in front: recorded where typed.
 - The reader's deletion, with a host insertion in front: the deleted letter is
   struck.
 - The reader's typing, with a host deletion in front: recorded where typed.
 - The reader's typing, with a host insertion at its start edge: both tracked,
-  in that order.
+  in that order, and Accept all and Reject all give the right text.
+- The reader's deletion, with a host insertion at its place: the struck letter
+  stays in front of the host's.
 - A list move with a host edit in front: the moved block carries the record.
-- Guard: a host edit behind the reader's is recorded right, before and after.
-- The two pasting gestures in `trackedGestures.test.ts` pass, unchanged.
+  Without decision 2 the record lands on the list item around it.
+- Guards: a host insertion at the end of the reader's typing, and a host edit
+  behind the reader's, are recorded right with or without the fix.
+
+Decision 3's tests already exist. "Cut a rule, paste lower" and "cut a table,
+paste it back" in `trackedGestures.test.ts`, and seed 203 in
+`reviewProperty.test.ts`, fail with decisions 1 and 2 alone and pass with all
+three.
 
 ## Phases
 
@@ -145,6 +179,7 @@ Patch for `@scrivr/plugins`: a fix, with no change to any public signature.
 |---|---|
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | The map for each transaction of the round |
 | `packages/plugins/src/track-changes/engine/trackChanges.ts` | Takes the map: it seeds the bridge and places list moves |
-| `packages/plugins/src/track-changes/engine/replayBridge.ts`, `step-trackers/trackReplaceStep.ts` | Decision 3, once demonstrated |
+| `packages/plugins/src/track-changes/engine/replayBridge.ts` | `LaterEditMap` and `pointsBeforeLaterEdits` |
+| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions |
 | `packages/plugins/src/track-changes/__tests__/sameRoundEdits.test.ts` | New: the tests |
 | `.changeset/same-round-host-edits.md` | Phase 2 |
