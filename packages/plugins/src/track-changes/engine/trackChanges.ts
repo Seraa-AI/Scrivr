@@ -1,5 +1,5 @@
 import { COLLAB_SYNC_META, NORMALIZATION_META } from "@scrivr/core";
-import { EditorState, Mapping, PluginKey, Transaction } from "@scrivr/core/pm";
+import { EditorState, Mapping, PluginKey, ReplaceStep, Transaction } from "@scrivr/core/pm";
 
 import { getAction, TrackChangesAction } from "../actions";
 import {
@@ -68,6 +68,44 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
   return { gesture, composition };
 }
 
+/**
+ * The edges, in the document before step `k`, of text the round's earlier
+ * transactions wrote.
+ */
+function edgesOfTextOfThisRound(tx: Transaction, k: number, earlier: Mapping): number[] {
+  const own = new Mapping(tx.mapping.maps.slice(0, k));
+  const edges: number[] = [];
+  earlier.maps.forEach((map, j) => {
+    const rest = new Mapping(earlier.maps.slice(j + 1));
+    map.forEach((_from, _to, start, end) => {
+      if (end > start) edges.push(own.map(rest.map(start, 1), 1), own.map(rest.map(end, -1), -1));
+    });
+  });
+  return edges;
+}
+
+/**
+ * The transaction with each step that takes out text the round's earlier
+ * transactions wrote, together with text that was there before, split at that
+ * text's edges. Only the part that was there before is struck; the rest was
+ * never in the document.
+ */
+function splitAtTextOfThisRound(tx: Transaction, earlier: Mapping, oldState: EditorState): Transaction {
+  if (earlier.maps.length === 0) return tx;
+  let split = tx;
+  for (let k = 0; k < split.steps.length; k++) {
+    const step = split.steps[k];
+    if (!(step instanceof ReplaceStep) || step.from >= step.to) continue;
+    const edges = edgesOfTextOfThisRound(split, k, earlier).filter(edge => step.from < edge && edge < step.to);
+    if (!edges.length) continue;
+    const cut = splitAtInsertionEdges(split, { step: k, edges }, oldState);
+    if (!cut) return split;
+    split = cut;
+    k += edges.length;
+  }
+  return split;
+}
+
 const OVERLAPPING_STEPS: TrackingRefusal = { reason: "overlapping-steps" };
 const MOVED_MOVE_SHADOW: TrackingRefusal = { reason: "moved-move-shadow" };
 
@@ -99,6 +137,7 @@ export function trackChanges(
   skipTrsWithMetas: (PluginKey | string)[],
   replayedSelection: ReplayedSelection,
   landing: Mapping,
+  earlierInRound: Mapping,
   pastedMove?: PastedMove,
   operationId?: string,
 ): TrackingOutcome {
@@ -117,13 +156,14 @@ export function trackChanges(
     };
   }
 
-  const { gesture, composition } = recordableGesture(tx, oldState);
+  const { gesture, composition } = recordableGesture(splitAtTextOfThisRound(tx, earlierInRound, oldState), oldState);
   const trContext: TrTrackingContext = {
     action: getAction(tx, TrackChangesAction.indentationAction)?.action,
     stepsByGroupIDMap: new Map(),
     textMoves: new Map(),
     ...(pastedMove ? { pastedMove } : {}),
     replayBridge: landing,
+    roundStart: earlierInRound.invert(),
     composition,
     replayedSelection,
   };
