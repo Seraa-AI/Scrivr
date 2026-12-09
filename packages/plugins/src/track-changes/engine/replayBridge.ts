@@ -1,4 +1,4 @@
-import { Mapping, type Step, type StepMap, type Transaction } from "@scrivr/core/pm";
+import { Mapping, StepMap, type Step, type Transaction } from "@scrivr/core/pm";
 
 /**
  * Entering an iteration the bridge maps `docs[i+1]` into the replayed document;
@@ -74,4 +74,50 @@ export function mirrorWriteBacks(tr: Transaction, restamps: ReadonlyMap<number, 
   const mapping = tr.mapping;
   if (!canSetMirror(mapping)) return;
   for (const [writeBack, undo] of restamps) mapping.setMirror(writeBack, undo);
+}
+
+/** A step map's ranges, in the flat form `StepMap` is built from. */
+const flatRanges = (map: StepMap) => {
+  const ranges: number[] = [];
+  map.forEach((oldStart, oldEnd, newStart, newEnd) => ranges.push(oldStart, oldEnd - oldStart, newEnd - newStart));
+  return ranges;
+};
+
+/** Maps every position as if `assoc` were -1. */
+class KeepBefore extends StepMap {
+  override mapResult(pos: number) {
+    return super.mapResult(pos, -1);
+  }
+  override map(pos: number) {
+    return super.map(pos, -1);
+  }
+}
+
+/**
+ * A map of a transaction later in the round than the one being replayed. It
+ * maps as its step did, and `keepingBefore` is the same map for
+ * `pointsBeforeLaterEdits`.
+ */
+export class LaterEditMap extends StepMap {
+  readonly keepingBefore: StepMap;
+  constructor(map: StepMap) {
+    const ranges = flatRanges(map);
+    super(ranges);
+    this.keepingBefore = new KeepBefore(ranges);
+  }
+}
+
+/**
+ * The bridge, but a point stays in front of what a later transaction of the
+ * round inserted at it. That edit was made once the point's own text was in
+ * place, so it belongs after it: TrailingNode's paragraph after a block pasted
+ * or moved to the end of the document.
+ */
+export function pointsBeforeLaterEdits(bridge: Mapping): Mapping {
+  const out = new Mapping();
+  bridge.maps.forEach((map, i) => {
+    const mirror = bridge.getMirror(i);
+    out.appendMap(map instanceof LaterEditMap ? map.keepingBefore : map, mirror !== undefined && mirror < i ? mirror : undefined);
+  });
+  return out;
 }
