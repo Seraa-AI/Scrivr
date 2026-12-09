@@ -37,7 +37,7 @@ import type { Node as PMNode, Schema } from "@scrivr/core/pm";
 import type { EditorState, Transaction } from "@scrivr/core/pm";
 
 import { findLiveNodeById } from "../liveNode";
-import { getBlockInlineTrackedData, ownedBy, type Owner } from "../helpers";
+import { getBlockInlineTrackedData, ownedBy, ownerOf, type Owner } from "../helpers";
 import { CHANGE_OPERATION, CHANGE_STATUS } from "../types";
 import { bridgeable, buildAcceptedTextMap } from "./acceptedTextMap";
 import { computeEditDensity, diffText, phraseReplacements } from "./diffText";
@@ -322,7 +322,3 @@ export function namedMoreThanOnce(edits: ReadonlyArray<{ nodeId: string }>, doc:
   }
   return [...repeated];
 }
-
-/** The writer a lane writes as: its author, and the suggestion when the host named one. */
-export const ownerOf = (authorID: string, operationId?: string): Owner =>
-  operationId ? { authorID, operationId } : { authorID };

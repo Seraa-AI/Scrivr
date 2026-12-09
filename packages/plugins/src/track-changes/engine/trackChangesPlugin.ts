@@ -13,13 +13,15 @@ import { findChanges } from "../findChanges";
 import { fromCollaborator, gestureRefusal, trackChanges, untracked } from "./trackChanges";
 import { fixInconsistentChanges } from "../lib/fixInconsistentChanges";
 import { TrackChangesOptions, TrackChangesStatus } from "../types";
-import { planReviewIn } from "../reviewChanges";
+import { planReviewOfState } from "../reviewChanges";
 import type { ReplacementView, TrackingResult } from "../types";
 import { reportedTracking, trFromHistory } from "./transactionProcessing";
 import { closeDependentCreations, composeGestureRecords } from "./composition";
-import { fixAndSetSelectionAfterTracking, type ReplayedSelection } from "./fixAndSetSelectionAfterTracking";
+import { carrySelectionThroughReplay, type ReplayedSelection } from "./carrySelectionThroughReplay";
+import { mirrorWriteBacks } from "./replayBridge";
 import { normalizeMoveShadows } from "./moveIdentity";
-import { updateChangesStatus } from "./updateChangesStatus";
+import { recordVerdicts, verdictsOf, type Verdicts } from "./verdicts";
+import { executeReviewPlan } from "./executeReviewPlan";
 import { cutOf, lastCutKey, markCutMoved, moveIdForPaste, rememberCut } from "../lib/cutAndPaste";
 
 import type { ReviewOutcome } from "../reviewPlan";
@@ -87,6 +89,8 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       const { userID, changeSet } = pluginState;
       let createdTr: Transaction = newState.tr,
         docChanged = false;
+      const verdicts: Verdicts = {};
+      let cut: { tx: Transaction; authorID: string } | undefined;
       const replayedSelection: ReplayedSelection = { restamps: new Map() };
 
       trs.forEach((tx, i) => {
@@ -120,10 +124,8 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // Whether the decision may go ahead is the shared rule's to answer,
           // not this gate's — and a refusal is still an outcome, so it is
           // reported rather than dropped.
-          const plan = planReviewIn(oldState, setsChangeStatus);
-          const review =
-            plan.status === "blocked" ? plan : updateChangesStatus(createdTr, changeSet, plan, userID);
-          setAction(createdTr, TrackChangesAction.reviewResult, review);
+          const plan = planReviewOfState(oldState, setsChangeStatus);
+          verdicts.review = plan.status === "blocked" ? plan : executeReviewPlan(createdTr, changeSet, plan, userID);
           // A decision is its own undo step. History never opens a group for an
           // appended transaction by itself, so it would join the preceding edit.
           closeHistory(createdTr);
@@ -143,7 +145,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           if (outcome.kind === "tracked") {
             createdTr = outcome.tr;
             if (uiEvent === "cut") {
-              rememberCut(createdTr, cutOf(tx, changeSet, createdTr.doc, authorID));
+              cut = { tx, authorID };
             } else if (pastedMove) {
               markCutMoved(createdTr, pastedMove.cut, pastedMove.id);
             }
@@ -151,16 +153,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // A refusal is the outcome a host has to act on, so it outranks a
           // sibling success in the same round: one dispatch can carry several
           // transactions, and the last of them must not speak for all.
-          if (outcome.kind !== "skipped") {
-            setAction(
-              createdTr,
-              TrackChangesAction.trackingResult,
-              reportedTracking(
-                getAction(createdTr, TrackChangesAction.trackingResult),
-                outcome.result,
-              ),
-            );
-          }
+          if (outcome.kind !== "skipped") verdicts.tracking = reportedTracking(verdicts.tracking, outcome.result);
         }
         docChanged = docChanged || tx.docChanged;
       });
@@ -168,10 +161,15 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         // Order matters: composition reads which creation encloses a record,
         // which only holds once a shadow's duplicated records are gone.
         normalizeMoveShadows(createdTr);
-        composeGestureRecords(createdTr, oldState.doc);
+        composeGestureRecords(createdTr, oldState.doc, lastCutKey.getState(newState)?.deletionIds);
         closeDependentCreations(createdTr);
-        fixAndSetSelectionAfterTracking(createdTr, newState.selection, replayedSelection);
+        // The selection is carried through these mirrors, so they go first.
+        mirrorWriteBacks(createdTr, replayedSelection.restamps);
+        carrySelectionThroughReplay(createdTr, newState.selection, replayedSelection);
       }
+      // Read once composition is done: it can merge the cut's deletion with a
+      // neighbour, which renames the record the cut is remembered by.
+      if (cut) rememberCut(createdTr, cutOf(cut.tx, changeSet, createdTr.doc, cut.authorID));
       // Read from the document this round produced, not the change set from
       // before it: a split made now has to be repaired now, or its second
       // piece is invisible to review until something else happens.
@@ -187,6 +185,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
         // move leaves behind shares the moved block's id by design, and must
         // not be re-keyed as though someone had pasted it.
         createdTr.setMeta(NORMALIZATION_META, true);
+        recordVerdicts(createdTr, verdicts);
         return setAction(createdTr, TrackChangesAction.refreshChanges, true);
       }
       return null;
@@ -214,11 +213,14 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           ? { ...previous, trackingInDispatch: null }
           : previous;
         if (trFromHistory(tr)) pluginState = { ...pluginState, lastTracking: null, trackingInDispatch: null };
-        if (!tr.docChanged && !hasAction(tr)) {
+        const verdicts = verdictsOf(tr);
+        // A refused decision changes nothing but still has an outcome to
+        // publish; don't rely on refreshChanges to let it through.
+        if (!tr.docChanged && !hasAction(tr) && !verdicts) {
           return pluginState;
         }
-        const review = getAction(tr, TrackChangesAction.reviewResult);
-        const tracking = getAction(tr, TrackChangesAction.trackingResult);
+        const review = verdicts?.review;
+        const tracking = verdicts?.tracking;
         if (tracking) {
           const result = reportedTracking(pluginState.trackingInDispatch ?? undefined, tracking);
           pluginState = { ...pluginState, lastTracking: result, trackingInDispatch: result };

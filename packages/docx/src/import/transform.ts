@@ -34,6 +34,7 @@ import type {
   DocxInline,
   DocxMark,
 } from "@scrivr/core";
+import { fieldKeyword } from "@scrivr/core";
 import {
   NOT_MINE,
   NO_HANDLER,
@@ -201,10 +202,12 @@ function transformParagraph(
     const content = transformInlines(block.content, ctx, handlers, recorder, styleMarks);
     settleUnlanded(recorder);
     if (!dispatch) return fallbackParagraph(block, content, ctx, recorder);
+    // The paragraph mark inherits its style's run properties as its runs do.
+    const marked = { ...block, attrs: { ...block.attrs, mark: layer(styleMarks, block.attrs.mark ?? []) } };
     const result = recorder.handle(
       dispatch.owner,
       "paragraph",
-      () => dispatch.handler(block, content, ctx),
+      () => dispatch.handler(marked, content, ctx),
       producedNodes,
     );
     chargeLeftOut(content, result, styleMarks, dispatch.owner, recorder);
@@ -274,6 +277,8 @@ function transformInlines(
       }
     } else if (item.type === "sdt") {
       out.push(...transformControl(item, inherited, ctx, handlers, recorder));
+    } else if (item.type === "field" && item.result) {
+      out.push(...transformField(item, item.result, inherited, ctx, handlers, recorder));
     } else {
       const node = transformAtom(item, inherited, ctx, handlers, recorder);
       if (node) out.push(node);
@@ -333,8 +338,30 @@ function transformControl(
 }
 
 /**
+ * A field with a last result: built by its handler when one claims it, and
+ * otherwise shown as that result, in the result's own formatting, as Word
+ * shows it until the field updates. The converter, not the extension around
+ * it, keeps it, and says so.
+ */
+function transformField(
+  item: DocxInline & { type: "field" },
+  result: DocxInline[],
+  inherited: readonly DocxMark[],
+  ctx: DocxImportContext,
+  handlers: ResolvedImportHandlers,
+  recorder: DocxReportRecorder,
+): PmNode[] {
+  const node = entryOf(handlers.inlines, item.type) ? transformAtom(item, inherited, ctx, handlers, recorder, NOT_MINE) : null;
+  if (node) return [node];
+  recorder.fileUnder(null, () => ctx.report.changed(item.type, `"${fieldKeyword(item.instr)}" field kept as its last result`));
+  return transformInlines(result, ctx, handlers, recorder, inherited);
+}
+
+/**
  * An inline an extension builds — an image or a field. Its marks are counted
- * as they are built, so they go with it when it is not built.
+ * as they are built, so they go with it when it is not built. With
+ * `ifNothing` NOT_MINE, an atom its handler passes over is not lost: its
+ * caller shows something else in its place.
  */
 function transformAtom(
   item: DocxInline & { type: "image" | "field" },
@@ -342,6 +369,7 @@ function transformAtom(
   ctx: DocxImportContext,
   handlers: ResolvedImportHandlers,
   recorder: DocxReportRecorder,
+  ifNothing?: typeof NOT_MINE,
 ): PmNode | null {
   const marks = layer(inherited, item.marks);
   // A link over the atom is counted where it lands, not here: the atom only
@@ -389,13 +417,15 @@ function transformAtom(
           sources.push({ docx: mark, pm: wrapper });
         }
       }
-      return recorder.handle(owner, item.type, () => handler(item, pmMarks, ctx), built);
+      return recorder.handle(owner, item.type, () => handler(item, pmMarks, ctx), built, ifNothing);
     },
-    (atom) => (atom ? null : { kind: item.type, owner }),
+    (atom) => (atom || ifNothing ? null : { kind: item.type, owner }),
   );
   if (node) builtInlines.set(node, { sources, atom: item.type });
   for (const mark of wrappers) {
-    if (!node) unlandedOf(recorder).push({ mark, atom: item.type });
+    if (!node) {
+      if (!ifNothing) unlandedOf(recorder).push({ mark, atom: item.type });
+    }
     else if (!countedWrappers.has(mark)) {
       countedWrappers.add(mark);
       const { mark: wrapper, outcomeRecorded } = builtWrappers.get(mark) ?? { mark: null, outcomeRecorded: false };

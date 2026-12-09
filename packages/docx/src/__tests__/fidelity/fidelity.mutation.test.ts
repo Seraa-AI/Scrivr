@@ -69,15 +69,15 @@ describe("the report baseline notices", () => {
     expect(recorded(report)).not.toEqual(baseline);
   });
 
-  it("a w:spacing the parser stops reading", () => {
-    // Unread elements are tallied by path, so one more unread `w:spacing` on a
+  it("an element the parser stops reading", () => {
+    // Unread elements are tallied by path, so one more unread element on a
     // path already listed shows as its count going up.
     const unread: DocxUnreadElement[] = imported.report.unread ?? [];
-    const spacing = unread.findIndex((u) => u.outcome === "unread" && u.path.endsWith("/w:spacing"));
-    expect(spacing).toBeGreaterThanOrEqual(0);
+    const at = unread.findIndex((u) => u.outcome === "unread");
+    expect(at).toBeGreaterThanOrEqual(0);
     const report: DocxReport = {
       ...imported.report,
-      unread: unread.map((u, i) => (i === spacing ? { ...u, count: u.count + 1 } : u)),
+      unread: unread.map((u, i) => (i === at ? { ...u, count: u.count + 1 } : u)),
     };
     expect(recorded(report)).not.toEqual(baseline);
   });
@@ -176,6 +176,7 @@ describe("the edited-document scores notice", () => {
       text: TYPED_AT_END,
       pPr,
       segments: [{ text: TYPED_AT_END, rPr }],
+      mark: rPr,
     });
     const exportedWith = (paragraph: WordParagraph) => [...original.slice(0, at + 1), paragraph];
 

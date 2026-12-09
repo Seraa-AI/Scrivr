@@ -210,3 +210,29 @@ export class TestEditor {
     );
   }
 }
+
+/** Types `text` one key per transaction, as a keyboard does. */
+export const typeKeys = (editor: TestEditor, at: number, text: string) => {
+  [...text].forEach((key, i) => editor.insertAt(at + i, key));
+  return editor;
+};
+
+/** Alice's suggested paragraph "new" before an existing "tail"; its text ends at 4. */
+export const aliceSuggestsParagraph = () => {
+  const editor = new TestEditor(doc(p("tail")), "alice");
+  editor.dispatch(editor.state.tr.insert(0, p("new")));
+  return editor;
+};
+
+/** The suggested block in `editor`: its pending node insertion. */
+export const suggestedBlock = (editor: TestEditor) =>
+  editor.pendingChanges.find(c => c.type === "node-change" && c.dataTracked.operation === "insert")!;
+
+/** Pastes `x`, bold `y`, `z` at `at`: one insertion in three pieces. */
+export const pasteFormatted = (editor: TestEditor, at: number) => {
+  const { schema } = editor.state;
+  const bold = schema.marks.bold!.create();
+  return editor.dispatch(editor.state.tr
+    .replaceWith(at, at, [schema.text("x"), schema.text("y", [bold]), schema.text("z")])
+    .setMeta("uiEvent", "paste"));
+};

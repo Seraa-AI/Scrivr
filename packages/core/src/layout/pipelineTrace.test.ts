@@ -12,7 +12,7 @@ import {
   type DocumentLayout,
   type MeasureCacheEntry,
 } from "./PageLayout";
-import { assignGlobalY } from "./FlowPlacement";
+import { assignGlobalY, OVERFLOW_TOP } from "./FlowPlacement";
 import {
   createPageGeometry,
   EMPTY_RESOLVED_CHROME,
@@ -283,7 +283,7 @@ function pressurePagination(blocks: number): {
     pages: [],
     page: { pageNumber: 1, blocks: [] },
     y: geometry.metricsFor(1).contentTop,
-    prevSpaceAfter: 0,
+    above: OVERFLOW_TOP,
   });
 
   const result = paginateFlow(
@@ -292,7 +292,7 @@ function pressurePagination(blocks: number): {
     EMPTY_RESOLVED_CHROME,
     geometry,
     1,
-    { measureCache: cache, measurer, init: freshInit() },
+    { measureCache: cache, init: freshInit() },
   );
   const pages = result.pages.length + 1;
 
@@ -300,7 +300,6 @@ function pressurePagination(blocks: number): {
   const paginateMs = median(() => {
     void paginateFlow(flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1, {
       measureCache: cache,
-      measurer,
       init: freshInit(),
     });
   }, 3);
@@ -312,21 +311,21 @@ function pressurePagination(blocks: number): {
   metricsForCalls = 0;
   // Counted and timed separately — a counting wrapper on a seven-figure call
   // count would dominate the timed run.
-  assignGlobalY(flows, seedY, defaultPageConfig, geometry);
+  assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
   const globalYCalls = metricsForCalls;
   const globalYMs = median(
-    () => void assignGlobalY(flows, seedY, defaultPageConfig, inner),
+    () => void assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, inner),
     3,
   );
 
-  const laidOut = assignGlobalY(flows, seedY, defaultPageConfig, inner);
+  const laidOut = assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, inner);
   const paged = paginateFlow(
     laidOut,
     defaultPageConfig,
     EMPTY_RESOLVED_CHROME,
     inner,
     1,
-    { measureCache: cache, measurer, init: freshInit() },
+    { measureCache: cache, init: freshInit() },
   );
   const allPages = [...paged.pages, paged.currentPage];
   const fragmentsMs = median(() => void buildFragments(allPages), 3);

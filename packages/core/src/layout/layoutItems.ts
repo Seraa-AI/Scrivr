@@ -6,9 +6,10 @@
  */
 import type { Node } from "prosemirror-model";
 import { coerceSectionSettings, isSectionBreak, type SectionBreakType } from "../model/sections";
-import { layoutBlock, ownFirstLineIndent, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
-import { breakOf, nodeLayout, type CompositeLayout, type CompositeUnit, type WrapperLayout, type WrapScope } from "./BlockRegistry";
-import { getBlockStyle, type BlockStyle, type FontConfig } from "./FontConfig";
+import { textblockIndent } from "../model/textblockIndent";
+import { layoutBlock, type BlockLayoutOptions, type LayoutBlock, type MarkerLine } from "./BlockLayout";
+import { breakOf, nodeLayout, type UnitItem, type WrapperLayout, type WrapScope } from "./BlockRegistry";
+import { getBlockStyle, withOwnSpacing, type BlockStyle, type FontConfig } from "./FontConfig";
 import type { LayoutLine, LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { markerFaceOf, type BlockMarker, type LaidMarker, type MarkerFace } from "./markers";
@@ -42,18 +43,10 @@ export interface LayoutItem {
   /** Overrides the FontConfig key the block's style is looked up by: a wrapper's restyle. */
   styleKey?: string;
   /** The composite unit this item is, laid out as its regions. */
-  unit?: { composite: CompositeLayout; unit: CompositeUnit };
+  unit?: UnitItem;
   /** True for the last unit of its composite. */
   lastUnit?: true;
 }
-
-/** Width of one step of a block's own `indent` attr. */
-const BLOCK_INDENT_STEP = 24;
-
-const blockIndentOf = (node: Node): number => {
-  const indent = node.attrs["indent"];
-  return typeof indent === "number" && Number.isFinite(indent) && indent > 0 ? indent * BLOCK_INDENT_STEP : 0;
-};
 
 /** A wrapper the walk is inside: its layout, what it handed down, and how many blocks it has placed. */
 interface WrapFrame {
@@ -76,7 +69,7 @@ interface WrapFrame {
  *
  * A composite node is expanded into its units, what pagination places.
  */
-export function collectChildItems(parent: Node, base: number): LayoutItem[] {
+export function collectChildItems(parent: Node, base: number, documentScope: WrapScope): LayoutItem[] {
   const items: LayoutItem[] = [];
   const frames: WrapFrame[] = [];
 
@@ -127,7 +120,7 @@ export function collectChildItems(parent: Node, base: number): LayoutItem[] {
           node: unit.node,
           nodePos: unit.pos,
           indentLeft: placeInWrappers(unit.node).indentLeft,
-          unit: { composite: layout.composite, unit },
+          unit: { composite: layout.composite, unit, documentScope },
           ...(index === units.length - 1 ? { lastUnit: true } : {}),
         });
       });
@@ -141,7 +134,7 @@ export function collectChildItems(parent: Node, base: number): LayoutItem[] {
         walk(node, offset + 1, scope);
         return;
       }
-      const inner = layout.wrap.enter(node, scope);
+      const inner = layout.wrap.enter(node, scope, offset);
       frames.push({ wrap: layout.wrap, scope: inner, placed: 0 });
       walk(node, offset + 1, inner);
       frames.pop();
@@ -149,16 +142,28 @@ export function collectChildItems(parent: Node, base: number): LayoutItem[] {
     }
 
     const placed = placeInWrappers(node);
-    items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + blockIndentOf(node) });
+    items.push({ node, nodePos: offset, ...placed, indentLeft: placed.indentLeft + textblockIndent(node).left });
   };
 
-  walk(parent, base, {});
+  walk(parent, base, documentScope);
   return items;
+}
+
+/** What every wrapper in the schema reads from `doc`, together; a wrapper several nodes share reads it once. */
+function documentScopeOf(doc: Node): WrapScope {
+  const wrappers = new Set<WrapperLayout>();
+  for (const type of Object.values(doc.type.schema.nodes)) {
+    const layout = nodeLayout(type);
+    if (layout.kind === "transparent" && layout.wrap) wrappers.add(layout.wrap);
+  }
+  let scope: WrapScope = {};
+  for (const wrap of wrappers) if (wrap.fromDocument) scope = { ...scope, ...wrap.fromDocument(doc) };
+  return scope;
 }
 
 /** The document's blocks, in order, as layout items. */
 export function collectLayoutItems(doc: Node): LayoutItem[] {
-  return collectChildItems(doc, 0);
+  return collectChildItems(doc, 0, documentScopeOf(doc));
 }
 
 /** However deep a block is indented, an inch of the line is left for its text. */
@@ -169,8 +174,9 @@ export interface MarkerPlacement {
   marker: BlockMarker;
   indentLeft: number;
   /**
-   * How far the marker's left edge sits before the text: its own hanging, or
-   * less where the content box leaves less, so the marker never leaves it.
+   * How far the marker's left edge sits before the text: its own hanging,
+   * which may reach into the margin as in Word, or less where a box too narrow
+   * for the indent squeezed it, so the marker squeezes with it.
    */
   hanging: number;
 }
@@ -196,7 +202,7 @@ function markerStartOf(placement: MarkerPlacement, lineStart: number): number {
 
 /** An item placed in a content box: where its text goes, its marker, and the style it is spaced by. */
 export interface ResolvedItem {
-  /** The item's indent, bounded so an inch of the box is left for its text. */
+  /** The item's left indent, bounded so an inch of the box is left for its text, as is its right indent. */
   indentLeft: number;
   /** Absolute x of the item's text. */
   x: number;
@@ -207,64 +213,69 @@ export interface ResolvedItem {
 
 /**
  * Resolves an item against the content box it is laid out in — the page body
- * or a composite's region — so both lay a wrapped block out by the same rules: the
- * indent fits the box, the marker stays inside it, and the block takes the
- * style its wrapper names (`styleKey`) rather than its own.
+ * or a composite's region — so both lay a wrapped block out by the same rules.
+ * The indents leave an inch of the box for text. The marker hangs as far as it
+ * asks, into the margin as in Word, unless the box squeezed the indent. The
+ * block takes the style its wrapper names (`styleKey`) rather than its own.
  */
 export function resolveItem(item: LayoutItem, box: { x: number; width: number }, fontConfig: FontConfig): ResolvedItem {
   const indentLeft = Math.min(item.indentLeft, Math.max(0, box.width - MIN_TEXT_WIDTH));
+  const squeezed = indentLeft < item.indentLeft;
+  const indentRight = Math.min(textblockIndent(item.node).right, Math.max(0, box.width - indentLeft - MIN_TEXT_WIDTH));
   const level = item.node.attrs["level"];
-  const style = getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined);
+  const style = withOwnSpacing(getBlockStyle(fontConfig, item.styleKey ?? item.node.type.name, typeof level === "number" ? level : undefined), item.node);
   return {
     indentLeft,
     x: box.x + indentLeft,
-    width: box.width - indentLeft,
-    ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: Math.min(item.marker.hanging, indentLeft) } } : {}),
+    width: box.width - indentLeft - indentRight,
+    ...(item.marker ? { marker: { marker: item.marker, indentLeft, hanging: squeezed ? Math.min(item.marker.hanging, indentLeft) : item.marker.hanging } } : {}),
     style,
   };
 }
 
 /**
- * Whether a measured block holds only floating images' anchors: a text block
- * with no height whose every line is a hidden anchor line. Leaf blocks never
- * qualify, even when their height happens to be zero.
+ * Whether a measured block takes no space: a text block with no height whose
+ * every line is hidden, holding only floating images' anchors or nothing at
+ * all (a paragraph whose mark Word hides). Leaf blocks never qualify, even
+ * when their height happens to be zero.
  */
-export function isAnchorOnly(block: Pick<LayoutBlock, "kind" | "height" | "lines">): boolean {
+export function takesNoSpace(block: Pick<LayoutBlock, "kind" | "height" | "lines">): boolean {
   if (block.kind !== "text" || block.height !== 0) return false;
   return block.lines.every((line) =>
     line.lineHeight === 0 &&
     line.cursorHeight === 0 &&
-    line.spans.length > 0 &&
     line.spans.every((span) => span.kind === "object" && span.width === 0 && span.height === 0),
   );
 }
 
-/** The space an item keeps above and below: its style's, or none for a block that holds only anchors. */
+/** The space an item keeps above and below: its style's, or none for a block that takes no space. */
 export function itemSpacing(
   resolved: ResolvedItem,
   measured: Pick<LayoutBlock, "kind" | "height" | "lines">,
 ): { spaceBefore: number; spaceAfter: number } {
-  return isAnchorOnly(measured)
+  return takesNoSpace(measured)
     ? { spaceBefore: 0, spaceAfter: 0 }
     : { spaceBefore: resolved.style.spaceBefore, spaceAfter: resolved.style.spaceAfter };
 }
 
 /**
  * How far a marker pushes the block's first line of text: not at all unless
- * the marker reaches the text, and then to where the marker ends, as Word
- * does. A float that moves the line `lineStart` in moves the marker with it.
+ * the marker reaches the text, and then to the next of its tab stops past
+ * where it ends, as Word does, or to where it ends when it has none. A float
+ * that moves the line `lineStart` in moves the marker with it.
  */
 function markerFirstLineOffset(
   placement: MarkerPlacement,
   lines: readonly LayoutLine[],
   measurer: TextMeasurerLike,
-  ownIndent: number,
   lineStart: number,
 ): number {
   const face = markerFaceOf(lines);
-  const textStart = placement.indentLeft + lineStart + ownIndent;
+  const textStart = placement.indentLeft + lineStart;
   const markerEnd = markerStartOf(placement, lineStart) + placement.marker.width(face, measurer);
-  return Math.max(0, markerEnd - textStart);
+  if (markerEnd <= textStart) return 0;
+  const { tabStop } = placement.marker;
+  return (tabStop ? (Math.floor(markerEnd / tabStop) + 1) * tabStop : markerEnd) - textStart;
 }
 
 /**
@@ -283,7 +294,7 @@ export function measureWithMarker(
   if (!placement) return { block: layoutBlock(node, options) };
   const first = layoutBlock(node, { ...options, marker: {} });
   const offsetAt = (lineStart: number) =>
-    markerFirstLineOffset(placement, first.lines, options.measurer, ownFirstLineIndent(node), lineStart);
+    markerFirstLineOffset(placement, first.lines, options.measurer, lineStart);
   const offset = offsetAt(0);
   const markerLine: MarkerLine = { offsetAt, ...(offset > 0 ? { offset } : {}) };
   // A float beside the block can move its first line, and the push with it.
@@ -310,7 +321,9 @@ export function layoutBlockWithMarker(
 export function layoutItem(
   item: LayoutItem,
   box: { x: number; width: number },
-  options: Omit<BlockLayoutOptions, "x" | "availableWidth" | "nodePos" | "fontConfig"> & { fontConfig: FontConfig },
+  /** Where the item starts, given the space it keeps above. */
+  startAfter: (spaceBefore: number) => number,
+  options: Omit<BlockLayoutOptions, "x" | "y" | "availableWidth" | "nodePos" | "fontConfig"> & { fontConfig: FontConfig },
   /** The line space for the box the item's text resolves to, when something wraps it. */
   lineSpaceIn?: (x: number, width: number) => LineSpaceProvider,
 ): LayoutBlock {
@@ -319,13 +332,18 @@ export function layoutItem(
     ...options,
     nodePos: item.nodePos,
     x: resolved.x,
+    y: startAfter(resolved.style.spaceBefore),
     availableWidth: resolved.width,
     ...(lineSpaceIn ? { lineSpaceProvider: lineSpaceIn(resolved.x, resolved.width) } : {}),
     ...(item.unit ? { unit: item.unit } : {}),
   }, resolved.marker);
+  const spacing = itemSpacing(resolved, block);
   return {
     ...block,
-    ...itemSpacing(resolved, block),
+    ...spacing,
+    // What an item keeps above is only known once it is measured: none, for one
+    // that holds only anchors.
+    y: startAfter(spacing.spaceBefore),
     ...(item.lastUnit ? { lastUnit: true } : {}),
   };
 }

@@ -1,0 +1,4 @@
+GLYPH P1x	x=72.85	top=74.42	bottom=82.32
+GLYPH H1x	x=144.88	top=81.86	bottom=89.76
+GLYPH H2x	x=147.78	top=88.10	bottom=96.00
+GLYPH Q1x	x=80.97	top=99.59	bottom=107.52

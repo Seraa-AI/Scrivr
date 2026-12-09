@@ -37,7 +37,9 @@ it("lays the fixtures out no further from Word than recorded", { timeout: 60_000
     const textImported: Fraction = [Math.min(imported, word.textChars), word.textChars];
     const textOnPage: Fraction = [Math.min(onPage, imported), imported];
 
-    measured[fixture.name] = { pageStarts, textImported, textOnPage };
+    // Scored only where the file says how many pages Word laid it out on.
+    const samePageCount: Fraction | undefined = word.pages === null ? undefined : [word.pages === layout.pages.length ? 1 : 0, 1];
+    measured[fixture.name] = { pageStarts, ...(samePageCount ? { samePageCount } : {}), textImported, textOnPage };
 
     if (word.pages === layout.pages.length) totals.samePages++;
     totals.startsMatched += pageStarts[0];

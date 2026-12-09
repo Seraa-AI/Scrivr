@@ -78,7 +78,7 @@ const baseCtx = (grid: number[], rowNodePos: number, x = 50, availableWidth?: nu
 /** A table row laid out as the engine lays a composite unit: its cells where the table places them. */
 function layoutTableRowCells(row: Node, ctx: ReturnType<typeof baseCtx>) {
   const placements = tableLayout.regions({ node: row, pos: ctx.rowNodePos, data: { columns: ctx.columns } }, ctx.availableWidth);
-  return layoutRegions(placements, { x: ctx.x, page: ctx.page, measurer: ctx.measurer });
+  return layoutRegions(placements, { x: ctx.x, page: ctx.page, measurer: ctx.measurer, documentScope: {} });
 }
 
 describe("composite layout of a table row — geometry", () => {
@@ -227,7 +227,7 @@ describe("composite layout of a region an extension sizes with no size", () => {
     const bad = Number.NaN;
     const { regions } = layoutRegions(
       [{ node: cellNode, pos: rowNodePos + 1, x: bad, width: bad, inset: { top: bad, right: bad, bottom: bad, left: bad } }],
-      { x: 0, page: 1, measurer: createMeasurer() },
+      { x: 0, page: 1, measurer: createMeasurer(), documentScope: {} },
     );
     expect(regions.map((r) => [r.x, r.width, Number.isFinite(r.height)])).toEqual([[0, 0, true]]);
   });
