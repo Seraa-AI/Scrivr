@@ -6,12 +6,10 @@
 
 import { unzipSync, strFromU8 } from "fflate";
 import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "../customProperties";
-import { resolveOpcTarget } from "./opc";
+import { relatedParts } from "./opc";
 import { DocxImportError } from "./error";
 import { stripNamespace } from "./parser";
 import { attr, parseOoxml, textContent, type OoxmlElement } from "./xml";
-
-const ROOT_RELATIONSHIPS = "_rels/.rels";
 
 /** The value types a custom property holds text in; a number or a date is no id. */
 const TEXT_VALUE_TYPES = new Set(["lpwstr", "lpstr", "bstr"]);
@@ -30,8 +28,8 @@ export function readDocumentId(bytes: Uint8Array): string | null {
 
 /** The document id in a package read part by part; see `readDocumentId`. */
 export function documentIdInPackage(readText: (path: string) => string | undefined): string | null {
-  const path = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
-  return path === null ? null : documentIdInCustomProperties(readText(path));
+  const [path] = relatedParts(readText, "", CUSTOM_PROPERTIES_PART.relationshipType);
+  return path === undefined ? null : documentIdInCustomProperties(readText(path));
 }
 
 /** One part's text, inflating nothing else. */
@@ -44,20 +42,6 @@ function readPart(bytes: Uint8Array, path: string): string | undefined {
   }
   const data = entries[path];
   return data ? strFromU8(data) : undefined;
-}
-
-/** Where the package's relationships say its custom properties are. */
-function customPropertiesPath(rootRels: string | undefined): string | null {
-  const root = parseOrNull(rootRels);
-  if (!root || stripNamespace(root.name) !== "Relationships") return null;
-  const rel = elements(root).find(
-    (el) =>
-      stripNamespace(el.name) === "Relationship" &&
-      attr(el, "Type") === CUSTOM_PROPERTIES_PART.relationshipType &&
-      attr(el, "TargetMode") !== "External",
-  );
-  const target = rel ? attr(rel, "Target") : undefined;
-  return target ? resolveOpcTarget("", target) : null;
 }
 
 /** The id in a custom properties part, held as text; a blank one is no id, since it routes the file nowhere. */
