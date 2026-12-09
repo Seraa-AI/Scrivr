@@ -25,7 +25,7 @@ import {
   withoutTakenIds,
 } from "../lib/fragments";
 import { mapChangeSteps } from "../engine/changeStep";
-import { advanceBridge } from "../engine/replayBridge";
+import { advanceBridge, pointsBeforeLaterEdits } from "../engine/replayBridge";
 
 export function trackReplaceStep(
   i: number,
@@ -42,11 +42,14 @@ export function trackReplaceStep(
 
   const invertedStep = step.invert(tr.docs[i]!);
 
-  // A pure insertion's undo is a point, and has to stay on the far side of work
-  // a later step put there. A real range must not swallow that work.
+  // A pure insertion's undo is a point. It stays on the far side of work a
+  // later step of this transaction put there, but in front of what a later
+  // transaction of the round inserted. A real range must not swallow either.
+  const isPoint = invertedStep.from === invertedStep.to;
+  const pointBridge = isPoint ? pointsBeforeLaterEdits(replayBridge) : replayBridge;
   const newStep = new ReplaceStep(
-    replayBridge.map(invertedStep.from),
-    replayBridge.map(invertedStep.to, invertedStep.from === invertedStep.to ? 1 : -1),
+    pointBridge.map(invertedStep.from),
+    pointBridge.map(invertedStep.to, isPoint ? 1 : -1),
     invertedStep.slice,
   );
   // Later work inside this insertion is already in the replay, records and all.
@@ -183,11 +186,12 @@ export function trackReplaceStep(
     });
 
   // Positions above are in the document before this step; advancing the bridge
-  // past the undo reaches the replay. A pure insertion's undo moves nothing, so
-  // its position stands.
+  // past the undo reaches the replay, in front of what a later transaction
+  // inserted at them. A pure insertion's undo moves nothing, so its position
+  // stands.
   const restored = step.from === step.to
     ? { map: () => newStep.from }
-    : advanceBridge(step, replayBridge, newTr, replayStart);
+    : pointsBeforeLaterEdits(advanceBridge(step, replayBridge, newTr, replayStart));
   if (selectionPos !== undefined) selectionPos = restored.map(selectionPos);
   const doneSteps = mapChangeSteps(changeSteps, restored);
 
