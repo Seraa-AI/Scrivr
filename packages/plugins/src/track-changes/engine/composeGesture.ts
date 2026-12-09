@@ -92,7 +92,7 @@ export function composeGesture(tr: Transaction): GestureComposition {
  */
 export function splitAtInsertionEdges(
   tr: Transaction,
-  straddle: NonNullable<GestureComposition["straddle"]>,
+  straddle: { step: number; edges: readonly number[] },
   state: EditorState,
 ): Transaction | null {
   const step = tr.steps[straddle.step];
