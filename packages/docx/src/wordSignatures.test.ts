@@ -1,0 +1,238 @@
+/**
+ * Word signatures read back as evidence. The signed packages here are built
+ * in the shape ECMA-376 Part 2 §13 and Office give a signed `.docx`: an
+ * origin part the package points to, one XML-DSig part per signature, and
+ * Office's `SignatureInfoV1` naming the signature line it signed. The
+ * certificate is a real one, made with `keytool` for these tests.
+ */
+import { describe, expect, it } from "vitest";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { Field, ServerEditor, StarterKit, hashArtifact } from "@scrivr/core";
+import { exportDocxBytes, importDocx } from "./index";
+import { TEST_SIGNER_CERTIFICATE } from "./__tests__/signatures/testCertificate";
+
+const extensions = [StarterKit, Field];
+
+const UUID_FIELD = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+const NAMED_FIELD = "client-signature";
+
+const signatureField = (nodeId: string, role: string) => ({
+  type: "field",
+  attrs: { nodeId, kind: "signature", fill: "signer", role, required: true, width: 180, height: 44 },
+});
+
+async function exportedContract(): Promise<Uint8Array> {
+  const editor = new ServerEditor({
+    extensions,
+    content: {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Signed by the client: " }, signatureField(NAMED_FIELD, "client")] },
+        { type: "paragraph", content: [{ type: "text", text: "Witness: " }, signatureField(UUID_FIELD, "witness")] },
+      ],
+    },
+  });
+  return exportDocxBytes(editor, { documentId: "TEST-263-SIGNING" });
+}
+
+/** The GUIDs Word signs each field's line under, by field id, read from the export. */
+function signatureLineIds(bytes: Uint8Array): Record<string, string> {
+  const document = strFromU8(unzipSync(bytes)["word/document.xml"]!);
+  const ids: Record<string, string> = {};
+  for (const sdt of document.split("<w:sdt>").slice(1)) {
+    const field = /scrivr:field:id=([^&"]+)/.exec(sdt)?.[1];
+    const line = /<o:signatureline (?:[^>]* )?id="(\{[0-9A-F-]{36}\})"/.exec(sdt)?.[1];
+    if (field && line) ids[decodeURIComponent(field)] = line;
+  }
+  return ids;
+}
+
+interface SignatureSpec {
+  setupId: string;
+  signatureText?: string;
+  signatureTime?: string;
+  certificate?: string;
+}
+
+/** One `sigN.xml` as Office writes it: XML-DSig, the signing time, and Office's details. */
+function signaturePart(spec: SignatureSpec): string {
+  const time =
+    spec.signatureTime === undefined
+      ? ""
+      : `<SignatureProperty Id="idSignatureTime" Target="#idPackageSignature">` +
+        `<mdssi:SignatureTime xmlns:mdssi="http://schemas.openxmlformats.org/package/2006/digital-signature">` +
+        `<mdssi:Format>YYYY-MM-DDThh:mm:ssTZD</mdssi:Format><mdssi:Value>${spec.signatureTime}</mdssi:Value>` +
+        `</mdssi:SignatureTime></SignatureProperty>`;
+  const certificate = spec.certificate ?? TEST_SIGNER_CERTIFICATE;
+  return (
+    `<?xml version="1.0" encoding="UTF-8" standalone="no"?>` +
+    `<Signature xmlns="http://www.w3.org/2000/09/xmldsig#" Id="idPackageSignature">` +
+    `<SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>` +
+    `<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/></SignedInfo>` +
+    `<SignatureValue>AAAA</SignatureValue>` +
+    `<KeyInfo><X509Data><X509Certificate>${certificate}</X509Certificate></X509Data></KeyInfo>` +
+    `<Object Id="idPackageObject"><Manifest/><SignatureProperties>${time}</SignatureProperties></Object>` +
+    `<Object Id="idOfficeObject"><SignatureProperties>` +
+    `<SignatureProperty Id="idOfficeV1Details" Target="#idPackageSignature">` +
+    `<SignatureInfoV1 xmlns="http://schemas.microsoft.com/office/2006/digsig">` +
+    `<SetupID>${spec.setupId}</SetupID>` +
+    `<SignatureText>${spec.signatureText ?? ""}</SignatureText>` +
+    `<SignatureImage/><SignatureComments/><WindowsVersion>10.0</WindowsVersion>` +
+    `<OfficeVersion>16.0</OfficeVersion><ApplicationVersion>16.0</ApplicationVersion>` +
+    `<Monitors>1</Monitors><HorizontalResolution>1920</HorizontalResolution><VerticalResolution>1080</VerticalResolution>` +
+    `<ColorDepth>32</ColorDepth><SignatureProviderId>{00000000-0000-0000-0000-000000000000}</SignatureProviderId>` +
+    `<SignatureProviderUrl/><SignatureProviderDetails>9</SignatureProviderDetails>` +
+    `<SignatureType>${spec.setupId === "" ? 1 : 2}</SignatureType>` +
+    `</SignatureInfoV1></SignatureProperty></SignatureProperties></Object>` +
+    `<Object Id="idValidSigLnImg">AQAAAA==</Object><Object Id="idInvalidSigLnImg">AQAAAA==</Object>` +
+    `</Signature>`
+  );
+}
+
+const ORIGIN_TYPE = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
+const SIGNATURE_TYPE = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
+
+/** `bytes` with Office's signature parts added, one per spec. */
+function signed(bytes: Uint8Array, specs: SignatureSpec[]): Uint8Array {
+  const files = unzipSync(bytes);
+  const rootRels = strFromU8(files["_rels/.rels"]!).replace(
+    "</Relationships>",
+    `<Relationship Id="rIdSignatureOrigin" Type="${ORIGIN_TYPE}" Target="_xmlsignatures/origin.sigs"/></Relationships>`,
+  );
+  const sigRels = specs
+    .map((_, i) => `<Relationship Id="rId${i + 1}" Type="${SIGNATURE_TYPE}" Target="sig${i + 1}.xml"/>`)
+    .join("");
+  const types = strFromU8(files["[Content_Types].xml"]!).replace(
+    "</Types>",
+    `<Default Extension="sigs" ContentType="application/vnd.openxmlformats-package.digital-signature-origin"/>` +
+      specs
+        .map(
+          (_, i) =>
+            `<Override PartName="/_xmlsignatures/sig${i + 1}.xml" ContentType="application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml"/>`,
+        )
+        .join("") +
+      `</Types>`,
+  );
+  return zipSync({
+    ...files,
+    "[Content_Types].xml": strToU8(types),
+    "_rels/.rels": strToU8(rootRels),
+    "_xmlsignatures/origin.sigs": new Uint8Array(),
+    "_xmlsignatures/_rels/origin.sigs.rels": strToU8(
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sigRels}</Relationships>`,
+    ),
+    ...Object.fromEntries(specs.map((spec, i) => [`_xmlsignatures/sig${i + 1}.xml`, strToU8(signaturePart(spec))])),
+  });
+}
+
+const importFresh = (bytes: Uint8Array) => importDocx(new ServerEditor({ extensions }), bytes);
+
+describe("Word signatures as evidence", () => {
+  it("maps each signature to the field whose line was signed, whatever the field's id", async () => {
+    const exported = await exportedContract();
+    const lines = signatureLineIds(exported);
+    const bytes = signed(exported, [
+      { setupId: lines[NAMED_FIELD]!, signatureText: "Ann Lee", signatureTime: "2026-12-09T03:10:00Z" },
+      { setupId: lines[UUID_FIELD]!, signatureText: "Bo Chen", signatureTime: "2026-12-09T04:20:00Z" },
+    ]);
+
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
+
+    expect(wordSignatures.map((s) => [s.part, s.fieldId, s.signerText, s.signedAt])).toEqual([
+      ["_xmlsignatures/sig1.xml", NAMED_FIELD, "Ann Lee", "2026-12-09T03:10:00.000Z"],
+      ["_xmlsignatures/sig2.xml", UUID_FIELD, "Bo Chen", "2026-12-09T04:20:00.000Z"],
+    ]);
+    expect(diagnostics.filter((d) => d.code.startsWith("word-signature"))).toEqual([]);
+  });
+
+  it("matches a signature line's GUID whatever its case", async () => {
+    const exported = await exportedContract();
+    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]!.toLowerCase() }]);
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.fieldId).toBe(NAMED_FIELD);
+  });
+
+  it("reads the signer's certificate: subject, issuer, serial number, validity and DER bytes", async () => {
+    const exported = await exportedContract();
+    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]);
+
+    const certificate = (await importFresh(bytes)).wordSignatures[0]?.certificate;
+
+    expect(certificate).toMatchObject({
+      subject: "CN=Test Signer,O=Scrivr test fixture",
+      issuer: "CN=Test Signer,O=Scrivr test fixture",
+      serialNumber: "E53CA7402C9D0A",
+      notBefore: "2026-12-09T02:56:27.000Z",
+      // After 2049, a certificate writes its date as GeneralizedTime, not UTCTime.
+      notAfter: "2126-11-15T02:56:27.000Z",
+    });
+    expect(certificate?.der).toEqual(Uint8Array.from(atob(TEST_SIGNER_CERTIFICATE), (c) => c.charCodeAt(0)));
+  });
+
+  it("marks every signature unchecked, since this release does not verify them", async () => {
+    const exported = await exportedContract();
+    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]);
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status.kind).toBe("unchecked");
+  });
+
+  it("names the exact file the evidence came from", async () => {
+    const exported = await exportedContract();
+    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]);
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.fileHash).toBe(await hashArtifact(bytes));
+  });
+
+  it("returns a signature on no field, such as one added from File > Info, and reports it", async () => {
+    const bytes = signed(await exportedContract(), [{ setupId: "", signatureText: "" }]);
+
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
+
+    expect(wordSignatures).toHaveLength(1);
+    expect(wordSignatures[0]).toMatchObject({ fieldId: null, signerText: null });
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-not-on-field");
+  });
+
+  it("reports a signature whose line is not a Scrivr field's", async () => {
+    const bytes = signed(await exportedContract(), [{ setupId: "{11111111-2222-3333-4444-555555555555}" }]);
+
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.fieldId).toBeNull();
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-not-on-field");
+  });
+
+  it("keeps a signature whose time or certificate the file does not give, with those left null", async () => {
+    const exported = await exportedContract();
+    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]!, certificate: "not base64 DER" }]);
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]).toMatchObject({ fieldId: NAMED_FIELD, signedAt: null, certificate: null });
+  });
+
+  it("reports a signature part that is not readable XML, and returns the rest", async () => {
+    const exported = await exportedContract();
+    const lines = signatureLineIds(exported);
+    const files = unzipSync(signed(exported, [{ setupId: lines[NAMED_FIELD]! }, { setupId: lines[UUID_FIELD]! }]));
+    files["_xmlsignatures/sig1.xml"] = strToU8("<Signature");
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures.map((s) => s.fieldId)).toEqual([UUID_FIELD]);
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+  });
+
+  it("returns no signatures for a file nobody signed", async () => {
+    const { wordSignatures } = await importFresh(await exportedContract());
+
+    expect(wordSignatures).toEqual([]);
+  });
+});
