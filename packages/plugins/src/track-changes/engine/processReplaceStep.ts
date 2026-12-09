@@ -11,8 +11,9 @@ import {
 } from "../helpers";
 import { deleteBreak } from "../lib/deleteBreak";
 import { deleteOrSetNodeDeleted } from "../lib/deleteNode";
-import { deleteTextIfInserted } from "../lib/deleteTextIfInserted";
+import { deleteOrStrikeText } from "../lib/deleteOrStrikeText";
 import { mergeTrackedMarks } from "../lib/mergeTrackedMarks";
+import { mirrorsUndo } from "./replayBridge";
 import { ChangeStep, CHANGE_OPERATION, CHANGE_STATUS, UpdateAttrs } from "../types";
 
 export function processChangeSteps(
@@ -74,7 +75,10 @@ export function processChangeSteps(
           );
           return;
         }
-        if (c.undoMapIndex !== undefined) restamps.set(newTr.mapping.maps.length - 1, c.undoMapIndex);
+        const writeBack = newTr.mapping.maps.length - 1;
+        if (c.undoMapIndex !== undefined && mirrorsUndo(newTr.mapping, writeBack, c.undoMapIndex)) {
+          restamps.set(writeBack, c.undoMapIndex);
+        }
         mergeTrackedMarks(mapping.map(c.from), newTr.doc, newTr, schema, emptyAttrs);
         const to = mapping.map(c.to) + c.slice.size;
         mergeTrackedMarks(
@@ -100,7 +104,7 @@ export function processChangeSteps(
           return;
         }
 
-        const where = deleteTextIfInserted(
+        const where = deleteOrStrikeText(
           node,
           from - newTr.doc.resolve(from).textOffset,
           newTr,
@@ -122,7 +126,7 @@ export function processChangeSteps(
       case "merge-fragment": {
         let insertPos = mapping.map(c.mergePos);
         if (c.node.isText) {
-          insertPos = deleteTextIfInserted(
+          insertPos = deleteOrStrikeText(
             c.node,
             mapping.map(c.pos),
             newTr,

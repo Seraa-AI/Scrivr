@@ -6,7 +6,7 @@ import {
   type MeasureCacheEntry,
 } from "./PageLayout";
 import { collectLayoutItems } from "./layoutItems";
-import { assignGlobalY } from "./FlowPlacement";
+import { assignGlobalY, OVERFLOW_TOP } from "./FlowPlacement";
 import {
   createPageGeometry,
   EMPTY_RESOLVED_CHROME,
@@ -93,7 +93,7 @@ function metricLookups(blocks: number): { calls: number; perBlock: number } {
 
   const seedY = geometry.metricsFor(1).contentTop;
   calls = 0;
-  assignGlobalY(flows, seedY, defaultPageConfig, geometry);
+  assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
   return { calls, perBlock: calls / blocks };
 }
 

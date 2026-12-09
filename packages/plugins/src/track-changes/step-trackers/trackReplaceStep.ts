@@ -171,7 +171,7 @@ export function trackReplaceStep(
           to: at,
           sliceWasSplit,
           slice: new Slice(fragment, openStart, openEnd),
-          ...(fragment.size === slice.size ? { undoMapIndex: replayStart } : {}),
+          undoMapIndex: replayStart,
           ...caretAt,
         });
       } else {

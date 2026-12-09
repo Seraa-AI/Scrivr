@@ -76,11 +76,12 @@ export function createDocxImportContext(
     // Replaced by `importDocx` once the package is open. A context built on
     // its own resolves every style to nothing, which is what a document with
     // no `styles.xml` genuinely means.
-    styles: { runMarks: () => [], raw: () => undefined },
+    styles: { runMarks: () => [], raw: () => undefined, paragraphDefaults: null },
     // Defaults — `importDocx` assigns the real section refs, part walker and
     // block walker once the OPC package and handlers are available (same
     // pattern as resolveImage).
     section: { headers: [], footers: [], titlePg: false, evenAndOdd: false },
+    settings: { defaultTabStop: null },
     walkPart: () => null,
     // Reading nested blocks needs the handler set, which a context built on its
     // own does not have. Answering with an empty list would drop the caller's

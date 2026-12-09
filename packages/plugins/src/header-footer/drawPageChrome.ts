@@ -17,7 +17,7 @@ import {
   type PageChromePaintContext,
 } from "@scrivr/core";
 import type { Node } from "@scrivr/core/pm";
-import { slotLayoutForPage } from "./resolveChrome";
+import { asPartOf, slotLayoutForPage } from "./resolveChrome";
 import type { ResolvedHeaderFooter, SlotLayout } from "./resolveChrome";
 import { HeaderFooterSurfaceCache } from "./surfaces";
 import { resolveSlotKey } from "./resolveSlot";
@@ -75,7 +75,7 @@ function drawBandIfPresent(
     // Live editing: re-layout from the surface's current doc
     const charMap = isCursorPage ? activeSurface!.charMap : THROWAWAY_CHARMAP;
     charMap.clear();
-    const layout = layoutAtBandY(activeSurface!.state.doc, paintCtx, bandY, resolved.fontConfig);
+    const layout = layoutAtBandY(asPartOf(activeSurface!.state.doc, resolved.defaultTabStop), paintCtx, bandY, resolved.fontConfig);
     const page = layout.pages[0];
     if (!page || page.blocks.length === 0) return;
     drawBlocks(paintCtx, layout, charMap);

@@ -516,8 +516,8 @@ export class LayoutCoordinator {
     this.layoutResumption = null;
     this.charMap.clear();
     this.populatedPages.clear();
-    // From scratch: no `previousLayout`, or pagination's early-termination
-    // copies the partial's truncated tail. measureCache still speeds measuring.
+    // From scratch: a partial layout has no tail to reuse. measureCache still
+    // speeds measuring.
     this.layout = this.runLayout({ previousVersion: prev.version });
     this.layoutIsPartial = this.layout.isPartial ?? false; // read, don't force false
     this.indexLayout();
@@ -894,12 +894,8 @@ export class LayoutCoordinator {
     this.charMap.clear();
     this.populatedPages.clear();
     performance.mark("scrivr:layout-chunk-start");
-    // Resume from the next block so each chunk stays O(chunkSize) rather than
-    // O(total). The previous layout lets chrome seed its page count, and lets
-    // carriedPlacements keep earlier chunks' anchored objects — without it they
-    // vanish from rendering and hit-testing mid-stream. Its cached tail is not
-    // reused while partial. If chrome moves the geometry, the pipeline replays
-    // the consumed prefix.
+    // The previous layout lets chrome seed its page count. Its tail is not
+    // reused while partial.
     this.layout = this.runLayout({
       resumption: this.layoutResumption,
       previousLayout: this.layout,

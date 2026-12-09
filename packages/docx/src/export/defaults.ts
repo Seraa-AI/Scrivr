@@ -14,7 +14,7 @@
  *     this when page-size is wired through `doc.attrs`.
  */
 
-import { WORD_PART_NAMESPACES } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, WORD_PART_NAMESPACES, type DocumentParagraphSpacing } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
@@ -68,7 +68,7 @@ export function buildDocxPackage(
   state: DocxBuildState,
 ): DocxPackage {
   const documentXml = serializeXml(documentRoot, { declaration: true });
-  const stylesXml = serializeXml(buildStylesRoot(state.styles), {
+  const stylesXml = serializeXml(buildStylesRoot(state.styles, state.paragraphDefaults), {
     declaration: true,
   });
   const numberingXml = serializeXml(buildNumberingRoot(state.numbering), {
@@ -171,28 +171,19 @@ function defaultSectionProperties(): XmlNode {
   ]);
 }
 
-function buildStylesRoot(styles: StyleEntry[]): XmlNode {
-  // Document-wide paragraph defaults — Word reads these when a paragraph
-  // doesn't set its own pPr.spacing. 150 twips after = 10px after × 15 twips/px,
-  // mirroring Paragraph.ts's `addBlockStyles().paragraph.spaceAfter = 10`
-  // (the canvas convention). 276 line ≈ 1.15x line height (Word default).
+function buildStylesRoot(styles: StyleEntry[], paragraphDefaults: DocumentParagraphSpacing | null): XmlNode {
+  // The document's own paragraph defaults (an imported Normal), else Scrivr's:
+  // 10px after, as Paragraph's block style, and Word 2007's 1.15 line.
+  const defaultSpacing = paragraphDefaults ? docxSpacingAttrs(paragraphDefaults) : { "w:after": "150", "w:line": "276", "w:lineRule": "auto" };
   const children: XmlNode[] = [
     xml("w:docDefaults", undefined, [
       xml("w:rPrDefault", undefined, [xml("w:rPr")]),
-      xml("w:pPrDefault", undefined, [
-        xml("w:pPr", undefined, [
-          xml("w:spacing", {
-            "w:after": "150",
-            "w:line": "276",
-            "w:lineRule": "auto",
-          }),
-        ]),
-      ]),
+      xml("w:pPrDefault", undefined, [xml("w:pPr", undefined, [xml("w:spacing", defaultSpacing)])]),
     ]),
     xml(
       "w:style",
-      { "w:type": "paragraph", "w:styleId": "Normal", "w:default": "1" },
-      [xml("w:name", { "w:val": "Normal" })],
+      { "w:type": "paragraph", "w:styleId": DOCX_DEFAULT_PARAGRAPH_STYLE, "w:default": "1" },
+      [xml("w:name", { "w:val": DOCX_DEFAULT_PARAGRAPH_STYLE })],
     ),
   ];
 
@@ -270,10 +261,10 @@ function buildNumberingRoot(entries: NumberingEntry[]): XmlNode {
     children.push(buildAbstractNum(entry.abstractId, entry));
   }
   for (const entry of entries) {
-    // A list's own numbering says where it starts, so it never continues another.
-    const override = entry.start === undefined ? [] : [
-      xml("w:lvlOverride", { "w:ilvl": String(entry.level ?? 0) }, [xml("w:startOverride", { "w:val": String(entry.start) })]),
-    ];
+    // Each override restarts its level at the num's first paragraph; the
+    // other levels count on with the definition.
+    const override = [...(entry.overrides ?? [])].map(([level, start]) =>
+      xml("w:lvlOverride", { "w:ilvl": String(level) }, [xml("w:startOverride", { "w:val": String(start) })]));
     children.push(
       xml("w:num", { "w:numId": String(entry.numId) }, [
         xml("w:abstractNumId", { "w:val": String(entry.abstractId) }),
@@ -297,8 +288,10 @@ function buildAbstractNum(abstractId: number, entry: NumberingEntry): XmlNode {
   const levels = entry.config.levels.map((lvl) => {
     const left = lvl.left ?? (lvl.level + 1) * LEVEL_INDENT_TWIPS;
     return xml("w:lvl", { "w:ilvl": String(lvl.level) }, [
-      xml("w:start", { "w:val": "1" }),
+      xml("w:start", { "w:val": String(lvl.start ?? 1) }),
       xml("w:numFmt", { "w:val": lvl.format }),
+      ...(lvl.restart !== undefined ? [xml("w:lvlRestart", { "w:val": String(lvl.restart) })] : []),
+      ...(lvl.legal ? [xml("w:isLgl")] : []),
       xml("w:lvlText", { "w:val": lvl.text }),
       xml("w:lvlJc", { "w:val": "left" }),
       xml("w:pPr", undefined, [
@@ -307,13 +300,16 @@ function buildAbstractNum(abstractId: number, entry: NumberingEntry): XmlNode {
           "w:hanging": String(lvl.hanging ?? HANGING_TWIPS),
         }),
       ]),
+      ...(lvl.font ? [xml("w:rPr", undefined, [xml("w:rFonts", { "w:ascii": lvl.font, "w:hAnsi": lvl.font, "w:hint": "default" })])] : []),
     ]);
   });
   return xml("w:abstractNum", { "w:abstractNumId": String(abstractId) }, levels);
 }
 
 function buildSettingsRoot(state: DocxBuildState): XmlNode {
+  // In CT_Settings order: the default tab stop comes before the headers flag.
   const children: XmlNode[] = [];
+  if (state.defaultTabStop !== null) children.push(xml("w:defaultTabStop", { "w:val": String(state.defaultTabStop) }));
   if (state.evenAndOddHeaders) children.push(xml("w:evenAndOddHeaders"));
   return xml("w:settings", { "xmlns:w": W_NS }, children);
 }

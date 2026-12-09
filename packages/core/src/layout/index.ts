@@ -80,6 +80,7 @@ export type {
   RegionInset,
   RegionPlacement,
   NodeLayout,
+  UnitItem,
   WrapperLayout,
   WrapPlacement,
   WrapScope,

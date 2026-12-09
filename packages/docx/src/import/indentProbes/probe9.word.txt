@@ -1,0 +1,4 @@
+R1-styleRight lorem ip | list=1. | left=72.0 first=-18.0 right=72.0
+R2-styleRight+left lor | list=2. | left=106.900001525879 first=-18.0 right=72.0
+R3-styleRight+right lo | list=3. | left=72.0 first=-18.0 right=18.0
+

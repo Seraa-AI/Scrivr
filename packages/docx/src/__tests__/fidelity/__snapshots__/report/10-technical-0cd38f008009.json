@@ -27,9 +27,9 @@
         "changed": 0
       },
       "list": {
-        "kept": 16,
+        "kept": 26,
         "dropped": 0,
-        "changed": 12
+        "changed": 0
       },
       "pageBreak": {
         "kept": 3,
@@ -54,11 +54,11 @@
       "sz": {
         "kept": 353,
         "dropped": 0,
-        "changed": 254
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
-        "dropped": 343,
+        "dropped": 353,
         "changed": 0
       },
       "table": {
@@ -98,18 +98,11 @@
         "count": 353
       },
       {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 254
-      },
-      {
         "outcome": "dropped",
         "kind": "szCs",
         "reason": "no handler",
         "owner": null,
-        "count": 343
+        "count": 353
       },
       {
         "outcome": "dropped",
@@ -124,13 +117,6 @@
         "reason": "no handler",
         "owner": null,
         "count": 20
-      },
-      {
-        "outcome": "changed",
-        "kind": "list",
-        "reason": "\"upperRoman\" numbering drawn as decimal",
-        "owner": "list",
-        "count": 12
       },
       {
         "outcome": "dropped",
@@ -150,12 +136,6 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
-        "count": 98
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:bookmarkStart",
         "outcome": "ignored",
         "count": 2
@@ -168,9 +148,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 17
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 51
       },
       {
         "part": "word/document.xml",
@@ -192,7 +172,31 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
+        "outcome": "unread",
+        "count": 5
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:jc",
+        "outcome": "unread",
+        "count": 5
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLayout",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblCellMar",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 5
       },
@@ -222,14 +226,8 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 21
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
         "count": 99
       },
       {
@@ -264,15 +262,21 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 52
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:kern",
+        "outcome": "ignored",
+        "count": 1
       },
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:tabs",
         "outcome": "unread",
         "count": 9
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblBorders",
+        "outcome": "unread",
+        "count": 4
       },
       {
         "part": "word/document.xml",
@@ -354,38 +358,32 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 119
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
         "outcome": "unread",
         "count": 119
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
         "outcome": "unread",
-        "count": 119
+        "count": 92
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:b",
         "outcome": "unread",
-        "count": 87
+        "count": 1
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:i",
+        "outcome": "unread",
+        "count": 1
       },
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -504,18 +502,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 2
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:style/w:autoRedefine",
         "outcome": "unread",
         "count": 1
@@ -529,12 +515,6 @@
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:hidden",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:contextualSpacing",
         "outcome": "unread",
         "count": 1
       },
@@ -553,12 +533,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:stylePaneFormatFilter",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },
@@ -686,7 +660,7 @@
         "changed": 0
       },
       "bulletList": {
-        "kept": 3,
+        "kept": 13,
         "dropped": 0,
         "changed": 0
       },
@@ -698,10 +672,10 @@
       "fontSize": {
         "kept": 165,
         "dropped": 0,
-        "changed": 86
+        "changed": 0
       },
       "listItem": {
-        "kept": 22,
+        "kept": 37,
         "dropped": 0,
         "changed": 0
       },
@@ -751,14 +725,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 86
-      }
-    ]
+    "entries": []
   }
 }

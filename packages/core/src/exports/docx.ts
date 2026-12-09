@@ -12,7 +12,9 @@
 
 import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { IBaseEditor } from "../extensions/types";
+import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
+import type { DocumentParagraphSpacing, LineSpacing } from "../model/paragraphSpacing";
 
 // ── XML ─────────────────────────────────────────────────────────────────────
 
@@ -149,12 +151,21 @@ export interface DocxStyleSpec {
 
 export interface DocxNumberingLevel {
   level: number;
-  format: "bullet" | "decimal" | "lowerLetter" | "lowerRoman";
+  /** Word's `w:numFmt`: `bullet`, `decimal`, `upperRoman`, … */
+  format: string;
   text: string;
+  /** The level's first number. Defaults to 1. */
+  start?: number;
+  /** Word's `w:lvlRestart`: when the level starts over. Absent: after any shallower level. */
+  restart?: number;
+  /** Every number in `text` written in decimal (Word's `w:isLgl`). */
+  legal?: boolean;
   /** Left indent of the level's text, in twips. Defaults to half an inch per level. */
   left?: number;
   /** How far the number hangs before the text, in twips. Defaults to a quarter inch. */
   hanging?: number;
+  /** The font `text` is drawn in (`w:rPr/w:rFonts`): a bullet's Symbol or Wingdings. */
+  font?: string;
 }
 
 /** A binary media file (image, embedded object) registered in `word/media/`. */
@@ -328,6 +339,8 @@ export interface DocxContext {
     paragraph: { getOrCreate(name: string, spec: DocxStyleSpec): string };
     character: { getOrCreate(name: string, spec: DocxStyleSpec): string };
     table: { getOrCreate(name: string, spec: DocxStyleSpec): string };
+    /** Emit `<w:pPrDefault>`: how the document spaces a paragraph that sets nothing, in place of Scrivr's own. */
+    setParagraphDefaults(spacing: DocumentParagraphSpacing): void;
   };
 
   numbering: {
@@ -337,6 +350,11 @@ export interface DocxContext {
      * lists restart in Word, over one shared definition; its count starts at
      * `start` (default 1), written as the `startOverride` of `level` (default
      * 0), the level its items sit at.
+     *
+     * With `sequence`, every list of that sequence counts as one: they share
+     * one definition (`w:abstractNum`), which no other sequence shares, since
+     * Word counts every list on one definition together. `restartAt` restarts
+     * the count, by level, where an `instance` starts.
      */
     getOrCreate(config: {
       type: "bullet" | "ordered" | "task";
@@ -344,6 +362,8 @@ export interface DocxContext {
       instance?: object;
       start?: number;
       level?: number;
+      sequence?: string;
+      restartAt?: ReadonlyMap<number, number>;
     }): { numId: number };
   };
 
@@ -400,6 +420,8 @@ export interface DocxContext {
   settings: {
     /** Emit `<w:evenAndOddHeaders/>` so even and odd pages use distinct chrome. */
     enableEvenAndOddHeaders(): void;
+    /** Emit `<w:defaultTabStop>`: how far apart the default tab stops are, in px. */
+    setDefaultTabStop(px: number): void;
   };
 
   /** Collaborative cross-plugin storage. */
@@ -579,18 +601,28 @@ export interface DocxImageInline {
 }
 
 /**
- * A field inline parsed from `<w:fldSimple w:instr="…">`. `instr` is the raw
- * instruction (e.g. `" PAGE "`, `" NUMPAGES "`, `" DATE "`); Stage 2 dispatches
- * on it via an inline handler to reconstruct the owning node (the HeaderFooter
- * extension maps these back to `pageNumber` / `totalPages` / `date` tokens).
- * Only the `<w:fldSimple>` form is parsed — not the older `<w:fldChar>`
- * begin/separate/end run sequence.
+ * A Word field, from a `w:fldSimple` or the complex form, the runs from a
+ * `w:fldChar` begin to its end. An inline handler on `field` builds it into a
+ * node; the HeaderFooter extension builds PAGE, NUMPAGES and DATE. A field
+ * nothing builds shows its `result`.
  */
+/** A field instruction's words: a switch, a quoted argument without its quotes (one left open runs to the end), or a bare word. */
+export function fieldArguments(instr: string): string[] {
+  return [...instr.matchAll(/(\\[a-zA-Z*#@!])|"([^"]*)"?|([^\s"]+)/g)].map((match) => match[1] ?? match[2] ?? match[3] ?? "");
+}
+
+/** A field's keyword, upper-cased: PAGE, REF, HYPERLINK. */
+export function fieldKeyword(instr: string): string {
+  return fieldArguments(instr)[0]?.toUpperCase() ?? "";
+}
+
 export interface DocxFieldInline {
   type: "field";
-  /** Raw `w:instr`, verbatim including surrounding spaces. */
+  /** Its instruction, `w:instr` or its `w:instrText` runs joined, surrounding spaces kept. */
   instr: string;
   marks: DocxMark[];
+  /** What Word last showed for it, which stands in for a field nothing builds. */
+  result?: DocxInline[];
 }
 
 /** One `w:listItem`: what is stored (`w:value`) and what is shown (`w:displayText`). */
@@ -625,12 +657,32 @@ export type DocxInline =
   | DocxFieldInline
   | DocxSdtInline;
 
+/** `<w:spacing>`'s attributes for the space and line that are set: twips, and an auto line in 240ths of a single one. */
+export function docxSpacingAttrs(spacing: { before?: number | null; after?: number | null; line?: LineSpacing | null }): Record<string, string> {
+  const { before, after, line } = spacing;
+  return {
+    ...(before != null ? { "w:before": String(pxToTwips(before)) } : {}),
+    ...(after != null ? { "w:after": String(pxToTwips(after)) } : {}),
+    ...(line ? { "w:line": String(line.rule === "auto" ? Math.round(line.value * 240) : pxToTwips(line.value)), "w:lineRule": line.rule } : {}),
+  };
+}
+
+/** The paragraph style every exported document defines as its default: a paragraph naming none is in it. */
+export const DOCX_DEFAULT_PARAGRAPH_STYLE = "Normal";
+
 /** ECMA-376 caps `w:tag/@w:val` (ST_String) at 255 characters. */
 export const DOCX_TAG_MAX_LENGTH = 255;
 
 export interface DocxParagraphAttrs {
   /** Paragraph style ID (`Heading1`, `Normal`, …) — resolved from `styles.xml`. */
   styleId?: string;
+  /** Its own spacing as parsed, then Word's resolved spacing once the importer has layered it. */
+  spacing?: DocxSpacing;
+  /**
+   * Its paragraph mark's run properties (`<w:pPr><w:rPr>`), with its style's
+   * folded in by the importer: the font a blank line is as tall as.
+   */
+  mark?: readonly DocxMark[];
   /** From `<w:pPr><w:jc w:val="…"/>`. */
   align?: "left" | "center" | "right" | "justify";
   /**
@@ -641,6 +693,40 @@ export interface DocxParagraphAttrs {
   numbering?: { numId?: number; ilvl?: number };
   /** Word's `<w:pageBreakBefore/>` hint. */
   pageBreakBefore?: boolean;
+  /** Its paragraph mark is hidden (`<w:pPr><w:rPr><w:vanish/>`). */
+  hiddenMark?: boolean;
+  /**
+   * Its indents, as Word resolves them from `docDefaults`, its style, its
+   * numbering level and its own `<w:ind>`, each length on its own. A numbered
+   * paragraph keeps only what sits above its level: the rest is the level's,
+   * which its list carries.
+   */
+  indent?: DocxIndent;
+}
+
+/**
+ * A paragraph's spacing in px, as `<w:spacing>` and `<w:contextualSpacing>`
+ * set it. Each is absent where nothing sets it; the importer settles HTML
+ * autospacing and fills in the rest from the document's defaults, the table's
+ * style and the paragraph's style.
+ */
+export interface DocxSpacing {
+  before?: number;
+  after?: number;
+  /** Word's HTML autospacing above or below, in place of `before` / `after`. */
+  beforeAutospacing?: boolean;
+  afterAutospacing?: boolean;
+  line?: LineSpacing;
+  contextual?: boolean;
+  /** The style `contextual` compares; absent for the document's default style, which Scrivr's own paragraphs are in. */
+  style?: string;
+}
+
+/** A paragraph's indents in px: `firstLine` is from `left`, and negative hangs. Each is absent where nothing sets it. */
+export interface DocxIndent {
+  left?: number;
+  right?: number;
+  firstLine?: number;
 }
 
 /**
@@ -654,6 +740,8 @@ export interface DocxListItem {
   content: DocxBlock[];
   /** Levels deeper than its list, where Word's levels skip one. */
   levelOffset?: number;
+  /** Where its paragraph's own indent puts its text and hangs its marker, in px, in place of its level's. */
+  ownIndent?: ItemIndent;
 }
 
 /** One reconstructed `<w:tc>`. Cell content is `DocxBlock[]` (cells hold block content). */
@@ -690,8 +778,22 @@ export type DocxBlock =
       level?: number;
       /** Word's numbering format at that level (`w:numFmt`): `decimal`, `upperRoman`, `bullet`, … */
       format?: string;
+      /** The list's numbering, as its `w:abstractNum` defines it: how an ordered list's numbers look, and where any list puts each level. */
+      numbering?: ListNumbering;
+      /** The sequence its items count in: one per `w:abstractNum`. */
+      sequence?: string;
+      /** The sequence level of the list's own items. */
+      numberingLevel?: number;
+      /** Where the list's first item restarts its sequence, by level (`w:startOverride`). */
+      restartAt?: (number | null)[];
     }
-  | { type: "table"; grid: number[]; rows: DocxTableRow[] }
+  | {
+      type: "table";
+      grid: number[];
+      rows: DocxTableRow[];
+      /** `<w:tblPr><w:tblStyle>`: its style, whose paragraph properties its cells' paragraphs start from. */
+      styleId?: string;
+    }
   | { type: "sdt"; tag: string | null; content: DocxBlock[] };
 
 export interface DocxImportModel {
@@ -751,6 +853,8 @@ export interface DocxImportContext {
   styles: {
     runMarks(styleId: string | undefined): readonly DocxMark[];
     raw(styleId: string): unknown;
+    /** How the document spaces a paragraph that sets nothing: its default style's spacing, resolved. Null on a context the importer has not prepared. */
+    paragraphDefaults: DocumentParagraphSpacing | null;
   };
   /**
    * Non-binary OPC relationship lookups (hyperlinks, future external
@@ -777,6 +881,10 @@ export interface DocxImportContext {
     titlePg: boolean;
     /** `<w:evenAndOddHeaders/>` in settings.xml — activates even-page slots. */
     evenAndOdd: boolean;
+  };
+  settings: {
+    /** `<w:defaultTabStop>` in px, or null where the document leaves Word's own. */
+    defaultTabStop: number | null;
   };
   /**
    * Resolve a header/footer relationship id to its OPC part, parse it, and

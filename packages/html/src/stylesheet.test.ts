@@ -46,7 +46,7 @@ describe("<style> rules", () => {
     expect(diagnostics).toEqual([]);
     expect(doc.child(0).attrs["align"]).toBe("center");
     expect(doc.child(1).attrs["align"]).toBe("right");
-    expect(doc.child(2).attrs["indent"]).toBe(2);
+    expect(doc.child(2).attrs["indentLeft"]).toBe(48);
     expect(colorOf(doc, "d")).toBe("#777");
     expect(colorOf(doc, "e")).toBe("#777");
   });
@@ -133,7 +133,7 @@ describe("inherited styles", () => {
     );
     expect(marksOf(doc, "a")).toMatchObject({ fontFamily: { family: "Georgia" }, color: { color: "#333" } });
     expect(marksOf(doc, "b")).toMatchObject({ fontFamily: { family: "Courier" } });
-    expect(doc.child(0).attrs["indent"]).toBe(0);
+    expect(doc.child(0).attrs["indentLeft"]).toBe(0);
     expect(diagnostics).toEqual([
       expect.objectContaining({ code: "html-style-unsupported", property: "margin", count: 1 }),
     ]);
