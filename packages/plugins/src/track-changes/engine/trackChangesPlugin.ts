@@ -1,5 +1,5 @@
 import { NORMALIZATION_META } from "@scrivr/core";
-import { closeHistory, EditorState, Mapping, Plugin, PluginKey, Transaction } from "@scrivr/core/pm";
+import { closeHistory, EditorState, Mapping, Plugin, PluginKey, StepMap, Transaction } from "@scrivr/core/pm";
 
 import {
   getAction,
@@ -140,7 +140,8 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // Each transaction is recorded from where it started, as it was judged before it applied.
           const startState = i === 0 ? oldState : EditorState.create({ doc: tx.before, selection: trs[i - 1]!.selection });
           const outcome = trackChanges(
-            tx, createdTr, startState, authorID, skipTrsWithMetas, replayedSelection, landing(trs, i, createdTr),
+            tx, createdTr, startState, authorID, skipTrsWithMetas, replayedSelection, landing(trs, i, createdTr, replayedSelection.restamps),
+            new Mapping(trs.slice(0, i).flatMap(earlier => earlier.mapping.maps)),
             pastedMove ?? undefined, intent?.operationId,
           );
           if (outcome.kind === "tracked") {
@@ -272,8 +273,20 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
  * Replayed without this, a host's edit in front of the reader's shifts the
  * reader's edit onto text they never touched.
  */
-function landing(trs: readonly Transaction[], i: number, replay: Transaction): Mapping {
-  const mapping = new Mapping(trs.slice(i + 1).flatMap(tr => tr.mapping.maps.map(map => new LaterEditMap(map))));
-  mapping.appendMapping(replay.mapping);
+function landing(
+  trs: readonly Transaction[],
+  i: number,
+  replay: Transaction,
+  writeBacks: ReadonlyMap<number, number>,
+): Mapping {
+  const later = trs.slice(i + 1).flatMap(tr => tr.mapping.maps).filter(map => map !== StepMap.empty);
+  const mapping = new Mapping(later.map(map => new LaterEditMap(map)));
+  const offset = mapping.maps.length;
+  // An earlier transaction's text, taken out and written back, is still that
+  // text: through the pair, a position inside it comes out where it was.
+  replay.mapping.maps.forEach((map, j) => {
+    const undo = writeBacks.get(j);
+    mapping.appendMap(map, undo === undefined ? undefined : offset + undo);
+  });
   return mapping;
 }
