@@ -12,7 +12,7 @@ const TEXT: Record<TrackingRefusal["reason"], SuggestionRefusalText> = {
     remedy: "Make it in two steps, or accept or reject your suggestion first.",
   },
   "moved-move-shadow": {
-    message: "This is where moved content used to be, so moving it can't be suggested.",
+    message: "This is where moved content used to be, so it can't be moved or rewritten while suggesting.",
     remedy: "Move the content from its new place, or accept or reject the first move.",
   },
   "unsupported-step": {
