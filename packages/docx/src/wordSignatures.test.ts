@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Field, ServerEditor, StarterKit, hashArtifact } from "@scrivr/core";
-import { exportDocxBytes, importDocx } from "./index";
+import { exportDocxBytes, importDocx, type WordSignatureEvidence } from "./index";
 import { TEST_SIGNER_CERTIFICATE } from "./__tests__/signatures/testCertificate";
 
 const extensions = [StarterKit, Field];
@@ -233,6 +233,63 @@ describe("Word signatures as evidence", () => {
   it("returns no signatures for a file nobody signed", async () => {
     const { wordSignatures } = await importFresh(await exportedContract());
 
+    expect(wordSignatures satisfies WordSignatureEvidence[]).toEqual([]);
+  });
+
+  it("returns a signature the package lists twice once", async () => {
+    const exported = await exportedContract();
+    const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+    const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+    files[rels] = strToU8(
+      strFromU8(files[rels]!).replace(
+        "</Relationships>",
+        `<Relationship Id="rIdAgain" Type="${SIGNATURE_TYPE}" Target="sig1.xml"/></Relationships>`,
+      ),
+    );
+
+    const { wordSignatures } = await importFresh(zipSync(files));
+
+    expect(wordSignatures.map((s) => s.part)).toEqual(["_xmlsignatures/sig1.xml"]);
+  });
+
+  it("reports a signature part the package lists but does not hold", async () => {
+    const exported = await exportedContract();
+    const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+    delete files["_xmlsignatures/sig1.xml"];
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
     expect(wordSignatures).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+  });
+
+  it("reads a signing time stated in another zone as UTC, and gives null for a day that does not exist", async () => {
+    const exported = await exportedContract();
+    const lines = signatureLineIds(exported);
+    const bytes = signed(exported, [
+      { setupId: lines[NAMED_FIELD]!, signatureTime: "2026-12-09T06:10:00+03:00" },
+      { setupId: lines[UUID_FIELD]!, signatureTime: "2026-02-30T00:00:00Z" },
+    ]);
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures.map((s) => s.signedAt)).toEqual(["2026-12-09T03:10:00.000Z", null]);
+  });
+
+  it("warns when two fields share a signature line, so a signature on it could belong to either", async () => {
+    const editor = new ServerEditor({
+      extensions,
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [signatureField(UUID_FIELD, "client")] },
+          { type: "paragraph", content: [signatureField(UUID_FIELD.toUpperCase(), "witness")] },
+        ],
+      },
+    });
+
+    const { diagnostics } = await importFresh(await exportDocxBytes(editor, { documentId: "TEST" }));
+
+    expect(diagnostics.map((d) => d.code)).toContain("field-signature-line-shared");
   });
 });
