@@ -202,6 +202,18 @@ const FIELD_VALUES_KEY = "scrivr:fieldValues";
 export const importedFieldValues = (ctx: DocxImportContext): Record<string, FieldValue> =>
   ctx.shared.get<Record<string, FieldValue>>(FIELD_VALUES_KEY) ?? {};
 
+const SIGNATURE_LINES_KEY = "scrivr:signatureLines";
+
+/**
+ * Each imported field's Word signature line, as field ids by the line's GUID
+ * in upper case. A Word signature names the line it signed by that GUID, and
+ * only a UUID field id is its own line's GUID, so the import reads it back.
+ *
+ * @internal How `importDocx` ties a Word signature to its field; read `wordSignatures` on its result.
+ */
+export const importedSignatureLines = (ctx: DocxImportContext): Record<string, string> =>
+  ctx.shared.get<Record<string, string>>(SIGNATURE_LINES_KEY) ?? {};
+
 /**
  * The value a signer left in a control, or null when they left none. An
  * unticked box is how it was handed to them, so only a tick is an answer;
@@ -237,6 +249,9 @@ export const fieldImport =
         code: "field-drawing-not-imported",
         message: `A drawing in signer field "${id ?? ""}" was not brought back; signatures are captured by the signing host`,
       });
+    }
+    if (inline.signatureLineId && id) {
+      ctx.shared.getOrInit<Record<string, string>>(SIGNATURE_LINES_KEY, () => ({}))[inline.signatureLineId.toUpperCase()] = id;
     }
     return type.create({
       nodeId: id,
