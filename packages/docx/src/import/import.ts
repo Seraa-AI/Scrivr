@@ -95,8 +95,9 @@ export interface DocxImportResult {
    */
   documentId: string | null;
   /**
-   * Each Word signature in the file, tied to the field whose signature line
-   * was signed. Not verified yet: every status is `"unchecked"`.
+   * Each Word signature in the file, with the field whose signature line it
+   * signed, or `fieldId: null` for one on no field. Not verified yet: every
+   * status is `"unchecked"`.
    */
   wordSignatures: WordSignatureEvidence[];
 }
@@ -349,12 +350,14 @@ export async function importDocx(
       }
     }
 
-    const wordSignatures = readWordSignatures({
+    const readings = readWordSignatures({
       readText: (path) => pkg.readText(path),
-      signatureLines: importedSignatureLines(ctx),
-      fileHash: await hashArtifact(bytes),
+      fieldIdsBySignatureLine: importedSignatureLines(ctx),
       warn: (d) => ctx.diagnostics.warn(d),
     });
+    // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
+    const fileHash = readings.length > 0 ? await hashArtifact(bytes) : "";
+    const wordSignatures = readings.map((reading) => ({ ...reading, fileHash }));
 
     const finalDiagnostics = ctx.diagnostics.list();
     if (ctx.options.unsupported === "throw") {
