@@ -7,7 +7,7 @@
 
 import { unzipSync, strFromU8 } from "fflate";
 import { stripNamespace } from "./parser";
-import { attr, parseOoxml, type OoxmlElement } from "./xml";
+import { attr, parseOoxmlOrNull } from "./xml";
 
 export interface DocxPackageReader {
   /** All entry paths in the archive, in ZIP order. */
@@ -61,14 +61,7 @@ export function relatedParts(
   sourcePart: string,
   type: string,
 ): string[] {
-  const xml = readText(relationshipsPartOf(sourcePart));
-  if (xml === undefined) return [];
-  let root: OoxmlElement | null;
-  try {
-    root = parseOoxml(xml);
-  } catch {
-    return [];
-  }
+  const root = parseOoxmlOrNull(readText(relationshipsPartOf(sourcePart)));
   if (!root || stripNamespace(root.name) !== "Relationships") return [];
   const targets: string[] = [];
   for (const rel of root.children) {

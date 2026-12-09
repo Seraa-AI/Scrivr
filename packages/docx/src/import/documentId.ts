@@ -9,7 +9,7 @@ import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "../customPropertie
 import { relatedParts } from "./opc";
 import { DocxImportError } from "./error";
 import { stripNamespace } from "./parser";
-import { attr, parseOoxml, textContent, type OoxmlElement } from "./xml";
+import { attr, parseOoxmlOrNull, textContent, type OoxmlElement } from "./xml";
 
 /** The value types a custom property holds text in; a number or a date is no id. */
 const TEXT_VALUE_TYPES = new Set(["lpwstr", "lpstr", "bstr"]);
@@ -46,7 +46,7 @@ function readPart(bytes: Uint8Array, path: string): string | undefined {
 
 /** The id in a custom properties part, held as text; a blank one is no id, since it routes the file nowhere. */
 function documentIdInCustomProperties(customXml: string | undefined): string | null {
-  const root = parseOrNull(customXml);
+  const root = parseOoxmlOrNull(customXml);
   if (!root || stripNamespace(root.name) !== "Properties") return null;
   const property = elements(root).find(
     (el) => stripNamespace(el.name) === "property" && attr(el, "name") === DOCUMENT_ID_PROPERTY,
@@ -55,16 +55,6 @@ function documentIdInCustomProperties(customXml: string | undefined): string | n
   if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name))) return null;
   const id = textContent(value);
   return id.trim() === "" ? null : id;
-}
-
-/** A part that isn't readable XML holds no id; it never fails the caller. */
-function parseOrNull(xml: string | undefined): OoxmlElement | null {
-  if (xml === undefined) return null;
-  try {
-    return parseOoxml(xml);
-  } catch {
-    return null;
-  }
 }
 
 /** Child elements, whatever prefix a writer gave them. */
