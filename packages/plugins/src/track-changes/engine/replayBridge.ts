@@ -76,14 +76,11 @@ export function mirrorWriteBacks(tr: Transaction, restamps: ReadonlyMap<number, 
   for (const [writeBack, undo] of restamps) mapping.setMirror(writeBack, undo);
 }
 
-/** A step map's ranges, in the flat form `StepMap` is built from. */
-const flatRanges = (map: StepMap) => {
-  const ranges: number[] = [];
-  map.forEach((oldStart, oldEnd, newStart, newEnd) => ranges.push(oldStart, oldEnd - oldStart, newEnd - newStart));
-  return ranges;
-};
+/** A map's ranges in the flat form `StepMap` is built from: `StepMap.ranges` is internal. */
+const flatRanges = (map: StepMap) =>
+  rangesOf(map).flatMap(({ from, to, newFrom, newTo }) => [from, to - from, newTo - newFrom]);
 
-/** Maps every position as if `assoc` were -1. */
+/** See `pointsBeforeLaterEdits`. */
 class KeepBefore extends StepMap {
   override mapResult(pos: number) {
     return super.mapResult(pos, -1);
@@ -94,9 +91,11 @@ class KeepBefore extends StepMap {
 }
 
 /**
- * A map of a transaction later in the round than the one being replayed. It
- * maps as its step did, and `keepingBefore` is the same map for
- * `pointsBeforeLaterEdits`.
+ * Marks a map of a transaction later in the round than the one being replayed,
+ * so `pointsBeforeLaterEdits` can keep points in front of it. It is found by
+ * `instanceof`, so the bridge must pass the map itself along, as `slice` and
+ * `appendMapping` do. Never built for an empty map: `StepMap`'s constructor
+ * hands back its shared `StepMap.empty` for one.
  */
 export class LaterEditMap extends StepMap {
   readonly keepingBefore: StepMap;
@@ -109,13 +108,16 @@ export class LaterEditMap extends StepMap {
 
 /**
  * The bridge, but a point stays in front of what a later transaction of the
- * round inserted at it. That edit was made once the point's own text was in
- * place, so it belongs after it: TrailingNode's paragraph after a block pasted
- * or moved to the end of the document.
+ * round inserted at it (assoc -1 through that transaction's maps). That edit
+ * was made once the point's own text was in place, so it belongs after it:
+ * TrailingNode's paragraph after a block pasted or moved to the end of the
+ * document.
  */
 export function pointsBeforeLaterEdits(bridge: Mapping): Mapping {
+  if (!bridge.maps.some(map => map instanceof LaterEditMap)) return bridge;
   const out = new Mapping();
   bridge.maps.forEach((map, i) => {
+    // `getMirror` answers from either half of a pair; add each pair once, from its later half.
     const mirror = bridge.getMirror(i);
     out.appendMap(map instanceof LaterEditMap ? map.keepingBefore : map, mirror !== undefined && mirror < i ? mirror : undefined);
   });
