@@ -64,7 +64,7 @@ paragraphs joined):
    then are all the round's restamps known. A position inside the typed text,
    or at its edge leaning into it, now maps to where the text was written back,
    so history keeps the range.
-2. **One mapping for the selection too.** `fixAndSetSelectionAfterTracking`
+2. **One mapping for the selection too.** `carrySelectionThroughReplay`
    maps the selection through `newTr.mapping` instead of rebuilding it with the
    same mirrors, so the fact is derived once.
 3. **Reach `setMirror` through a type guard.** It is the method
@@ -146,7 +146,7 @@ and `@scrivr/plugins` typechecks.
 | `packages/plugins/src/track-changes/engine/replayBridge.ts` | `mirrorWriteBacks`, `canSetMirror`, `mirrorsUndo` |
 | `packages/plugins/src/track-changes/engine/processReplaceStep.ts` | Records a restamp only for a write-back that mirrors its undo |
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | Calls `mirrorWriteBacks` once per round |
-| `packages/plugins/src/track-changes/engine/fixAndSetSelectionAfterTracking.ts` | Maps the selection through the transaction's mapping |
+| `packages/plugins/src/track-changes/engine/carrySelectionThroughReplay.ts` | Maps the selection through the transaction's mapping |
 | `packages/plugins/src/track-changes/__tests__/undo-redo.test.ts` | Four tests and a check that passes either way |
 | `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts`, `types.ts` | Every write-back names the undo it follows; `mirrorsUndo` decides the pair |
 | `.changeset/undo-whole-word-in-suggesting.md` | Patch for `@scrivr/plugins` |

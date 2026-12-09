@@ -59,7 +59,7 @@ should get the same behaviour by going through the same path.
 
 | Today | Lanes | Engine, for the same plain edit |
 |---|---|---|
-| Deleted text gets `trackedDelete` | all four | Same (`deleteOrStrikeText`, then named `deleteTextIfInserted`) |
+| Deleted text gets `trackedDelete` | all four | Same (`deleteOrStrikeText`, formerly `deleteTextIfInserted`) |
 | A deleted break or image | kept (rich), never deleted (plain, AI) | Recorded as deleted on the node |
 | Inserted text gets `trackedInsert` | plain, rich via `suggestedContent`; AI and `insertAsSuggestion` by hand | Same (`setFragmentAsInserted`) |
 | The author's own pending insertion, rewritten | taken back by `clearAuthorPendingMarks` (plain, rich); struck (`insertAsSuggestion`) | Taken back (`canCancelInsertion`) |
@@ -327,7 +327,7 @@ Delivery, each PR stacked on the one before:
   (Decision 2), pinned by `replacementPairing.test.ts`. The reader picks the
   replacement view (Decision 8): `TrackChanges.configure({ replacementView })`
   and `setReplacementView`, read by `changeActs`, `planReviewOfChangeSet`
-  (then `planChangeReview`), the change popover and `useTrackChangesPanel` in
+  (formerly `planChangeReview`), the change popover and `useTrackChangesPanel` in
   `@scrivr/react`. The default is `"paired"`.
 - **PR 3 (the lanes):** every lane writes plain edits through `writeProposal`
   and asks `suggestionBlocked` before sending them: the plugin's lanes through

@@ -2,7 +2,7 @@
 "@scrivr/plugins": patch
 ---
 
-The review planners are named for what they take, and the engine's verdicts can no longer be forged. `planReview` takes an editor and is unchanged. `planReviewOfState` takes an `EditorState`, and `planReviewOfChangeSet` takes a `ChangeSet` and is the narrower check: it doesn't ask about permission or the formatting suggestions a decision displaces. `lastReview` and `lastTracking` in plugin state now come only from the engine: it hands them over on the transaction it appends, where no host can write them, so a host setting a meta can no longer fake a review outcome or a tracking result. Reading them is unchanged.
+The review planners are named for what they take, and the engine's verdicts can no longer be forged. `planReview` takes an editor and is unchanged. `planReviewOfState` takes an `EditorState`, and `planReviewOfChangeSet` takes a `ChangeSet` and is the narrower check: it doesn't ask about permission or the formatting suggestions a decision displaces. `lastReview` and `lastTracking` in plugin state now come only from the engine: it hands them over on the transaction it appends, where no host can write them. Reading them is unchanged.
 
 **Breaking:**
 - `planReviewIn` is renamed `planReviewOfState`, and `planChangeReview` is renamed `planReviewOfChangeSet`.

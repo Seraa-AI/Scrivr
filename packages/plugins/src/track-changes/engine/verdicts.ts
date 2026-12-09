@@ -12,10 +12,10 @@ export interface Verdicts {
 // Keyed by the transaction the engine itself appends, which no host holds
 // before it applies: a meta is a string anyone can write, so it would let a
 // host forge `lastReview` or `lastTracking`.
-const verdicts = new WeakMap<Transaction, Verdicts>();
+const verdictsByTr = new WeakMap<Transaction, Verdicts>();
 
-export function recordVerdicts(tr: Transaction, found: Verdicts): void {
-  if (found.review || found.tracking) verdicts.set(tr, found);
+export function recordVerdicts(tr: Transaction, verdicts: Verdicts): void {
+  if (verdicts.review || verdicts.tracking) verdictsByTr.set(tr, verdicts);
 }
 
-export const verdictsOf = (tr: Transaction): Verdicts | undefined => verdicts.get(tr);
+export const verdictsOf = (tr: Transaction): Verdicts | undefined => verdictsByTr.get(tr);

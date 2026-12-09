@@ -475,9 +475,8 @@ issue estimated that about 7 didn't prove theirs.
 - **Verdicts:** `reviewResult` and `trackingResult` left `TrackChangesAction`.
   `appendTransaction` collects both while it works, and records them in a
   `WeakMap` keyed by the transaction it returns (`engine/verdicts.ts`). `apply`
-  reads them from there. Its early return checks for them directly; the same
-  transaction also carries `refreshChanges`, which would let it through today,
-  so Part 5's worry that a refused decision would go unpublished didn't arise.
+  reads them from there. Its early return checks the map too, though the same
+  transaction's `refreshChanges` already lets it through.
 - **Engine names:** `fixAndSetSelectionAfterTracking` is now
   `carrySelectionThroughReplay`, `deleteTextIfInserted` is now
   `deleteOrStrikeText`, and `updateChangesStatus` is now `executeReviewPlan`.
