@@ -6,7 +6,7 @@ import { trackChangesPluginKey } from "./engine/trackChangesPlugin";
 import { settleMarks } from "./applyChanges";
 import type { ChangeSet } from "./ChangeSet";
 import { findChanges } from "./findChanges";
-import { planChangeReview } from "./reviewPlan";
+import { planReviewOfChangeSet } from "./reviewPlan";
 import { CHANGE_STATUS } from "./types";
 import type { ReviewDecisions, ReviewOutcome, ReviewPlan, ReviewPlanResult } from "./reviewPlan";
 
@@ -23,12 +23,12 @@ const decisionsOf = ({ accepted, rejected }: ReviewDecisions): ReviewDecisions =
  * A preview: it says nothing about whether the decision will succeed, so a
  * caller must replan before executing and must not dismiss its UI on this.
  */
-export function planReviewIn(state: EditorState, decisions: ReviewDecisions): ReviewPlan {
+export function planReviewOfState(state: EditorState, decisions: ReviewDecisions): ReviewPlan {
   const pluginState = trackChangesPluginKey.getState(state);
   if (!pluginState?.canAcceptReject) {
     return { status: "blocked", ...decisionsOf(decisions), reason: "not-permitted" };
   }
-  const plan = planChangeReview(pluginState.changeSet, decisions, pluginState.replacementView);
+  const plan = planReviewOfChangeSet(pluginState.changeSet, decisions, pluginState.replacementView);
   if (plan.status !== "ready") return plan;
   const displaced = displacedBy(state, pluginState.changeSet, plan);
   return displaced.length > 0 ? { ...plan, rejected: [...plan.rejected, ...displaced] } : plan;
@@ -58,7 +58,7 @@ function displacedBy(state: EditorState, changeSet: ChangeSet, plan: ReviewDecis
 }
 
 /**
- * `planReviewIn` for callers holding an editor rather than a state — including
+ * `planReviewOfState` for callers holding an editor rather than a state — including
  * callers that may not have one yet. An absent editor is reported, never
  * returned as nothing, so a caller is not left reading absence as refusal.
  *
@@ -71,7 +71,7 @@ export function planReview(
 ): ReviewPlanResult {
   if (!editor) return { status: "unavailable", reason: "no-editor" };
   if (editor.readOnly) return { status: "blocked", ...decisionsOf(decisions), reason: "read-only" };
-  return planReviewIn(editor.getState(), decisions);
+  return planReviewOfState(editor.getState(), decisions);
 }
 
 /**

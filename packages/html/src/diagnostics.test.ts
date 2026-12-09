@@ -27,12 +27,16 @@ describe("importHtml diagnostics", () => {
 
   it("reports a style no rule reads, once, with how many elements carried it", async () => {
     const diagnostics = await diagnosticsOf(
-      `<p style="line-height:1.5">a</p><p style="line-height:2;margin-top:8px">b</p>`,
+      `<p style="word-spacing:1px">a</p><p style="word-spacing:2px;padding-top:8px">b</p>`,
     );
     expect(diagnostics).toEqual([
-      expect.objectContaining({ code: "html-style-unsupported", property: "line-height", count: 2 }),
-      expect.objectContaining({ code: "html-style-unsupported", property: "margin-top", count: 1 }),
+      expect.objectContaining({ code: "html-style-unsupported", property: "word-spacing", count: 2 }),
+      expect.objectContaining({ code: "html-style-unsupported", property: "padding-top", count: 1 }),
     ]);
+  });
+
+  it("reports nothing of a paragraph's spacing, which a paragraph carries", async () => {
+    expect(await diagnosticsOf(`<p style="line-height:1.5;margin-top:8px;margin-bottom:4pt">a</p><h2 style="line-height:20px">h</h2>`)).toEqual([]);
   });
 
   it("judges a style by the element carrying it — a block's indent is not a span's", async () => {
@@ -74,11 +78,11 @@ describe("importHtml diagnostics", () => {
 
   it("a shorthand is reported when any longhand it sets was dropped", async () => {
     const diagnostics = await diagnosticsOf(
-      `<p style="margin: 24px 0">m</p><p><span style="background: url(a.png) no-repeat">b</span>` +
+      `<p style="padding: 24px 0">m</p><p><span style="background: url(a.png) no-repeat">b</span>` +
         `<span style="font: italic 20px/1.5 Georgia">f</span></p>`,
     );
     expect(diagnostics).toEqual([
-      expect.objectContaining({ code: "html-style-unsupported", property: "margin", count: 1 }),
+      expect.objectContaining({ code: "html-style-unsupported", property: "padding", count: 1 }),
       expect.objectContaining({ code: "html-style-unsupported", property: "background", count: 1 }),
       expect.objectContaining({ code: "html-style-unsupported", property: "font", count: 1 }),
     ]);

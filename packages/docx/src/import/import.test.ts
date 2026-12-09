@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { Extension, ServerEditor, StarterKit, SourcedBlockExtension } from "@scrivr/core";
+import { Extension, resolveListNumbering, ServerEditor, StarterKit, SourcedBlockExtension } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { exportDocxBytes } from "../export/export";
 import { importDocx } from "./import";
@@ -355,7 +355,7 @@ describe("importDocx — lists", () => {
     expect(firstItem.child(1).child(0).textContent).toBe("inner");
   });
 
-  it("mixed nested lists (bullet outer, ordered inner) preserve nesting", async () => {
+  it("mixed nested lists (bullet outer, ordered inner) draw as they did", async () => {
     const doc = await roundTripDoc([
       {
         type: "bulletList",
@@ -377,24 +377,18 @@ describe("importDocx — lists", () => {
         ],
       },
     ]);
-    // Should stay as a single top-level bulletList with the orderedList
-    // nested inside the first item — not split into three top-level lists.
-    expect(doc.childCount).toBe(1);
-    const outer = doc.child(0);
-    expect(outer.type.name).toBe("bulletList");
-    expect(outer.childCount).toBe(2);
-
-    const firstItem = outer.child(0);
-    expect(firstItem.type.name).toBe("listItem");
-    expect(firstItem.childCount).toBe(2);
-    expect(firstItem.child(0).textContent).toBe("outer-a");
-    const inner = firstItem.child(1);
-    expect(inner.type.name).toBe("orderedList");
-    expect(inner.childCount).toBe(2);
-    expect(inner.child(0).textContent).toBe("inner-1");
-    expect(inner.child(1).textContent).toBe("inner-2");
-
-    expect(outer.child(1).textContent).toBe("outer-b");
+    // Two numberings say nothing about how one nests in the other, so the
+    // ordered list comes back beside the bullets, not in them: each draws as
+    // it did, a level in, numbered on its own.
+    expect(doc.content.content.map((list) => [list.type.name, list.textContent])).toEqual([
+      ["bulletList", "outer-a"],
+      ["orderedList", "inner-1inner-2"],
+      ["bulletList", "outer-b"],
+    ]);
+    const inner = doc.child(1);
+    expect(inner.content.content.map((item) => item.attrs["levelOffset"])).toEqual([1, 1]);
+    const resolved = resolveListNumbering(doc);
+    expect([1, 1 + inner.child(0).nodeSize].map((offset) => resolved.get(doc.child(0).nodeSize + offset)?.marker)).toEqual(["a.", "b."]);
   });
 
   it("list ends cleanly when followed by non-list paragraphs", async () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { doc, p, TestEditor } from "./helpers";
 import { CHANGE_OPERATION } from "../types";
-import { planChangeReview } from "../index";
+import { planReviewOfChangeSet } from "../index";
 import { trackChangesPluginKey } from "../index";
 
 /**
@@ -61,7 +61,7 @@ describe("deleting already-deleted content", () => {
 
   it("leaves the deletion acceptable as one decision", () => {
     const editor = twice();
-    const plan = planChangeReview(trackChangesPluginKey.getState(editor.state)!.changeSet, {
+    const plan = planReviewOfChangeSet(trackChangesPluginKey.getState(editor.state)!.changeSet, {
       accepted: editor.pendingChanges.map(c => c.id),
       rejected: [],
     });

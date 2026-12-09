@@ -15,6 +15,7 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import {
   Extension,
   Field,
+  resolveListNumbering,
   ServerEditor,
   SourcedBlockExtension,
   StarterKit,
@@ -826,21 +827,20 @@ describe("exportDocx — what each extension says it could not write", () => {
     return result.report;
   };
 
-  it("names the paragraph and heading attributes Word is not given", async () => {
-    const attrs = { indent: 2, textIndent: 24, fontFamily: "Georgia" };
+  it("says nothing about a block's font, which Word is given as its paragraph mark's", async () => {
+    const attrs = { indent: 2, textIndent: 24, fontFamily: "Georgia", fontSize: 20 };
     const report = await exportOf([
       { type: "paragraph", attrs, content: [{ type: "text", text: "p" }] },
       { type: "heading", attrs: { level: 2, ...attrs }, content: [{ type: "text", text: "h" }] },
     ]);
 
-    const unwritten = ["indent not written", "first-line indent not written", "font not written"];
-    expect(changesBy(report, "paragraph")).toEqual(unwritten.map((reason) => `paragraph: ${reason}`));
-    expect(changesBy(report, "heading")).toEqual(unwritten.map((reason) => `heading: ${reason}`));
+    expect(changesBy(report, "paragraph")).toEqual([]);
+    expect(changesBy(report, "heading")).toEqual([]);
   });
 
-  it("names a hanging first-line indent Word is not given", async () => {
-    const report = await exportOf([{ type: "paragraph", attrs: { textIndent: -24 }, content: [{ type: "text", text: "p" }] }]);
-    expect(changesBy(report, "paragraph")).toEqual(["paragraph: first-line indent not written"]);
+  it("says nothing about indents, which Word is given, hanging ones too", async () => {
+    const report = await exportOf([{ type: "paragraph", attrs: { indentLeft: 48, indentRight: 24, textIndent: -24 }, content: [{ type: "text", text: "p" }] }]);
+    expect(changesBy(report, "paragraph")).toEqual([]);
   });
 
   it("says nothing about a paragraph whose attributes are all written", async () => {
@@ -963,13 +963,28 @@ describe("importDocx — what each extension says it could not keep", () => {
         `${run(`<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="MS Mincho"/>`)}</w:p>`,
     );
     expect(changesBy(report, "underline")).toEqual([`u: "double" underline imported as single`]);
-    expect(changesBy(report, "fontSize")).toEqual(["sz: rounded to a whole pixel"]);
+    // A size is kept exactly, fractions of a pixel and all: 11.5pt is 15.33px.
+    expect(changesBy(report, "fontSize")).toEqual([]);
     expect(changesBy(report, "highlight")).toEqual([
       "highlight: color not kept: the editor has one highlight color",
       `shd: pattern "pct25" not kept`,
       "shd: color not kept: the editor has one highlight color",
     ]);
     expect(changesBy(report, "fontFamily")).toEqual(["rFonts: one font kept of several named"]);
+  });
+
+  it("keeps a run's size exactly as Word sets it, in half-points", async () => {
+    const { doc } = await importDocx(new ServerEditor({ extensions: [StarterKit] }), await docWithBody(`<w:p>${run(`<w:sz w:val="23"/>`)}${run(`<w:sz w:val="22"/>`, "y")}</w:p>`));
+    const sizes: unknown[] = [];
+    doc.descendants((node) => {
+      for (const mark of node.marks) if (mark.type.name === "fontSize") sizes.push(mark.attrs["size"]);
+    });
+    expect(sizes).toEqual([23 / 1.5, 22 / 1.5]);
+    const editor = new ServerEditor({ extensions: [StarterKit] });
+    editor.setContent(doc.toJSON());
+    const out = await exportDocxBytes(editor);
+    const xml = strFromU8(unzipSync(out)["word/document.xml"] ?? new Uint8Array());
+    expect(xml.match(/<w:sz w:val="(\d+)"/g)).toEqual(['<w:sz w:val="23"', '<w:sz w:val="22"']);
   });
 
   it("says why it built nothing for formatting it cannot read", async () => {
@@ -1034,7 +1049,7 @@ describe("importDocx — what each extension says it could not keep", () => {
   describe("numbering a style carries, as Word draws it", () => {
     const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const lvl = (ilvl: number, fmt: string, style?: string) =>
-      `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${style ? `<w:pStyle w:val="${style}"/>` : ""}</w:lvl>`;
+      `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:lvlText w:val="%${ilvl + 1}."/></w:lvl>`;
     // numId 1 is the closing list's own; numId 5 is the headings', linked level by level.
     const numberingXml = `<w:numbering ${W}>`
       + `<w:abstractNum w:abstractNumId="1">${lvl(0, "decimal")}</w:abstractNum>`
@@ -1075,20 +1090,21 @@ describe("importDocx — what each extension says it could not keep", () => {
       xml.replace(new RegExp(`<w:p>((?:(?!</w:p>).)*?>${text}<)`, "s"), `<w:p><w:pPr>${pPr}</w:pPr>$1`)
         .replace(new RegExp(`(<w:pPr>(?:(?!</w:pPr>).)*?)</w:pPr>((?:(?!</w:p>).)*?>${text}<)`, "s"), (m, head: string, rest: string) =>
           head.includes(pPr) ? m : `${head}${pPr}</w:pPr>${rest}`);
-    /** Each block holding `text`: how many list items it sits in, and its list's first number. */
+    /** Each block holding `text`: how many list items it sits in, and the number drawn before it. */
     const placeOf = (doc: PmNode, text: string) => {
-      let found: { depth: number; order: unknown } | null = null;
+      const numbers = resolveListNumbering(doc);
+      let found: { depth: number; marker: string | null } | null = null;
       doc.descendants((node, pos) => {
         if (found || !node.isTextblock || node.textContent !== text) return;
         const $pos = doc.resolve(pos + 1);
         let depth = 0;
-        let order: unknown = null;
+        let marker: string | null = null;
         for (let d = $pos.depth; d > 0; d--) {
-          const n = $pos.node(d);
-          if (n.type.name === "listItem") depth++;
-          if (order === null && n.type.name === "orderedList") order = n.attrs["order"];
+          if ($pos.node(d).type.name !== "listItem") continue;
+          depth++;
+          marker ??= numbers.get($pos.before(d))?.marker ?? null;
         }
-        found = { depth, order };
+        found = { depth, marker };
       });
       return found;
     };
@@ -1098,13 +1114,13 @@ describe("importDocx — what each extension says it could not keep", () => {
         [heading(1, "Intro"), para("b1"), heading(1, "Terms"), heading(2, "Scope"), para("b2"), heading(2, "Detail"), heading(1, "End"), heading(2, "Last")],
         { Heading1: numPr(5), Heading2: numPr(5) },
       );
-      expect(placeOf(doc, "Intro")).toEqual({ depth: 1, order: 1 });
-      expect(placeOf(doc, "Terms")).toEqual({ depth: 1, order: 2 });
-      expect(placeOf(doc, "Scope")).toEqual({ depth: 2, order: 1 });
-      expect(placeOf(doc, "Detail")).toMatchObject({ order: 2 });
-      expect(placeOf(doc, "End")).toEqual({ depth: 1, order: 3 });
-      expect(placeOf(doc, "Last")).toEqual({ depth: 2, order: 1 });
-      expect(placeOf(doc, "b1")).toEqual({ depth: 0, order: null });
+      expect(placeOf(doc, "Intro")).toEqual({ depth: 1, marker: "1." });
+      expect(placeOf(doc, "Terms")).toEqual({ depth: 1, marker: "2." });
+      expect(placeOf(doc, "Scope")).toEqual({ depth: 2, marker: "1." });
+      expect(placeOf(doc, "Detail")).toMatchObject({ marker: "2." });
+      expect(placeOf(doc, "End")).toEqual({ depth: 1, marker: "3." });
+      expect(placeOf(doc, "Last")).toEqual({ depth: 2, marker: "1." });
+      expect(placeOf(doc, "b1")).toEqual({ depth: 0, marker: null });
     });
 
     it("takes a level the paragraph or a derived style gives, with the numbering from the style", async () => {
@@ -1121,13 +1137,13 @@ describe("importDocx — what each extension says it could not keep", () => {
       expect(placeOf(doc, "Deepest")).toMatchObject({ depth: 3 });
     });
 
-    it("leaves a heading unnumbered where Word draws no number, and says why when the numbering is missing", async () => {
+    it("counts a heading Word draws no number for, and says why when the numbering is missing", async () => {
       const { doc, report } = await importNumbered(
         [heading(4, "Outline only"), heading(3, "Dangling")],
         { Heading4: numPr(5), Heading3: numPr(9, 0) },
       );
-      expect(placeOf(doc, "Outline only")).toEqual({ depth: 0, order: null });
-      expect(placeOf(doc, "Dangling")).toEqual({ depth: 0, order: null });
+      expect(placeOf(doc, "Outline only")).toEqual({ depth: 1, marker: "" });
+      expect(placeOf(doc, "Dangling")).toEqual({ depth: 0, marker: null });
       expect(dropsOf(report).filter((entry) => entry.kind === "w:numPr").map((entry) => entry.count)).toEqual([1]);
     });
 
@@ -1166,12 +1182,12 @@ describe("importDocx — what each extension says it could not keep", () => {
     const own = await importDocx(new ServerEditor(), zipSync(files));
     expect(changesBy(own.report, "list")).toEqual([]);
 
-    // Level 0 in upper roman, level 1 as bullets, where the editor draws 1. and a.
+    // Level 0 as ordinals ("1st"), which the editor draws in decimal; level 1 as bullets.
     const numbering = strFromU8(files["word/numbering.xml"]!)
-      .replace(/(<w:lvl w:ilvl="0">.*?<w:numFmt w:val=")decimal(")/, "$1upperRoman$2")
+      .replace(/(<w:lvl w:ilvl="0">.*?<w:numFmt w:val=")decimal(")/, "$1ordinal$2")
       .replace(/(<w:lvl w:ilvl="1">.*?<w:numFmt w:val=")lowerLetter(")/, "$1bullet$2");
     const { report, doc } = await importDocx(new ServerEditor(), zipSync({ ...files, "word/numbering.xml": strToU8(numbering) }));
-    expect(changesBy(report, "list")).toEqual(['list: "upperRoman" numbering drawn as decimal']);
+    expect(changesBy(report, "list")).toEqual(['list: "ordinal" numbering drawn as decimal']);
     expect(doc.child(0).child(0).child(1).type.name).toBe("bulletList");
   });
 

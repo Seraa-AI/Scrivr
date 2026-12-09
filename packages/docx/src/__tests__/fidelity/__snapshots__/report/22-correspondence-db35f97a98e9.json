@@ -37,14 +37,14 @@
         "changed": 0
       },
       "rFonts": {
-        "kept": 43,
-        "dropped": 1,
+        "kept": 44,
+        "dropped": 0,
         "changed": 0
       },
       "sz": {
         "kept": 44,
         "dropped": 0,
-        "changed": 44
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -68,13 +68,6 @@
       }
     },
     "entries": [
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 44
-      },
       {
         "outcome": "dropped",
         "kind": "szCs",
@@ -102,21 +95,14 @@
         "reason": "no handler",
         "owner": null,
         "count": 2
-      },
-      {
-        "outcome": "dropped",
-        "kind": "rFonts",
-        "reason": "theme font not resolved",
-        "owner": "fontFamily",
-        "count": 1
       }
     ],
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
-        "count": 41
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 40
       },
       {
         "part": "word/document.xml",
@@ -282,6 +268,12 @@
       },
       {
         "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:r/w:drawing/wp:anchor/wp:wrapThrough",
         "outcome": "unread",
         "count": 1
@@ -336,27 +328,15 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 28
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
         "outcome": "unread",
         "count": 28
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
         "outcome": "unread",
-        "count": 28
-      },
-      {
-        "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
-        "outcome": "unread",
-        "count": 20
+        "count": 19
       },
       {
         "part": "word/styles.xml",
@@ -368,12 +348,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -399,12 +373,6 @@
         "path": "w:styles/w:style/w:rsid",
         "outcome": "ignored",
         "count": 8
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
       },
       {
         "part": "word/styles.xml",
@@ -498,12 +466,6 @@
       },
       {
         "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
         "path": "w:settings/w:characterSpacingControl",
         "outcome": "unread",
         "count": 1
@@ -573,7 +535,7 @@
       "fontSize": {
         "kept": 17,
         "dropped": 0,
-        "changed": 17
+        "changed": 0
       },
       "horizontalRule": {
         "kept": 1,
@@ -601,14 +563,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 17
-      }
-    ]
+    "entries": []
   }
 }

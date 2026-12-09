@@ -5,10 +5,11 @@
  * writes through it, and a suggestion previews through it, so a preview never
  * offers what applying would refuse.
  */
+import { textblockIndent } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
 
 /** Block styling the agent may set. */
-const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indent", "textIndent"];
+const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
 const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
 
 /**
@@ -63,6 +64,11 @@ export function agentBlockMarkup(
 
   const typeAttrs = Object.keys(type.spec.attrs ?? {});
   const picked: Record<string, unknown> = { ...pickAgentAttrs(styling), ...(type.name === "heading" && level !== undefined ? { level } : {}) };
+  if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) {
+    // The left indent it already draws at is no change; any other replaces a saved step indent, which would add to it.
+    if (picked["indentLeft"] === textblockIndent(node).left) delete picked["indentLeft"];
+    else picked["indent"] = 0;
+  }
   const attrs = Object.fromEntries(typeAttrs.flatMap((key) =>
     key in picked ? [[key, picked[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
   if (type === node.type && typeAttrs.every((key) => attrs[key] === node.attrs[key])) return { kind: "unchanged" };
@@ -79,6 +85,6 @@ function typeForLevel(node: PMNode, level: unknown): NodeType | undefined {
 
 function isValidAttr(key: string, value: unknown): boolean {
   if (key === "align") return typeof value === "string" && VALID_ALIGN.has(value);
-  // indent / textIndent — a finite, non-negative number.
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  // An indent is a length in px; any of them may reach into the margin, as in Word.
+  return typeof value === "number" && Number.isFinite(value);
 }

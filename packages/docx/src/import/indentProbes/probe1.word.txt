@@ -1,0 +1,24 @@
+A-plain lorem ipsum do | list= | left=0.0 first=0.0 right=0.0
+B-style lorem ipsum do | list= | left=36.0 first=0.0 right=0.0
+C-style+left lorem ips | list= | left=106.900001525879 first=0.0 right=0.0
+D-styleH+left lorem ip | list= | left=106.900001525879 first=-18.0 right=0.0
+E-num lorem ipsum dolo | list=1. | left=72.0 first=-18.0 right=0.0
+F-num+style lorem ipsu | list=2. | left=72.0 first=-18.0 right=0.0
+G-num+left lorem ipsum | list=3. | left=106.900001525879 first=-18.0 right=0.0
+H-num+left+hang lorem  | list=4. | left=35.700000762939 first=-17.85000038147 right=0.0
+I-num+first0 lorem ips | list=5. | left=72.0 first=0.0 right=0.0
+J-num+styleH lorem ips | list=1. | left=108.0 first=-18.0 right=0.0
+K-numstyle lorem ipsum | list=1. | left=32.200000762939 first=-18.0 right=0.0
+L-numstyleH lorem ipsu | list= | left=32.200000762939 first=-10.0 right=0.0
+M-numstyle+directnum l | list=2. | left=108.0 first=-18.0 right=0.0
+N-right lorem ipsum do | list= | left=0.0 first=0.0 right=72.0
+O-start-end lorem ipsu | list= | left=72.0 first=0.0 right=36.0
+P-hang+first lorem ips | list= | left=72.0 first=-18.0 right=0.0
+Q-firstline lorem ipsu | list= | left=180.0 first=36.0 right=0.0
+R-styleF+left lorem ip | list= | left=72.0 first=18.0 right=0.0
+S-chained lorem ipsum  | list= | left=50.0 first=-18.0 right=0.0
+T-num0+styleH lorem ip | list= | left=0.0 first=0.0 right=0.0
+U-num+left0 lorem ipsu | list=6. | left=0.0 first=-18.0 right=0.0
+V-hang-past-left lorem | list= | left=32.200000762939 first=-33.400001525879 right=0.0
+W-num+hang-only lorem  | list=7. | left=72.0 first=-36.0 right=0.0
+
