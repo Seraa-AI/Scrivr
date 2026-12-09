@@ -1,6 +1,7 @@
 # Dark Theme Refusal Notice RFC — the notice takes its colours from the host's surface, so it reads in any theme
 
-Status: proposed, 2026-11-30; ships in two stacked phases (see Phases). Fixes
+Status: shipped. Proposed 2026-11-30; both phases are done, as *What shipped*
+records. Fixes
 #299, found in the #232 playground checks.
 
 **Answer:** `ReviewRefusalNotice` keeps its own light background unless the host
@@ -74,9 +75,9 @@ real editor:
 - "tints the host's surface when no notice surface is set": a blocked Reject
   all shows the notice, and its background reads `--scrivr-react-surface`. It
   fails on main, where the background is the fixed `#fdf6e7`.
-- Guard: "guards against overriding a host's own notice surface": the notice's
-  background still reads `--scrivr-react-notice-surface` first. It passes
-  either way.
+- Guard: "guards against overriding a host's own notice colours": the notice's
+  background and border still read `--scrivr-react-notice-surface` and
+  `--scrivr-react-notice-border` first. It passes either way.
 
 happy-dom does not compute `color-mix`, so the tests check which variables the
 notice reads, not the colour it ends up. The contrast is checked in the
@@ -105,7 +106,8 @@ the notice and the inspector.
 
 - **Can a browser read `color-mix` inside a `var()` fallback?** Yes, in
   Chrome 111, Firefox 113 and Safari 16.2 and later, released between December
-  2022 and May 2023. An older browser drops the declaration: the background is
+  2022 and May 2023. In an older browser the value is invalid once the
+  variables are substituted, so the background is
   transparent and the border takes the text colour, so the notice still reads in
   the host's text colour against the panel behind it, but loses its amber.
 - **Does anything change for a host that already sets the notice variables?**
@@ -131,3 +133,20 @@ the notice and the inspector.
 | `apps/docs/src/playground/TrackChangesInspector.tsx` | The same fallback |
 | `packages/react/README.md` | Theming section |
 | `.changeset/dark-theme-refusal-notice.md` | Patch for `@scrivr/react` |
+
+## What shipped
+
+Both phases landed as planned (#334, #335).
+
+- `ReviewRefusalNotice` tints the host's surface by 10% amber for its background
+  and the host's border by 45% amber for its border. The notice variables are
+  still read first.
+- The border is written as `borderWidth`, `borderStyle` and `borderColor`:
+  happy-dom drops a `border` shorthand that holds `color-mix`, so a test could
+  not read the colour.
+- **Tests** (`ReviewRefusalNotice.test.tsx`): the notice tints the host's surface
+  and border with the amber mix, which fails on main. Guard: a host's own notice
+  colours are read first.
+- The playground inspector uses the same fallback, and the React README has a
+  Theming section listing every `--scrivr-react-*` variable, including what an
+  older browser shows.
