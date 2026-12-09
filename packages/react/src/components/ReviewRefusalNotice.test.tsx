@@ -308,8 +308,8 @@ describe("the notice in the host's theme", () => {
   it("tints the host's surface when no notice surface is set", () => {
     const style = noticeStyle();
 
-    expect(style.background).toContain("var(--scrivr-react-surface");
-    expect(style.borderColor).toContain("var(--scrivr-react-border");
+    expect(style.background).toContain("color-mix(in srgb, #f59e0b 10%, var(--scrivr-react-surface,");
+    expect(style.borderColor).toContain("color-mix(in srgb, #f59e0b 45%, var(--scrivr-react-border,");
   });
 
   // A host that chose its notice colours keeps them; the tint is only the fallback.

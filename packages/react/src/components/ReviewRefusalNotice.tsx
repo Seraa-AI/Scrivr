@@ -17,6 +17,8 @@ const wrap: React.CSSProperties = {
   marginTop: 8,
   padding: "8px 10px",
   borderRadius: 6,
+  // Longhands: happy-dom drops a border shorthand holding color-mix, so a test
+  // could no longer read the colour.
   borderWidth: 1,
   borderStyle: "solid",
   borderColor:

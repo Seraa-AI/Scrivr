@@ -96,7 +96,7 @@ The package ships unstyled, headless menu components you can wire up to your own
 
 Import `@scrivr/react/styles.css` for the components' default look. The components read the colours and stacking orders below as `--scrivr-react-*` variables, from the stylesheet or their own inline styles, so a host themes them by setting the variables on an ancestor, such as `:root` or a `.dark` class. Shadows keep their own fixed colours.
 
-A dark theme sets every colour variable in the table. One left at its light default shows under the theme's light text: a menu row's hover colour, for one. The review notice tints the theme's surface and border, so it follows them.
+A dark theme sets every colour variable in the table except the two notice ones, which tint the surface and border and so follow them. A colour left at its light default puts light text on a light fill, such as a hovered menu row. The notice's tint needs `color-mix` (Chrome 111, Firefox 113, Safari 16.2); an older browser shows it without the amber, in the host's text colour on the panel behind it.
 
 | Variable | Default | Used for |
 |---|---|---|
@@ -115,7 +115,7 @@ A dark theme sets every colour variable in the table. One left at its light defa
 | `--scrivr-react-notice-border` | A 45% amber tint of `--scrivr-react-border` | Border of that notice |
 | `--scrivr-react-floating-z` | `50` | Bubble and floating menus |
 | `--scrivr-react-dropdown-z` | `50` | The header and footer dropdown |
-| `--scrivr-react-popover-z` | `60` | Popovers |
+| `--scrivr-react-popover-z` | `60` | Popovers, and the image and table menus |
 | `--scrivr-react-menu-z` | `200` | The slash menu |
 | `--scrivr-react-ribbon-z` | `10` | The header and footer ribbon |
 
