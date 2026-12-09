@@ -147,7 +147,7 @@ result strikes `atr`, so Reject all gives `satrt`. Each transaction is
 replayed at single points, which cannot put the reader's `a` back between
 the host's `t` and `r`. `main` gets it wrong too (`strta`), so this is not
 a regression. Splitting the host's step at the reader's deletion point was
-tried and still put `a` first. It needs its own issue.
+tried and still put `a` first. Filed as #357.
 
 ## Non-goals
 
