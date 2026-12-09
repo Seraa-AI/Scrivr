@@ -130,6 +130,21 @@ describe("moving a move's shadow", () => {
       expect(editor.getState().doc).toBe(before);
       expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
     });
+
+    it("lets one shadow be restyled while another is deleted", () => {
+      const refused: TrackingRefusal[] = [];
+      const editor = movedTwo(refused);
+      const shadow = editor.getState().doc.child(4);
+      const tr = editor.getState().tr.setNodeMarkup(startOf(editor, 4), undefined, { ...shadow.attrs, align: "center" });
+      tr.delete(startOf(editor, 3), startOf(editor, 4));
+
+      editor.applyTransaction(tr);
+
+      expect(refused).toEqual([]);
+      const aligned: string[] = [];
+      editor.getState().doc.forEach(block => { if (block.attrs.align === "center") aligned.push(block.textContent); });
+      expect(aligned).toEqual(["ccccc"]);
+    });
   });
 
   it("is refused when a step keeps the next block and writes the shadow after it", () => {
@@ -143,6 +158,23 @@ describe("moving a move's shadow", () => {
     );
 
     editor.applyTransaction(editor.getState().tr.step(step));
+
+    expect(editor.getState().doc).toBe(before);
+    expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
+  it("is refused when a text range that holds the whole shadow is moved", () => {
+    const refused: TrackingRefusal[] = [];
+    const editor = editorFor(refused, [...START, paragraph("d", "delta"), paragraph("e", "omega")]);
+    moveToTop(editor, 2);
+    const before = editor.getState().doc;
+    // From inside "beta" to inside "delta", so the slice is open at both ends.
+    const from = startOf(editor, 2) + 3;
+    const to = startOf(editor, 4) + 3;
+    const range = before.slice(from, to);
+    const at = startOf(editor, 5) + 3;
+
+    editor.applyTransaction(editor.getState().tr.replace(at, at, range).delete(from, to));
 
     expect(editor.getState().doc).toBe(before);
     expect(refused).toEqual([{ reason: "moved-move-shadow" }]);
@@ -192,7 +224,8 @@ describe("moving a move's shadow", () => {
     expect(refused).toEqual([]);
   });
 
-  it("lets a block command restyle a shadow where it is", () => {
+  // A guard: restyling a shadow where it is makes no third copy.
+  it("guards against refusing a block command that restyles a shadow where it is", () => {
     const refused: TrackingRefusal[] = [];
     const editor = movedOnce(refused);
     const shadow = editor.getState().doc.child(3);
@@ -202,7 +235,8 @@ describe("moving a move's shadow", () => {
     expect(editor.getState().doc.child(3).attrs.align).toBe("center");
   });
 
-  it("lets a leaf shadow be rewritten where it is", () => {
+  // A guard: a leaf shadow written back where it was makes no third copy.
+  it("guards against refusing a leaf shadow rewritten where it is", () => {
     const refused: TrackingRefusal[] = [];
     const rule = { type: "horizontalRule", attrs: { nodeId: "r" } };
     const editor = editorFor(refused, [paragraph("a", "alpha"), rule]);

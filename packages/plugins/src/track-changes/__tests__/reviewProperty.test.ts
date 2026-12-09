@@ -120,9 +120,9 @@ function gesture(editor: ServerEditor, random: () => number): Transaction | null
   if (index >= state.doc.childCount) return null;
   let from = 0;
   for (let i = 0; i < index; i++) from += state.doc.child(i).nodeSize;
-  const node = state.doc.child(index);
-  // A struck block is picked up too: a proposed deletion moves, and a move's
+  // Struck blocks are not skipped: a proposed deletion moves, and a move's
   // shadow is stopped.
+  const node = state.doc.child(index);
   if (node.type.name !== "paragraph") return null;
   const tr = state.tr.delete(from, from + node.nodeSize);
   return tr.insert(0, node);
