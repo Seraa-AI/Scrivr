@@ -366,6 +366,11 @@ export type TrTrackingContext = {
    * replayed document maps its source positions through it first.
    */
   replayBridge: Mapping;
+  /**
+   * Maps the transaction's starting document back to the round's, so text an
+   * earlier transaction of the same round wrote maps to nothing.
+   */
+  roundStart: Mapping;
 };
 
 // ── ChangeStep variants ───────────────────────────────────────────────────────
