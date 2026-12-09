@@ -72,7 +72,20 @@ function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, un
 function reviewedKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {
   const keys = new Set([...Object.keys(oldAttrs), ...Object.keys(newAttrs)]);
   return [...keys].filter((key) =>
-    !UNREVIEWED.has(key) && JSON.stringify(oldAttrs[key] ?? null) !== JSON.stringify(newAttrs[key] ?? null));
+    !UNREVIEWED.has(key) &&
+    !onlyOneTypeHasItEmpty(key, oldAttrs, newAttrs) &&
+    JSON.stringify(oldAttrs[key] ?? null) !== JSON.stringify(newAttrs[key] ?? null));
+}
+
+/**
+ * An attribute only one of the two node types has, left empty: a paragraph's
+ * `hiddenMark: false` when it becomes a heading. The type change already says
+ * what happened; dropping a default changes nothing a reviewer sees.
+ */
+function onlyOneTypeHasItEmpty(key: string, oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): boolean {
+  if (key in oldAttrs && key in newAttrs) return false;
+  const value = key in oldAttrs ? oldAttrs[key] : newAttrs[key];
+  return value == null || value === false || value === 0 || value === "";
 }
 
 /**
