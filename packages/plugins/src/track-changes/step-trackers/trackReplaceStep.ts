@@ -1,5 +1,5 @@
 import { Fragment, Slice, type Node as PMNode } from "@scrivr/core/pm";
-import { EditorState, Transaction } from "@scrivr/core/pm";
+import { EditorState, Mapping, Transaction } from "@scrivr/core/pm";
 import { ReplaceStep } from "@scrivr/core/pm";
 import { blockIdOf, planDuplicateIdAssignments } from "@scrivr/core";
 
@@ -41,21 +41,28 @@ export function trackReplaceStep(
   const textMove = trContext.textMoves.get(step) ?? trContext.pastedMove?.id;
 
   const invertedStep = step.invert(tr.docs[i]!);
+  if (removesOnlyTextOfThisRound(step, i, tr, trContext.roundStart)) return [[], undefined];
 
   // A pure insertion's undo is a point. It stays on the far side of work a
   // later step of this transaction put there, but in front of what a later
   // transaction of the round inserted. A real range must not swallow either.
   const isPoint = invertedStep.from === invertedStep.to;
-  const pointBridge = isPoint ? pointsBeforeLaterEdits(replayBridge) : replayBridge;
+  const bridge = isPoint ? pointsBeforeLaterEdits(replayBridge) : replayBridge;
   const newStep = new ReplaceStep(
-    pointBridge.map(invertedStep.from),
-    pointBridge.map(invertedStep.to, isPoint ? 1 : -1),
+    bridge.map(invertedStep.from),
+    bridge.map(invertedStep.to, isPoint ? 1 : -1),
     invertedStep.slice,
   );
-  // Later work inside this insertion is already in the replay, records and all.
-  const slice = trContext.composition.composed.has(step)
-    ? newTr.doc.slice(newStep.from, newStep.to)
+  // Later work inside this insertion is already in the replay, records and
+  // all: a later step's, or a later transaction's in the round. Writing back
+  // the step's own slice would erase it.
+  const landed = newTr.doc.slice(newStep.from, newStep.to);
+  const slice = trContext.composition.composed.has(step) || !landed.content.eq(step.slice.content)
+    ? landed
     : step.slice;
+  // A later transaction of the round took out everything this step wrote, so
+  // there is nothing of it left to record.
+  if (!isPoint && newStep.from >= newStep.to) return [[], undefined];
   const replayStart = newTr.mapping.maps.length;
   const stepResult = newTr.maybeStep(newStep);
 
@@ -196,6 +203,21 @@ export function trackReplaceStep(
   const doneSteps = mapChangeSteps(changeSteps, restored);
 
   return [doneSteps, selectionPos];
+}
+
+/**
+ * Does this step only take out text an earlier transaction of the same round
+ * wrote? That text was never in the document the round started from, so there
+ * is nothing to strike: the replay already lacks it.
+ */
+function removesOnlyTextOfThisRound(step: ReplaceStep, i: number, tr: Transaction, roundStart: Mapping) {
+  if (step.slice.size > 0 || step.from >= step.to || roundStart.maps.length === 0) return false;
+  // Back to where this transaction started, through its own earlier steps.
+  const own = new Mapping(tr.mapping.maps.slice(0, i)).invert();
+  const from = own.map(step.from, 1);
+  const to = own.map(step.to, -1);
+  if (from >= to) return false;
+  return roundStart.map(from, 1) >= roundStart.map(to, -1);
 }
 
 function sameThingBackSpaced(
