@@ -6,6 +6,8 @@
  */
 
 import { unzipSync, strFromU8 } from "fflate";
+import { stripNamespace } from "./parser";
+import { attr, parseOoxml, type OoxmlElement } from "./xml";
 
 export interface DocxPackageReader {
   /** All entry paths in the archive, in ZIP order. */
@@ -40,6 +42,43 @@ export function resolveOpcTarget(sourcePartPath: string, target: string): string
     segments.push(seg);
   }
   return segments.join("/");
+}
+
+/** Where a part's relationships are stored; `""` names the package itself. */
+export function relationshipsPartOf(partPath: string): string {
+  if (partPath === "") return "_rels/.rels";
+  const slash = partPath.lastIndexOf("/");
+  return `${partPath.slice(0, slash + 1)}_rels/${partPath.slice(slash + 1)}.rels`;
+}
+
+/**
+ * The parts `sourcePart`'s relationships of `type` point to, in order, as
+ * package paths; `""` names the package itself. External targets are left
+ * out, and relationships that are missing or not readable XML give none.
+ */
+export function relatedParts(
+  readText: (path: string) => string | undefined,
+  sourcePart: string,
+  type: string,
+): string[] {
+  const xml = readText(relationshipsPartOf(sourcePart));
+  if (xml === undefined) return [];
+  let root: OoxmlElement | null;
+  try {
+    root = parseOoxml(xml);
+  } catch {
+    return [];
+  }
+  if (!root || stripNamespace(root.name) !== "Relationships") return [];
+  const targets: string[] = [];
+  for (const rel of root.children) {
+    if (typeof rel === "string" || stripNamespace(rel.name) !== "Relationship") continue;
+    const target = attr(rel, "Target");
+    if (attr(rel, "Type") === type && attr(rel, "TargetMode") !== "External" && target) {
+      targets.push(resolveOpcTarget(sourcePart, target));
+    }
+  }
+  return targets;
 }
 
 export function readDocxPackage(bytes: Uint8Array): DocxPackageReader {
