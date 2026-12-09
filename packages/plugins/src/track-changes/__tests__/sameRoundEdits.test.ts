@@ -45,7 +45,11 @@ const runs = (state: EditorState): string[] => {
   return out;
 };
 
-const pending = (state: EditorState) => trackChangesPluginKey.getState(state)!.changeSet.pending;
+const pending = (state: EditorState) => {
+  const tracking = trackChangesPluginKey.getState(state);
+  if (!tracking) throw new Error("TrackChanges is not installed");
+  return tracking.changeSet.pending;
+};
 
 const pendingOps = (state: EditorState) => pending(state).map((c) => c.dataTracked.operation).sort();
 
@@ -123,6 +127,48 @@ describe("a round where a host edit lands at the edge of the reader's", () => {
   });
 });
 
+describe("a round where a host edit lands inside or over the reader's", () => {
+  it("keeps the host's insertion inside the reader's pasted text, written once", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Z", 4)));
+
+    const next = state.apply(state.tr.insertText("xy", 3));
+
+    expect(runs(next)).toEqual(["st", "xZy+", "art"]);
+    expect(decided(next, "accepted")).toBe("stxZyart");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("drops a letter the host took out of the reader's pasted text, as never there", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(4, 5)));
+
+    const next = state.apply(state.tr.insertText("xyz", 3));
+
+    expect(runs(next)).toEqual(["st", "xz+", "art"]);
+    expect(decided(next, "accepted")).toBe("stxzart");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("records nothing when the host takes out what the reader typed", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(3, 4)));
+
+    const next = state.apply(state.tr.insertText("*", 3));
+
+    expect(runs(next)).toEqual(["start"]);
+    expect(pending(next)).toEqual([]);
+  });
+
+  it("strikes only what was there before when the host replaces a word the reader just typed into", () => {
+    // Autocorrect: `sth`, with the `h` just typed, becomes `the`.
+    const state = suggesting(hostAnswering((tr) => tr.insertText("the", 1, 4)));
+
+    const next = state.apply(state.tr.insertText("h", 3));
+
+    expect(runs(next)).toEqual(["the+", "st-", "art"]);
+    expect(decided(next, "accepted")).toBe("theart");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+});
+
 describe("a round where a host edit lands in front of a list move", () => {
   it("records the move on the item the reader moved", () => {
     const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -144,7 +190,10 @@ describe("a round where a host edit lands in front of a list move", () => {
     const state = editor.getState();
     host.armed = true;
 
-    const sank = sinkListItem(state.schema.nodes.listItem!)(state, (tr) => editor.applyTransaction(tr));
+    const listItem = state.schema.nodes["listItem"];
+    if (!listItem) throw new Error("StarterKit has no listItem");
+
+    const sank = sinkListItem(listItem)(state, (tr) => editor.applyTransaction(tr));
 
     const recorded: string[] = [];
     editor.getState().doc.descendants((node) => {
