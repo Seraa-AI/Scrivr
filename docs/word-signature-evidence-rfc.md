@@ -211,7 +211,8 @@ Written first in each phase; each fails before its fix unless named a guard.
   - `readDocumentId` and `importDocx` return it.
   - A file from outside Scrivr gives `null`.
   - The id survives a Scrivr export, import and export.
-- **Phase 3.** Against a file signed in desktop Word, committed as a fixture:
+- **Phase 3.** Against signed packages in Office's shape (a file signed in
+  desktop Word moved to phase 4; see What shipped):
   - the signature maps to its field, with `signedAt`, `signerText` and the
     certificate's subject and issuer;
   - a signature on no field is reported;
@@ -237,7 +238,8 @@ Written first in each phase; each fails before its fix unless named a guard.
 | 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx) |
 | 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
 
-Phase 3 cannot start without a signed fixture.
+Phase 4 cannot verify without a file signed in desktop Word, committed as a
+fixture; phase 3 was built without one (see What shipped).
 
 ## Before claiming Word compatibility
 
@@ -318,6 +320,8 @@ Each phase records here what it shipped and where.
   `DocxSdtInline.signatureLineId` (`@scrivr/core`). The field's import
   handler records it against the field id, and `importedSignatureLines(ctx)`
   hands the map over, as `importedFieldValues` does. Matching ignores case.
+  Two fields on one line are warned as `field-signature-line-shared`; the
+  last one read holds it.
   A field whose id is not a UUID is found the same way, through its random
   GUID.
 - **The shape, as built.** Each piece of evidence carries `part`, the
@@ -325,27 +329,32 @@ Each phase records here what it shipped and where.
   where `reason` is present for `"broken"` and `"unchecked"`. Every status
   is `"unchecked"` in this phase. `uncoveredParts` comes with phase 4, which
   reads the manifest.
-- **Missing pieces stay null.** A time that is not Word's form, or a
-  certificate that is not readable DER, is `null`, and the signature is still
-  returned. A part that is not readable XML is left out and warned as
-  `word-signature-unreadable`.
+- **Missing pieces stay null.** A time that is not Word's form or names no
+  real day, or a certificate that is not readable DER, is `null`, and the
+  signature is still returned. A part that is missing or is not a signature
+  is left out and warned as `word-signature-unreadable`. A part listed twice
+  is returned once.
 - **The certificate.** A small DER reader reads subject, issuer, serial,
   validity and the DER bytes (`import/signatures/certificate.ts`). Names are
   written as RFC 4514 writes them, and both UTCTime and GeneralizedTime are
   read.
-- `fileHash` is core's `hashArtifact` of the imported bytes.
+- `fileHash` is core's `hashArtifact` of the imported bytes, computed only
+  when the file holds a signature.
 - `relatedParts` (`import/opc.ts`) now serves both the document id and the
-  signatures.
-- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 10 tests,
-  through the barrel, and `import/signatures/certificate.test.ts` has 5.
+  signatures. Export keeps its own `partRelsPath` (`export/defaults.ts`), and
+  `readRelationshipMap` still parses `.rels` for the walk; folding those in is
+  left for a later change.
+- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 14 tests,
+  through the barrel, and `import/signatures/certificate.test.ts` has 8.
 - **Not yet against a Word-signed file.** The signed packages in the tests
   are built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
   part, one XML-DSig part per signature, and `SignatureInfoV1`. They use a
   real `keytool` certificate. Two attempts to get a genuinely signed file
   failed:
-  - Word's Sign button on the reviewer's machine offered to install WPS
-    rather than sign.
-  - Signing with Apache POI was not run in this session.
+  - Word's Sign button on the machine used offered to install WPS rather
+    than sign.
+  - Signing with Apache POI (`XWPFSignatureLine` and `SignatureInfo`) has
+    not been run.
 
   So a file signed in desktop Word is still owed as a fixture. Phase 4 cannot
   verify a digest without one, so it starts by committing that file and
