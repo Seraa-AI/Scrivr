@@ -98,6 +98,7 @@ export function trackChanges(
   userID: string,
   skipTrsWithMetas: (PluginKey | string)[],
   replayedSelection: ReplayedSelection,
+  landing: Mapping,
   pastedMove?: PastedMove,
   operationId?: string,
 ): TrackingOutcome {
@@ -107,7 +108,8 @@ export function trackChanges(
   // it is recorded on the blocks rather than replayed step by step.
   const listMoves = listMovesOnly(tx);
   if (listMoves) {
-    recordListChange(listMoves, createdTr, createNewPendingAttrs(tx.time, userID, operationId));
+    const landed = listMoves.map(move => ({ ...move, pos: landing.map(move.pos) }));
+    recordListChange(landed, createdTr, createNewPendingAttrs(tx.time, userID, operationId));
     return {
       kind: "tracked",
       tr: passThroughMeta(tx, createdTr),
@@ -121,7 +123,7 @@ export function trackChanges(
     stepsByGroupIDMap: new Map(),
     textMoves: new Map(),
     ...(pastedMove ? { pastedMove } : {}),
-    replayBridge: new Mapping(),
+    replayBridge: landing,
     composition,
     replayedSelection,
   };
