@@ -433,11 +433,13 @@ function parseInlineSdt(el: OoxmlElement, diag: ParserDiagnostics): DocxInline {
   const sdtPr = findChild(el, "w:sdtPr");
   const tagEl = sdtPr ? findChild(sdtPr, "w:tag") : undefined;
   const contentEl = findChild(el, "w:sdtContent");
+  const signatureLine = contentEl ? findDescendant(contentEl, "o:signatureline") : undefined;
   return {
     type: "sdt",
     tag: (tagEl && attr(tagEl, "w:val")) ?? null,
     placeholder: sdtPr ? hasChild(sdtPr, "w:showingPlcHdr") : false,
     listItems: sdtPr ? sdtListItems(sdtPr) : [],
+    signatureLineId: (signatureLine && attr(signatureLine, "id")) ?? null,
     content: contentEl ? controlInlines(parseParagraphInlines(contentEl, diag), diag) : [],
     marks: [],
   };
