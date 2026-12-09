@@ -1,6 +1,6 @@
 import { EditorState, type Transaction, type Node, type Mapping } from "@scrivr/core/pm";
 import { findChanges } from "../findChanges";
-import { getBlockInlineTrackedData, markRecords, replaceMarkRecords } from "../helpers";
+import { getBlockInlineTrackedData, markRecords, pendingMoveShadowOf, replaceMarkRecords } from "../helpers";
 import type { NodeChange, TrackedAttrs } from "../types";
 
 /** The record ids each move's transported copy carries, by move. */
@@ -51,7 +51,7 @@ export function normalizeMoveShadows(tr: Transaction): void {
     node.forEach((child, offset) => clean(child, pos + 1 + offset, moveNodeId, false));
   };
   tr.doc.descendants((node, pos) => {
-    const shadow = getBlockInlineTrackedData(node)?.find(record => record.operation === "delete" && record.status === "pending" && record.moveNodeId);
+    const shadow = pendingMoveShadowOf(node);
     if (!shadow?.moveNodeId) return;
     clean(node, pos, shadow.moveNodeId, true);
     return false;

@@ -6,6 +6,7 @@ import {
   contentSteps,
   groupIndentationSteps,
   groupMoveSteps,
+  movesMoveShadow,
   passThroughMeta,
   trackingRefusal,
   trFromHistory,
@@ -68,9 +69,12 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
 }
 
 const OVERLAPPING_STEPS: TrackingRefusal = { reason: "overlapping-steps" };
+const MOVED_MOVE_SHADOW: TrackingRefusal = { reason: "moved-move-shadow" };
 
 const refusalOf = ({ gesture, composition }: ReturnType<typeof recordableGesture>): TrackingRefusal | null =>
-  trackingRefusal(gesture.steps) ?? (composition.straddle ? OVERLAPPING_STEPS : null);
+  trackingRefusal(gesture.steps) ??
+  (composition.straddle ? OVERLAPPING_STEPS : null) ??
+  (movesMoveShadow(gesture) ? MOVED_MOVE_SHADOW : null);
 
 /**
  * Why tracking could not record this edit, or null when it can or need not.
