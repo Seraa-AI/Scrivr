@@ -1,6 +1,7 @@
 import { EditorState, type Node, type Transaction } from "@scrivr/core/pm";
 import { findChanges } from "../findChanges";
-import { getBlockInlineTrackedData, markRecords, replaceMarkRecords, sameOwner } from "../helpers";
+import { getBlockInlineTrackedData, markRecords, ownerOf, replaceMarkRecords, sameOwner, type Owner } from "../helpers";
+import { mergeTrackedMarks } from "../lib/mergeTrackedMarks";
 import type { TrackedAttrs } from "../types";
 
 type TrackedRecord = Partial<TrackedAttrs>;
@@ -43,8 +44,15 @@ function enclosingActs(doc: Node, pos: number, writtenNow: (record: TrackedRecor
  * deletion inside a node the same author deleted in this gesture is part of
  * that deletion. A record its writer already folded into a creation it built is
  * left alone.
+ *
+ * Then merges what it stamped with its neighbours. Typing tries that merge
+ * before the stamp, and it fails against a neighbour already stamped: without
+ * this, a word typed inside a suggested block is one change per key. Merging
+ * renames the records it fuses, so a record something still names is left
+ * alone: `namedOutside` holds ids kept outside the document, such as a pending
+ * cut's.
  */
-export function composeGestureRecords(tr: Transaction, before: Node): void {
+export function composeGestureRecords(tr: Transaction, before: Node, namedOutside: Iterable<string> = []): void {
   const existing = recordIds(before);
   const writtenNow = (record: TrackedRecord) => !!record.id && !existing.has(record.id);
   type Acts = ReturnType<typeof enclosingActs>;
@@ -69,6 +77,7 @@ export function composeGestureRecords(tr: Transaction, before: Node): void {
     return next.some((record, i) => record !== records[i]) ? next : records;
   };
 
+  const stamped: Array<{ from: number; to: number; owner: Owner }> = [];
   tr.doc.descendants((node, pos) => {
     const records = getBlockInlineTrackedData(node) ?? [];
     const marked = node.marks.filter(mark => markRecords(mark).length);
@@ -85,8 +94,38 @@ export function composeGestureRecords(tr: Transaction, before: Node): void {
       const next = composeAll(entries, acts);
       if (next === entries) continue;
       replaceMarkRecords(tr, pos, node, mark, next);
+      const writer = next.find(writtenNow);
+      if (writer?.authorID) stamped.push({ from: pos, to: pos + node.nodeSize, owner: ownerOf(writer.authorID, writer.operationId) });
     }
   });
+  if (!stamped.length) return;
+  const named = namedIds(tr.doc, namedOutside);
+  const holdsNamedRecord = (node: Node | null) =>
+    !!node?.marks.some(mark => markRecords(mark).some(record => !!record.id && named.has(record.id)));
+  // Restamping changes marks only, so these positions still hold.
+  for (const { from, to, owner } of stamped) {
+    for (const pos of [from, to]) {
+      const $pos = tr.doc.resolve(pos);
+      if (holdsNamedRecord($pos.nodeBefore) || holdsNamedRecord($pos.nodeAfter)) continue;
+      mergeTrackedMarks(pos, tr.doc, tr, tr.doc.type.schema, owner);
+    }
+  }
+}
+
+/**
+ * The record ids something still names: another record, through `creationId`
+ * or `continuesId`, or `namedOutside`. (A `deletionId` names a block's
+ * record, which this merge never renames.)
+ */
+function namedIds(doc: Node, namedOutside: Iterable<string>): Set<string> {
+  const ids = new Set(namedOutside);
+  doc.descendants(node => {
+    for (const record of [...(getBlockInlineTrackedData(node) ?? []), ...node.marks.flatMap(markRecords)]) {
+      if (record.creationId && record.creationId !== record.id) ids.add(record.creationId);
+      if (record.continuesId) ids.add(record.continuesId);
+    }
+  });
+  return ids;
 }
 
 /**

@@ -11,5 +11,7 @@ export type {
   DocxInline,
   DocxBlock,
   DocxParagraphAttrs,
+  DocxIndent,
+  DocxListItem,
   DocxImportModel,
 } from "@scrivr/core";

@@ -11,6 +11,7 @@ import {
   CHANGE_STATUS,
 } from "./types";
 import type { ReplacedMark, ReplacementView, TrackedChange } from "./types";
+import { markRecords } from "./helpers";
 
 export interface ChangePopoverInfo {
   id: string;
@@ -182,23 +183,54 @@ export function changeAtCaret(
  * proposed for deletion inside it, one removed without the words proposed for
  * insertion. A move reads from where it went, whichever half is given. Blocks,
  * such as the cells of a row, are joined by " · ".
+ *
+ * A block added reads only what accepting it adds: inserted text whose records
+ * belong to the block's act, as review groups it (`changeActs`). Typing inside
+ * it that is a change of its own, with its own card, is left out. `pending`
+ * should be every pending change: a piece of the act that isn't in it can only
+ * be recognised by naming the block directly.
  */
 export function changePreviewText(doc: PMNode, change: TrackedChange, pending: readonly TrackedChange[]): string {
-  const { moveNodeId } = change.dataTracked;
+  const { moveNodeId, operation } = change.dataTracked;
   const copy = moveNodeId
     ? pending.find((o) => o.dataTracked.moveNodeId === moveNodeId && o.dataTracked.operation === CHANGE_OPERATION.move)
     : undefined;
-  return copy
-    ? blockPreviewText(doc, copy.from, copy.to, false)
-    : blockPreviewText(doc, change.from, change.to, change.dataTracked.operation === CHANGE_OPERATION.delete);
+  if (copy) return blockPreviewText(doc, copy.from, copy.to, isStruck);
+  if (operation === CHANGE_OPERATION.insert) {
+    const act = actIds(change, pending);
+    return blockPreviewText(doc, change.from, change.to, (node) => isStruck(node) || isLinkedToAnotherAct(node, act));
+  }
+  return blockPreviewText(doc, change.from, change.to, operation === CHANGE_OPERATION.delete ? isInserted : isStruck);
 }
 
-function blockPreviewText(doc: PMNode, from: number, to: number, removed: boolean): string {
-  const left = removed ? "trackedInsert" : "trackedDelete";
+/** The ids of the act `change` is part of, `change` among them even when `pending` leaves it out. */
+function actIds(change: TrackedChange, pending: readonly TrackedChange[]): Set<string> {
+  const all = pending.some((c) => c.id === change.id) ? pending : [change, ...pending];
+  return new Set(changeActs(all).find((a) => a.records.some((r) => r.id === change.id))?.records.map((r) => r.id));
+}
+
+const isStruck = (node: PMNode) => node.marks.some((mark) => mark.type.name === "trackedDelete");
+const isInserted = (node: PMNode) => node.marks.some((mark) => mark.type.name === "trackedInsert");
+
+/**
+ * Whether `node` is inserted text linked to an act other than `act`. A record is
+ * in `act` by its own id, or by naming one of the act's ids as its creation.
+ * Text recorded before records were linked carries no link at all; review reads
+ * it as an act of its own, but it is kept, so such a block's card isn't empty.
+ */
+function isLinkedToAnotherAct(node: PMNode, act: ReadonlySet<string>): boolean {
+  const records = node.marks.filter((mark) => mark.type.name === "trackedInsert").flatMap(markRecords);
+  const linked = records.some((record) => record.creationId || record.dependsOn?.length);
+  const inAct = records.some((record) => (!!record.id && act.has(record.id)) || (!!record.creationId && act.has(record.creationId)));
+  return linked && !inAct;
+}
+
+/** The text of the blocks in `from`–`to`, without what `leftOut` says the reader won't see. */
+function blockPreviewText(doc: PMNode, from: number, to: number, leftOut: (text: PMNode) => boolean): string {
   const blocks: string[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.isTextblock) blocks.push("");
-    if (!node.isText || node.marks.some((mark) => mark.type.name === left)) return true;
+    if (!node.isText || leftOut(node)) return true;
     const text = node.text ?? "";
     const start = Math.max(from, pos) - pos;
     const end = Math.min(to, pos + text.length) - pos;

@@ -21,6 +21,11 @@
         "dropped": 112,
         "changed": 0
       },
+      "list": {
+        "kept": 1,
+        "dropped": 0,
+        "changed": 0
+      },
       "paragraph": {
         "kept": 125,
         "dropped": 0,
@@ -39,7 +44,7 @@
       "sz": {
         "kept": 36,
         "dropped": 0,
-        "changed": 12
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -78,13 +83,6 @@
         "count": 2
       },
       {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 12
-      },
-      {
         "outcome": "dropped",
         "kind": "szCs",
         "reason": "no handler",
@@ -109,7 +107,25 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblpPr",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblBorders",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 1
       },
@@ -127,15 +143,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
-        "count": 122
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 14
       },
       {
         "part": "word/document.xml",
@@ -175,9 +185,9 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 3
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:lang",
+        "outcome": "ignored",
+        "count": 2
       },
       {
         "part": "word/document.xml",
@@ -235,25 +245,13 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 18
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
         "outcome": "unread",
         "count": 18
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
-        "outcome": "unread",
-        "count": 18
-      },
-      {
-        "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr/w:tabs",
         "outcome": "unread",
         "count": 18
       },
@@ -261,12 +259,6 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -362,12 +354,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:stylePaneFormatFilter",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },
@@ -488,6 +474,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "bulletList": {
+        "kept": 1,
+        "dropped": 0,
+        "changed": 0
+      },
       "fontFamily": {
         "kept": 84,
         "dropped": 0,
@@ -496,10 +487,15 @@
       "fontSize": {
         "kept": 22,
         "dropped": 0,
-        "changed": 10
+        "changed": 0
       },
       "italic": {
         "kept": 5,
+        "dropped": 0,
+        "changed": 0
+      },
+      "listItem": {
+        "kept": 2,
         "dropped": 0,
         "changed": 0
       },
@@ -529,14 +525,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 10
-      }
-    ]
+    "entries": []
   }
 }

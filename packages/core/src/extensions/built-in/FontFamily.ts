@@ -2,7 +2,7 @@ import type { Command } from "prosemirror-state";
 import { Extension } from "../Extension";
 import type { FontModifier, ToolbarItemSpec } from "../types";
 import type { ParsedFont } from "../../layout/StyleResolver";
-import type { DocxMarkHandler, DocxMarkTransform } from "../../exports/docx";
+import type { DocxMark, DocxMarkHandler, DocxMarkTransform } from "../../exports/docx";
 import { cssPrimaryFamily, isCssReset, isCssWideKeyword } from "../../model/cssValues";
 
 interface FontFamilyOptions {
@@ -12,6 +12,12 @@ interface FontFamilyOptions {
 
 function readFontFamilyAttr(raw: unknown): string | undefined {
   return typeof raw === "string" && raw.length > 0 ? raw : undefined;
+}
+
+/** The face a `<w:rFonts>` draws Latin text in: `w:ascii`, else `w:hAnsi`, else `w:cs`. */
+export function docxFontFamily(mark: DocxMark): string | undefined {
+  const attrs = mark.attrs ?? {};
+  return readFontFamilyAttr(attrs["ascii"]) ?? readFontFamilyAttr(attrs["hAnsi"]) ?? readFontFamilyAttr(attrs["cs"]);
 }
 
 const DEFAULT_FAMILIES = [
@@ -154,14 +160,10 @@ export const FontFamily = Extension.create<FontFamilyOptions>({
   },
 
   addImports() {
-    // OOXML `<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" .../>`. Prefer
-    // `w:ascii`; fall back to `w:hAnsi` then `w:cs`.
+    // OOXML `<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" .../>`.
     const handler: DocxMarkTransform = (mark, ctx) => {
       const attrs = mark.attrs ?? {};
-      const family =
-        readFontFamilyAttr(attrs["ascii"]) ??
-        readFontFamilyAttr(attrs["hAnsi"]) ??
-        readFontFamilyAttr(attrs["cs"]);
+      const family = docxFontFamily(mark);
       if (!family) {
         // `w:hint` alone names no face — it only says which script's font
         // applies — so there is nothing to carry and nothing lost. A theme

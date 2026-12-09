@@ -1,0 +1,33 @@
+216.0	72.0	K1x lorem ipsum dol
+180.0	89.1	lorem ipsum dolor s
+180.0	105.9	dolor sit amet lor
+180.0	122.9	lorem ipsum dolor 
+144.0	147.9	K2x lorem ipsum do
+180.0	164.9	dolor sit amet lor
+180.0	181.9	lorem ipsum dolor 
+72.0	198.7	dolor sit amet lore
+180.0	223.7	K3x lorem ipsum do
+180.0	240.7	ipsum dolor sit am
+180.0	257.8	amet lorem ipsum d
+180.0	274.6	ipsum dolor sit am
+288.0	299.5	K4x lorem ipsum do
+216.0	316.6	dolor sit amet lor
+216.0	333.6	sit amet lorem ips
+216.0	350.4	amet lorem ipsum d
+216.0	367.5	lorem ipsum dolor 
+252.0	392.4	K5x lorem ipsum do
+180.0	409.5	amet lorem ipsum d
+180.0	426.5	ipsum dolor sit am
+180.0	443.3	amet lorem ipsum d
+216.0	468.3	K6x lorem ipsum do
+180.0	485.3	lorem ipsum dolor 
+180.0	502.3	dolor sit amet lor
+72.0	519.1	lorem ipsum dolor s
+144.0	544.1	K7x lorem ipsum do
+180.0	561.1	dolor sit amet lor
+180.0	578.2	lorem ipsum dolor 
+180.0	595.2	dolor sit amet lor
+180.0	620.2	K8x lorem ipsum do
+180.0	637.0	ipsum dolor sit am
+180.0	654.0	amet lorem ipsum d
+72.0	671.1	ipsum dolor sit ame

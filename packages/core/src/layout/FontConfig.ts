@@ -1,5 +1,6 @@
 import type { Node } from "prosemirror-model";
-import { substituteFamily } from "./StyleResolver";
+import { substituteFamily, substituteSize } from "./StyleResolver";
+import { documentParagraphSpacing, paragraphSpacing, type LineSpacing } from "../model/paragraphSpacing";
 
 /**
  * FontConfig — maps block node types to their base font and spacing.
@@ -22,6 +23,8 @@ export interface BlockStyle {
   spaceAfter: number;
   /** Text alignment */
   align: "left" | "center" | "right" | "justify";
+  /** The line rule of a block that sets none; without one, Scrivr's own line. */
+  lineSpacing?: LineSpacing;
 }
 
 /** Flat map from node type key to BlockStyle. */
@@ -80,17 +83,38 @@ export function getBlockStyle(
 export function blockStyleOf(node: Node, config: FontConfig): BlockStyle {
   const raw = node.attrs["level"];
   const level = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
-  return getBlockStyle(config, node.type.name, typeof level === "number" && Number.isFinite(level) ? level : undefined);
+  return withOwnSpacing(getBlockStyle(config, node.type.name, typeof level === "number" && Number.isFinite(level) ? level : undefined), node);
+}
+
+/** A style with the space the block sets itself above and below in place of the style's. */
+export function withOwnSpacing(style: BlockStyle, node: Node): BlockStyle {
+  const { before, after } = paragraphSpacing(node);
+  if (before === null && after === null) return style;
+  return { ...style, spaceBefore: before ?? style.spaceBefore, spaceAfter: after ?? style.spaceAfter };
 }
 
 /**
  * The font a block's unmarked text is drawn in: its style's, with the block's
- * own `fontFamily` attr in place of the style's family when it names one.
+ * own `fontFamily` and `fontSize` in place of the style's where it sets them.
  */
 export function blockFontOf(node: Node, config: FontConfig): string {
   const style = blockStyleOf(node, config);
   const family = node.attrs["fontFamily"];
-  return typeof family === "string" && family.length > 0 ? substituteFamily(style.font, family) : style.font;
+  const size = node.attrs["fontSize"];
+  const sized = typeof size === "number" && size > 0 ? substituteSize(style.font, size) : style.font;
+  return typeof family === "string" && family.length > 0 ? substituteFamily(sized, family) : sized;
+}
+
+/**
+ * The config with the paragraph style spaced as the document's own default
+ * paragraph — an imported document's Normal — so a paragraph it gains later
+ * sits among the rest as Word would set it.
+ */
+export function applyDocumentSpacing(config: FontConfig, doc: Node): FontConfig {
+  const spacing = documentParagraphSpacing(doc);
+  const paragraph = config["paragraph"];
+  if (!spacing || !paragraph) return config;
+  return { ...config, paragraph: { ...paragraph, spaceBefore: spacing.before, spaceAfter: spacing.after, lineSpacing: spacing.line } };
 }
 
 /**

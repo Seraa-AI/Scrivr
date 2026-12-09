@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { TextSelection } from "@scrivr/core/pm";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { changeActs, findChanges, planChangeReview, planReview, planReviewIn, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey } from "../index";
+import { changeActs, findChanges, planReviewOfChangeSet, planReview, planReviewOfState, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey } from "../index";
 import type { ChangeAct, ReviewUnavailable, TrackChangesState, TrackingRefusal, TrackingResult } from "../index";
 
 const paragraph = (nodeId: string, text: string) => ({
@@ -302,7 +302,7 @@ describe("one act, however many records it took", () => {
     const editor = conflict();
     const alice = changeActs(pending(editor)).find(a => a.primary.dataTracked.authorID === "alice")!;
     const [node, text] = alice.records;
-    const plan = planChangeReview(findChanges(editor.getState()), { accepted: [node!.id], rejected: [text!.id] });
+    const plan = planReviewOfChangeSet(findChanges(editor.getState()), { accepted: [node!.id], rejected: [text!.id] });
     expect(plan).toMatchObject({ status: "blocked", reason: "contradictory-decisions" });
   });
 
@@ -433,7 +433,7 @@ describe("what a host writes down", () => {
     expect(refusal.reason).toBe("overlapping-steps");
     expect(acts).toEqual([]);
     expect(absent).toEqual({ status: "unavailable", reason: "no-editor" });
-    expect(planReviewIn(editor.getState(), { accepted: [], rejected: [] }).status).toBe("ready");
+    expect(planReviewOfState(editor.getState(), { accepted: [], rejected: [] }).status).toBe("ready");
   });
 });
 
@@ -485,7 +485,7 @@ describe("a break deleted between two list items", () => {
   }]);
 
   it("names a change recorded on the item it joins, rather than losing it", () => {
-    const plan = planReviewIn(joined().getState(), { accepted: ["join"], rejected: [] });
+    const plan = planReviewOfState(joined().getState(), { accepted: ["join"], rejected: [] });
     expect(plan.status === "blocked" && plan.reason === "dependent-changes" ? plan.dependencies : plan)
       .toEqual([{ changeId: "join", dependentIds: ["centred"], relationship: "existence" }]);
   });
