@@ -63,7 +63,7 @@ describe("a suggestion that proposes block styling", () => {
   it("is a suggestion on its own, holding only what would change and its value now", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
 
-    const suggestion = propose(editor, { proposedAttrs: { level: 2, align: "center", indent: 0 } });
+    const suggestion = propose(editor, { proposedAttrs: { level: 2, align: "center", indentLeft: 0 } });
 
     expect(suggestion?.blocks[0]?.ops.every((op) => op.type === "keep" && !op.marks)).toBe(true);
     expect(suggestion?.blocks[0]?.attrsChange).toEqual({

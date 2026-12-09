@@ -1,10 +1,14 @@
-/** Reviewer-facing names for the attributes a block or image change can touch. */
+import { textblockIndent } from "@scrivr/core";
+
+/** Reviewer-facing names for the attributes a block, image or field change can touch. */
 const ATTR_LABELS: Record<string, string> = {
   level: "Heading level",
   align: "Alignment",
   fontFamily: "Font",
   fontSize: "Font size",
-  indent: "Indent",
+  ownIndent: "Item indent",
+  indentLeft: "Left indent",
+  indentRight: "Right indent",
   textIndent: "First-line indent",
   order: "Start number",
   levelOffset: "List indent",
@@ -15,6 +19,13 @@ const ATTR_LABELS: Record<string, string> = {
   floatOffset: "Offset",
   width: "Width",
   height: "Height",
+  kind: "Field type",
+  fill: "Filled by",
+  role: "Signer",
+  required: "Required",
+  options: "Choices",
+  checked: "Checked",
+  prompt: "Prompt",
 };
 
 const ALIGN_LABELS: Record<string, string> = { left: "Left", center: "Center", right: "Right", justify: "Justify" };
@@ -24,9 +35,14 @@ const UNREVIEWED = new Set(["nodeId", "dataTracked"]);
 
 function valueLabel(key: string, value: unknown): string {
   if (key === "level") return value == null ? "Paragraph" : `Heading ${String(value)}`;
+  if (key === "role") return value == null || value === "" ? "Unassigned" : String(value);
+  if (key === "options" && Array.isArray(value) && value.length === 0) return "none";
   if (value == null) return "default";
   if (key === "align") return ALIGN_LABELS[String(value)] ?? String(value);
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.map((item) => valueLabel("", item)).join(", ");
+  // A choice reads as its label, what the signer is shown.
+  if (typeof value === "object" && "label" in value && typeof value.label === "string") return value.label;
   if (typeof value === "object") {
     return Object.entries(value).map(([name, inner]) => `${name} ${valueLabel(name, inner)}`).join(", ");
   }
@@ -39,9 +55,37 @@ function valueLabel(key: string, value: unknown): string {
  * `null`. Ids and tracking records are bookkeeping and never listed.
  */
 export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {
+  return reviewedKeys(withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs));
+}
+
+/**
+ * A text block's attributes with a saved document's step `indent` folded into
+ * `indentLeft`, the length it draws at, so an edit that turns one into the
+ * other reads as the one change the reviewer sees.
+ */
+function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
+  const { indent, ...rest } = attrs;
+  if (typeof indent !== "number") return attrs;
+  return { ...rest, indentLeft: textblockIndent({ attrs }).left };
+}
+
+function reviewedKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {
   const keys = new Set([...Object.keys(oldAttrs), ...Object.keys(newAttrs)]);
   return [...keys].filter((key) =>
-    !UNREVIEWED.has(key) && JSON.stringify(oldAttrs[key] ?? null) !== JSON.stringify(newAttrs[key] ?? null));
+    !UNREVIEWED.has(key) &&
+    !onlyOneTypeHasItEmpty(key, oldAttrs, newAttrs) &&
+    JSON.stringify(oldAttrs[key] ?? null) !== JSON.stringify(newAttrs[key] ?? null));
+}
+
+/**
+ * An attribute only one of the two node types has, left empty: a paragraph's
+ * `hiddenMark: false` when it becomes a heading. The type change already says
+ * what happened; dropping a default changes nothing a reviewer sees.
+ */
+function onlyOneTypeHasItEmpty(key: string, oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): boolean {
+  if (key in oldAttrs && key in newAttrs) return false;
+  const value = key in oldAttrs ? oldAttrs[key] : newAttrs[key];
+  return value == null || value === false || value === 0 || value === "";
 }
 
 /**
@@ -51,7 +95,8 @@ export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Rec
  * nothing a reviewer changes differs.
  */
 export function describeAttrChanges(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string {
-  return changedAttrKeys(oldAttrs, newAttrs)
-    .map((key) => `${ATTR_LABELS[key] ?? key}: ${valueLabel(key, oldAttrs[key])} → ${valueLabel(key, newAttrs[key])}`)
+  const [before, after] = [withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs)];
+  return reviewedKeys(before, after)
+    .map((key) => `${ATTR_LABELS[key] ?? key}: ${valueLabel(key, before[key])} → ${valueLabel(key, after[key])}`)
     .join(" · ");
 }

@@ -68,11 +68,52 @@ const ICON_MAP: Record<string, LucideIcon> = {
 const HEADING_ICONS: Record<string, LucideIcon> = { H1: Heading1, H2: Heading2, H3: Heading3 };
 
 /**
+ * The line spacing presets as one dropdown, as Word and Google Docs show
+ * them. A paragraph set to none of them shows a blank box.
+ */
+function LineSpacingSelect({
+  items,
+  state,
+  onCommand,
+}: {
+  items: ToolbarItemSpec[];
+  state: ToolbarProps["state"];
+  onCommand: (cmd: ToolbarCommand, args?: unknown[]) => void;
+}) {
+  const value = items.find((item) => item.isActive(state))?.label ?? "";
+  return (
+    <select
+      className="h-[28px] w-[56px] px-1.5 border rounded-md text-xs cursor-pointer outline-none appearance-none"
+      style={{
+        background: "var(--app-surface)",
+        borderColor: "var(--app-border)",
+        color: "var(--app-text)",
+      }}
+      value={value}
+      onChange={(e) => {
+        const item = items.find((i) => i.label === e.target.value);
+        if (item) onCommand(item.command, item.args);
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      title="Line spacing"
+    >
+      {value === "" && <option value="" />}
+      {items.map((item) => (
+        <option key={item.label} value={item.label}>
+          {item.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
  * Toolbar — data-driven from extension ToolbarItemSpecs.
  *
- * Two special groups render as <select> dropdowns:
- *   "size"   — font size picker
- *   "family" — font family picker
+ * Three special groups render as <select> dropdowns:
+ *   "size"        — font size picker
+ *   "family"      — font family picker
+ *   "lineSpacing" — line spacing presets
  *
  * The "color" group renders colored circle swatches.
  * All other items render their Lucide icon (or text label as fallback).
@@ -116,6 +157,8 @@ export function Toolbar({
               defaultFontSize={defaultFontSize}
               onCommand={onCommand}
             />
+          ) : group === "lineSpacing" ? (
+            <LineSpacingSelect items={groupMap.get(group)!} state={state} onCommand={onCommand} />
           ) : group === "family" ? (
             <FamilySelect
               editor={editor}
@@ -258,7 +301,8 @@ function SizeSelect({
       title="Font size"
     >
       {activeSize === null && <option value="" />}
-      {hasCustomSize && <option value={value}>{value}</option>}
+      {/* An imported size can be a fraction of a pixel: 11pt is 14.67px. */}
+      {hasCustomSize && <option value={value}>{Number(Number(value).toFixed(2))}</option>}
       {items.map((item) => (
         <option key={String(item.args?.[0])} value={String(item.args?.[0])}>
           {item.label}

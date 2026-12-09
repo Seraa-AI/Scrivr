@@ -1,0 +1,97 @@
+72.0	A0x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+72.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet l
+72.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+72.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum d
+36.0	N1x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+36.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+36.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit a
+36.0	ipsum dolor sit amet lorem ipsum dolor sit amet
+0.0	N2x lorem ipsum dolor sit amet lorem ipsum dolor sit ame
+0.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum do
+0.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ip
+0.0	lorem ipsum dolor sit amet
+-2.2	orem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+1.2	lorem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+1.2	lorem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+70.8	N4x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+104.2	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+104.2	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+104.2	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+36.0	N5x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+72.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+72.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum d
+72.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit a
+-2.2	orem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+72.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit a
+72.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet l
+72.0	ipsum dolor sit amet lorem ipsum dolor sit amet
+72.0	N7x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+72.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+72.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit a
+72.0	ipsum dolor sit amet lorem ipsum dolor sit amet
+72.5	C0x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+72.5	lorem ipsum dolor sit amet lorem ipsum dolor sit amet l
+72.5	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+72.5	dolor sit amet lorem ipsum dolor sit amet lorem ipsum d
+36.5	C1x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+36.5	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+36.5	amet lorem ipsum dolor sit amet lorem ipsum dolor sit a
+36.5	ipsum dolor sit amet lorem ipsum dolor sit amet
+36.5	C2x lorem ipsum dolor sit amet lorem ipsum dolor sit am
+72.5	ipsum dolor sit amet lorem ipsum dolor sit amet lorem i
+72.5	dolor sit amet lorem ipsum dolor sit amet lorem ipsum d
+72.5	amet lorem ipsum dolor sit amet lorem ipsum dolor sit a
+-0.3	m dolor sit amet lorem ipsum dolor sit amet lorem ipsum
+1.8	amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+-0.6	orem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+126.0	1. F0x lorem ipsum dolor sit amet lorem ipsum dolor si
+144.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum 
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+144.0	amet lorem ipsum dolor sit amet
+162.0	2. F1x lorem ipsum dolor sit amet lorem ipsum dolor si
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+144.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit 
+144.0	dolor sit amet lorem ipsum dolor sit amet
+144.0	3. F2x lorem ipsum dolor sit amet lorem ipsum dolor si
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+144.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit 
+144.0	dolor sit amet lorem ipsum dolor sit amet
+216.0	4. F3x lorem ipsum dolor sit amet lorem ipsum dolor si
+144.0	amet lorem ipsum dolor sit amet lorem ipsum dolor sit 
+144.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum 
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+126.0	5. 6. 7. T1x lorem ipsum dolor sit amet lorem ipsum do
+144.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum 
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+144.0	amet lorem ipsum dolor sit amet
+144.0	T2x lorem ipsum dolor sit amet lorem ipsum dolor sit a
+144.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum 
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+144.0	amet lorem ipsum dolor sit amet
+144.0	T3x lorem ipsum dolor sit amet lorem ipsum dolor sit a
+144.0	dolor sit amet lorem ipsum dolor sit amet lorem ipsum 
+144.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem 
+144.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet 
+144.0	amet lorem ipsum dolor sit amet
+LABEL A0x	72.0	705.3
+LABEL N1x	36.0	629.5
+LABEL N2x	0.0	553.7
+LABEL N4x	70.8	401.7
+LABEL N5x	36.0	325.9
+LABEL N7x	72.0	174.2
+LABEL C0x	72.5	98.4
+LABEL C1x	36.5	663.3
+LABEL C2x	36.5	587.5
+LABEL F0x	144.0	452.9
+LABEL F1x	180.0	360.0
+LABEL F2x	180.0	267.1
+LABEL F3x	252.0	174.2
+LABEL T1x	144.0	705.3
+LABEL T2x	144.0	612.5
+LABEL T3x	144.0	519.6

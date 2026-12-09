@@ -6,6 +6,7 @@ import { StarterKit } from "../extensions/StarterKit";
 import { serializeSelectionToHtml, serializeSelectionToText } from "./ClipboardSerializer";
 import { PasteTransformer } from "./PasteTransformer";
 import type { CopyHtmlTransform } from "../extensions/types";
+import { resolveListNumbering } from "../extensions/built-in/listNumbering";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -164,9 +165,73 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
     expect(pastedList.childCount).toBe(2);
     expect(pastedList.textContent).toBe("onetwo");
   });
+
+  it("keeps a numbered list's numbering and sequence, so a copy continues its count, as Word does", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const numbering = { levels: [{ format: "upperRoman", text: "Art. %1", legal: false, start: 1 }] };
+    const attrs = { sequence: "s1", numbering, numberingLevel: 0, restartAt: [3] };
+    const counter = schema.node("listItem", null, [para(schema, "", { hiddenMark: true })]);
+    const list = schema.node("orderedList", attrs, [schema.node("listItem", null, [para(schema, "one")]), counter]);
+    const source = select(stateWith(schema, plugins, [list, para(schema, "")]), 0, list.nodeSize + 2);
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), copy(source, schema));
+
+    const pasted = doc.child(0);
+    expect(pasted.attrs).toMatchObject(attrs);
+    expect(pasted.child(1).child(0).attrs["hiddenMark"]).toBe(true);
+  });
+
+  it("hides only an empty paragraph a page marks hidden: one with text shows, and stays shown when emptied", () => {
+    const { schema, plugins, transformer } = makeContext();
+    // The second, as a page pretty-printed it.
+    const html = `<p data-hidden-mark>kept</p><p data-hidden-mark>\n  </p>`;
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const marks: unknown[] = [];
+    doc.forEach((node) => marks.push(node.attrs["hiddenMark"]));
+    expect(marks.slice(0, 2)).toEqual([false, true]);
+  });
+
+  it("reads how deep a page says an item sits only within the levels a list has", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const html = `<ol><li data-level-offset="999"><p>deep</p></li><li data-level-offset="-3"><p>flat</p></li><li data-level-offset="x"><p>odd</p></li></ol>`;
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const offsets: unknown[] = [];
+    doc.child(0).forEach((item) => offsets.push(item.attrs["levelOffset"]));
+    expect(offsets).toEqual([8, 0, 0]);
+  });
+
+  it("reads a numbering a page writes only as far as it is well formed", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const html = `<ol data-sequence="s" data-numbering='{"levels":[{"format":"klingon","text":"%1"},{"format":"decimal","text":"${"%2".repeat(200)}","start":-4}]}'><li><p>x</p></li></ol>`;
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const levels: unknown = doc.child(0).attrs["numbering"];
+    expect(levels).toEqual({ levels: [null, null] });
+  });
 });
 
 // ── External HTML: openness derived from the pasted shape ─────────────────────
+
+describe("indents through a copy and paste", () => {
+  it("keep a paragraph's left, right and hanging indents, copied whole and pasted into an empty line", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const indents = { indentLeft: 47.6, indentRight: 24, textIndent: -23.8 };
+    const source = stateWith(schema, plugins, [para(schema, "hanging", indents), para(schema, "")]);
+    const data = copy(select(source, 0, source.doc.child(0).nodeSize), schema);
+    const target = at(stateWith(schema, plugins, [para(schema, "")]), 1);
+    const pasted = paste(transformer, target, data);
+    const block = pasted.child(0).textContent === "hanging" ? pasted.child(0) : pasted.child(1);
+    expect(block.attrs).toMatchObject(indents);
+  });
+
+  it("keep the indent Word and Google Docs write as a paragraph's margin", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const target = at(stateWith(schema, plugins, [para(schema, "")]), 1);
+    const html = `<p style="margin-left:36pt;text-indent:-18pt;margin-top:12pt">word</p><p>after</p>`;
+    const pasted = paste(transformer, target, { "text/html": html });
+    let word: PMNode | undefined;
+    pasted.descendants((node) => { if (node.textContent === "word" && node.isTextblock) word = node; return !word; });
+    expect(word?.attrs).toMatchObject({ indentLeft: 48, textIndent: -24 });
+  });
+});
 
 describe("paste openness — external HTML", () => {
   it("merges an inline-only fragment into the cursor's paragraph", () => {
@@ -418,5 +483,70 @@ describe("clipboard round-trip — tables", () => {
     const pasted = paste(transformer, stateWith(schema, plugins, [para(schema, "")]), data);
 
     expect(tableShape(pasted)).toEqual(tableShape(original.doc));
+  });
+});
+
+describe("a copied list pasted back, numbered as the page drew it", () => {
+  /** Copy `from`..`to` of `list` with the editor's own transforms, paste into an empty document, and read each item's marker. */
+  function pastedMarkers(list: (schema: Schema) => PMNode, textFrom: string, fromAt: number, textTo: string, toAt: number): string[] {
+    const manager = new ExtensionManager([StarterKit]);
+    const { schema, plugins, transformer } = makeContext();
+    const source = stateWith(schema, plugins, [list(schema), para(schema, "")]);
+    const posOf = (text: string, offset: number) => {
+      let found = -1;
+      source.doc.descendants((node, pos) => {
+        if (found < 0 && node.isTextblock && node.textContent === text) found = pos + 1 + offset;
+        return found < 0;
+      });
+      return found;
+    };
+    const data = copy(select(source, posOf(textFrom, fromAt), posOf(textTo, toAt)), schema, manager.buildCopyHtmlTransforms());
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), data);
+    const resolved = resolveListNumbering(doc);
+    const markers: string[] = [];
+    doc.descendants((node, pos, parent) => {
+      if (parent?.type.name === "orderedList") {
+        const text = node.textContent;
+        if (text) markers.push(`${resolved.get(pos)?.marker ?? ""}${text}`);
+      }
+      return true;
+    });
+    return markers;
+  }
+  const item = (schema: Schema, text: string, attrs: Record<string, unknown> | null = null) => schema.node("listItem", attrs, [para(schema, text)]);
+
+  it("joins a counter's own line onto the line it is pasted into, as any copy that starts mid-line does", () => {
+    const manager = new ExtensionManager([StarterKit]);
+    const { schema, plugins, transformer } = makeContext();
+    const list = schema.node("orderedList", null, [
+      item(schema, "a"),
+      schema.node("listItem", null, [para(schema, "", { hiddenMark: true }), para(schema, "own")]),
+      item(schema, "b"),
+    ]);
+    const source = stateWith(schema, plugins, [list, para(schema, "")]);
+    const own = 1 + list.child(0).nodeSize + 1 + 2 + 1;
+    const data = copy(select(source, own + 1, list.nodeSize - 3), schema, manager.buildCopyHtmlTransforms());
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "xy")]), 2), data);
+    expect(doc.child(0).type.name).toBe("paragraph");
+    expect(doc.child(0).textContent).toBe("xwn");
+  });
+
+  it("keeps a Tab-deeper item deeper, and the numbers after a run of them, however long", () => {
+    const list = (schema: Schema) => schema.node("orderedList", null, [
+      item(schema, "b", { levelOffset: 1 }), item(schema, "c", { levelOffset: 1 }), item(schema, "d"),
+    ]);
+    expect(pastedMarkers(list, "b", 0, "d", 1)).toEqual(["a.b", "b.c", "1.d"]);
+  });
+
+  it("keeps the numbers after a Tab-deeper item in the middle of a copy", () => {
+    const list = (schema: Schema) => schema.node("orderedList", null, [
+      item(schema, "a"), item(schema, "b", { levelOffset: 1 }), item(schema, "c"), item(schema, "d", { levelOffset: 1 }), item(schema, "e"),
+    ]);
+    expect(pastedMarkers(list, "a", 0, "e", 1)).toEqual(["1.a", "a.b", "2.c", "a.d", "3.e"]);
+  });
+
+  it("keeps the number after a deeper item the copy starts on", () => {
+    const list = (schema: Schema) => schema.node("orderedList", null, [item(schema, "a"), item(schema, "b", { levelOffset: 1 }), item(schema, "c")]);
+    expect(pastedMarkers(list, "b", 0, "c", 1).at(-1)).toBe("2.c");
   });
 });

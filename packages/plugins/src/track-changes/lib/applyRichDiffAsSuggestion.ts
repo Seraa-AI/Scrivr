@@ -16,7 +16,7 @@
  *      no text change" case. `diffText`'s char-offset KEEP regions are aligned
  *      to the doc's and the agent's per-character mark sets; where they differ,
  *      the mark is added or removed.
- *   3. block `attrs` (align, indent) — `setNodeMarkup`. `level` sets a
+ *   3. block `attrs` (align, indents) — `setNodeMarkup`. `level` sets a
  *      heading's level; 0 makes it a paragraph, 1–6 makes a paragraph a
  *      heading, which the engine records with the old type so a reject
  *      restores it.
@@ -40,8 +40,8 @@ import {
 import { excludes, untracked, type FoundPiece } from "../formatSuggestions";
 import { findLiveNodeById } from "../liveNode";
 import { acceptedRangeToDocRange, bridgeable, buildAcceptedTextMap, collectAccepted, type PosMapEntry } from "./acceptedTextMap";
-import { clearAuthorPendingMarks, namedMoreThanOnce, ownerOf } from "./applyDiffAsSuggestion";
-import type { Owner } from "../helpers";
+import { clearAuthorPendingMarks, namedMoreThanOnce } from "./applyDiffAsSuggestion";
+import { ownerOf, type Owner } from "../helpers";
 import { diffText, phraseReplacements } from "./diffText";
 import { groupToSpans } from "./plainProposalMarks";
 import { writeProposal } from "./writeProposal";
@@ -56,7 +56,7 @@ export interface RichBlockEdit {
   nodeId: string;
   /** New inline content as rich runs. Omit to leave inline content untouched. */
   spans?: InlineSpan[];
-  /** New block styling (`align`, `indent`, `textIndent`, `level`). Omit to leave as-is. */
+  /** New block styling (`align`, `indentLeft`, `indentRight`, `textIndent`, `level`). Omit to leave as-is. */
   attrs?: Record<string, unknown>;
   /**
    * The rich hash of the unit the agent edited. The stale-edit guard lives in

@@ -116,15 +116,14 @@ describe("importDocx — trackUnread", () => {
     expect(report.unread).toBeUndefined();
   });
 
-  it("finds the paragraph spacing a Word letter states and the import never reads", async () => {
+  it("reads the paragraph spacing a Word letter states, its own and the defaults every paragraph inherits", async () => {
     const { report } = await importDocx(new ServerEditor(), letter(), { trackUnread: true });
     const unread = report.unread ?? [];
-    expect(unread.some((u) => u.outcome === "unread" && u.path.endsWith("/w:pPr/w:spacing"))).toBe(true);
+    expect(unread.filter((u) => u.outcome === "unread" && u.path.endsWith("/w:pPr/w:spacing"))).toEqual([]);
+    expect(unread.filter((u) => u.part === "word/styles.xml" && u.path.includes("w:pPrDefault"))).toEqual([]);
     // Run spacing is not unread: it is on the ignored list, as a known gap.
     const runSpacing = unread.filter((u) => u.path.endsWith("/w:rPr/w:spacing"));
     expect(runSpacing.map((u) => u.outcome)).toEqual(runSpacing.map(() => "ignored"));
-    // The defaults every paragraph inherits.
-    expect(unread.some((u) => u.part === "word/styles.xml" && u.path.includes("w:pPrDefault"))).toBe(true);
   });
 
   it("imports the same document with tracking on as off", async () => {
@@ -145,8 +144,10 @@ describe("importDocx — trackUnread on a real Word letter", () => {
     const { report } = await importDocx(new ServerEditor(), administrative(), { trackUnread: true });
     const unread = report.unread ?? [];
 
-    // Read: alignment, and a run's tab.
+    // Read: alignment, indents and the paragraph defaults they start from, and a run's tab.
     expect(outcomesOf(unread, "w:jc")).toEqual([]);
+    expect(outcomesOf(unread, "w:ind")).toEqual([]);
+    expect(outcomesOf(unread, "w:pPrDefault")).toEqual([]);
     expect(outcomesOf(unread, "w:tab")).toEqual([]);
     // Matched by name, nothing in them read: the page size and margins.
     expect(outcomesOf(unread, "w:pgSz")).toEqual(["examined"]);
@@ -155,7 +156,7 @@ describe("importDocx — trackUnread on a real Word letter", () => {
     expect(outcomesOf(unread, "w:szCs")).toEqual(["ignored"]);
     expect(outcomesOf(unread, "w:proofErr")).toEqual(["ignored"]);
     // Never looked at.
-    for (const name of ["w:ind", "w:keepNext", "w:tabs", "w:pPrDefault"]) {
+    for (const name of ["w:keepNext", "w:tabs"]) {
       expect(outcomesOf(unread, name), name).toEqual(["unread"]);
     }
   });

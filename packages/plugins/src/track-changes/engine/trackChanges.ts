@@ -6,14 +6,15 @@ import {
   contentSteps,
   groupIndentationSteps,
   groupMoveSteps,
+  movesMoveShadow,
   passThroughMeta,
   trackingRefusal,
   trFromHistory,
 } from "./transactionProcessing";
-import { createNewPendingAttrs } from "../helpers";
+import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
 import { composeGesture, splitAtInsertionEdges } from "./composeGesture";
-import type { ReplayedSelection } from "./fixAndSetSelectionAfterTracking";
+import type { ReplayedSelection } from "./carrySelectionThroughReplay";
 import type { PastedMove } from "../lib/cutAndPaste";
 import { TrackingRefusal, TrackingResult, TrTrackingContext } from "../types";
 import { trackTransaction } from "./trackTransaction";
@@ -68,9 +69,12 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
 }
 
 const OVERLAPPING_STEPS: TrackingRefusal = { reason: "overlapping-steps" };
+const MOVED_MOVE_SHADOW: TrackingRefusal = { reason: "moved-move-shadow" };
 
 const refusalOf = ({ gesture, composition }: ReturnType<typeof recordableGesture>): TrackingRefusal | null =>
-  trackingRefusal(gesture.steps) ?? (composition.straddle ? OVERLAPPING_STEPS : null);
+  trackingRefusal(gesture.steps) ??
+  (composition.straddle ? OVERLAPPING_STEPS : null) ??
+  (movesMoveShadow(gesture) ? MOVED_MOVE_SHADOW : null);
 
 /**
  * Why tracking could not record this edit, or null when it can or need not.
@@ -122,7 +126,7 @@ export function trackChanges(
     replayedSelection,
   };
 
-  groupMoveSteps(gesture, trContext, { authorID: userID, ...(operationId ? { operationId } : {}) });
+  groupMoveSteps(gesture, trContext, ownerOf(userID, operationId));
   groupIndentationSteps(gesture, trContext);
 
   const steps = contentSteps(tx.steps).length;

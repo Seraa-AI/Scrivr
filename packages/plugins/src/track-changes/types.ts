@@ -1,5 +1,5 @@
 import type { GestureComposition } from "./engine/composeGesture";
-import type { ReplayedSelection } from "./engine/fixAndSetSelectionAfterTracking";
+import type { ReplayedSelection } from "./engine/carrySelectionThroughReplay";
 import type { PastedMove } from "./lib/cutAndPaste";
 import { Fragment, Mark, Node, NodeType, Slice } from "@scrivr/core/pm";
 import { PluginKey } from "@scrivr/core/pm";
@@ -319,7 +319,9 @@ export type TrackingRefusal =
   | { reason: "unsupported-step"; stepType: string }
   | { reason: "duplicate-transform-package" }
   /** A later step writes across the edge of an earlier step's insertion where it can't be split. */
-  | { reason: "overlapping-steps" };
+  | { reason: "overlapping-steps" }
+  /** It moves the old place a pending move left behind, which would make a third copy of the block. */
+  | { reason: "moved-move-shadow" };
 
 /** Why a suggestion would not be recorded if dispatched. */
 export type SuggestionBlock =
@@ -401,7 +403,11 @@ export interface InsertSliceStep {
   sliceWasSplit: boolean;
   type: "insert-slice";
   slice: Slice;
-  /** The replay map that undid this content, when this writes back the same size. */
+  /**
+   * The replay map that undid this content. The write-back is its mirror only
+   * if it lands as exactly that content (`mirrorsUndo`): it can be trimmed or
+   * reopened after this is set.
+   */
   undoMapIndex?: number;
   /** Where the step left the caret, when not at the end of what this writes. */
   caretAt?: number;

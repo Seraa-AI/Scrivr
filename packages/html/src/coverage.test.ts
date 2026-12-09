@@ -45,8 +45,8 @@ describe("HTML formatting the schema holds", () => {
     const doc = await load(
       `<p style="margin-left:0.5in;text-indent:18pt">a</p>` + `<p style="margin-left:3em">b</p>`,
     );
-    expect(doc.child(0).attrs).toMatchObject({ indent: 2, textIndent: 24 });
-    expect(doc.child(1).attrs).toMatchObject({ indent: 2 });
+    expect(doc.child(0).attrs).toMatchObject({ indentLeft: 48, textIndent: 24 });
+    expect(doc.child(1).attrs).toMatchObject({ indentLeft: 48 });
   });
 
   it("a font size in em or rem is relative to the 16px default", async () => {

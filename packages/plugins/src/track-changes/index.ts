@@ -79,8 +79,8 @@ export type { RichBlockEdit, RichDiffOptions, RichDiffResult } from "./lib/apply
 export { clearAuthorPendingMarks } from "./lib/applyDiffAsSuggestion";
 export { writeProposal } from "./lib/writeProposal";
 
-export { planChangeReview, changeActs } from "./reviewPlan";
-export { planReview, planReviewIn, reviewChanges } from "./reviewChanges";
+export { planReviewOfChangeSet, changeActs } from "./reviewPlan";
+export { planReview, planReviewOfState, reviewChanges } from "./reviewChanges";
 export type {
   ChangeAct,
   ReviewPlan,
