@@ -1,6 +1,6 @@
 # Same-Round Edits RFC — each transaction of a round is recorded where it landed
 
-Status: proposed, 2026-12-05; decision 3 found in phase 2, 2026-12-09. Fixes #331.
+Status: built in phase 2, 2026-12-09 (proposed 2026-12-05). Fixes #331.
 
 **Answer:** when a plugin ordered before TrackChanges appends an edit in the
 same round as the reader's, tracking replays the reader's edit at positions
@@ -13,7 +13,9 @@ That map alone fixes every case #331 reports, but it carries a point the
 reader's step recorded past whatever a later transaction inserted at that
 point. TrailingNode's paragraph after a block pasted or moved to the end is
 the case the suite catches. So a point stays in front of a later
-transaction's insertion, while a range still maps inward.
+transaction's insertion, while a range still maps inward. And text written and
+taken out within the one round, such as a character a plugin strips as it is
+typed, was never in the document, so nothing records it.
 
 ## Question
 
@@ -53,7 +55,7 @@ deletion):
 | types `x` at 3 | inserts `Z` at 1 | `Zstxart`: `Z+` `st` `x+` `art` | `Zsxxart`: the `t` is lost, unrecorded |
 | deletes `a` (3–4) | inserts `Z` at 1 | `Zstart`: `Z+` `st` `a-` `rt` | `Zsatrt`: letters reordered |
 | types `x` at 3 | deletes `s` (1–2) | `stxart`: `s-` `t` `x+` `art` | `stxxrt`: the `a` is lost |
-| types `x` at 3 | inserts `Z` at 3, in front of `x` | `stZxart`: `st` `Z+` `x+` `art` | `stZxart`, but `x` untracked |
+| types `x` at 3 | inserts `Z` at 3, in front of `x` | `stZxart`: `st` `Zx+` `art`, one author's insertions as one run | `stZxart`, but `x` untracked |
 | types `x` at 3 | inserts `Z` at 4, after `x` | `stxZart`, both tracked | right |
 | types `x` at 3 | inserts `Z` at the end | `stxartZ`, both tracked | right |
 
@@ -68,8 +70,8 @@ recorded right.
    replay's mapping alone, which is what it gets today when the replay is empty.
 2. **List moves are placed the same way.** Their positions go through the same
    map before they are written.
-3. **A point a step records stays in front of what a later transaction of the
-   round inserted at it.** A point is where a pure insertion's undo goes back,
+3. **A point a replace step records stays in front of what a later
+   transaction of the round inserted at it.** A point is where a pure insertion's undo goes back,
    and every position the step records once its undo is in the replay: where
    its blocks or text go, a caret. The later transaction was made with the
    point's text already in place, so its insertion belongs after it.
@@ -82,6 +84,24 @@ recorded right.
      built (`LaterEditMap`), and `pointsBeforeLaterEdits` reads only those with
      `assoc` -1. Mirrors are kept, so a position inside what the step deleted
      still jumps straight to its undo.
+   - **Other trackers.** Mark, attribute and replace-around steps map ranges,
+     or the position of a node, with `assoc` 1. A later insertion in front of
+     a node leaves that position on the node, so they need no change.
+4. **Text written and taken out within one round is never recorded.** It was
+   not in the document the round started from, so there is nothing to strike
+   and nothing to propose.
+   - **What the step wrote is gone.** When a later transaction took out all of
+     a step's insertion, the step records nothing.
+   - **Later work inside it is kept.** When the landed range no longer holds
+     what the step wrote, the replay writes back what is there now, as it
+     already does for a later step of the same transaction.
+   - **A later transaction finds that text.** In a later transaction's landing
+     map, each earlier write-back mirrors the undo it follows, so a position
+     inside the earlier text comes out where it is.
+   - **A step over it is split.** A later step that takes out that text along
+     with text that was there before is split at the text's edges
+     (`splitAtInsertionEdges`). The piece over this round's text alone is
+     skipped; the rest is recorded as usual.
 
 ### What was measured
 
@@ -99,13 +119,35 @@ recorded right.
   position without breaking ordinary gestures.
 - **Row 1.** All three failures are the same point, carried past TrailingNode's
   paragraph.
-  - "Cut a rule, paste lower" writes the rule after the empty paragraph
-    TrailingNode added.
+  - "Cut a rule, paste lower" and "cut a table, paste it back" write the pasted
+    block after the empty paragraph TrailingNode added.
   - Seed 203 moves the last paragraph to the top. Its left-behind copy lands
     after TrailingNode's paragraph and records that paragraph as part of the
     move, so the later move of the copy is never refused.
-- **Row 4** (the decision) passes the plugins suite (1285 tests) and the review
-  property test at 600 seeds.
+- **Row 4** (decisions 1–3) passes the plugins suite and the review property
+  test at 600 seeds, but review found a host edit inside or over the reader's
+  text still wrong. Measured, doc `start`:
+
+  | Reader | Host | Decisions 1–3 | `main` | Decisions 1–4 |
+  |---|---|---|---|---|
+  | inserts `xy` at 3 | inserts `Z` at 4 | `stxyZxyart`: `xy` written twice | `stxZyart`, `y` untracked | `xZy+` |
+  | inserts `xyz` at 3 | deletes `y` | `xyz+` `y-`: a `y` that never was | the `a` is lost | `xz+` |
+  | types `*` at 3 | deletes it | `*+` `*-` | Accept all right | nothing recorded |
+  | types `h` at 3 | replaces `sth` with `the` | `sth-` struck, `h` included | Reject all wrong | `the+` `st-` |
+
+  The first row was right on `main` apart from the tracking, so decisions 1–3
+  alone would have shipped a regression. With decision 4 the plugins suite
+  passes (1289 tests), and so does the property test at 600 seeds.
+
+### Known limit
+
+A host deletion across the place the reader deleted text: the reader deletes
+`a` from `start`, and the host then deletes `tr` around where it was. The
+result strikes `atr`, so Reject all gives `satrt`. Each transaction is
+replayed at single points, which cannot put the reader's `a` back between
+the host's `t` and `r`. `main` gets it wrong too (`strta`), so this is not
+a regression. Splitting the host's step at the reader's deletion point was
+tried and still put `a` first. It needs its own issue.
 
 ## Non-goals
 
@@ -151,16 +193,23 @@ fails without it except the guards:
 - The reader's typing, with a host insertion at its start edge: both tracked,
   in that order, and Accept all and Reject all give the right text.
 - The reader's deletion, with a host insertion at its place: the struck letter
-  stays in front of the host's.
+  stays in front of the host's. It fails with decisions 1 and 2 alone, so it
+  is decision 3's test too.
+- A host insertion inside the reader's pasted text: written once, all tracked.
+- A host deletion inside the reader's pasted text: the letter is gone, not
+  struck.
+- A host deletion of exactly what the reader typed: nothing recorded.
+- A host replacement over the reader's typing and older text (autocorrect):
+  only the older text is struck.
 - A list move with a host edit in front: the moved block carries the record.
   Without decision 2 the record lands on the list item around it.
 - Guards: a host insertion at the end of the reader's typing, and a host edit
   behind the reader's, are recorded right with or without the fix.
 
-Decision 3's tests already exist. "Cut a rule, paste lower" and "cut a table,
-paste it back" in `trackedGestures.test.ts`, and seed 203 in
-`reviewProperty.test.ts`, fail with decisions 1 and 2 alone and pass with all
-three.
+Decision 3 is also proved by tests that already exist. "Cut a rule, paste
+lower" and "cut a table, paste it back" in `trackedGestures.test.ts`, and seed
+203 in `reviewProperty.test.ts`, fail with decisions 1 and 2 alone and pass with
+all three. Decision 4's four tests fail with decisions 1–3 alone.
 
 ## Phases
 
@@ -178,8 +227,26 @@ Patch for `@scrivr/plugins`: a fix, with no change to any public signature.
 | File | Change |
 |---|---|
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | The map for each transaction of the round |
-| `packages/plugins/src/track-changes/engine/trackChanges.ts` | Takes the map: it seeds the bridge and places list moves |
+| `packages/plugins/src/track-changes/engine/trackChanges.ts` | Takes the map: it seeds the bridge and places list moves. Splits a step over this round's text |
+| `packages/plugins/src/track-changes/engine/composeGesture.ts` | `splitAtInsertionEdges` takes any edges |
+| `packages/plugins/src/track-changes/types.ts` | `roundStart` on the tracking context |
 | `packages/plugins/src/track-changes/engine/replayBridge.ts` | `LaterEditMap` and `pointsBeforeLaterEdits` |
-| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions |
+| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions. Decision 4: the landed write-back, and the steps skipped |
 | `packages/plugins/src/track-changes/__tests__/sameRoundEdits.test.ts` | New: the tests |
 | `.changeset/same-round-host-edits.md` | Phase 2 |
+
+## What shipped
+
+Phase 2, `same-round-host-edit-331-phase-2`, as designed above, with decision 4
+added after review:
+
+- Decisions 1–3 as written. Seed 203 of `reviewProperty.test.ts` joined the two
+  pastes as a test decision 3 needed.
+- Decision 4, from the stack's own review. Without it, a host insertion inside
+  the reader's pasted text wrote the paste twice, which `main` did not.
+- `landing` skips empty step maps. `StepMap`'s constructor hands back the
+  shared `StepMap.empty` for one, and marking it would change it for every
+  editor.
+- `pointsBeforeLaterEdits` returns the bridge as it is when no later
+  transaction is in it, so a one-transaction round costs what it did.
+- Not fixed: the known limit above.
