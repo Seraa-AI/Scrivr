@@ -58,6 +58,26 @@ describe("readCertificate", () => {
     expect(read?.subject).toBe("2.5.4.97=#0c0158");
   });
 
+  it("writes a name value that does not decode as its DER in hex, keeping the rest of the certificate", () => {
+    const subject = name(rdn(attribute(CN, tlv(0x0c, Uint8Array.of(0xff)))));
+
+    const read = readCertificate(certificate({ subject, notBefore: tlv(0x17, text("260101000000Z")) }));
+
+    expect(read?.subject).toBe("2.5.4.3=#0c01ff");
+  });
+
+  it("escapes a value that is one space once", () => {
+    const subject = name(rdn(attribute(CN, tlv(0x0c, text(" ")))));
+
+    const read = readCertificate(certificate({ subject, notBefore: tlv(0x17, text("260101000000Z")) }));
+
+    expect(read?.subject).toBe("CN=\\ ");
+  });
+
+  it("gives null for a validity date that does not exist, rather than the date it would roll over to", () => {
+    expect(readCertificate(certificate({ subject: plainSubject, notBefore: tlv(0x17, text("261332000000Z")) }))).toBeNull();
+  });
+
   it("drops the zero byte DER puts before a serial number whose top bit is set", () => {
     const read = readCertificate(
       certificate({ subject: plainSubject, notBefore: tlv(0x17, text("260101000000Z")), serial: [0x00, 0x80, 0x0a] }),

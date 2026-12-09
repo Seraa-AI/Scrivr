@@ -6,10 +6,10 @@
  */
 
 import type { WordSignatureCertificate } from "@scrivr/core";
+import { utcInstant } from "./time";
 
 interface Tlv {
   readonly tag: number;
-  /** The value's bytes. */
   readonly value: Uint8Array;
   /** The whole element: tag, length and value. */
   readonly raw: Uint8Array;
@@ -90,7 +90,7 @@ export function readCertificate(der: Uint8Array): WordSignatureCertificate | nul
 
 /** A `Time` as an ISO timestamp. UTCTime's two-digit year means 1950–2049 (RFC 5280 §4.1.2.5.1). */
 function isoTime(tlv: Tlv | undefined): string {
-  const text = tlv ? ascii(tlv.value) : "";
+  const text = tlv ? latin1(tlv.value) : "";
   const match =
     tlv?.tag === UTC_TIME
       ? /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(text)
@@ -98,9 +98,14 @@ function isoTime(tlv: Tlv | undefined): string {
         ? /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(text)
         : null;
   if (!match) throw new Error("expected a Time in DER's form");
-  const [year = 0, month = 1, day, hour, minute, second] = match.slice(1).map(Number);
+  const [year, month, day, hour, minute, second] = match.slice(1).map(Number) satisfies number[];
+  if (year === undefined || month === undefined || day === undefined || hour === undefined || minute === undefined || second === undefined) {
+    throw new Error("expected a Time in DER's form");
+  }
   const fullYear = tlv?.tag === UTC_TIME ? (year < 50 ? 2000 + year : 1900 + year) : year;
-  return new Date(Date.UTC(fullYear, month - 1, day, hour, minute, second)).toISOString();
+  const instant = utcInstant(fullYear, month, day, hour, minute, second);
+  if (instant === null) throw new Error("the Time names no real moment");
+  return instant;
 }
 
 /** RFC 4514's attribute type names, and the few more Windows shows; any other is its dotted OID. */
@@ -156,31 +161,40 @@ function objectIdentifier(value: Uint8Array): string {
   return [...head, ...arcs].join(".");
 }
 
-/** The text of a string-typed value, or `null` for a type that is not text. */
+/** The text of a string-typed value, or `null` for a type that is not text or does not decode. */
 function directoryString(tlv: Tlv): string | null {
   switch (tlv.tag) {
     case 0x0c: // UTF8String
-      return new TextDecoder("utf-8", { fatal: true }).decode(tlv.value);
+      return decoded("utf-8", tlv.value);
     case 0x13: // PrintableString
     case 0x16: // IA5String
     case 0x14: // TeletexString, read as Latin-1, as most readers do
-      return ascii(tlv.value);
+      return latin1(tlv.value);
     case 0x1e: // BMPString
-      return new TextDecoder("utf-16be").decode(tlv.value);
+      return decoded("utf-16be", tlv.value);
     default:
       return null;
   }
 }
 
-/** RFC 4514 §2.4: escape what would split the name apart or be lost at its ends. */
-function escapeValue(text: string): string {
-  return text
-    .replace(/[\\,+"<>;]/g, (c) => `\\${c}`)
-    .replace(/^[ #]/, (c) => `\\${c}`)
-    .replace(/ $/, "\\ ")
-    .replace(/\0/g, "\\00");
+function decoded(encoding: "utf-8" | "utf-16be", bytes: Uint8Array): string | null {
+  try {
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
-const ascii = (bytes: Uint8Array): string => String.fromCharCode(...bytes);
+/** RFC 4514 §2.4: escape what would split the name apart or be lost at its ends. */
+function escapeValue(text: string): string {
+  const escaped = text
+    .replace(/[\\,+"<>;]/g, (c) => `\\${c}`)
+    .replace(/\0/g, "\\00")
+    .replace(/^[ #]/, (c) => `\\${c}`);
+  // A lone space is already escaped as the leading one.
+  return text.length > 1 ? escaped.replace(/ $/, "\\ ") : escaped;
+}
+
+const latin1 = (bytes: Uint8Array): string => String.fromCharCode(...bytes);
 
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
