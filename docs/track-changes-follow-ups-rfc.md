@@ -122,7 +122,7 @@ refused when the gesture is made.**
 
 - **A proposed deletion is still the block.** Its text is there, and deciding
   its move reviews correctly both ways. (Accepting everything after such a move
-  keeps the block, an older bug not fixed here: #332.) Moving it is ordinary
+  keeps the block, an older bug: see *Found in review* below.) Moving it is ordinary
   editing, so refusing it would take away a gesture that works.
 - **A move shadow holds nothing to move.** The block already lives at its new
   place, and the shadow only marks where it came from. Moving it makes a third
@@ -402,16 +402,19 @@ issue estimated that about 7 didn't prove theirs.
 
 - `movesMoveShadow` (`engine/transactionProcessing.ts`) finds a gesture that
   removes a pending move shadow and writes the same shadow back somewhere else.
-  Each shadow is known by its own record, so a move that left several shadows
-  is checked shadow by shadow. It reads both sides of every step: one step can
-  remove the shadow and write something in its place, as ProseMirror does when
-  a drag would leave a list empty. A shadow written back at the same place is
-  rewritten in place, not moved. For a step that keeps a range (`setNodeMarkup`,
-  wrap, lift), the place is measured from the kept range, so aligning,
-  indenting or retyping a shadow still applies, while a step that writes the
-  shadow on the other side of the kept range is a move. It checks every
-  top-level block a step carries. Blocks nested inside them are not checked,
-  as Part 3 decided.
+  Each shadow is known by its own record, across every step of the gesture, so
+  a move that left several shadows is checked shadow by shadow. It reads both
+  sides of every step: one step can remove the shadow and write something in
+  its place, as ProseMirror does when a drag would leave a list empty. A shadow
+  written back at the same place is rewritten in place, not moved. A step that
+  keeps a range (`setNodeMarkup`, wrap, lift) removes only the blocks it cuts
+  whole, so restyling, wrapping or lifting a shadow removes nothing and still
+  applies. Where such a step does remove whole blocks, places are measured from
+  the kept range, so writing the shadow on its other side is a move. A range cut
+  open at its ends still carries the whole blocks between them, and those are
+  read too. A floating object alone in a shadow paragraph is read as that paragraph,
+  since dragging it takes the paragraph away. It checks every top-level block a step carries. Blocks nested
+  inside them are not checked, as Part 3 decided.
 - **The copy is known by its record, not its content.** A drag across pages
   writes the shadow back with new placement, so comparing content let that
   third copy through. The moved block itself carries a move record instead, so
@@ -431,10 +434,16 @@ issue estimated that about 7 didn't prove theirs.
   both sides. Swapping two shadows of one move, and moving the first of them in
   front of another block, prove shadows are told apart by record, not by move.
   A step that keeps the next block and writes the shadow after it proves a kept
-  range is not mistaken for an in-place rewrite. A shadow restyled where it is,
-  and a leaf shadow rewritten in place, are not refused.
+  range is not mistaken for an in-place rewrite. A text range moved from inside
+  one block to inside another, holding a whole shadow, proves an open range is
+  read. One shadow restyled while another of the same move is deleted proves
+  shadows are matched across steps by record. A floating image dragged out
+  of the shadow it is alone in proves the image counts as its paragraph, as
+  `movedContent` pairs them.
 - **Guards:**
   - Deleting a shadow while moving the block it shadows, in one transaction, is
+    not refused.
+  - A shadow restyled where it is, and a leaf shadow rewritten in place, are
     not refused.
   - The moved block itself stays movable.
   - A proposed deletion moved, then the move accepted or rejected.

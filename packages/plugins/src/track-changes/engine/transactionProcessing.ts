@@ -305,22 +305,35 @@ export const groupMoveSteps = (
 };
 
 /**
- * The pending move shadows among the blocks a whole slice carries, keyed by
- * each shadow's own record and where `place` puts its offset, valued by the
- * move it belongs to. A move can leave several shadows, so they are told apart
- * by record, not by move.
+ * The node's own shadow record and, as `movedContent` pairs them, that of a
+ * floating object alone in it: dragging the object takes the paragraph away.
+ */
+function shadowRecordsOf(node: Node): string[] {
+  const only = node.isTextblock && node.childCount === 1 && !node.firstChild?.isText ? node.firstChild : null;
+  return [node, only].flatMap(held => (held && pendingMoveShadowOf(held)?.id) || []);
+}
+
+/**
+ * The pending move shadows among the whole blocks a slice carries, keyed by
+ * each shadow's own record and where `place` puts its offset, valued by that
+ * record. A block cut open at either end of the slice is partial, so it is not
+ * read; the blocks between are.
  */
 function shadowsIn(slice: Slice, place: (offset: number) => string): Map<string, string> {
   const shadows = new Map<string, string>();
-  if (!whole(slice)) return shadows;
-  slice.content.forEach((node, offset) => {
-    const shadow = pendingMoveShadowOf(node);
-    if (shadow?.id && shadow.moveNodeId) shadows.set(`${shadow.id}@${place(offset)}`, shadow.moveNodeId);
+  const last = slice.content.childCount - 1;
+  slice.content.forEach((node, offset, index) => {
+    if ((index === 0 && slice.openStart > 0) || (index === last && slice.openEnd > 0)) return;
+    for (const recordId of shadowRecordsOf(node)) shadows.set(`${recordId}@${place(offset)}`, recordId);
   });
   return shadows;
 }
 
-/** The shadows a step writes and removes, each placed relative to the content the step keeps. */
+/**
+ * The shadows a step writes and removes. A replace places each by its offset
+ * from the step's start; a step that keeps a range places each by the side of
+ * that range it is on.
+ */
 function shadowsAcross(step: ContentStep, doc: Node) {
   if (step instanceof ReplaceAroundStep) {
     return {
@@ -333,7 +346,7 @@ function shadowsAcross(step: ContentStep, doc: Node) {
   }
   return {
     written: shadowsIn(step.slice, String),
-    removed: step.from === step.to ? new Map<string, string>() : shadowsIn(doc.slice(step.from, step.to), String),
+    removed: shadowsIn(doc.slice(step.from, step.to), String),
   };
 }
 
@@ -348,17 +361,17 @@ function shadowsAcross(step: ContentStep, doc: Node) {
  * step. A shadow written back at the same place is rewritten in place, not moved.
  */
 export function movesMoveShadow(tr: Transaction): boolean {
-  const deleted = new Set<string>();
-  const inserted = new Set<string>();
+  const takenFrom = new Set<string>();
+  const writtenTo = new Set<string>();
   tr.steps.forEach((step, i) => {
     const replace = contentStep(step);
     const doc = tr.docs[i];
     if (!replace || !doc) return;
     const { written, removed } = shadowsAcross(replace, doc);
-    written.forEach((moveNodeId, key) => { if (!removed.has(key)) inserted.add(moveNodeId); });
-    removed.forEach((moveNodeId, key) => { if (!written.has(key)) deleted.add(moveNodeId); });
+    written.forEach((recordId, key) => { if (!removed.has(key)) writtenTo.add(recordId); });
+    removed.forEach((recordId, key) => { if (!written.has(key)) takenFrom.add(recordId); });
   });
-  return [...deleted].some(id => inserted.has(id));
+  return [...takenFrom].some(recordId => writtenTo.has(recordId));
 }
 
 export const trFromHistory = (tr: Transaction): boolean => isHistoryTransaction(tr);
