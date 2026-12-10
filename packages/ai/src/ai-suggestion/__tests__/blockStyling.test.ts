@@ -219,6 +219,43 @@ describe("the card of a block whose styling alone is proposed", () => {
   });
 });
 
+describe("a card's styling description", () => {
+  const cardsFor = (editor: AiTestEditor) => {
+    let cards: AiSuggestionCardData[] = [];
+    subscribeToAiSuggestions(editor, (next) => { cards = next; })();
+    return cards;
+  };
+
+  it("is the whole line TrackChanges' card reads, however long", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { level: 2, align: "center" } });
+    const { accepted, proposed } = suggestion.blocks[0]!.attrsChange!;
+
+    expect(cardsFor(editor)[0]?.stylingDescription).toBe(describeAttrChanges(accepted, proposed));
+  });
+
+  // A guard: it passes before the field exists too; a card about words must never carry one.
+  it("guards against a styling description on a card about words alone", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    shown(editor, { proposedText: "Our purpose" });
+
+    expect(cardsFor(editor)[0]?.stylingDescription).toBeUndefined();
+  });
+
+  // A guard: it passes before the field exists too; an empty line must never be shown.
+  it("guards against a styling description for styling that changes nothing", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const suggestion = propose(editor, { proposedText: "Our purpose" });
+    if (!suggestion?.blocks[0]) throw new Error("expected a suggestion");
+    editor.showSuggestion({
+      ...suggestion,
+      blocks: [{ ...suggestion.blocks[0], attrsChange: { groupId: "attrs_b", accepted: { align: "left" }, proposed: { align: "left" } } }],
+    });
+
+    expect(cardsFor(editor)[0]?.stylingDescription).toBeUndefined();
+  });
+});
+
 describe("the overlay on a block whose styling is proposed", () => {
   it("draws the bar a tracked styling change draws", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));

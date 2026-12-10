@@ -1,6 +1,6 @@
 # Block-Level Suggestion Previews RFC — a suggestion carries the block styling it proposes, and shows it before anything changes
 
-Status: phase 2 built, 2026-12-03. Part 2 of #252. Part 1 (suggestion lanes record
+Status: phases 2 and 3 built, 2026-12-05. Part 2 of #252. Part 1 (suggestion lanes record
 through the engine) shipped with #276; part 3 (structural previews on revision
 projection) waits on the open questions of `docs/revision-projection-rfc.md`.
 
@@ -166,7 +166,7 @@ Line numbers are `main` at `cbadac7c`, before this work.
 ## Tests
 
 Phase 2 and 3 tests are written before the code they test, and each fails
-without it, except the two named as guards:
+without it, except those named as guards:
 
 - `computeAiSuggestion`: a styling-only proposal returns a block with
   `attrsChange`; restated values return `null`; a refused key leaves the block
@@ -180,7 +180,7 @@ without it, except the two named as guards:
   reader changed since leaves it unwritable.
 - Overlay: a styling-only block draws the change bar.
 - Card: a styling-only block is a formatting card labelled with the change.
-  Phase 3: the styling line above the diff.
+  Phase 3: the styling line above the diff, and none on a card for words alone.
 - Guard: `applyRichEdit`'s existing heading-level tests pass unchanged.
 
 ## Phases
@@ -226,6 +226,17 @@ on `main` too. Beyond the plan:
 - The playground's `edit_paragraph` tool takes `proposedAttrs`, its indents
   bounded as the rule bounds them, and logs a refused proposal.
 
+Phase 3, as decided above: an open card shows `describeAttrChanges(accepted,
+proposed)` above its inline diff, as a `data-change-kind="styling"`
+description line. The ai layer works the line out once, as the card's
+`stylingDescription`, and React renders that field. Calling
+`describeAttrChanges` in React would have made `@scrivr/react/ai` load
+`@scrivr/plugins` at runtime, which its install docs don't ask for, and would
+have left every other host to repeat the call. The tests in
+`packages/react/src/components/AiSuggestionCards.test.tsx` and the
+`stylingDescription` ones in `blockStyling.test.ts` were written first; those
+named as guards pass without the code. react 62 tests, ai 379, all passing.
+
 ## Release
 
 Patch for `@scrivr/core` (the shared colour, `WORD_INDENT_RANGE`),
@@ -254,8 +265,9 @@ changes shape.
 | `packages/ai/src/ai-suggestion/AiSuggestion.ts` | The change bar |
 | `packages/ai/src/ai-suggestion/showHideApply.ts`, `rebase.ts` | Apply, scope, settle |
 | `packages/ai/src/ai-suggestion/styling.ts` | New: proposed styling back in the agent's terms |
-| `packages/ai/src/ai-suggestion/subscribeToAiSuggestions.ts` | A styling-only card is a formatting card |
+| `packages/ai/src/ai-suggestion/subscribeToAiSuggestions.ts` | A styling-only card is a formatting card; `stylingDescription` (phase 3) |
 | `packages/ai/src/ai-suggestion/index.ts` | Exports `AiAttrsChange` |
 | `packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` | New: the tests |
 | `packages/react/src/components/AiSuggestionCards.tsx` | The card line (phase 3) |
+| `packages/react/src/components/AiSuggestionCards.test.tsx` | New: the card tests (phase 3) |
 | `.changeset/block-level-suggestion-previews.md` | Phases 2 and 3 |
