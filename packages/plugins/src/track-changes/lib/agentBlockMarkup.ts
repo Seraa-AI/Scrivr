@@ -9,7 +9,8 @@ import { textblockIndent, WORD_INDENT_RANGE } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
 
 /** Block styling the agent may set. */
-const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
+/** The block styling an agent may set, besides `level`. */
+export const AGENT_BLOCK_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
 const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
 
 /**
@@ -25,16 +26,16 @@ export type AgentBlockMarkup =
 /**
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
- * Agent output is untrusted and its `attrs` is an open record, so only what
- * this keeps may reach a node, besides a `level` that `agentBlockMarkup`
- * validates on its own. Identity and review bookkeeping
+ * Agent output is untrusted and its `attrs` is an open record, so only these
+ * keys may reach a node, by this or by `agentBlockMarkup`, which refuses a bad
+ * value where this drops it. Identity and review bookkeeping
  * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
  * `nodeId` collides with the ids the protocol addresses by, and forged
  * `dataTracked` invents a review history.
  */
 export function pickAgentAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
   const picked: Record<string, unknown> = {};
-  for (const key of ALLOWED_ATTRS) {
+  for (const key of AGENT_BLOCK_ATTRS) {
     if (!(key in attrs)) continue;
     const value = attrs[key];
     if (isValidAttr(key, value)) picked[key] = value;
@@ -47,7 +48,7 @@ export function pickAgentAttrs(attrs: Record<string, unknown>): Record<string, u
  * whole or not at all. `level` sets a heading's level: 1–6 makes a paragraph
  * or heading a heading, 0 makes it a paragraph, where its parent allows that
  * type. Attrs the agent doesn't set are kept from the block; ones the new type
- * lacks are dropped.
+ * lacks are dropped. An agent attr the type lacks refuses the whole markup.
  */
 export function agentBlockMarkup(
   doc: PMNode,
@@ -56,7 +57,7 @@ export function agentBlockMarkup(
   agentAttrs: Record<string, unknown>,
 ): AgentBlockMarkup {
   const { level, ...styling } = agentAttrs;
-  if (!Object.entries(styling).every(([key, value]) => ALLOWED_ATTRS.includes(key) && isValidAttr(key, value))) {
+  if (!Object.entries(styling).every(([key, value]) => AGENT_BLOCK_ATTRS.includes(key) && isValidAttr(key, value))) {
     return { kind: "refused" };
   }
   const type = level === undefined ? node.type : typeForLevel(node, level);
@@ -66,14 +67,14 @@ export function agentBlockMarkup(
   const typeAttrs = Object.keys(type.spec.attrs ?? {});
   // Styling the block can't show is refused, not dropped: dropped, it reads as "already so".
   if (!Object.keys(styling).every((key) => typeAttrs.includes(key))) return { kind: "refused" };
-  const picked: Record<string, unknown> = { ...styling, ...(type.name === "heading" && level !== undefined ? { level } : {}) };
-  if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) {
+  const next: Record<string, unknown> = { ...styling, ...(type.name === "heading" && level !== undefined ? { level } : {}) };
+  if ("indentLeft" in next) {
     // The left indent it already draws at is no change; any other replaces a saved step indent, which would add to it.
-    if (picked["indentLeft"] === textblockIndent(node).left) delete picked["indentLeft"];
-    else picked["indent"] = 0;
+    if (next["indentLeft"] === textblockIndent(node).left) delete next["indentLeft"];
+    else next["indent"] = 0;
   }
   const attrs = Object.fromEntries(typeAttrs.flatMap((key) =>
-    key in picked ? [[key, picked[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
+    key in next ? [[key, next[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
   if (type === node.type && typeAttrs.every((key) => attrs[key] === node.attrs[key])) return { kind: "unchanged" };
   return { kind: "changed", type, attrs };
 }
