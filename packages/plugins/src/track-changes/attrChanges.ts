@@ -94,7 +94,7 @@ function reviewedKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string
 /**
  * An attribute only one of the two node types has, left empty: a paragraph's
  * `hiddenMark: false` when it becomes a heading. The type change already says
- * what happened; dropping a default changes nothing a reviewer sees.
+ * what happened; dropping an empty value changes nothing a reviewer sees.
  */
 function onlyOneTypeHasItEmpty(key: string, oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): boolean {
   if (key in oldAttrs && key in newAttrs) return false;
