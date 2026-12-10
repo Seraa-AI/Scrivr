@@ -39,7 +39,6 @@ import type {
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
-import { CUSTOM_PROPERTIES_PART } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -343,18 +342,18 @@ export async function importDocx(
     }
 
     const documentId = readDocumentIdFrom((path) => pkg.readText(path));
-    // A file that is Scrivr's but damaged is one a person has to look at;
-    // one with no id at all was made elsewhere, which is no warning.
+    // An id that can't be read is one a person has to look at: the file may be
+    // Scrivr's. One with no id at all was made elsewhere, which is no warning.
     if (documentId.unusable !== undefined) {
       ctx.diagnostics.warn({
         code: "document-id-unreadable",
-        message: `The file has a document id that can't be read (${documentId.unusable}); it can't be matched to its record`,
+        message: `The file's document id can't be read: ${documentId.unusable}. It can't be matched to a record by its id`,
       });
     }
     if (documentId.otherProperties.length > 0) {
       ctx.diagnostics.warn({
         code: "custom-properties-not-kept",
-        message: `${CUSTOM_PROPERTIES_PART.path} holds custom properties an export won't write again: ${documentId.otherProperties.join(", ")}`,
+        message: `${documentId.part} holds custom properties an export won't write again: ${documentId.otherProperties.join(", ")}`,
       });
     }
 
