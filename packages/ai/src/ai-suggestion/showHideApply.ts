@@ -141,10 +141,10 @@ export function applyAiSuggestion(
   if (editor.getState().doc === before) return false;
 
   // Everything not accepted stays — the blocks this call did not ask for, and
-  // the ones it refused, drifted or styled past the agent rule. Clearing those
-  // too would lose a proposal the reader never settled.
-  const accepted = new Set(written);
-  const remaining = ps.suggestion.blocks.filter((b) => !accepted.has(b.nodeId));
+  // the drifted ones, and those whose styling the agent rule now refuses.
+  // Clearing those too would lose a proposal the reader never settled.
+  const settled = new Set(written);
+  const remaining = ps.suggestion.blocks.filter((b) => !settled.has(b.nodeId));
   showAiSuggestion(editor, remaining.length > 0 ? { ...ps.suggestion, blocks: remaining } : null);
   return true;
 }
