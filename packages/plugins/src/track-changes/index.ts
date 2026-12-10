@@ -73,7 +73,7 @@ export type {
 // Rich (leaf-based) semantic edits → tracked suggestions. The write-side merge
 // primitive @scrivr/ai's applyRichEdit drives.
 export { applyRichDiffAsSuggestion } from "./lib/applyRichDiffAsSuggestion";
-export { agentBlockMarkup, pickAgentAttrs } from "./lib/agentBlockMarkup";
+export { AGENT_BLOCK_ATTRS, agentBlockMarkup, pickAgentAttrs } from "./lib/agentBlockMarkup";
 export type { AgentBlockMarkup } from "./lib/agentBlockMarkup";
 export type { RichBlockEdit, RichDiffOptions, RichDiffResult } from "./lib/applyRichDiffAsSuggestion";
 export { clearAuthorPendingMarks } from "./lib/applyDiffAsSuggestion";

@@ -3,19 +3,19 @@
  * Apply, and whether the block still holds what the proposal was made against.
  */
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { changedAttrKeys, pickAgentAttrs, withStepIndentFolded } from "@scrivr/plugins";
+import { AGENT_BLOCK_ATTRS, changedAttrKeys, withStepIndentFolded } from "@scrivr/plugins";
 
 /**
- * Proposed styling in the agent's terms, which `agentBlockMarkup` takes. A
- * suggestion stores every attribute the change touches in the node's own
- * terms, as a tracked change records it, so a card reads it the way
- * TrackChanges will: a paragraph's `level` is `null` there and 0 for the
- * agent, and an attribute only the old type has (a paragraph's `hiddenMark`)
- * goes with the type, not by the agent's hand.
+ * Proposed styling in the agent's terms, which `agentBlockMarkup` takes: a
+ * paragraph's `level` is `null` in the node and 0 for the agent. Only agent
+ * keys pass, so an attr that goes with a type change (a paragraph's
+ * `hiddenMark`) is not proposed again. Their values pass unchecked: the rule
+ * refuses a bad one, where dropping it would read as "already so".
  */
 export function agentAttrsOf(proposed: Record<string, unknown>): Record<string, unknown> {
   const level = proposed["level"] === null ? 0 : proposed["level"];
-  return { ...pickAgentAttrs(proposed), ...(level === undefined ? {} : { level }) };
+  const styling = Object.entries(proposed).filter(([key]) => AGENT_BLOCK_ATTRS.includes(key));
+  return { ...Object.fromEntries(styling), ...(level === undefined ? {} : { level }) };
 }
 
 /**
