@@ -4,76 +4,96 @@
  * document property (`../customProperties`).
  */
 
-import { unzipSync, strFromU8 } from "fflate";
-import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_PROPERTY } from "../customProperties";
-import { resolveOpcTarget } from "./opc";
+import { decodeXstring, DOCUMENT_ID_PROPERTY } from "../customProperties";
+import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
-import { stripNamespace } from "./parser";
-import { attr, parseOoxml, textContent, type OoxmlElement } from "./xml";
+import { readRelationshipMap } from "./relationships";
+import { attr, childElements, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
 
 const ROOT_RELATIONSHIPS = "_rels/.rels";
 
 /** The value types a custom property holds text in; a number or a date is no id. */
 const TEXT_VALUE_TYPES = new Set(["lpwstr", "lpstr", "bstr"]);
 
+/** What a package's custom properties say about its document id. */
+export interface DocumentIdReading {
+  /** The id, or `null` when there is none or it can't be used. */
+  id: string | null;
+  /**
+   * Why an id that is there can't be used — the properties aren't readable,
+   * or the id holds a number or nothing. Absent when the file has no id at
+   * all, as a file made outside Scrivr has none.
+   */
+  unusable?: string;
+  /** The names of the other custom properties, which an export does not write again. */
+  otherProperties: string[];
+  /** The custom properties part the package points to, when it points to one. */
+  part?: string;
+}
+
 /**
  * The document id in `bytes`, or `null` when the file has none — a file made
- * outside Scrivr — or its properties can't be read. Only the package's
- * relationships and its custom properties are inflated, so a host can call
- * this before deciding to import at all.
+ * outside Scrivr — or it can't be used. Only the package's relationships and
+ * its custom properties are inflated, so a host can call this before deciding
+ * to import at all. It never throws over the properties: `importDocx` says
+ * what was wrong with them.
  *
- * @throws DocxImportError when `bytes` is not a ZIP package.
+ * @throws DocxImportError when `bytes` is not a ZIP package, or a part this
+ *   reads is damaged inside it.
  */
 export function readDocumentId(bytes: Uint8Array): string | null {
-  return documentIdInPackage((path) => readPart(bytes, path));
+  return readDocumentIdFrom((path) => {
+    try {
+      return readPackagePart(bytes, path);
+    } catch {
+      throw new DocxImportError("Invalid DOCX: not a ZIP package", []);
+    }
+  }).id;
 }
 
 /** The document id in a package read part by part; see `readDocumentId`. */
-export function documentIdInPackage(readText: (path: string) => string | undefined): string | null {
+export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
   const path = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
-  return path === null ? null : documentIdInCustomProperties(readText(path));
-}
-
-/** One part's text, inflating nothing else. */
-function readPart(bytes: Uint8Array, path: string): string | undefined {
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(bytes, { filter: (file) => file.name === path });
-  } catch {
-    throw new DocxImportError("Invalid DOCX: not a ZIP package", []);
+  if (path === null) return { id: null, otherProperties: [] };
+  const root = parseOrNull(readText(path));
+  if (!root || stripNamespace(root.name) !== "Properties") {
+    return { id: null, unusable: `${path} is not readable custom properties`, otherProperties: [], part: path };
   }
-  const data = entries[path];
-  return data ? strFromU8(data) : undefined;
+
+  const properties = childElements(root).filter((el) => stripNamespace(el.name) === "property");
+  const otherProperties = properties.flatMap((el) => {
+    const name = attr(el, "name");
+    return name !== undefined && name !== DOCUMENT_ID_PROPERTY ? [name] : [];
+  });
+  const property = properties.find((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
+  if (!property) return { id: null, otherProperties, part: path };
+
+  const value = childElements(property)[0];
+  if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name))) {
+    return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} holds no text`, otherProperties, part: path };
+  }
+  const id = decodeXstring(textContent(value));
+  // A blank id routes the file nowhere.
+  if (id.trim() === "") return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} is blank`, otherProperties, part: path };
+  return { id, otherProperties, part: path };
 }
 
-/** Where the package's relationships say its custom properties are. */
+/**
+ * Where the package's relationships say its custom properties are. Followed
+ * rather than assumed at `docProps/custom.xml`, since a writer may put the
+ * part anywhere; an external target is no part of this package.
+ */
 function customPropertiesPath(rootRels: string | undefined): string | null {
-  const root = parseOrNull(rootRels);
-  if (!root || stripNamespace(root.name) !== "Relationships") return null;
-  const rel = elements(root).find(
-    (el) =>
-      stripNamespace(el.name) === "Relationship" &&
-      attr(el, "Type") === CUSTOM_PROPERTIES_PART.relationshipType &&
-      attr(el, "TargetMode") !== "External",
-  );
-  const target = rel ? attr(rel, "Target") : undefined;
-  return target ? resolveOpcTarget("", target) : null;
+  let rels;
+  try {
+    rels = readRelationshipMap(rootRels);
+  } catch {
+    return null;
+  }
+  const rel = rels.list().find((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
+  return rel ? resolveOpcTarget("", rel.target) : null;
 }
 
-/** The id in a custom properties part, held as text; a blank one is no id, since it routes the file nowhere. */
-function documentIdInCustomProperties(customXml: string | undefined): string | null {
-  const root = parseOrNull(customXml);
-  if (!root || stripNamespace(root.name) !== "Properties") return null;
-  const property = elements(root).find(
-    (el) => stripNamespace(el.name) === "property" && attr(el, "name") === DOCUMENT_ID_PROPERTY,
-  );
-  const value = property ? elements(property)[0] : undefined;
-  if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name))) return null;
-  const id = textContent(value);
-  return id.trim() === "" ? null : id;
-}
-
-/** A part that isn't readable XML holds no id; it never fails the caller. */
 function parseOrNull(xml: string | undefined): OoxmlElement | null {
   if (xml === undefined) return null;
   try {
@@ -82,7 +102,3 @@ function parseOrNull(xml: string | undefined): OoxmlElement | null {
     return null;
   }
 }
-
-/** Child elements, whatever prefix a writer gave them. */
-const elements = (el: OoxmlElement): OoxmlElement[] =>
-  el.children.filter((child): child is OoxmlElement => typeof child !== "string");
