@@ -68,7 +68,7 @@ describe("how an attribute change reads", () => {
 
   // A guard: a hidden mark that a heading can't keep is a change the reviewer sees.
   it("guards against leaving out what only the old type has when it held something", () => {
-    expect(describeAttrChanges({ hiddenMark: true }, { level: 2 })).toBe("hiddenMark: Yes → default · Heading level: Paragraph → Heading 2");
+    expect(describeAttrChanges({ hiddenMark: true }, { level: 2 })).toBe("Hidden paragraph mark: Yes → default · Heading level: Paragraph → Heading 2");
   });
 
   it("leaves out ids and tracking records", () => {
