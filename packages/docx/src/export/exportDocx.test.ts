@@ -672,8 +672,9 @@ describe("list levels match what the editor draws", () => {
       const num = new RegExp(`<w:num w:numId="${numId}">.*?</w:num>`).exec(numbering)?.[0] ?? "";
       expect(num).toContain('<w:startOverride w:val="1"/>');
     }
-    // One definition serves both lists.
-    expect(numbering.match(/<w:abstractNum /g)).toHaveLength(1);
+    // Each its own definition: Word counts every list on one definition
+    // together, so a list that resumes after another would count on from it.
+    expect(numbering.match(/<w:abstractNum /g)).toHaveLength(2);
   });
 
   it("starts an ordered list at its order", async () => {

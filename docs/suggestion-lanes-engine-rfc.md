@@ -59,7 +59,7 @@ should get the same behaviour by going through the same path.
 
 | Today | Lanes | Engine, for the same plain edit |
 |---|---|---|
-| Deleted text gets `trackedDelete` | all four | Same (`deleteTextIfInserted`) |
+| Deleted text gets `trackedDelete` | all four | Same (`deleteOrStrikeText`, formerly `deleteTextIfInserted`) |
 | A deleted break or image | kept (rich), never deleted (plain, AI) | Recorded as deleted on the node |
 | Inserted text gets `trackedInsert` | plain, rich via `suggestedContent`; AI and `insertAsSuggestion` by hand | Same (`setFragmentAsInserted`) |
 | The author's own pending insertion, rewritten | taken back by `clearAuthorPendingMarks` (plain, rich); struck (`insertAsSuggestion`) | Taken back (`canCancelInsertion`) |
@@ -69,7 +69,7 @@ should get the same behaviour by going through the same path.
 | Block attrs and type | rich, a hand-built `set_node_attributes` record | Same: `tr.setNodeMarkup` → `trackSetNodeMarkupStep` |
 | A `"\n"` in the proposal | written as a space (plain, AI, `insertAsSuggestion`) | A break where the block allows one (`spansToFragment`) |
 | Pieces of one insertion (marked runs, a break) | one act through a shared `creationId` (`suggestedContent.ts:23-27`) | **One record each** (`trackReplaceStep.ts:101`); Decision 7 |
-| Another author's struck text inside the range | struck again by the lane (`splitRangeForNewMark.ts:66-72`) | Left alone: struck text gets no second record (`deleteTextIfInserted.ts:33`) |
+| Another author's struck text inside the range | struck again by the lane (`splitRangeForNewMark.ts:66-72`) | Left alone: struck text gets no second record (`deleteOrStrikeText.ts:33`) |
 | A block attr change over another author's pending one | a second record, the lane's | Folded into the pending one, which keeps its author (`processReplaceStep.ts:147-167`) |
 | Text deleted in one place and inserted elsewhere | a deletion and an insertion | **A move** (`groupMoveSteps`), as for a person, unless the deletion only takes back the author's own pending inline insertion: nothing was there before to move from |
 
@@ -326,9 +326,9 @@ Delivery, each PR stacked on the one before:
 - **PR 2 (the engine):** a word typed over a selection is one replacement
   (Decision 2), pinned by `replacementPairing.test.ts`. The reader picks the
   replacement view (Decision 8): `TrackChanges.configure({ replacementView })`
-  and `setReplacementView`, read by `changeActs`, `planChangeReview`, the change
-  popover and `useTrackChangesPanel` in `@scrivr/react`. The default is
-  `"paired"`.
+  and `setReplacementView`, read by `changeActs`, `planReviewOfChangeSet`
+  (formerly `planChangeReview`), the change popover and `useTrackChangesPanel` in
+  `@scrivr/react`. The default is `"paired"`.
 - **PR 3 (the lanes):** every lane writes plain edits through `writeProposal`
   and asks `suggestionBlocked` before sending them: the plugin's lanes through
   `dispatchSuggestion`, and the AI lane asks it itself, since it also has a

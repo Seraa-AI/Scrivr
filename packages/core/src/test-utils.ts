@@ -60,20 +60,15 @@ export function createMeasurer(): TextMeasurer {
  * has to supply this, or it silently asserts the failure path instead.
  */
 export function createInstallingMeasurer(): TextMeasurer {
-  const measurer = createMeasurer();
   const aliases = new Map<string, string>();
-  const installFont = async (resource: { id: string }): Promise<string> => {
+  const install = async (resource: { id: string }): Promise<string> => {
     const existing = aliases.get(resource.id);
     if (existing) return existing;
     const alias = `TestFace${aliases.size}`;
     aliases.set(resource.id, alias);
     return alias;
   };
-  return Object.assign(
-    Object.create(Object.getPrototypeOf(measurer)) as TextMeasurer,
-    measurer,
-    { installFont },
-  );
+  return new TextMeasurer({ lineHeightMultiplier: 1.2, context: createNapiCanvasContext(), install });
 }
 
 /**

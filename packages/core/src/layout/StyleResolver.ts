@@ -106,6 +106,16 @@ export function substituteFamily(font: string, family: string): string {
 }
 
 /**
+ * Returns a copy of `font` with its size replaced by `px`, the rest as written
+ * — a style's font names no family until the page font is applied.
+ *
+ *   substituteSize("bold 28px Georgia", 14.67) → "bold 14.67px Georgia"
+ */
+export function substituteSize(font: string, px: number): string {
+  return font.replace(parseFont(font).size, `${px}px`);
+}
+
+/**
  * Returns a font string with weight and style stripped — only size and family
  * remain. Used by the layout engine to measure vertical metrics (ascent/descent)
  * independent of bold/italic variants. This prevents bold or italic spans from

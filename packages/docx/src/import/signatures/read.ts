@@ -9,8 +9,7 @@
 
 import type { DocxDiagnostic, WordSignatureCertificate, WordSignatureEvidence, WordSignatureStatus } from "@scrivr/core";
 import { relatedParts } from "../opc";
-import { stripNamespace } from "../parser";
-import { parseOoxmlOrNull, textContent, type OoxmlElement } from "../xml";
+import { parseOoxmlOrNull, stripNamespace, textContent, type OoxmlElement } from "../xml";
 import { readCertificate } from "./certificate";
 import { utcInstant } from "./time";
 

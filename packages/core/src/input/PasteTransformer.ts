@@ -19,6 +19,8 @@ import { insertText } from "../model/commands";
 import { recloneDocumentIds } from "../model/assignBlockIds";
 import { SLICE_DATA_ATTR } from "./ClipboardSerializer";
 import { safeImageUrl } from "../model/safeUrl";
+import { cssLengthToPx } from "../model/cssValues";
+import { WORD_AUTOSPACING } from "../model/paragraphSpacing";
 
 /** Markdown detection heuristic */
 // Require intentional block-level structure — mid-sentence asterisks are NOT markdown.
@@ -607,6 +609,29 @@ interface WordListItem {
   ordered: boolean;
 }
 
+/**
+ * Word's spacing, measured from the HTML Word writes: a percentage
+ * line-height is its multiple of a single line, a bare length is "at least",
+ * `mso-line-height-rule:exactly` makes it exact, and `mso-margin-*-alt:auto`
+ * is its HTML autospacing. Spelled as Scrivr's `data-line-spacing` and plain
+ * margins, so the paragraph reads them as Word meant them.
+ */
+function convertWordSpacing(root: HTMLElement): void {
+  if (!root.querySelector('[class^="Mso"], [style*="mso-"]')) return;
+  root.querySelectorAll("p, h1, h2, h3, h4, h5, h6").forEach((el) => {
+    if (!(el instanceof HTMLElement)) return;
+    const declared = el.getAttribute("style") ?? "";
+    const percent = /^\s*(\d*\.?\d+)%\s*$/.exec(el.style.lineHeight);
+    const length = cssLengthToPx(el.style.lineHeight);
+    const rule = /mso-line-height-rule:\s*exactly/i.test(declared) ? "exact" : "atLeast";
+    if (percent) el.setAttribute("data-line-spacing", `auto ${Number(percent[1]) / 100}`);
+    else if (length !== null) el.setAttribute("data-line-spacing", `${rule} ${length}`);
+    // In points, which CSS keeps exactly where 18.67px would be rounded.
+    if (/mso-margin-top-alt:\s*auto/i.test(declared)) el.style.marginTop = `${WORD_AUTOSPACING * 0.75}pt`;
+    if (/mso-margin-bottom-alt:\s*auto/i.test(declared)) el.style.marginBottom = `${WORD_AUTOSPACING * 0.75}pt`;
+  });
+}
+
 function convertWordLists(root: HTMLElement): void {
   const doc = root.ownerDocument;
   if (!doc) return;
@@ -741,9 +766,13 @@ export function cleanPastedHtml(root: HTMLElement): void {
   // generated CSS classes (.c0 { font-size:11pt; … }) that don't map to our schema.
   root.querySelectorAll("style, meta, link").forEach((el) => el.remove());
 
+  // Word's spacing is in Word's own sense of CSS; spelled as Scrivr's before
+  // anything reads it as CSS, and before the lists below rebuild its paragraphs.
+  convertWordSpacing(root);
+
   // Word's lists are paragraphs pretending to be list items — rebuild them as
-  // real <ul>/<ol> before anything else reads the tree. Runs first because it
-  // reads the `mso-list` styles that the CSS stripping below would discard.
+  // real <ul>/<ol>. Before the CSS stripping below, which would discard the
+  // `mso-list` styles they are read from.
   convertWordLists(root);
 
   // Unwrap Google Docs' outer bold wrapper — <b id="docs-internal-guid-…"
@@ -779,12 +808,6 @@ export function cleanPastedHtml(root: HTMLElement): void {
     if (s.verticalAlign === "baseline") s.removeProperty("vertical-align");
     if (s.color === "rgb(0, 0, 0)" || s.color === "#000000")
       s.removeProperty("color");
-    s.removeProperty("line-height");
-    // A pasted page's margins are its layout, not the author's indent.
-    s.removeProperty("margin-top");
-    s.removeProperty("margin-bottom");
-    s.removeProperty("margin-left");
-    s.removeProperty("margin-right");
   });
 
   // Replace non-breaking spaces with regular spaces in all text nodes.

@@ -1,0 +1,70 @@
+72.0	72.3	B0x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	91.3	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit
+72.0	110.2	amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	129.2	ipsum dolor sit amet lorem ipsum dolor sit amet
+72.0	154.2	B1x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	173.1	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit
+72.0	192.1	amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	211.0	ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	236.0	N1x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	255.2	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	274.2	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	293.1	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	318.1	N2x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	337.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	356.0	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	375.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+72.0	399.9	B2x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	418.9	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit
+72.0	437.8	amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	456.8	ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	481.8	S1x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	496.4	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	510.8	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	525.4	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	543.0	S2x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	557.6	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	572.0	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	586.6	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+72.0	604.2	B3x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	623.1	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit
+72.0	642.1	amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	661.0	ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	686.0	D1x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	698.7	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	72.3	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	84.8	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	97.5	D2x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	110.2	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	123.0	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	135.4	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+72.0	148.2	B4x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	167.1	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit
+72.0	186.1	amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	205.0	ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	230.0	U1x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	249.2	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	268.2	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	287.1	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	312.1	U2x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+77.3	331.0	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor
+77.3	350.0	sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+77.3	369.0	lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+72.0	393.9	B5x lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	412.9	ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit
+72.0	431.8	amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem
+72.0	450.8	ipsum dolor sit amet lorem ipsum dolor sit amet
+LABEL B0x	72.0	707.3
+LABEL B1x	72.0	625.5
+LABEL N1x	77.3	543.7
+LABEL N2x	77.3	461.6
+LABEL B2x	72.0	379.7
+LABEL S1x	77.3	297.9
+LABEL S2x	77.3	236.7
+LABEL B3x	72.0	175.5
+LABEL D1x	77.3	93.7
+LABEL D2x	77.3	682.1
+LABEL B4x	72.0	631.5
+LABEL U1x	77.3	549.7
+LABEL U2x	77.3	467.6
+LABEL B5x	72.0	385.7

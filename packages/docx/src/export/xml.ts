@@ -79,6 +79,7 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
  * serializer drops what XML cannot hold, and UTF-8 replaces a lone surrogate.
  */
 export function survivesWriting(s: string): boolean {
+  // A fresh copy: `ILLEGAL` is global, so its own `.test` would carry `lastIndex` from call to call.
   return !new RegExp(ILLEGAL.source).test(s) && !LONE_SURROGATE.test(s);
 }
 

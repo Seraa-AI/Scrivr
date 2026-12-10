@@ -28,6 +28,7 @@ import {
   importedFieldValues,
   importedSignatureLines,
   prepareDocumentFonts,
+  twipsToPx,
   type FieldValue,
   type FontKey,
   type FontSynthesis,
@@ -40,8 +41,9 @@ import type {
   DocxReport,
 } from "@scrivr/core";
 import { readDocxPackage, relationshipsPartOf, resolveOpcTarget } from "./opc";
-import { documentIdInPackage } from "./documentId";
+import { readDocumentIdFrom } from "./documentId";
 import { readWordSignatures } from "./signatures/read";
+import { CUSTOM_PROPERTIES_PART } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -52,6 +54,7 @@ import {
 import { readNumberingMap } from "./numbering";
 import { readStyleSheet } from "./styles";
 import { reconstructLists } from "./lists";
+import { paragraphDefaultsOf, resolveSpacing } from "./spacing";
 import { readRelationshipMap } from "./relationships";
 import { buildImageResolver } from "./media";
 import {
@@ -177,17 +180,16 @@ export async function importDocx(
     // Before the body is transformed: a run's formatting is its style's,
     // layered under whatever the run says directly.
     const styleSheet = readStyleSheet(pkg.readText("word/styles.xml"), tracker);
-    ctx.styles = styleSheet;
+    ctx.styles = { ...styleSheet, paragraphDefaults: paragraphDefaultsOf(styleSheet) };
     const listSources = { numbering, styles: styleSheet, diagnostics: parserSink };
 
     // Header/footer support: expose the section references + a part walker so
     // a contribution (HeaderFooter) can reconstruct each part's content
     // through the same handlers as the body. The inverse of the export seam.
     const sectionRefs = parseSectionReferences(root);
-    ctx.section = {
-      ...sectionRefs,
-      evenAndOdd: readEvenAndOddHeaders(pkg.readText("word/settings.xml"), tracker),
-    };
+    const settings = readSettings(pkg.readText("word/settings.xml"), tracker);
+    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd };
+    ctx.settings = { defaultTabStop: settings.defaultTabStop };
     // Installed with the handler set, before the lifecycle hooks below, so a
     // contribution can walk blocks from `onBeforeImport` as it can `walkPart`.
     ctx.walkBlocks = createBlockWalker(ctx, handlers);
@@ -285,7 +287,7 @@ export async function importDocx(
         return entry?.type === "hyperlink" ? entry.target : undefined;
       };
       try {
-        const model = reconstructLists(parseBlockContainer(partRoot, parserSink), listSources);
+        const model = reconstructLists(resolveSpacing(parseBlockContainer(partRoot, parserSink), listSources), listSources);
         return transformToProseMirror(model, ctx, handlers);
       } finally {
         ctx.media.resolveImage = savedResolveImage;
@@ -298,7 +300,7 @@ export async function importDocx(
     }
 
     const rawModel = parseDocumentBody(root, parserSink);
-    const model = reconstructLists(rawModel, listSources);
+    const model = reconstructLists(resolveSpacing(rawModel, listSources), listSources);
     let doc = transformToProseMirror(model, ctx, handlers);
 
     for (const { owner, hook } of lifecycleHooks.onImportComplete) {
@@ -359,6 +361,22 @@ export async function importDocx(
     const fileHash = readings.length > 0 ? await hashArtifact(bytes) : "";
     const wordSignatures = readings.map((reading) => ({ ...reading, fileHash }));
 
+    const documentId = readDocumentIdFrom((path) => pkg.readText(path));
+    // A file that is Scrivr's but damaged is one a person has to look at;
+    // one with no id at all was made elsewhere, which is no warning.
+    if (documentId.unusable !== undefined) {
+      ctx.diagnostics.warn({
+        code: "document-id-unreadable",
+        message: `The file has a document id that can't be read (${documentId.unusable}); it can't be matched to its record`,
+      });
+    }
+    if (documentId.otherProperties.length > 0) {
+      ctx.diagnostics.warn({
+        code: "custom-properties-not-kept",
+        message: `${CUSTOM_PROPERTIES_PART.path} holds custom properties an export won't write again: ${documentId.otherProperties.join(", ")}`,
+      });
+    }
+
     const finalDiagnostics = ctx.diagnostics.list();
     if (ctx.options.unsupported === "throw") {
       // Mirrors export-side semantics: any content the importer couldn't
@@ -375,7 +393,7 @@ export async function importDocx(
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
-      documentId: documentIdInPackage((path) => pkg.readText(path)),
+      documentId: documentId.id,
       wordSignatures,
     };
   } catch (err) {
@@ -396,7 +414,6 @@ const UNSUPPORTED_CODES = new Set([
   "unsupported-docx-element",
   "unsupported-block",
   "unsupported-mark",
-  "unsupported-docx-field",
 ]);
 
 function isUnsupportedCode(code: string): boolean {
@@ -425,13 +442,20 @@ function parsePartOrNull(xml: string, path: string, tracker: ReadTracker | undef
 /** Word content parts the import does not read, tracked so what they hold is reported. */
 const UNOPENED_CONTENT_PARTS = ["word/footnotes.xml", "word/endnotes.xml", "word/comments.xml"];
 
-/** Read `<w:evenAndOddHeaders/>` from settings.xml — activates even-page slots. */
-function readEvenAndOddHeaders(settingsXml: string | undefined, tracker?: ReadTracker): boolean {
-  if (settingsXml === undefined) return false;
-  const root = parsePart(settingsXml, "word/settings.xml", tracker);
-  if (!root) return false;
-  const el = findChild(root, "w:evenAndOddHeaders");
-  return el ? isOoxmlOn(attr(el, "w:val")) : false;
+/**
+ * What settings.xml says: `<w:evenAndOddHeaders/>`, which activates
+ * even-page slots, and `<w:defaultTabStop>` in px.
+ */
+function readSettings(settingsXml: string | undefined, tracker?: ReadTracker): { evenAndOdd: boolean; defaultTabStop: number | null } {
+  const root = settingsXml === undefined ? undefined : parsePart(settingsXml, "word/settings.xml", tracker);
+  if (!root) return { evenAndOdd: false, defaultTabStop: null };
+  const evenAndOddEl = findChild(root, "w:evenAndOddHeaders");
+  const tabStopEl = findChild(root, "w:defaultTabStop");
+  const tabStop = tabStopEl ? Number(attr(tabStopEl, "w:val")) : NaN;
+  return {
+    evenAndOdd: evenAndOddEl ? isOoxmlOn(attr(evenAndOddEl, "w:val")) : false,
+    defaultTabStop: Number.isInteger(tabStop) && tabStop > 0 ? twipsToPx(tabStop) : null,
+  };
 }
 
 // ── Handler collection ──────────────────────────────────────────────────────

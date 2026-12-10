@@ -17,13 +17,13 @@
  * the diagnostics list so the caller can decide what to do with them.
  *
  * Diagnostics from the export run are logged via `console.warn` for visibility
- * during dogfooding. If your app wants to surface them in the UI, call
- * `exportDocx(editor, opts)` directly and read `result.diagnostics`.
+ * during dogfooding. An app that wants the result — its diagnostics, the id
+ * the file carries — passes `onExported`.
  */
 
 import { Extension } from "@scrivr/core";
 import { exportDocx as runExportDocx } from "./export";
-import type { DocxExportOptions } from "./export";
+import type { DocxExportOptions, DocxExportResult } from "./export";
 
 interface DocxExportExtensionOptions {
   /** Downloaded file name (without `.docx`). Default: `"document"`. */
@@ -32,6 +32,12 @@ interface DocxExportExtensionOptions {
   unsupported?: DocxExportOptions["unsupported"];
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
   fidelity?: DocxExportOptions["fidelity"];
+  /**
+   * Told of each export once its file is downloaded, for the toolbar button:
+   * `result.documentId` is the id the file carries, for the host to store.
+   * A call's own `onExported` takes its place.
+   */
+  onExported?: (result: DocxExportResult) => void;
 }
 
 /** Per-call options for `editor.commands.exportDocx({...})`. */
@@ -39,11 +45,10 @@ interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
-  /**
-   * The id the downloaded file carries. Pass the host's own: the command
-   * hands nothing back, so an id it made would be unknown to the host.
-   */
+  /** The id the downloaded file carries. Without one a UUID is made, and handed back to `onExported`. */
   documentId?: DocxExportOptions["documentId"];
+  /** Told of this export once its file is downloaded, with the id it carries. */
+  onExported?: (result: DocxExportResult) => void;
 }
 
 const DOCX_MIME =
@@ -77,15 +82,18 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
             const filename =
               callOptions?.filename ?? this.options.filename ?? "document";
             const opts = resolveOptions(callOptions, this.options);
+            const onExported = callOptions?.onExported ?? this.options.onExported;
 
             runExportDocx(editor, opts)
-              .then(({ bytes, diagnostics }) => {
+              .then((result) => {
+                const { bytes, diagnostics } = result;
                 for (const d of diagnostics) {
                   const prefix = `[DocxExport] ${d.level}: ${d.code}`;
                   const suffix = d.nodeType ? ` (${d.nodeType})` : "";
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 triggerDownload(bytes, `${filename}.docx`);
+                onExported?.(result);
               })
               .catch((err: unknown) => {
                 console.error("[DocxExport] export failed:", err);
@@ -137,9 +145,9 @@ declare module "@scrivr/core" {
     docxExport: {
       /**
        * Export the current document as a `.docx` and trigger a browser download.
-       * Diagnostics from the run are logged via `console.warn`. For programmatic
-       * access to diagnostics or server-side export, call `exportDocx(editor)`
-       * directly.
+       * Diagnostics from the run are logged via `console.warn`, and the whole
+       * result, its `documentId` included, goes to `onExported`. For
+       * server-side export, call `exportDocx(editor)` directly.
        */
       exportDocx: (options?: ExportDocxCallOptions) => ReturnType;
     };

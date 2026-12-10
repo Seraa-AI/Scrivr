@@ -1,0 +1,3 @@
+X1-left-40000 lorem ip | list= | left=1276.800048828125 first=0.0 right=0.0
+X2-left40000 lorem ips | list= | left=-1276.800048828125 first=0.0 right=0.0
+X3-hang40000 lorem ips | list= | left=0.0 first=1276.800048828125 right=0.0

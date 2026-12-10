@@ -1,0 +1,53 @@
+72.0	72.3	A0x
+72.0	85.0	S1ax
+72.0	109.5	S1bx
+72.0	122.2	S2ax
+72.0	159.0	S2bx
+72.0	171.7	S3ax
+72.0	196.2	S3bx
+72.0	208.9	S4ax
+72.0	221.6	S4bx
+72.0	246.1	S4cx
+72.0	258.8	S5ax
+72.0	283.3	S5bx
+72.0	296.0	L1x lorem
+72.0	308.7	ipsum dol
+72.0	321.4	amet lore
+72.0	333.9	ipsum dol
+72.0	346.6	L2x lorem
+72.0	361.3	ipsum dol
+72.0	375.7	amet lore
+72.0	390.3	ipsum dol
+72.0	405.0	L3x lorem
+72.0	423.9	ipsum dol
+72.0	442.9	amet lore
+72.0	461.8	ipsum dol
+72.0	480.8	L4x lorem
+72.0	506.0	ipsum dol
+72.0	531.4	amet lore
+72.0	556.6	ipsum dol
+72.0	581.4	L5x lorem
+72.0	593.4	ipsum dol
+72.0	605.4	amet lore
+72.0	617.4	ipsum dol
+72.0	629.8	L6x lorem
+72.0	642.6	ipsum dol
+72.0	655.3	amet lore
+72.0	667.8	ipsum dol
+72.0	83.6	L7x lorem 
+72.0	107.6	ipsum dol
+72.0	131.6	amet lore
+72.0	155.6	ipsum dol
+72.0	168.7	M1x small
+72.0	194.7	dolor sit
+72.0	209.4	lorem ips
+72.0	223.8	dolor sit
+72.0	229.7	M2x small
+72.0	249.7	dolor sit
+72.0	261.7	lorem ips
+72.0	273.7	dolor sit
+72.0	300.3	H1ax
+72.0	327.0	H1bx
+72.0	96.3	P1x after 
+72.0	72.3	P2x
+72.0	84.8	P3x

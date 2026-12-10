@@ -1,4 +1,6 @@
-import type { DocxMark } from "@scrivr/core";
+import type { DocxIndent, DocxMark, DocxSpacing } from "@scrivr/core";
+import { layerIndent, readIndent } from "./indent";
+import { layerSpacing, readSpacing } from "./spacing";
 import { attr, findChild, findChildren, parsePart, type OoxmlElement, type ReadTracker } from "./xml";
 import { parseRunProperties } from "./parser";
 
@@ -14,9 +16,11 @@ import { parseRunProperties } from "./parser";
  */
 export interface DocxStyleSheet {
   /**
-   * The run marks a style contributes, with `docDefaults` and the whole
-   * `basedOn` ancestry already folded in. Direct `<w:rPr>` on a run layers over
-   * the result.
+   * The run marks a paragraph style contributes, with `docDefaults` and the
+   * whole `basedOn` ancestry already folded in. A paragraph naming no style, or
+   * one the document lacks, is in the default paragraph style, and its runs
+   * take that style's, as Word's do. Direct `<w:rPr>` on a run layers over the
+   * result.
    */
   runMarks(styleId: string | undefined): readonly DocxMark[];
   /**
@@ -32,6 +36,19 @@ export interface DocxStyleSheet {
    * `numId` 0 is the style turning numbering off.
    */
   numbering(styleId: string): { numId?: number; ilvl?: number };
+  /**
+   * The indents a paragraph style sets, with `docDefaults` and the whole
+   * `basedOn` ancestry folded in, each length on its own.
+   */
+  paragraphIndent(styleId: string | undefined): DocxIndent;
+  /**
+   * The spacing a paragraph style sets, with `docDefaults` and the whole
+   * `basedOn` ancestry folded in, each attribute on its own. In a table, the
+   * table style's sits between the two, as Word layers them.
+   */
+  paragraphSpacing(styleId: string | undefined, tableStyleId?: string): DocxSpacing;
+  /** The table style a table naming none has (`w:default="1"`). */
+  defaultTableStyle: string | undefined;
   /** The paragraph style a paragraph naming none has (`w:default="1"`). */
   defaultParagraphStyle: string | undefined;
 }
@@ -40,7 +57,10 @@ const EMPTY: DocxStyleSheet = {
   runMarks: () => [],
   raw: () => undefined,
   numbering: () => ({}),
+  paragraphIndent: () => ({}),
+  paragraphSpacing: () => ({}),
   defaultParagraphStyle: undefined,
+  defaultTableStyle: undefined,
 };
 
 export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): DocxStyleSheet {
@@ -57,14 +77,10 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
   const defaults = documentDefaults(root);
   const resolved = new Map<string, readonly DocxMark[]>();
 
-  const runMarks = (styleId: string | undefined): readonly DocxMark[] => {
-    if (styleId === undefined) return defaults;
-    const cached = resolved.get(styleId);
-    if (cached) return cached;
-
-    // Outermost ancestor first, so each style layers over the one it is based
-    // on. `seen` stops a `basedOn` cycle — malformed, but a document we are
-    // reading is not a document we control.
+  // Outermost ancestor first, so each style layers over the one it is based
+  // on. `seen` stops a `basedOn` cycle — malformed, but a document we are
+  // reading is not a document we control.
+  const chainOf = (styleId: string): OoxmlElement[] => {
     const chain: OoxmlElement[] = [];
     const seen = new Set<string>();
     let id: string | undefined = styleId;
@@ -75,9 +91,23 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
       chain.unshift(style);
       id = attr(findChild(style, "w:basedOn") ?? emptyElement, "w:val");
     }
+    return chain;
+  };
+
+  const defaultStyleOf = (type: string) => {
+    const style = findChildren(root, "w:style").find((s) => attr(s, "w:type") === type && attr(s, "w:default") === "1");
+    return style && attr(style, "w:styleId");
+  };
+  const defaultParagraphStyle = defaultStyleOf("paragraph");
+  const defaultTableStyle = defaultStyleOf("table");
+  const runMarks = (named: string | undefined): readonly DocxMark[] => {
+    const styleId = named !== undefined && byId.has(named) ? named : defaultParagraphStyle;
+    if (styleId === undefined) return defaults;
+    const cached = resolved.get(styleId);
+    if (cached) return cached;
 
     let marks = defaults;
-    for (const style of chain) {
+    for (const style of chainOf(styleId)) {
       const rPr = findChild(style, "w:rPr");
       if (rPr) marks = layer(marks, parseRunProperties(rPr));
     }
@@ -102,16 +132,33 @@ export function readStyleSheet(xml: string | undefined, tracker?: ReadTracker): 
     return { ...(numId !== undefined ? { numId } : {}), ...(ilvl !== undefined ? { ilvl } : {}) };
   };
 
-  const defaultParagraphStyle = findChildren(root, "w:style").find(
-    (style) => attr(style, "w:type") === "paragraph" && attr(style, "w:default") === "1",
-  );
+  const defaultIndent = indentOf(findChild(findChild(root, "w:docDefaults") ?? emptyElement, "w:pPrDefault"));
+  const paragraphIndent = (styleId: string | undefined): DocxIndent =>
+    layerIndent(defaultIndent, ...(styleId === undefined ? [] : chainOf(styleId).map(indentOf)));
+
+  const pPrDefault = findChild(findChild(root, "w:docDefaults") ?? emptyElement, "w:pPrDefault");
+  const defaultSpacing = readSpacing(pPrDefault && findChild(pPrDefault, "w:pPr"));
+  const spacingOf = (styleId: string | undefined): DocxSpacing[] =>
+    styleId === undefined ? [] : chainOf(styleId).map((style) => readSpacing(findChild(style, "w:pPr")));
+  const paragraphSpacing = (styleId: string | undefined, tableStyleId?: string): DocxSpacing =>
+    layerSpacing(defaultSpacing, ...spacingOf(tableStyleId), ...spacingOf(styleId));
+
 
   return {
     runMarks,
     raw: (styleId) => byId.get(styleId),
     numbering,
-    defaultParagraphStyle: defaultParagraphStyle && attr(defaultParagraphStyle, "w:styleId"),
+    paragraphIndent,
+    paragraphSpacing,
+    defaultParagraphStyle,
+    defaultTableStyle,
   };
+}
+
+/** The `<w:pPr><w:ind>` an element (a style, `w:pPrDefault`) sets. */
+function indentOf(el: OoxmlElement | undefined): DocxIndent {
+  const ind = findChild(findChild(el ?? emptyElement, "w:pPr") ?? emptyElement, "w:ind");
+  return ind ? readIndent(ind) : {};
 }
 
 /** An element's `w:val` as a whole number of 0 or more, or undefined. */

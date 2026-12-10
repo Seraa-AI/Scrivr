@@ -6,8 +6,7 @@
  */
 
 import { unzipSync, strFromU8 } from "fflate";
-import { stripNamespace } from "./parser";
-import { attr, parseOoxmlOrNull } from "./xml";
+import { readRelationshipMap } from "./relationships";
 
 export interface DocxPackageReader {
   /** All entry paths in the archive, in ZIP order. */
@@ -61,17 +60,27 @@ export function relatedParts(
   sourcePart: string,
   type: string,
 ): string[] {
-  const root = parseOoxmlOrNull(readText(relationshipsPartOf(sourcePart)));
-  if (!root || stripNamespace(root.name) !== "Relationships") return [];
-  const targets: string[] = [];
-  for (const rel of root.children) {
-    if (typeof rel === "string" || stripNamespace(rel.name) !== "Relationship") continue;
-    const target = attr(rel, "Target");
-    if (attr(rel, "Type") === type && attr(rel, "TargetMode") !== "External" && target) {
-      targets.push(resolveOpcTarget(sourcePart, target));
-    }
+  // Only unreadable XML gives none; a package that can't be read at all is the caller's to report.
+  const xml = readText(relationshipsPartOf(sourcePart));
+  let rels;
+  try {
+    rels = readRelationshipMap(xml);
+  } catch {
+    return [];
   }
-  return targets;
+  return rels.list()
+    .filter((rel) => rel.typeUri === type && rel.targetMode !== "External")
+    .map((rel) => resolveOpcTarget(sourcePart, rel.target));
+}
+
+/**
+ * One part's text, inflating nothing else: for a reader that needs a small
+ * part of a large file, such as its custom properties. `undefined` when the
+ * part is missing; throws, as `readDocxPackage` does, when `bytes` is no ZIP.
+ */
+export function readPackagePart(bytes: Uint8Array, path: string): string | undefined {
+  const data = unzipSync(bytes, { filter: (file) => file.name === path })[path];
+  return data ? strFromU8(data) : undefined;
 }
 
 export function readDocxPackage(bytes: Uint8Array): DocxPackageReader {

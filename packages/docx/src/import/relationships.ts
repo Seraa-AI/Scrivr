@@ -1,5 +1,6 @@
 /**
- * Read `word/_rels/document.xml.rels` and resolve image relationships to
+ * Read a relationships part — `word/_rels/document.xml.rels`, a header's, or
+ * the package's own `_rels/.rels` — and resolve image relationships to
  * media filenames. The `<a:blip r:embed="rId5"/>` inside a drawing
  * references a `<Relationship Id="rId5" Target="media/image1.png"/>`.
  *
@@ -7,7 +8,7 @@
  * import milestone will read them via the same map.
  */
 
-import { parseOoxml, findChildren, attr, type OoxmlElement } from "./xml";
+import { parseOoxml, childElements, stripNamespace, attr } from "./xml";
 
 const REL_TYPE_IMAGE_SUFFIX = "/relationships/image";
 const REL_TYPE_HYPERLINK_SUFFIX = "/relationships/hyperlink";
@@ -17,6 +18,8 @@ const REL_TYPE_FOOTER_SUFFIX = "/relationships/footer";
 export interface RelationshipEntry {
   id: string;
   type: "image" | "hyperlink" | "header" | "footer" | "other";
+  /** The relationship type as written, for a reader that looks for one `type` doesn't name. */
+  typeUri: string;
   /** Path inside the package — for images, usually `media/imageN.png`. */
   target: string;
   /** `"External"` for hyperlinks; absent for internal refs. */
@@ -33,10 +36,11 @@ export interface RelationshipMap {
 export function readRelationshipMap(xml: string | undefined): RelationshipMap {
   if (!xml) return emptyMap();
   const root = parseOoxml(xml);
-  if (!root || root.name !== "Relationships") return emptyMap();
+  // A writer may give the package namespace a prefix; the names are what count.
+  if (!root || stripNamespace(root.name) !== "Relationships") return emptyMap();
 
   const entries = new Map<string, RelationshipEntry>();
-  for (const rel of findChildren(root, "Relationship")) {
+  for (const rel of childElements(root).filter((el) => stripNamespace(el.name) === "Relationship")) {
     const id = attr(rel, "Id");
     const type = attr(rel, "Type");
     const target = attr(rel, "Target");
@@ -44,6 +48,7 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
     entries.set(id, {
       id,
       type: classify(type),
+      typeUri: type,
       target,
       ...(attr(rel, "TargetMode") ? { targetMode: attr(rel, "TargetMode")! } : {}),
     });

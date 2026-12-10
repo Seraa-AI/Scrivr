@@ -10,7 +10,7 @@ import type { DocxContext, DocxPackage } from "@scrivr/core";
 // Through the barrel, as a host imports them.
 import {
   CUSTOM_PROPERTIES_PART,
-  DOCUMENT_ID_PROPERTY,
+  customPropertiesPart,
   DocxExportError,
   DocxImportError,
   exportDocx,
@@ -43,17 +43,39 @@ const WORD_SAVED_CUSTOM_XML =
   '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="ScrivrDocumentId">' +
   "<vt:lpwstr>CUSTOMPROP-2222</vt:lpwstr></property></Properties>";
 
-/** A host's own packager: the least a file needs, plus the id it was handed. */
-function packagerWritingTheId(ctx: DocxContext): DocxPackage {
-  const id = (ctx.documentId ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+/**
+ * A host's own packager: the least a file needs, plus the id it was handed,
+ * written with the part Scrivr builds for it. `override: false` leaves out the
+ * part's content type, as a packager can forget to.
+ */
+function packagerWritingTheId(ctx: DocxContext, { override = true } = {}): DocxPackage {
+  const part = customPropertiesPart(ctx.documentId ?? "");
+  const types = override ? `<Override PartName="${part.override.partName}" ContentType="${part.override.contentType}"/>` : "";
   return {
     parts: [
-      { path: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/${CUSTOM_PROPERTIES_PART.path}" ContentType="${CUSTOM_PROPERTIES_PART.contentType}"/></Types>` },
-      { path: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${CUSTOM_PROPERTIES_PART.relationshipType}" Target="${CUSTOM_PROPERTIES_PART.path}"/></Relationships>` },
-      { path: CUSTOM_PROPERTIES_PART.path, data: `<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="${DOCUMENT_ID_PROPERTY}"><vt:lpwstr>${id}</vt:lpwstr></property></Properties>` },
+      { path: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${types}</Types>` },
+      { path: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${part.relationship.type}" Target="${part.relationship.target}"/></Relationships>` },
+      { path: part.path, data: part.data },
     ],
   };
 }
+
+/** A Word file whose custom properties are `customXml`, related as Word relates them. */
+function wordFileWithProperties(customXml: string): Uint8Array {
+  const files = parts(readFileSync(new URL("./wordTestFiles/01-administrative-f9355274cbfe.docx", import.meta.url)));
+  files["docProps/custom.xml"] = customXml;
+  files["_rels/.rels"] = files["_rels/.rels"]!.replace(
+    "</Relationships>",
+    '<Relationship Id="rIdScrivrTest" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>',
+  );
+  return zip(files);
+}
+
+/** Word's saved properties, holding `value` as the id's text exactly as Word wrote it. */
+const wordSavedId = (value: string) => WORD_SAVED_CUSTOM_XML.replace("CUSTOMPROP-2222", value);
+
+const UNREADABLE = expect.objectContaining({ level: "warning", code: "document-id-unreadable" });
+const NOT_KEPT = expect.objectContaining({ level: "warning", code: "custom-properties-not-kept" });
 
 describe("a document id travels with the file", () => {
   it("writes the host's id, and hands it back before and with the import", async () => {
@@ -123,7 +145,10 @@ describe("a document id travels with the file", () => {
     const bytes = readFileSync(new URL("./wordTestFiles/01-administrative-f9355274cbfe.docx", import.meta.url));
 
     expect(readDocumentId(bytes)).toBeNull();
-    expect((await importDocx(editor(), bytes)).documentId).toBeNull();
+    const imported = await importDocx(editor(), bytes);
+    expect(imported.documentId).toBeNull();
+    // A file with no id is not a damaged one.
+    expect(imported.diagnostics).not.toContainEqual(UNREADABLE);
   });
 
   it("gives null when the custom properties hold no Scrivr id", async () => {
@@ -138,7 +163,10 @@ describe("a document id travels with the file", () => {
     files["docProps/custom.xml"] = "<Properties><property";
 
     expect(readDocumentId(zip(files))).toBeNull();
-    expect((await importDocx(editor(), zip(files))).documentId).toBeNull();
+    const imported = await importDocx(editor(), zip(files));
+    expect(imported.documentId).toBeNull();
+    // Scrivr's file, but damaged: a person has to look, so it can't read as one made elsewhere.
+    expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 
   it("reads relationships written with a namespace prefix", async () => {
@@ -156,6 +184,7 @@ describe("a document id travels with the file", () => {
     files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("<vt:lpwstr>AGR-1</vt:lpwstr>", "<vt:i4>42</vt:i4>");
 
     expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
   });
 
   it("gives null for a blank id in the file", async () => {
@@ -163,6 +192,7 @@ describe("a document id travels with the file", () => {
     files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("<vt:lpwstr>AGR-1</vt:lpwstr>", "<vt:lpwstr>  </vt:lpwstr>");
 
     expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
   });
 
   it("refuses bytes that are not a package", () => {
@@ -213,5 +243,80 @@ describe("a document id travels with the file", () => {
     const second = await exportDocx(again, imported.documentId === null ? {} : { documentId: imported.documentId });
 
     expect(readDocumentId(second.bytes)).toBe("AGR-1");
+  });
+});
+
+describe("an id in the form Word saves it", () => {
+  it("reads a carriage return Word escaped", () => {
+    // Measured in desktop Word 16: "a\r\nb" and "a\rb" were saved this way.
+    expect(readDocumentId(wordFileWithProperties(wordSavedId("a_x000d_\nb")))).toBe("a\r\nb");
+    expect(readDocumentId(wordFileWithProperties(wordSavedId("a_x000d_b")))).toBe("a\rb");
+  });
+
+  it("writes a carriage return as Word does, so the id reads back as given", async () => {
+    for (const id of ["a\r\nb", "a\rb"]) {
+      const { bytes, documentId } = await exportDocx(editor(), { documentId: id });
+
+      expect(parts(bytes)["docProps/custom.xml"]).toContain("_x000D_");
+      expect(documentId).toBe(id);
+      expect(readDocumentId(bytes)).toBe(id);
+    }
+  });
+
+  it("keeps an id that holds the escape form itself", async () => {
+    // Word decodes an unescaped "_x0041_" when it opens the file: "AGR_x0041_1" came back "AGRA1".
+    const { bytes } = await exportDocx(editor(), { documentId: "AGR_x0041_1" });
+
+    expect(parts(bytes)["docProps/custom.xml"]).toContain("AGR_x005F_x0041_1");
+    expect(readDocumentId(bytes)).toBe("AGR_x0041_1");
+  });
+
+  it("decodes an escape in either case, and what it decodes to is not read again", () => {
+    expect(readDocumentId(wordFileWithProperties(wordSavedId("A_x005f_x0042_")))).toBe("A_x0042_");
+  });
+});
+
+describe("custom properties an export does not keep", () => {
+  const withMatterNumber = WORD_SAVED_CUSTOM_XML.replace(
+    "</Properties>",
+    '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="MatterNumber"><vt:lpwstr>M-77</vt:lpwstr></property></Properties>',
+  );
+
+  it("names the ones besides the id, which the next export won't carry", async () => {
+    const imported = await importDocx(editor(), wordFileWithProperties(withMatterNumber));
+
+    expect(imported.documentId).toBe("CUSTOMPROP-2222");
+    expect(imported.diagnostics).toContainEqual(NOT_KEPT);
+    expect(imported.diagnostics.find((d) => d.code === "custom-properties-not-kept")?.message).toContain("MatterNumber");
+  });
+
+  it("says nothing when the id is all there is", async () => {
+    const imported = await importDocx(editor(), wordFileWithProperties(WORD_SAVED_CUSTOM_XML));
+
+    expect(imported.diagnostics).not.toContainEqual(NOT_KEPT);
+  });
+});
+
+describe("a host's packager and the part Scrivr builds for it", () => {
+  it("names the part, its relationship and its content type, and escapes the id as an export does", () => {
+    const part = customPropertiesPart(`a<b & "c"\r\n_x0041_`);
+
+    expect(part.path).toBe(CUSTOM_PROPERTIES_PART.path);
+    expect(part.override).toEqual({ partName: "/docProps/custom.xml", contentType: CUSTOM_PROPERTIES_PART.contentType });
+    expect(part.relationship).toEqual({ type: CUSTOM_PROPERTIES_PART.relationshipType, target: CUSTOM_PROPERTIES_PART.path });
+    expect(part.data).toContain("a&lt;b &amp;");
+    expect(part.data).toContain("_x000D_");
+    expect(part.data).toContain("_x005F_x0041_");
+  });
+
+  it("claims no id when the package leaves out the part's content type", async () => {
+    const result = await exportDocx(editor(), {
+      documentId: "AGR-1",
+      overrides: { onFinalize: (ctx) => packagerWritingTheId(ctx, { override: false }) },
+    });
+
+    // Word repairs such a package by dropping the part, and the id with it.
+    expect(result.documentId).toBeNull();
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: "document-id-not-written" }));
   });
 });
