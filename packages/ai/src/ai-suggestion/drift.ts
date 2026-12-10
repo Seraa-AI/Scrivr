@@ -12,9 +12,11 @@
  * the popover, and from plugin state that nothing ever wrote — which is what
  * the card and the canvas overlay both read, so both were permanently false.
  */
-import type { EditorState, Node as PmNode } from "@scrivr/core/pm";
+import type { EditorState } from "@scrivr/core/pm";
 import { findLiveNodeById } from "@scrivr/plugins";
-import { acceptedTextMapFor, changedAttrKeys } from "@scrivr/plugins";
+import { acceptedTextMapFor } from "@scrivr/plugins";
+
+import { stylingHolds } from "./styling";
 
 import type { AiSuggestion } from "./types";
 
@@ -44,15 +46,4 @@ export function driftedBlocks(
   }
 
   return drifted;
-}
-
-/**
- * The block still has the styling its proposal was computed against. Applying
- * over a value the reader set since would undo their change without asking.
- * Compared as a reviewer compares attrs, so staleness and the proposal agree
- * on what counts as a change.
- */
-export function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
-  const live = Object.fromEntries(Object.keys(accepted).map((key) => [key, node.attrs[key]]));
-  return changedAttrKeys(accepted, live).length === 0;
 }
