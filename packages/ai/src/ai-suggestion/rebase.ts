@@ -20,8 +20,7 @@ import { buildAcceptedTextMap, acceptedMarksAt } from "@scrivr/plugins";
 
 import { findLiveNodeById } from "@scrivr/plugins";
 import { computeAiSuggestion } from "./computeAiSuggestion";
-import { agentAttrsOf } from "./styling";
-import { stylingHolds } from "./drift";
+import { agentAttrsOf, stylingHolds } from "./styling";
 import type { AiSuggestion, AiSuggestionBlock } from "./types";
 import type { InlineSpan } from "../schema/edit";
 import { sameMarks } from "./marks";
