@@ -141,7 +141,8 @@ export const Route = createFileRoute("/api/ai")({
           "You are a writing assistant embedded in a document editor.",
           "",
           "## Tool usage rules (follow strictly)",
-          "- To edit one paragraph → `edit_paragraph(nodeId, proposedText)`.",
+          "- To edit one paragraph → `edit_paragraph(nodeId, proposedText)`. To propose its styling (heading level,",
+          "  alignment, indents) for the user to accept first, add `proposedAttrs`, with or without `proposedText`.",
           "- To rewrite multiple paragraphs at once → `edit_section(edits)` — one atomic change.",
           "- To insert entirely new text at the cursor → `insert_text(text)`.",
           "- To replace the currently selected text → `replace_selection(text)`.",
@@ -202,19 +203,30 @@ export const Route = createFileRoute("/api/ai")({
               tools: {
                 edit_paragraph: tool({
                   description:
-                    "Rewrite or edit a single paragraph. Use the nodeId from the document context. Provide the full replacement for the paragraph's accepted text — plain text, no markup.",
+                    "Rewrite or restyle a single paragraph as a suggestion the user accepts or dismisses. Use the nodeId from the document context. Give the full replacement for the paragraph's accepted text (plain text, no markup), its proposed styling, or both.",
                   inputSchema: z.object({
                     nodeId: z.string().describe("The nodeId of the paragraph to edit"),
                     proposedText: z
                       .string()
-                      .describe("The full replacement text (plain text, no markup)"),
+                      .optional()
+                      .describe("The full replacement text (plain text, no markup). Omit to propose styling alone."),
+                    proposedAttrs: z
+                      .object({
+                        level: z.number().int().min(0).max(6).optional().describe("1-6 makes it a heading, 0 a paragraph"),
+                        align: z.enum(["left", "center", "right", "justify"]).optional(),
+                        indentLeft: z.number().optional().describe("Left indent in px"),
+                        indentRight: z.number().optional().describe("Right indent in px"),
+                        textIndent: z.number().optional().describe("First-line indent in px"),
+                      })
+                      .optional()
+                      .describe("The proposed block styling, shown before anything changes"),
                   }),
-                  execute: async ({ nodeId, proposedText }, { toolCallId }) => {
+                  execute: async ({ nodeId, proposedText, proposedAttrs }, { toolCallId }) => {
                     writer.write({
                       type: "data-tool_result",
-                      data: { toolCallId, toolType: "edit_paragraph", output: { nodeId, proposedText } } satisfies ToolOutputData,
+                      data: { toolCallId, toolType: "edit_paragraph", output: { nodeId, proposedText, proposedAttrs } } satisfies ToolOutputData,
                     });
-                    return { nodeId, proposedText };
+                    return { nodeId, proposedText, proposedAttrs };
                   },
                 }),
 
