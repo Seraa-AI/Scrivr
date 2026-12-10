@@ -19,11 +19,11 @@ interface ChatPanelProps {
 const stringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
-/** The formatting the proposed text has between `at` and `at + length`. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The formatting the proposed text has between `at` and `at + length`. */
 function marksOver(spans: InlineSpan[], at: number, length: number): InlineSpan["marks"] {
   const marks = new Map<string, InlineSpan["marks"][number]>();
   let offset = 0;
@@ -139,8 +139,9 @@ export function ChatPanel({ editor, hideBorder }: ChatPanelProps) {
       if (text === undefined && attrs === undefined) return;
       const ai = getAiToolkit(ed);
       const suggestion = ai?.suggestions?.compute({
-        blocks: [{ nodeId, proposedText: text, proposedAttrs: attrs }],
+        blocks: [{ nodeId, ...(text !== undefined && { proposedText: text }), ...(attrs !== undefined && { proposedAttrs: attrs }) }],
         authorID: "AI Assistant",
+        onWarn: (message) => console.warn(message),
       });
       if (suggestion) ai?.suggestions?.show(suggestion);
       return;
