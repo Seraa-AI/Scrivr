@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
-import { changeActs, findChanges, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey } from "../index";
+import { changeActs, findChanges, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey, type TrackingRefusal } from "../index";
 
 /**
  * The promise review makes, against many documents no one wrote by hand: a
@@ -12,6 +12,9 @@ import { changeActs, findChanges, reviewChanges, TrackChanges, TrackChangesStatu
  */
 
 const SEEDS = Number(process.env.REVIEW_PROPERTY_SEEDS ?? 150);
+/** The first seed whose gestures move a move's shadow, run always so the default run reaches that refusal. */
+const SHADOW_MOVING_SEED = 203;
+const SEED_LIST = [...Array.from({ length: SEEDS }, (_, i) => i + 1), ...(SEEDS < SHADOW_MOVING_SEED ? [SHADOW_MOVING_SEED] : [])];
 
 const seeded = (start: number) => {
   let seed = start;
@@ -40,9 +43,12 @@ const START = [
   paragraph("f", "epsilon zeta"),
 ];
 
-const editorFor = (userID: string, content: unknown) =>
+/** Gestures stopped before they applied are reported through `onRefused`, never `lastTracking`. */
+const editorFor = (userID: string, content: unknown, stopped: TrackingRefusal[] = []) =>
   new ServerEditor({
-    extensions: [StarterKit, TrackChanges.configure({ userID, initialStatus: TrackChangesStatus.enabled, canAcceptReject: true })],
+    extensions: [StarterKit, TrackChanges.configure({
+      userID, initialStatus: TrackChangesStatus.enabled, canAcceptReject: true, onRefused: refusal => stopped.push(refusal),
+    })],
     content: { type: "doc", content },
   });
 
@@ -114,9 +120,10 @@ function gesture(editor: ServerEditor, random: () => number): Transaction | null
   if (index >= state.doc.childCount) return null;
   let from = 0;
   for (let i = 0; i < index; i++) from += state.doc.child(i).nodeSize;
+  // Struck blocks are not skipped: a proposed deletion moves, and a move's
+  // shadow is stopped.
   const node = state.doc.child(index);
-  // A block already proposed for deletion is not something a person can pick up.
-  if (node.type.name !== "paragraph" || blockDeleted(node)) return null;
+  if (node.type.name !== "paragraph") return null;
   const tr = state.tr.delete(from, from + node.nodeSize);
   return tr.insert(0, node);
 }
@@ -124,17 +131,18 @@ function gesture(editor: ServerEditor, random: () => number): Transaction | null
 /** Replays one seed, so each decision can be tried from the same starting point. */
 function scenario(seed: number) {
   const random = seeded(seed);
-  let editor = editorFor("alice", START);
+  const stopped: TrackingRefusal[] = [];
+  let editor = editorFor("alice", START, stopped);
   const steps = 2 + Math.floor(random() * 5);
   let refused = false;
   for (let i = 0; i < steps; i++) {
-    if (random() < 0.3) editor = editorFor(random() < 0.5 ? "alice" : "bob", editor.getState().doc.toJSON().content);
+    if (random() < 0.3) editor = editorFor(random() < 0.5 ? "alice" : "bob", editor.getState().doc.toJSON().content, stopped);
     const tr = gesture(editor, random);
     if (!tr) continue;
     editor.applyTransaction(tr);
     if (trackChangesPluginKey.getState(editor.getState())?.lastTracking?.status === "refused") refused = true;
   }
-  return { editor, refused };
+  return { editor, refused, stopped };
 }
 
 const ORIGINAL = blockTexts(editorFor("alice", START).getState().doc, false);
@@ -147,9 +155,20 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
     return () => { error.mockRestore(); warn.mockRestore(); };
   };
 
+  it("stops the move of a move's shadow that a generated gesture makes", () => {
+    expect(scenario(SHADOW_MOVING_SEED).stopped).toEqual([{ reason: "moved-move-shadow" }]);
+  });
+
+  // A guard: every other generated gesture goes through; the test above pins
+  // the one refusal the seeds make.
+  it("guards against stopping anything but a move of a move's shadow", () => {
+    const stopped = SEED_LIST.flatMap(seed => scenario(seed).stopped);
+    expect(stopped.filter(refusal => refusal.reason !== "moved-move-shadow")).toEqual([]);
+  });
+
   it("rejecting everything finishes and restores the original", () => {
     const restore = silenced();
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (const seed of SEED_LIST) {
       const { editor, refused } = scenario(seed);
       const ids = pending(editor).map(c => c.id);
       const outcome = reviewChanges(editor, { accepted: [], rejected: ids });
@@ -162,7 +181,7 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
 
   it("accepting everything finishes and leaves what the reader was shown", () => {
     const restore = silenced();
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (const seed of SEED_LIST) {
       const { editor } = scenario(seed);
       const shown = blockTexts(editor.getState().doc, true);
       const ids = pending(editor).map(c => c.id);
@@ -176,7 +195,7 @@ describe("any pending document can be decided", { timeout: 60_000 }, () => {
 
   it.each(decisions)("every card can be %s", decision => {
     const restore = silenced();
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (const seed of SEED_LIST) {
       const cards = changeActs(pending(scenario(seed).editor)).length;
       for (let card = 0; card < cards; card++) {
         const { editor } = scenario(seed);

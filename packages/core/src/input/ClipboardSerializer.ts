@@ -1,7 +1,7 @@
 import { DOMSerializer } from "prosemirror-model";
-import type { Schema } from "prosemirror-model";
+import type { Node as PmNode, Schema } from "prosemirror-model";
 import type { EditorState, Selection } from "prosemirror-state";
-import type { CopyHtmlTransform } from "../extensions/types";
+import type { CopiedRange, CopyHtmlTransform } from "../extensions/types";
 
 /**
  * Records how deeply the copied slice was open at each end, so a paste back into
@@ -40,10 +40,14 @@ export function serializeSelectionToHtml(
 
   const serializer = DOMSerializer.fromSchema(schema);
   const container = document.createElement("div");
+  const ranges = sel.ranges.map(({ $from, $to }) => ({ from: $from.pos, to: $to.pos })).sort((a, b) => a.from - b.from);
+  const whole = { from: 0, to: state.doc.content.size };
   const ownHtml = ownClipboardForms(sel)?.html(serializer);
   if (ownHtml !== undefined && ownHtml !== null) {
     container.innerHTML = ownHtml;
-    for (const transform of copyHtmlTransforms) transform(container);
+    // A selection's own form holds what its ranges share, and nothing around it.
+    const copied: CopiedRange = { doc: state.doc, ranges, within: sharedSpan(state.doc, ranges) };
+    for (const transform of copyHtmlTransforms) transform(container, copied);
     return container.innerHTML;
   }
   const slice = sel.content();
@@ -52,8 +56,18 @@ export function serializeSelectionToHtml(
     `${slice.openStart} ${slice.openEnd} []`,
   );
   container.appendChild(serializer.serializeFragment(slice.content));
-  for (const transform of copyHtmlTransforms) transform(container);
+  for (const transform of copyHtmlTransforms) transform(container, { doc: state.doc, ranges, within: whole });
   return container.outerHTML;
+}
+
+/** The span of the node that every range lies inside. */
+function sharedSpan(doc: PmNode, ranges: readonly { from: number; to: number }[]): { from: number; to: number } {
+  const first = ranges[0];
+  const last = ranges[ranges.length - 1];
+  if (!first || !last) return { from: 0, to: doc.content.size };
+  const $from = doc.resolve(first.from);
+  const depth = $from.sharedDepth(last.to);
+  return { from: $from.start(depth), to: $from.end(depth) };
 }
 
 /**

@@ -89,7 +89,11 @@ export function TrackChangesInspector({ editor }: { editor: Editor | null }) {
       style={{
         padding: "8px 10px",
         borderTop: "1px solid var(--scrivr-react-border, #e2e8f0)",
-        background: alarming ? "var(--scrivr-react-notice-surface, #fdf6e7)" : "transparent",
+        // The same fallback as ReviewRefusalNotice: a tint of the theme's surface,
+        // so the inherited text stays readable in the dark theme.
+        background: alarming
+          ? "var(--scrivr-react-notice-surface, color-mix(in srgb, #f59e0b 10%, var(--scrivr-react-surface, #ffffff)))"
+          : "transparent",
         fontSize: 11,
         lineHeight: 1.6,
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",

@@ -9,7 +9,8 @@
 
 import { describe, it, expect } from "vitest";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
-import { ServerEditor, StarterKit } from "@scrivr/core";
+import { resolveListNumbering, ServerEditor, StarterKit } from "@scrivr/core";
+import type { Node as PmNode } from "@scrivr/core/pm";
 import { exportDocxBytes } from "../export/export";
 import { importDocx } from "./import";
 import { DocxImportError } from "./error";
@@ -26,6 +27,17 @@ const listDoc = {
     },
   ],
 };
+
+/** Each numbered item's first text and the number drawn before it. */
+function markersOf(doc: PmNode): [string, string][] {
+  const resolved = resolveListNumbering(doc);
+  const out: [string, string][] = [];
+  doc.descendants((node, pos, parent) => {
+    if (parent?.type.name === "orderedList") out.push([node.firstChild?.textContent ?? "", resolved.get(pos)?.marker ?? "?"]);
+    return true;
+  });
+  return out;
+}
 
 async function bytesOf(content: Record<string, unknown>): Promise<Uint8Array> {
   const editor = new ServerEditor();
@@ -91,7 +103,7 @@ describe("list import", () => {
       { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "seventh" }] }] },
     ] }] };
     const { doc } = await importDocx(new ServerEditor(), await bytesOf(from));
-    expect(doc.child(0).attrs["order"]).toBe(7);
+    expect(markersOf(doc)).toEqual([["seventh", "7."]]);
   });
 
   it("reads numId 0, Word's \"no numbering\", as a plain paragraph", async () => {
@@ -163,12 +175,6 @@ describe("list numbering, as Word counts it", () => {
     type: "listItem",
     content: [{ type: "paragraph", content: [{ type: "text", text }] }, ...(nested ? [nested] : [])],
   });
-  const ordersOf = (node: { descendants: (f: (n: { type: { name: string }; attrs: Record<string, unknown> }) => void) => void }) => {
-    const orders: unknown[] = [];
-    node.descendants((n) => { if (n.type.name === "orderedList") orders.push(n.attrs["order"]); });
-    return orders;
-  };
-
   it("restarts an ordered list nested under a bullet list, there and back", async () => {
     const original = { type: "doc", content: [{ type: "orderedList", content: [
       li("A", { type: "bulletList", content: [
@@ -177,10 +183,10 @@ describe("list numbering, as Word counts it", () => {
       ] }),
     ] }] };
     const { doc } = await importDocx(new ServerEditor(), await bytesOf(original));
-    expect(ordersOf(doc)).toEqual([1, 1, 1]);
+    expect(markersOf(doc)).toEqual([["A", "1."], ["x", "i."], ["y", "ii."], ["z", "i."]]);
   });
 
-  it("counts a level Word draws no number for, so the levels under it restart", async () => {
+  it("counts a level Word draws no number for and draws none there, so the levels under it restart", async () => {
     const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const bytes = await bytesOf({ type: "doc", content: [{ type: "orderedList", content: [
       li("Ch1", { type: "orderedList", content: [li("a"), li("b")] }),
@@ -189,13 +195,11 @@ describe("list numbering, as Word counts it", () => {
     const files = unzipSync(bytes);
     const numbering = `<w:numbering ${W}><w:abstractNum w:abstractNumId="1">`
       + `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="none"/></w:lvl>`
-      + `<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>`
+      + `<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum>`
       + `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
     const { doc } = await importDocx(new ServerEditor(), zipSync({ ...files, "word/numbering.xml": strToU8(numbering) }));
     expect(doc.textContent).toBe("Ch1abCh2c");
-    // Each chapter is a plain paragraph, wherever it falls; only its sections are numbered.
-    expect(doc.content.content.map((n) => n.type.name)).toEqual(["paragraph", "orderedList", "paragraph", "orderedList"]);
-    expect(ordersOf(doc)).toEqual([1, 1]);
+    expect(markersOf(doc)).toEqual([["Ch1", ""], ["a", "1."], ["b", "2."], ["Ch2", ""], ["c", "1."]]);
   });
 
   it("draws no number for a level formatted none in the middle of a list", async () => {
@@ -221,7 +225,7 @@ describe("list numbering, as Word counts it", () => {
     ] }] });
     expect(strFromU8(unzipSync(bytes)["word/numbering.xml"]!)).toContain('<w:lvlOverride w:ilvl="1"><w:startOverride w:val="5"/>');
     const { doc } = await importDocx(new ServerEditor(), bytes);
-    expect(ordersOf(doc)).toEqual([5, 3]);
+    expect(markersOf(doc)).toEqual([["x", "e."], ["y", "f."], ["z", "c."]]);
   });
 
   it("never points a start at a level Word does not have, however deep the nesting", async () => {
@@ -240,9 +244,9 @@ describe("list numbering, as Word counts it", () => {
       li("H", { type: "orderedList", content: [li("s1"), li("s2")] }),
     ] }] });
     const numbering = `<w:numbering ${W}><w:abstractNum w:abstractNumId="1">`
-      + `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="none"/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/></w:lvl></w:abstractNum>`
+      + `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="none"/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:lvlText w:val="%2)"/></w:lvl></w:abstractNum>`
       + `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
     const { doc } = await importDocx(new ServerEditor(), zipSync({ ...unzipSync(bytes), "word/numbering.xml": strToU8(numbering) }));
-    expect(doc.content.content.map((n) => n.type.name)).toEqual(["paragraph", "orderedList"]);
+    expect(markersOf(doc)).toEqual([["H", ""], ["s1", "1)"], ["s2", "2)"]]);
   });
 });

@@ -21,6 +21,11 @@
         "dropped": 151,
         "changed": 0
       },
+      "list": {
+        "kept": 4,
+        "dropped": 0,
+        "changed": 0
+      },
       "noProof": {
         "kept": 0,
         "dropped": 3,
@@ -37,13 +42,13 @@
         "changed": 142
       },
       "sz": {
-        "kept": 144,
+        "kept": 151,
         "dropped": 0,
-        "changed": 49
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
-        "dropped": 110,
+        "dropped": 151,
         "changed": 0
       },
       "table": {
@@ -86,11 +91,11 @@
         "count": 151
       },
       {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 49
+        "outcome": "dropped",
+        "kind": "szCs",
+        "reason": "no handler",
+        "owner": null,
+        "count": 151
       },
       {
         "outcome": "dropped",
@@ -105,13 +110,6 @@
         "reason": "one font kept of several named",
         "owner": "fontFamily",
         "count": 142
-      },
-      {
-        "outcome": "dropped",
-        "kind": "szCs",
-        "reason": "no handler",
-        "owner": null,
-        "count": 110
       },
       {
         "outcome": "dropped",
@@ -136,18 +134,6 @@
       }
     ],
     "unread": [
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 8
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
-        "count": 21
-      },
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:r/w:rPr/w:noProof",
@@ -228,7 +214,19 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tblPr",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblW",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblInd",
+        "outcome": "unread",
+        "count": 1
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:tbl/w:tblPr/w:tblLook",
         "outcome": "unread",
         "count": 1
       },
@@ -246,8 +244,8 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
+        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
         "count": 81
       },
       {
@@ -261,12 +259,6 @@
         "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:tabs",
         "outcome": "unread",
         "count": 5
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 17
       },
       {
         "part": "word/document.xml",
@@ -324,38 +316,32 @@
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:lvlText",
-        "outcome": "unread",
-        "count": 108
-      },
-      {
-        "part": "word/numbering.xml",
         "path": "w:numbering/w:abstractNum/w:lvl/w:lvlJc",
         "outcome": "unread",
         "count": 108
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:pPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:sz",
         "outcome": "unread",
-        "count": 108
+        "count": 2
       },
       {
         "part": "word/numbering.xml",
-        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:u",
         "outcome": "unread",
-        "count": 43
+        "count": 2
+      },
+      {
+        "part": "word/numbering.xml",
+        "path": "w:numbering/w:abstractNum/w:lvl/w:rPr/w:color",
+        "outcome": "unread",
+        "count": 2
       },
       {
         "part": "word/styles.xml",
         "path": "w:styles/w:docDefaults/w:rPrDefault/w:rPr/w:lang",
         "outcome": "ignored",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
         "count": 1
       },
       {
@@ -410,7 +396,7 @@
         "part": "word/styles.xml",
         "path": "w:styles/w:style/w:pPr",
         "outcome": "unread",
-        "count": 6
+        "count": 5
       },
       {
         "part": "word/styles.xml",
@@ -475,12 +461,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:proofState",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },
@@ -619,6 +599,11 @@
         "dropped": 0,
         "changed": 0
       },
+      "bulletList": {
+        "kept": 4,
+        "dropped": 0,
+        "changed": 0
+      },
       "color": {
         "kept": 7,
         "dropped": 0,
@@ -630,9 +615,9 @@
         "changed": 0
       },
       "fontSize": {
-        "kept": 62,
+        "kept": 66,
         "dropped": 0,
-        "changed": 22
+        "changed": 0
       },
       "heading": {
         "kept": 1,
@@ -641,6 +626,11 @@
       },
       "image": {
         "kept": 2,
+        "dropped": 0,
+        "changed": 0
+      },
+      "listItem": {
+        "kept": 4,
         "dropped": 0,
         "changed": 0
       },
@@ -675,14 +665,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 22
-      }
-    ]
+    "entries": []
   }
 }

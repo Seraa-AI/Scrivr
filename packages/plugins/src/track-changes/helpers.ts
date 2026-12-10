@@ -26,6 +26,12 @@ export function isValidTrackableMark(mark: Mark) {
 export const isMoveShadow = ({ dataTracked }: { dataTracked: Partial<TrackedAttrs> }) =>
   dataTracked.operation === CHANGE_OPERATION.delete && !!dataTracked.moveNodeId;
 
+/** The pending move-shadow record on `node`, if it has one: it is the old place of that move. */
+export function pendingMoveShadowOf(node: PMNode): Partial<TrackedAttrs> | undefined {
+  return getBlockInlineTrackedData(node)?.find(record =>
+    record.status === CHANGE_STATUS.pending && isMoveShadow({ dataTracked: record }));
+}
+
 export function equalMarks(n1: PMNode, n2: PMNode) {
   return (
     n1.marks.length === n2.marks.length &&
@@ -135,6 +141,10 @@ export interface Owner {
   authorID: string;
   operationId?: string;
 }
+
+/** The writer an edit is written as: its author, and the suggestion when one is named. */
+export const ownerOf = (authorID: string, operationId?: string): Owner =>
+  operationId ? { authorID, operationId } : { authorID };
 
 /** Whether `record` is `owner`'s own work. */
 export const ownedBy = (record: { authorID?: string; operationId?: string }, owner: Owner): boolean =>

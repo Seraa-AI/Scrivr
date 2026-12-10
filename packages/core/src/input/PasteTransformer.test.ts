@@ -247,14 +247,12 @@ describe("cleanPastedHtml — noise CSS stripping", () => {
     expect((root.querySelector("span") as HTMLElement).style.color).toBe("rgb(255, 0, 0)");
   });
 
-  it("removes line-height and margin from paragraph elements", () => {
+  it("keeps a paragraph's line-height and margins, its spacing as the source set it", () => {
     const root = document.createElement("div");
     root.innerHTML = `<p style="line-height:1.38;margin-top:12pt;text-align:center">Text</p>`;
     cleanPastedHtml(root);
-    const p = root.querySelector("p") as HTMLElement;
-    expect(p.style.lineHeight).toBe("");
-    expect(p.style.marginTop).toBe("");
-    expect(p.style.textAlign).toBe("center"); // preserved
+    const p = root.querySelector("p");
+    expect([p?.style.lineHeight, p?.style.marginTop, p?.style.textAlign]).toEqual(["1.38", "12pt", "center"]);
   });
 });
 

@@ -803,6 +803,7 @@ export const Field = Extension.create<FieldOptions>({
           options: { default: [] },
           width: { default: BUILT_IN_FIELD_KINDS.text.size.width },
           height: { default: BUILT_IN_FIELD_KINDS.text.size.height },
+          dataTracked: { default: [] },
         },
         parseDOM: [
           {
@@ -854,6 +855,7 @@ export const Field = Extension.create<FieldOptions>({
           nodeId: { default: null },
           kind: { default: "text" },
           prompt: { default: "" },
+          dataTracked: { default: [] },
         },
         parseDOM: [
           {

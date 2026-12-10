@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ServerEditor } from "./ServerEditor";
 import { StarterKit } from "./extensions/StarterKit";
+import { Extension, markdownDocumentOf } from "./index";
 
 describe("Markdown export", () => {
   it("keeps the words of text whose formatting Markdown cannot write, such as a colour", () => {
@@ -55,5 +56,28 @@ describe("Markdown export", () => {
       ] }] },
     });
     expect(editor.getMarkdown().trim()).toBe("~~gone~~ kept");
+  });
+});
+
+describe("a markdown rule that reads the whole document", () => {
+  it("is told which document it writes from, through the public surface", () => {
+    const Counted = Extension.create({
+      name: "counted",
+      addMarkdownSerializerRules() {
+        return {
+          nodes: {
+            horizontalRule(state, node) {
+              state.write(`--- of ${markdownDocumentOf(state)?.childCount ?? "?"}`);
+              state.closeBlock(node);
+            },
+          },
+        };
+      },
+    });
+    const editor = new ServerEditor({
+      extensions: [StarterKit, Counted],
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }, { type: "horizontalRule" }] },
+    });
+    expect(editor.getMarkdown()).toContain(`--- of ${editor.getState().doc.childCount}`);
   });
 });
