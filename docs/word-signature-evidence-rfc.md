@@ -24,7 +24,7 @@ is, and what can Scrivr truthfully say about the signatures in it?
 
 ## Current state
 
-Line numbers are `main` at `cbadac7c`.
+Before phase 2, on `main` at `cbadac7c`:
 
 - **A signature field exports as Word's signature line**
   (`packages/core/src/extensions/built-in/fieldDocx.ts:78`), inside a content
@@ -82,12 +82,39 @@ against a file signed in desktop Word before code relies on it.
 2. **`exportDocx` takes `documentId`; without one it writes a new UUID.** The
    result returns the id it wrote, so a host that let Scrivr make one can
    store it. Copying a file copies its id, as decided; telling two such files
-   apart is the host's job.
+   apart is the host's job. The commands hand their result back too:
+   `onExported(result)` and `onImported(result)`, on the call or the
+   extension's options, so a toolbar export doesn't make a file whose id no
+   one knows. The host still owns the id.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
-   `documentId`. A file with no id, or an unreadable one, gives `null`. That
-   is the whole report: a file made outside Scrivr has none, and diagnostics
-   carry only warnings and errors.
+   `documentId`. A file with no id gives `null`: a file made outside Scrivr
+   has none, and that is no warning. Bytes that aren't a ZIP package throw.
+   A property that is there but can't be used gives `null` too, and
+   `importDocx` warns `document-id-unreadable`: properties that aren't
+   readable XML, a `ScrivrDocumentId` holding a number (Word's property
+   dialog lets a person switch its type), or a blank one. That file is
+   Scrivr's but damaged, and a person has to look at it. `readDocumentId`
+   stays non-throwing, for a host deciding what a file is.
+3a. **The id is written as Word reads it.** A custom property's value is
+   OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
+   code. Measured in desktop Word 16, `"a\r\nb"` came back `"a_x000d_\nb"`
+   and `"AGR_x0041_1"` came back `"AGRA1"`. So an export writes a CR as
+   `_x000D_`, and the underscore of a literal `_xHHHH_` as `_x005F_`; a read
+   decodes every `_xHHHH_`, upper or lower case. Word kept everything else
+   tried exactly: 300 characters, outer spaces, a tab, `&<>"'`, emoji, NBSP
+   and ZWSP.
+3b. **Other custom properties are reported, not kept.** An export writes the
+   custom properties part whole, holding the id alone. An import of a file
+   whose part holds other properties (a matter number, SharePoint's
+   `ContentTypeId`) warns `custom-properties-not-kept`, naming them, since
+   the next export won't carry them. Carrying them through would make Scrivr
+   the keeper of fields it can't show or edit.
+3c. **A host's packager gets the part from Scrivr.** `customPropertiesPart(id)`
+   returns the part's XML, its relationship and its content-type override, so
+   a packager doesn't re-declare the namespaces, the fmtid or the escaping.
+   The export's check that the id was written reads the override too: a
+   package without it is one Word repairs by dropping the part.
 4. **Each signature comes back as evidence.** `importDocx` returns
    `wordSignatures: WordSignatureEvidence[]`, one per `sigN.xml`:
    - `fieldId`: the field whose signature line carries the signature's
