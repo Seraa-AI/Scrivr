@@ -4,8 +4,8 @@
  * media filenames. The `<a:blip r:embed="rId5"/>` inside a drawing
  * references a `<Relationship Id="rId5" Target="media/image1.png"/>`.
  *
- * Hyperlink rels (`Type="...hyperlink"`) are kept too — the future link
- * import milestone will read them via the same map.
+ * Hyperlink rels (`Type="...hyperlink"`) are kept too, with their
+ * `targetMode`, for the links that point outside the package.
  */
 
 import { parseOoxml, childElements, stripNamespace, attr } from "./xml";
