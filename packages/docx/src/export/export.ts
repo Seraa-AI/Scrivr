@@ -28,7 +28,7 @@ import { zipDocxPackage } from "./package";
 import { DocxExportError } from "./error";
 import { readDocumentIdFrom } from "../import/documentId";
 import { readPackagePart } from "../import/opc";
-import { attr, childElements, parseOoxml, stripNamespace, type OoxmlElement } from "../import/xml";
+import { attr, childElements, parseOoxmlOrNull, stripNamespace } from "../import/xml";
 import { CUSTOM_PROPERTIES_PART } from "../customProperties";
 import { survivesWriting } from "./xml";
 import type {
@@ -173,14 +173,9 @@ function carriesDocumentId(bytes: Uint8Array, documentId: string): boolean {
   const reading = readDocumentIdFrom((path) => readPackagePart(bytes, path));
   if (reading.id !== documentId || reading.part === undefined) return false;
   const partName = `/${reading.part}`.toLowerCase();
-  let types: OoxmlElement | null;
-  try {
-    types = parseOoxml(readPackagePart(bytes, "[Content_Types].xml") ?? "");
-  } catch {
-    return false;
-  }
+  const types = parseOoxmlOrNull(readPackagePart(bytes, "[Content_Types].xml"));
   // OPC part names compare case-insensitively.
-  return !!types && childElements(types).some((el) =>
+  return types !== null && childElements(types).some((el) =>
     stripNamespace(el.name) === "Override" &&
     attr(el, "PartName")?.toLowerCase() === partName &&
     attr(el, "ContentType") === CUSTOM_PROPERTIES_PART.contentType);

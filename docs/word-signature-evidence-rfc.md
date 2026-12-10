@@ -399,7 +399,9 @@ Each phase records here what it shipped and where.
 - `relatedParts` (`import/opc.ts`) serves both the document id and the
   signatures, on top of `readRelationshipMap`, the reader the walk uses, so
   the import reads `.rels` one way. Export keeps its own `partRelsPath`
-  (`export/defaults.ts`), which writes rather than reads.
+  (`export/defaults.ts`), which writes rather than reads. Each relationship now carries
+  its `typeUri`, which `relatedParts` matches on, so the custom-properties
+  classification phase 2 added to `readRelationshipMap` is gone.
 - **Tests.** `packages/docx/src/wordSignatures.test.ts` has 15 tests,
   through the barrel, and `import/signatures/certificate.test.ts` has 8.
 - **Signed by POI, not yet by Word.** Most signed packages in the tests are
