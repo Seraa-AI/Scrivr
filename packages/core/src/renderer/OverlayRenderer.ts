@@ -209,8 +209,8 @@ export function renderTrackedDelete(
 }
 
 /**
- * The amber a styling change is drawn in: a tracked one, and one a suggestion
- * only proposes, so the two read alike.
+ * The amber a formatting or styling change is drawn in: a tracked one, and
+ * one a suggestion only proposes, so the two read alike.
  */
 export const TRACKED_ATTR_CHANGE_COLOR = "#d97706";
 

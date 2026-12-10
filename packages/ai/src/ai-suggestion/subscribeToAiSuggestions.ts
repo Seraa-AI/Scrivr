@@ -138,14 +138,12 @@ function deriveCard(
   let autoLabel: string;
   let kind: AiSuggestionCardData["kind"];
 
-  if (!hasInsert && !hasDelete && formatted.length > 0) {
-    kind = "format";
-    autoLabel = truncate(formatted.map((o: AiOp) => o.text).join(" ").trim(), 36) || "Formatting";
-  } else if (!hasInsert && !hasDelete && block.attrsChange) {
+  if (!hasInsert && !hasDelete && (formatted.length > 0 || block.attrsChange)) {
     // Styling is formatting too: a block that proposes only its heading level
     // or alignment removes nothing, and must not read as a removal.
     kind = "format";
-    autoLabel = stylingDescription ? truncate(stylingDescription, 36) : "Formatting";
+    const described = formatted.length > 0 ? formatted.map((o: AiOp) => o.text).join(" ") : stylingDescription ?? "";
+    autoLabel = truncate(described.trim(), 36) || "Formatting";
   } else if (hasInsert && hasDelete) {
     kind = "rewrite";
     autoLabel = truncate(block.acceptedText.trim(), 36) || "Rewrite";

@@ -26,6 +26,7 @@ const ATTR_LABELS: Record<string, string> = {
   options: "Choices",
   checked: "Checked",
   prompt: "Prompt",
+  hiddenMark: "Hidden paragraph mark",
 };
 
 const ALIGN_LABELS: Record<string, string> = { left: "Left", center: "Center", right: "Right", justify: "Justify" };
@@ -55,7 +56,20 @@ function valueLabel(key: string, value: unknown): string {
  * `null`. Ids and tracking records are bookkeeping and never listed.
  */
 export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string[] {
-  return reviewedKeys(withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs));
+  return attrChanges(oldAttrs, newAttrs).keys;
+}
+
+/**
+ * The attributes a reviewer would see changed, each with its value before and
+ * after, as `changedAttrKeys` and `describeAttrChanges` read them: a saved
+ * document's step `indent` is the left indent it draws at.
+ */
+export function attrChanges(
+  oldAttrs: Record<string, unknown>,
+  newAttrs: Record<string, unknown>,
+): { keys: string[]; before: Record<string, unknown>; after: Record<string, unknown> } {
+  const [before, after] = [withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs)];
+  return { keys: reviewedKeys(before, after), before, after };
 }
 
 /**
@@ -63,7 +77,7 @@ export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Rec
  * `indentLeft`, the length it draws at, so an edit that turns one into the
  * other reads as the one change the reviewer sees.
  */
-function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
+export function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
   const { indent, ...rest } = attrs;
   if (typeof indent !== "number") return attrs;
   return { ...rest, indentLeft: textblockIndent({ attrs }).left };
@@ -80,7 +94,7 @@ function reviewedKeys(oldAttrs: Record<string, unknown>, newAttrs: Record<string
 /**
  * An attribute only one of the two node types has, left empty: a paragraph's
  * `hiddenMark: false` when it becomes a heading. The type change already says
- * what happened; dropping a default changes nothing a reviewer sees.
+ * what happened; dropping an empty value changes nothing a reviewer sees.
  */
 function onlyOneTypeHasItEmpty(key: string, oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): boolean {
   if (key in oldAttrs && key in newAttrs) return false;
@@ -95,8 +109,8 @@ function onlyOneTypeHasItEmpty(key: string, oldAttrs: Record<string, unknown>, n
  * nothing a reviewer changes differs.
  */
 export function describeAttrChanges(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): string {
-  const [before, after] = [withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs)];
-  return reviewedKeys(before, after)
+  const { keys, before, after } = attrChanges(oldAttrs, newAttrs);
+  return keys
     .map((key) => `${ATTR_LABELS[key] ?? key}: ${valueLabel(key, before[key])} → ${valueLabel(key, after[key])}`)
     .join(" · ");
 }

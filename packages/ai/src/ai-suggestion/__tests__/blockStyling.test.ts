@@ -6,13 +6,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { acceptedTextMapFor, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import { acceptedTextMapFor, agentBlockMarkup, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import type { AgentBlockMarkup } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
 import type { AiAttrsChange } from "../../index";
-import { AiTestEditor, doc, h, p } from "./helpers";
+import { AiTestEditor, doc, h, p, schema } from "./helpers";
 
 type ProposedBlock = ComputeAiSuggestionOptions["blocks"][number];
 
@@ -280,6 +281,131 @@ describe("the overlay on a block whose styling is proposed", () => {
 
     // #d97706, the colour TrackChanges draws a styling change in.
     expect(fills.some((style) => style.includes("217,119,6"))).toBe(true);
+  });
+});
+
+describe("proposed styling on a block holding an attribute no agent sets", () => {
+  // An empty paragraph imported from DOCX can carry `hiddenMark`, which a heading lacks.
+  const hiddenMarkDoc = () => doc(schema.node("paragraph", { nodeId: "b", hiddenMark: true }), p("Other", "c"));
+
+  it("is accepted alone, and its card and its tracked change read the same", () => {
+    const editor = new AiTestEditor(hiddenMarkDoc());
+    const suggestion = shown(editor, { proposedAttrs: { level: 2 } });
+    const { accepted, proposed } = suggestion.blocks[0]!.attrsChange!;
+
+    expect(editor.apply({ mode: "tracked", blockId: "b" })).toBe(true);
+
+    expect(block(editor).type.name).toBe("heading");
+    expect(describeAttrChanges(accepted, proposed)).not.toContain("hiddenMark");
+    const change = pending(editor).find((c) => c.type === "node-attr-change");
+    if (change?.type !== "node-attr-change") throw new Error("expected an attribute change");
+    expect(describeAttrChanges(change.oldAttrs, change.newAttrs)).toBe(describeAttrChanges(accepted, proposed));
+  });
+
+  it("is written by Accept all with another block", () => {
+    const editor = new AiTestEditor(hiddenMarkDoc());
+    const suggestion = computeAiSuggestion(editor.getState(), {
+      blocks: [{ nodeId: "b", proposedAttrs: { level: 2 } }, { nodeId: "c", proposedAttrs: { align: "center" } }],
+      authorID: "AI",
+    });
+    if (!suggestion) throw new Error("expected a suggestion");
+    editor.showSuggestion(suggestion);
+
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+
+    expect(block(editor).type.name).toBe("heading");
+    expect(editor.suggestionState?.suggestion).toBeNull();
+  });
+});
+
+describe("Accept all over a block whose styling can't be written", () => {
+  it("writes the other blocks and keeps that one proposed", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b"), p("Other", "c")));
+    const computed = computeAiSuggestion(editor.getState(), {
+      blocks: [{ nodeId: "b", proposedAttrs: { level: 2 } }, { nodeId: "c", proposedText: "Another" }],
+      authorID: "AI",
+    });
+    if (!computed) throw new Error("expected a suggestion");
+    // A stored suggestion is untrusted: by the time it is applied, its styling may be one the agent rule refuses.
+    const refusedStyling = computed.blocks.map((b) =>
+      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, proposed: { level: 9 } } } : b);
+    editor.showSuggestion({ ...computed, blocks: refusedStyling });
+
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+
+    expect(block(editor).type.name).toBe("paragraph");
+    expect(editor.suggestionState?.suggestion?.blocks.map((b) => b.nodeId)).toEqual(["b"]);
+  });
+});
+
+describe("proposed styling on a block a saved document indents by steps", () => {
+  // `indent: 2` draws at 48px, folded into the left indent.
+  const stepIndented = () => doc(schema.node("paragraph", { nodeId: "b", indent: 2, indentLeft: 0 }, schema.text("Purpose")));
+
+  it("records the left indent it draws at, not the attribute it stores", () => {
+    const editor = new AiTestEditor(stepIndented());
+
+    const suggestion = propose(editor, { proposedAttrs: { indentLeft: 96 } });
+
+    expect(suggestion?.blocks[0]?.attrsChange).toMatchObject({ accepted: { indentLeft: 48 }, proposed: { indentLeft: 96 } });
+  });
+
+  it("proposes moving it back to the margin as a change from 48", () => {
+    const editor = new AiTestEditor(stepIndented());
+
+    const suggestion = propose(editor, { proposedAttrs: { indentLeft: 0 } });
+
+    expect(suggestion?.blocks[0]?.attrsChange).toMatchObject({ accepted: { indentLeft: 48 }, proposed: { indentLeft: 0 } });
+  });
+
+  it("is not stale until the indent it draws at changes, and then is", () => {
+    const editor = new AiTestEditor(stepIndented(), "user1", { trackChanges: false });
+    shown(editor, { proposedAttrs: { indentLeft: 96 } });
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(false);
+    editor.applyTransaction(editor.getState().tr.setNodeAttribute(0, "indent", 3));
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+  });
+});
+
+describe("proposed styling a block can't show", () => {
+  it.each([
+    { name: "an indent past what layout draws", nodeType: "paragraph", proposedAttrs: { indentLeft: -5000 } },
+    { name: "alignment on a code block", nodeType: "codeBlock", proposedAttrs: { align: "center" } },
+  ])("leaves the block out and warns, for $name", ({ nodeType, proposedAttrs }) => {
+    const editor = new AiTestEditor(doc(schema.node(nodeType, { nodeId: "b" }, schema.text("const x"))));
+    const onWarn = vi.fn();
+
+    expect(propose(editor, { proposedAttrs }, onWarn)).toBeNull();
+    expect(onWarn).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a stored suggestion whose styling is malformed", () => {
+  it("is shown without that block rather than throwing", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedAttrs: { align: "center" } });
+    if (!computed) throw new Error("expected a suggestion");
+    const malformed: unknown = { ...computed.blocks[0], attrsChange: { groupId: "attrs_b", accepted: null, proposed: { align: "center" } } };
+
+    // Read from storage, a suggestion's shape is whatever was saved.
+    expect(() => editor.showSuggestion(JSON.parse(JSON.stringify({ ...computed, blocks: [malformed] })))).not.toThrow();
+
+    expect(editor.suggestionState?.suggestion?.blocks ?? []).toEqual([]);
+  });
+});
+
+describe("the agent rule, as a consumer imports it", () => {
+  it("names a heading level as a change to a heading", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const state = editor.getState();
+    const found = findLiveNodeById(state.doc, "b");
+    if (!found) throw new Error("expected block b");
+
+    const markup: AgentBlockMarkup = agentBlockMarkup(state.doc, found.pos, found.node, { level: 2 });
+
+    expect(markup.kind === "changed" ? markup.type.name : markup.kind).toBe("heading");
   });
 });
 

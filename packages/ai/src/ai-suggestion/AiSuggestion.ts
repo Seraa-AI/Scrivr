@@ -5,8 +5,8 @@
  *
  * Three visual states:
  *   Idle    — nothing. Zero canvas noise. Card panel signals the suggestion.
- *   Active  — indigo left-border stripe in margin + very faint tint + red
- *             dashed underlines on deleted text, and the amber bar of a
+ *   Active  — indigo left-border stripe in margin + red dashed underlines
+ *             on deleted text, and the amber bar of a
  *             styling change where the block's styling is proposed.
  *             Triggered by cursor entering the block or hovering the sidebar card.
  *   Stale   — 0.35 opacity. Block changed since suggestion was set.
