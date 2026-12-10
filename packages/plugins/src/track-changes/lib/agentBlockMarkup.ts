@@ -5,7 +5,7 @@
  * writes through it, and a suggestion previews through it, so a preview never
  * offers what applying would refuse.
  */
-import { textblockIndent } from "@scrivr/core";
+import { textblockIndent, WORD_INDENT_RANGE } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
 
 /** Block styling the agent may set. */
@@ -19,14 +19,14 @@ const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
 export type AgentBlockMarkup =
   | { kind: "changed"; type: NodeType; attrs: Record<string, unknown> }
   | { kind: "unchanged" }
-  /** A key an agent may not set, a value the block can't take, or a type its parent refuses. */
+  /** A key an agent may not set or the block's type lacks, a value it can't take, or a type its parent refuses. */
   | { kind: "refused" };
 
 /**
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
  * Agent output is untrusted and its `attrs` is an open record, so only what
- * this keeps may reach a node. Identity and review bookkeeping
+ * this keeps, and a validated `level`, may reach a node. Identity and review bookkeeping
  * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
  * `nodeId` collides with the ids the protocol addresses by, and forged
  * `dataTracked` invents a review history.
@@ -63,7 +63,9 @@ export function agentBlockMarkup(
   if (!type || !$node.parent.canReplaceWith($node.index(), $node.index() + 1, type)) return { kind: "refused" };
 
   const typeAttrs = Object.keys(type.spec.attrs ?? {});
-  const picked: Record<string, unknown> = { ...pickAgentAttrs(styling), ...(type.name === "heading" && level !== undefined ? { level } : {}) };
+  // Styling the block can't show is refused, not dropped: dropped, it reads as "already so".
+  if (!Object.keys(styling).every((key) => typeAttrs.includes(key))) return { kind: "refused" };
+  const picked: Record<string, unknown> = { ...styling, ...(type.name === "heading" && level !== undefined ? { level } : {}) };
   if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) {
     // The left indent it already draws at is no change; any other replaces a saved step indent, which would add to it.
     if (picked["indentLeft"] === textblockIndent(node).left) delete picked["indentLeft"];
@@ -85,6 +87,7 @@ function typeForLevel(node: PMNode, level: unknown): NodeType | undefined {
 
 function isValidAttr(key: string, value: unknown): boolean {
   if (key === "align") return typeof value === "string" && VALID_ALIGN.has(value);
-  // An indent is a length in px; any of them may reach into the margin, as in Word.
-  return typeof value === "number" && Number.isFinite(value);
+  // An indent is a length in px; any of them may reach into the margin, as in
+  // Word, as far as layout draws one.
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= WORD_INDENT_RANGE;
 }
