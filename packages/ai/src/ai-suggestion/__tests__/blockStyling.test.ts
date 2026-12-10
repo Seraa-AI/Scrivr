@@ -6,7 +6,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { acceptedTextMapFor, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import { acceptedTextMapFor, agentBlockMarkup, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import type { AgentBlockMarkup } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
@@ -355,6 +356,19 @@ describe("a stored suggestion whose styling is malformed", () => {
     expect(() => editor.showSuggestion(JSON.parse(JSON.stringify({ ...computed, blocks: [malformed] })))).not.toThrow();
 
     expect(editor.suggestionState?.suggestion?.blocks ?? []).toEqual([]);
+  });
+});
+
+describe("the agent rule, as a consumer imports it", () => {
+  it("names a heading level as a change to a heading", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const state = editor.getState();
+    const found = findLiveNodeById(state.doc, "b");
+    if (!found) throw new Error("expected block b");
+
+    const markup: AgentBlockMarkup = agentBlockMarkup(state.doc, found.pos, found.node, { level: 2 });
+
+    expect(markup.kind === "changed" ? markup.type.name : markup.kind).toBe("heading");
   });
 });
 
