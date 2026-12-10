@@ -69,7 +69,7 @@ export type {
 } from "./sections";
 export { outlineLevelOf, outlineTitleOf } from "./outline";
 // A text block's own indents in px, the one reader of its indent attrs.
-export { textblockIndent, type TextblockIndent } from "./textblockIndent";
+export { textblockIndent, WORD_INDENT_RANGE, type TextblockIndent } from "./textblockIndent";
 export {
   documentParagraphSpacing,
   paragraphSpacing,
