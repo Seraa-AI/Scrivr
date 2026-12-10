@@ -26,7 +26,8 @@ export type AgentBlockMarkup =
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
  * Agent output is untrusted and its `attrs` is an open record, so only what
- * this keeps, and a validated `level`, may reach a node. Identity and review bookkeeping
+ * this keeps may reach a node, besides a `level` that `agentBlockMarkup`
+ * validates on its own. Identity and review bookkeeping
  * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
  * `nodeId` collides with the ids the protocol addresses by, and forged
  * `dataTracked` invents a review history.
