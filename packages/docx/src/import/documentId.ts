@@ -7,6 +7,7 @@
 import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY } from "../customProperties";
 import { readPackagePart, relatedParts } from "./opc";
 import { DocxImportError } from "./error";
+import { survivesWriting } from "../export/xml";
 import { attr, childElements, parseOoxmlOrNull, stripNamespace, textContent } from "./xml";
 
 /** The value types a custom property holds text in; a number or a date is no id. */
@@ -17,9 +18,9 @@ export interface DocumentIdReading {
   /** The id, or `null` when there is none or it can't be used. */
   id: string | null;
   /**
-   * Why an id that is there can't be used — the properties aren't readable,
-   * or the id holds a number or nothing. Absent when the file has no id at
-   * all, as a file made outside Scrivr has none.
+   * Why the id can't be read: the properties that would hold it aren't
+   * readable, or it holds a number, nothing, or a character no file can store.
+   * Absent when the file has no id at all, as a file made outside Scrivr has none.
    */
   unusable?: string;
   /** The names of the other custom properties, which an export does not write again. */
@@ -43,19 +44,19 @@ export function readDocumentId(bytes: Uint8Array): string | null {
     try {
       return readPackagePart(bytes, path);
     } catch {
-      throw new DocxImportError("Invalid DOCX: not a ZIP package", []);
+      throw new DocxImportError("Invalid DOCX: not a ZIP package, or a part it holds is damaged", []);
     }
   }).id;
 }
 
-/** The document id in a package read part by part; see `readDocumentId`. */
+/** What a package's custom properties say about its document id, read part by part; see `readDocumentId`. */
 export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
   // Followed rather than assumed at `docProps/custom.xml`: a writer may put the part anywhere.
   const [path] = relatedParts(readText, "", CUSTOM_PROPERTIES_PART.relationshipType);
   if (path === undefined) return { id: null, otherProperties: [] };
   const root = parseOoxmlOrNull(readText(path));
   if (!root || stripNamespace(root.name) !== "Properties") {
-    return { id: null, unusable: `${path} is not readable custom properties`, otherProperties: [], part: path };
+    return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
   }
 
   const properties = childElements(root).filter((el) => stripNamespace(el.name) === "property");
@@ -73,6 +74,10 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
   const id = decodeXstring(textContent(value));
   // A blank id routes the file nowhere.
   if (id.trim() === "") return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} is blank`, otherProperties, part: path };
+  // An escape can name what no file holds as text (`_xD800_`); an id like that couldn't be written back.
+  if (!survivesWriting(id)) {
+    return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} holds a character a .docx cannot store`, otherProperties, part: path };
+  }
   return { id, otherProperties, part: path };
 }
 

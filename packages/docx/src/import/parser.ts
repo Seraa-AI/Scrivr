@@ -845,8 +845,6 @@ export function parseRunProperties(rPr: OoxmlElement): DocxMark[] {
   return marks;
 }
 
-
-
 /**
  * Read the raw text of a `<w:t>`. The underlying XML parser is configured
  * with `trimValues: false` so leading / trailing whitespace already

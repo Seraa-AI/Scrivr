@@ -17,7 +17,7 @@
 import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, WORD_PART_NAMESPACES, type DocumentParagraphSpacing } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
-import { CUSTOM_PROPERTIES_PART, customPropertiesPart } from "../customProperties";
+import { customPropertiesPart, type CustomPropertiesPart } from "../customProperties";
 import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
 import type {
   DocxBuildState,
@@ -76,13 +76,15 @@ export function buildDocxPackage(
     declaration: true,
   });
   const settingsXml = serializeXml(buildSettingsRoot(state), { declaration: true });
-  const rootRelsXml = serializeXml(buildRootRelationships(state.documentId !== undefined), {
+  // The part a host's own packager gets too, so both declare it alike.
+  const customProperties = state.documentId === undefined ? undefined : customPropertiesPart(state.documentId);
+  const rootRelsXml = serializeXml(buildRootRelationships(customProperties), {
     declaration: true,
   });
   const documentRelsXml = serializeXml(buildDocumentRelationships(state.rels), {
     declaration: true,
   });
-  const contentTypesXml = serializeXml(buildContentTypes(state), {
+  const contentTypesXml = serializeXml(buildContentTypes(state, customProperties), {
     declaration: true,
   });
 
@@ -122,13 +124,9 @@ export function buildDocxPackage(
       ...mediaParts,
       ...extraParts,
       ...extraPartRels,
-      ...(state.documentId === undefined
+      ...(customProperties === undefined
         ? []
-        : [{
-            path: CUSTOM_PROPERTIES_PART.path,
-            contentType: CUSTOM_PROPERTIES_PART.contentType,
-            data: customPropertiesPart(state.documentId).data,
-          }]),
+        : [{ path: customProperties.path, contentType: customProperties.override.contentType, data: customProperties.data }]),
     ],
   };
 }
@@ -322,18 +320,18 @@ function buildSettingsRoot(state: DocxBuildState): XmlNode {
   return xml("w:settings", { "xmlns:w": W_NS }, children);
 }
 
-function buildRootRelationships(withCustomProperties: boolean): XmlNode {
+function buildRootRelationships(customProperties: CustomPropertiesPart | undefined): XmlNode {
   return xml("Relationships", { xmlns: PKG_REL_NS }, [
     xml("Relationship", {
       Id: "rIdDocument",
       Type: REL_TYPE.officeDocument,
       Target: "word/document.xml",
     }),
-    ...(withCustomProperties
+    ...(customProperties
       ? [xml("Relationship", {
           Id: "rIdCustomProperties",
-          Type: CUSTOM_PROPERTIES_PART.relationshipType,
-          Target: CUSTOM_PROPERTIES_PART.path,
+          Type: customProperties.relationship.type,
+          Target: customProperties.relationship.target,
         })]
       : []),
   ]);
@@ -378,7 +376,7 @@ function buildDocumentRelationships(
   return xml("Relationships", { xmlns: PKG_REL_NS }, children);
 }
 
-function buildContentTypes(state: DocxBuildState): XmlNode {
+function buildContentTypes(state: DocxBuildState, customProperties: CustomPropertiesPart | undefined): XmlNode {
   const defaults: XmlNode[] = [
     xml("Default", { Extension: "rels", ContentType: CONTENT_TYPE.relationships }),
     xml("Default", { Extension: "xml", ContentType: CONTENT_TYPE.xml }),
@@ -415,8 +413,8 @@ function buildContentTypes(state: DocxBuildState): XmlNode {
   for (const part of state.parts) {
     overrides.push(xml("Override", { PartName: `/${part.path}`, ContentType: part.contentType }));
   }
-  if (state.documentId !== undefined) {
-    overrides.push(xml("Override", { PartName: `/${CUSTOM_PROPERTIES_PART.path}`, ContentType: CUSTOM_PROPERTIES_PART.contentType }));
+  if (customProperties) {
+    overrides.push(xml("Override", { PartName: customProperties.override.partName, ContentType: customProperties.override.contentType }));
   }
 
   return xml("Types", { xmlns: PKG_CT_NS }, [...defaults, ...overrides]);

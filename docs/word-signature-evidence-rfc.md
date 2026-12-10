@@ -90,12 +90,13 @@ against a file signed in desktop Word before code relies on it.
    the property without importing. `importDocx` also returns it, as
    `documentId`. A file with no id gives `null`: a file made outside Scrivr
    has none, and that is no warning. Bytes that aren't a ZIP package throw.
-   A property that is there but can't be used gives `null` too, and
-   `importDocx` warns `document-id-unreadable`: properties that aren't
-   readable XML, a `ScrivrDocumentId` holding a number (Word's property
-   dialog lets a person switch its type), or a blank one. That file is
-   Scrivr's but damaged, and a person has to look at it. `readDocumentId`
-   stays non-throwing, for a host deciding what a file is.
+   An id that can't be read gives `null` too, and `importDocx` warns
+   `document-id-unreadable`: the properties that would hold it aren't
+   readable XML, or `ScrivrDocumentId` holds a number (Word's property dialog
+   lets a person switch its type), nothing, or a character no file can
+   store. That file may be Scrivr's, damaged, and a person has to look at
+   it. `readDocumentId` never throws over the properties, for a host deciding
+   what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is
    OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
    code. Measured in desktop Word 16, `"a\r\nb"` came back `"a_x000d_\nb"`

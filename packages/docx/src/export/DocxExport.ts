@@ -93,7 +93,12 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 triggerDownload(bytes, `${filename}.docx`);
-                onExported?.(result);
+                // The file is downloaded by now: a host's handler failing is not a failed export.
+                try {
+                  onExported?.(result);
+                } catch (err) {
+                  console.error("[DocxExport] onExported threw:", err);
+                }
               })
               .catch((err: unknown) => {
                 console.error("[DocxExport] export failed:", err);
