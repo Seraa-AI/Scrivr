@@ -11,7 +11,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { SemanticEditSchema } from "@scrivr/ai";
-import { IMAGE_ALIGNS, IMAGE_WRAPS } from "@scrivr/core";
+import { IMAGE_ALIGNS, IMAGE_WRAPS, WORD_INDENT_RANGE } from "@scrivr/core";
 
 // ── Typed data parts emitted per tool result ────────────────────────────────
 // The client's onData callback receives these during streaming.
@@ -20,6 +20,9 @@ export type ToolOutputData = {
   toolType: string;
   output: Record<string, unknown>;
 };
+
+/** An indent in px, as far into the margin or the page as layout draws one. */
+const indentPx = z.number().min(-WORD_INDENT_RANGE).max(WORD_INDENT_RANGE).optional();
 
 /** A unit of `getRichBlocks()`, trimmed to what the agent needs to address it. */
 const DocUnitSchema = z.object({
@@ -214,9 +217,9 @@ export const Route = createFileRoute("/api/ai")({
                       .object({
                         level: z.number().int().min(0).max(6).optional().describe("1-6 makes it a heading, 0 a paragraph"),
                         align: z.enum(["left", "center", "right", "justify"]).optional(),
-                        indentLeft: z.number().optional().describe("Left indent in px"),
-                        indentRight: z.number().optional().describe("Right indent in px"),
-                        textIndent: z.number().optional().describe("First-line indent in px"),
+                        indentLeft: indentPx.describe("Left indent in px"),
+                        indentRight: indentPx.describe("Right indent in px"),
+                        textIndent: indentPx.describe("First-line indent in px"),
                       })
                       .optional()
                       .describe("The proposed block styling, shown before anything changes"),
