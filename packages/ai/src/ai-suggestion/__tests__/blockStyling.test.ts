@@ -282,7 +282,11 @@ describe("proposed styling on a block holding an attribute no agent sets", () =>
 });
 
 describe("Accept all over a block whose styling can't be written", () => {
-  it("writes the other blocks and keeps that one proposed", () => {
+  it.each([
+    ["a heading level past 6", { level: 9 }],
+    ["an alignment no block has", { align: "bogus" }],
+    ["an indent past what layout draws", { indentLeft: 5000 }],
+  ])("writes the other blocks and keeps that one proposed: %s", (_, proposed: Record<string, unknown>) => {
     const editor = new AiTestEditor(doc(p("Purpose", "b"), p("Other", "c")));
     const computed = computeAiSuggestion(editor.getState(), {
       blocks: [{ nodeId: "b", proposedAttrs: { level: 2 } }, { nodeId: "c", proposedText: "Another" }],
@@ -291,7 +295,7 @@ describe("Accept all over a block whose styling can't be written", () => {
     if (!computed) throw new Error("expected a suggestion");
     // A stored suggestion is untrusted: by the time it is applied, its styling may be one the agent rule refuses.
     const refusedStyling = computed.blocks.map((b) =>
-      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, proposed: { level: 9 } } } : b);
+      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, proposed } } : b);
     editor.showSuggestion({ ...computed, blocks: refusedStyling });
 
     expect(editor.apply({ mode: "tracked" })).toBe(true);
@@ -346,7 +350,7 @@ describe("proposed styling a block can't show", () => {
 });
 
 describe("a stored suggestion whose styling is malformed", () => {
-  it("is shown without that block rather than throwing", () => {
+  it("is dropped at load rather than throwing, leaving no suggestion when it was the only block", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const computed = propose(editor, { proposedAttrs: { align: "center" } });
     if (!computed) throw new Error("expected a suggestion");
@@ -355,11 +359,12 @@ describe("a stored suggestion whose styling is malformed", () => {
     // Read from storage, a suggestion's shape is whatever was saved.
     expect(() => editor.showSuggestion(JSON.parse(JSON.stringify({ ...computed, blocks: [malformed] })))).not.toThrow();
 
-    expect(editor.suggestionState?.suggestion?.blocks ?? []).toEqual([]);
+    expect(editor.suggestionState?.suggestion).toBeNull();
   });
 });
 
 describe("the agent rule, as a consumer imports it", () => {
+  // A guard: it passes before the review fixes too. It fails if the plugins barrel drops the rule or its type.
   it("names a heading level as a change to a heading", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const state = editor.getState();
