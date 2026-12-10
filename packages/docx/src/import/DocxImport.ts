@@ -18,13 +18,14 @@
  * returns the parsed `Node` plus the diagnostics list.
  *
  * Diagnostics from the import run are logged via `console.warn` for
- * visibility during dogfooding. Apps that want to surface them in the UI
- * should call `importDocx` directly and read `result.diagnostics`.
+ * visibility during dogfooding. An app that wants the result — its
+ * diagnostics, the file's `documentId`, its `fieldValues` — passes
+ * `onImported`.
  */
 
 import { Extension, applyImportedDocument, pickFile } from "@scrivr/core";
 import { importDocx as runImportDocx } from "./import";
-import type { DocxImportOptions } from "./import";
+import type { DocxImportOptions, DocxImportResult } from "./import";
 
 interface DocxImportExtensionOptions {
   /** Default unsupported-node policy. Overridden per-call. Default: `"drop"`. */
@@ -36,6 +37,13 @@ interface DocxImportExtensionOptions {
    * Default: `"data-url"`.
    */
   media?: DocxImportOptions["media"];
+  /**
+   * Told of each import once its document is applied, for the toolbar button:
+   * `result.documentId` matches the file to its record, and
+   * `result.fieldValues` holds what its fields were filled with. A call's own
+   * `onImported` takes its place.
+   */
+  onImported?: (result: DocxImportResult) => void;
 }
 
 /** Per-call options for `editor.commands.importDocxFromFile({...})`. */
@@ -43,6 +51,8 @@ interface ImportDocxCallOptions {
   unsupported?: DocxImportOptions["unsupported"];
   fidelity?: DocxImportOptions["fidelity"];
   media?: DocxImportOptions["media"];
+  /** Told of this import once its document is applied, with the file's id and field values. */
+  onImported?: (result: DocxImportResult) => void;
 }
 
 const DOCX_TYPES =
@@ -71,21 +81,20 @@ export const DocxImport = Extension.create<DocxImportExtensionOptions>({
           if (dispatch) {
             const editor = this.editor();
             const opts = resolveOptions(callOptions, this.options);
+            const onImported = callOptions?.onImported ?? this.options.onImported;
             pickFile(DOCX_TYPES)
               .then(async (file) => {
                 if (!file) return;
                 const bytes = new Uint8Array(await file.arrayBuffer());
-                const { doc, diagnostics } = await runImportDocx(
-                  editor,
-                  bytes,
-                  opts,
-                );
+                const result = await runImportDocx(editor, bytes, opts);
+                const { doc, diagnostics } = result;
                 for (const d of diagnostics) {
                   const prefix = `[DocxImport] ${d.level}: ${d.code}`;
                   const suffix = d.nodeType ? ` (${d.nodeType})` : "";
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 applyImportedDocument(editor, doc);
+                onImported?.(result);
               })
               .catch((err: unknown) => {
                 console.error("[DocxImport] import failed:", err);
@@ -128,9 +137,10 @@ declare module "@scrivr/core" {
     docxImport: {
       /**
        * Open a file picker and import the chosen `.docx` into the editor.
-       * Diagnostics from the run are logged via `console.warn`. For
-       * programmatic access to diagnostics or server-side import, call
-       * `importDocx(editor, bytes)` directly.
+       * Diagnostics from the run are logged via `console.warn`, and the whole
+       * result, its `documentId` and `fieldValues` included, goes to
+       * `onImported`. For server-side import, call `importDocx(editor, bytes)`
+       * directly.
        */
       importDocxFromFile: (options?: ImportDocxCallOptions) => ReturnType;
     };
