@@ -8,7 +8,7 @@
 import type { EditorState, Node as PmNode, Schema } from "@scrivr/core/pm";
 
 import { findLiveNodeById } from "@scrivr/plugins";
-import { acceptedMarksAt, agentBlockMarkup, bridgeable, buildAcceptedTextMap, changedAttrKeys, diffText, namedMoreThanOnce, phraseReplacements, plainProposalMarks } from "@scrivr/plugins";
+import { acceptedMarksAt, agentBlockMarkup, attrChanges, bridgeable, buildAcceptedTextMap, diffText, namedMoreThanOnce, phraseReplacements, plainProposalMarks } from "@scrivr/plugins";
 import type { PairedDiffOp } from "@scrivr/plugins";
 import { describeInlineMark, resolveInlineMarks, stableStringify, type InlineMark } from "@scrivr/core";
 import type { InlineSpan } from "../schema/edit";
@@ -69,11 +69,12 @@ function proposedStyling(
   const markup = agentBlockMarkup(doc, pos, node, proposedAttrs);
   if (markup.kind === "refused") return "refused";
   if (markup.kind === "unchanged") return null;
-  const keys = changedAttrKeys(node.attrs, markup.attrs);
+  // Read as drawn: a saved step indent is the left indent it draws at.
+  const { keys, before, after } = attrChanges(node.attrs, markup.attrs);
   if (keys.length === 0) return null;
   // Missing is `null`, as a tracked change records a paragraph's level.
   const valuesOf = (attrs: Record<string, unknown>) => Object.fromEntries(keys.map((key) => [key, attrs[key] ?? null]));
-  return { groupId: `attrs_${nodeId}`, accepted: valuesOf(node.attrs), proposed: valuesOf(markup.attrs) };
+  return { groupId: `attrs_${nodeId}`, accepted: valuesOf(before), proposed: valuesOf(after) };
 }
 
 /** Simple unique id — no external dep needed for a suggestion id. */
