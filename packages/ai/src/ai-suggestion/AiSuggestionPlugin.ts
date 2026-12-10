@@ -61,14 +61,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The suggestion with every block whose styling is malformed left out. A
- * stored suggestion's shape is whatever was saved, and one bad block must not
- * keep the reader from the rest.
+ * The suggestion with every block whose styling is malformed left out, its
+ * words too: they were proposed with that styling, and writing them alone
+ * would accept half a proposal. A stored suggestion's shape is whatever was
+ * saved, and one bad block must not keep the reader from the rest. None left
+ * is no suggestion.
  */
 function withWellFormedStyling(suggestion: AiSuggestion | null): AiSuggestion | null {
   if (!suggestion) return suggestion;
   const blocks = suggestion.blocks.filter((b) => b.attrsChange === undefined || isAttrsChange(b.attrsChange));
-  return blocks.length === suggestion.blocks.length ? suggestion : { ...suggestion, blocks };
+  if (blocks.length === suggestion.blocks.length) return suggestion;
+  return blocks.length > 0 ? { ...suggestion, blocks } : null;
 }
 
 const EMPTY_STATE: AiSuggestionPluginState = {
