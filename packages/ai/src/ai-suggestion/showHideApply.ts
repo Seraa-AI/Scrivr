@@ -128,7 +128,7 @@ export function applyAiSuggestion(
 
   const scope = groupId ? new Set([groupId]) : undefined;
   const author = authorOf(ps.suggestion);
-  applyProposal(editor, affectedBlocks, scope, mode, author, operationId);
+  const written = applyProposal(editor, affectedBlocks, scope, mode, author, operationId);
 
   if (groupId) {
     const wrote = editor.getState().doc !== before;
@@ -141,9 +141,9 @@ export function applyAiSuggestion(
   if (editor.getState().doc === before) return false;
 
   // Everything not accepted stays — the blocks this call did not ask for, and
-  // the ones it refused. Clearing those too would lose a proposal the reader
-  // never settled.
-  const accepted = new Set(affectedBlocks.map((b) => b.nodeId));
+  // the ones it refused, drifted or styled past the agent rule. Clearing those
+  // too would lose a proposal the reader never settled.
+  const accepted = new Set(written);
   const remaining = ps.suggestion.blocks.filter((b) => !accepted.has(b.nodeId));
   showAiSuggestion(editor, remaining.length > 0 ? { ...ps.suggestion, blocks: remaining } : null);
   return true;
@@ -286,6 +286,8 @@ function authorOf(suggestion: AiSuggestion): string {
  * exactly that run's formatting — `applyRunMarks` removes what the proposal
  * omits, and the run is the only text that group spoke about. Accepting a
  * word-swap group touches no formatting, because it is a different group.
+ *
+ * Returns the blocks it wrote, so Accept all retires only those.
  */
 function applyProposal(
   editor: IBaseEditor,
@@ -294,23 +296,26 @@ function applyProposal(
   mode: ApplyAiSuggestionOptions["mode"],
   author: string,
   operationId: string | undefined,
-): void {
+): string[] {
   const state = editor.getState();
   const schema = state.schema;
-  const resolved = resolveBlocks(state, blocks).map(({ block, found }) => ({
-    block,
-    found,
-    map: buildAcceptedTextMap(found.node, found.pos, schema).map,
-  }));
+  // A stored suggestion is untrusted, so its styling passes the agent rule
+  // again. A block whose styling the rule refuses is left out whole, words
+  // too: writing half of it would retire a proposal the reader never saw land.
+  const resolved = resolveBlocks(state, blocks).flatMap(({ block, found }) => {
+    const styling = block.attrsChange;
+    const markup =
+      styling && inScope(scope, styling.groupId)
+        ? agentBlockMarkup(state.doc, found.pos, found.node, agentAttrsOf(styling.proposed))
+        : undefined;
+    if (markup?.kind === "refused") return [];
+    return [{ block, found, markup, map: buildAcceptedTextMap(found.node, found.pos, schema).map }];
+  });
   const tr = state.tr;
 
   // Styling first: setNodeMarkup keeps the block's size, so the maps still hold.
-  // A stored suggestion is untrusted, so its styling passes the agent rule again.
-  for (const { block, found } of resolved) {
-    const styling = block.attrsChange;
-    if (!styling || !inScope(scope, styling.groupId)) continue;
-    const markup = agentBlockMarkup(tr.doc, found.pos, found.node, agentAttrsOf(styling.proposed));
-    if (markup.kind === "changed") tr.setNodeMarkup(found.pos, markup.type, markup.attrs, found.node.marks);
+  for (const { found, markup } of resolved) {
+    if (markup?.kind === "changed") tr.setNodeMarkup(found.pos, markup.type, markup.attrs, found.node.marks);
   }
 
   for (const { block, map } of resolved) {
@@ -329,14 +334,15 @@ function applyProposal(
     writeProposal(tr, map, 0, ops, contentFor, found.pos + 1);
   }
 
-  if (!tr.docChanged) return;
+  if (!tr.docChanged) return [];
   if (mode === "direct") {
     skipTracking(tr);
   } else {
     trackAsSuggestion(tr, author, operationId !== undefined ? { operationId } : {});
-    if (suggestionBlocked(state, tr)) return;
+    if (suggestionBlocked(state, tr)) return [];
   }
   editor.applyTransaction(tr);
+  return resolved.map(({ block }) => block.nodeId);
 }
 
 /**
