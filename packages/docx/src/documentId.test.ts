@@ -271,6 +271,13 @@ describe("an id in the form Word saves it", () => {
     expect(readDocumentId(bytes)).toBe("AGR_x0041_1");
   });
 
+  it("gives null for an escape naming a character no file holds, which could not be exported again", async () => {
+    const bytes = wordFileWithProperties(wordSavedId("AGR_xD800_1"));
+
+    expect(readDocumentId(bytes)).toBeNull();
+    expect((await importDocx(editor(), bytes)).diagnostics).toContainEqual(UNREADABLE);
+  });
+
   it("decodes an escape in either case, and what it decodes to is not read again", () => {
     expect(readDocumentId(wordFileWithProperties(wordSavedId("A_x005f_x0042_")))).toBe("A_x0042_");
   });
@@ -293,6 +300,7 @@ describe("custom properties an export does not keep", () => {
   it("says nothing when the id is all there is", async () => {
     const imported = await importDocx(editor(), wordFileWithProperties(WORD_SAVED_CUSTOM_XML));
 
+    expect(imported.documentId).toBe("CUSTOMPROP-2222");
     expect(imported.diagnostics).not.toContainEqual(NOT_KEPT);
   });
 });
@@ -315,6 +323,8 @@ describe("a host's packager and the part Scrivr builds for it", () => {
       overrides: { onFinalize: (ctx) => packagerWritingTheId(ctx, { override: false }) },
     });
 
+    // The id is in the file; only the missing content type stops the claim.
+    expect(readDocumentId(result.bytes)).toBe("AGR-1");
     // Word repairs such a package by dropping the part, and the id with it.
     expect(result.documentId).toBeNull();
     expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: "document-id-not-written" }));

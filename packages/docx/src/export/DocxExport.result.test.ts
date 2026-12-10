@@ -53,6 +53,25 @@ describe("the exportDocx command hands its result back", () => {
     expect(readDocumentId(await downloaded())).toBe("AGR-1");
   });
 
+  it("reports a handler that throws as the handler's failure, not the export's", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let handled!: () => void;
+    const thrown = new Promise<void>((resolve) => (handled = resolve));
+
+    editorWith(DocxExport).commands["exportDocx"]?.({
+      onExported: () => {
+        handled();
+        throw new Error("host bug");
+      },
+    });
+    await thrown;
+    await Promise.resolve();
+
+    expect(await downloaded()).toBeInstanceOf(Uint8Array);
+    expect(errors).toHaveBeenCalledWith("[DocxExport] onExported threw:", expect.any(Error));
+    expect(errors).not.toHaveBeenCalledWith("[DocxExport] export failed:", expect.anything());
+  });
+
   it("to the extension's own handler, for the toolbar button", async () => {
     const result = await new Promise<DocxExportResult>((onExported) => {
       editorWith(DocxExport.configure({ onExported })).commands["exportDocx"]?.();
