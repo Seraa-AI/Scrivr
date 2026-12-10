@@ -320,9 +320,11 @@ export interface DocxContext {
   readonly options: DocxResolvedOptions;
   /**
    * The id this export writes into the file, given by the host or made for
-   * it, so a returning copy can be matched to its record. An `onFinalize`
-   * packager writes it too, as the `ScrivrDocumentId` custom property, or the
-   * export reports the file as carrying none. `null` when no id is written.
+   * it, so a returning copy can be matched to its record. Always set inside
+   * `exportDocx`; `null` only from a `createDocxContext` call given none. An
+   * `onFinalize` packager writes it as `@scrivr/docx`'s
+   * `customPropertiesPart(documentId)`, or the export reports the file as
+   * carrying none.
    */
   readonly documentId: string | null;
   /**
