@@ -26,7 +26,10 @@ import { createDocxContext } from "./createContext";
 import { buildDocxPackage, buildDocumentRoot } from "./defaults";
 import { zipDocxPackage } from "./package";
 import { DocxExportError } from "./error";
-import { readDocumentId } from "../import/documentId";
+import { readDocumentIdFrom } from "../import/documentId";
+import { readPackagePart } from "../import/opc";
+import { attr, childElements, parseOoxml, stripNamespace } from "../import/xml";
+import { CUSTOM_PROPERTIES_PART } from "../customProperties";
 import { survivesWriting } from "./xml";
 import type {
   DocxDiagnostic,
@@ -59,6 +62,9 @@ export interface DocxExportOptions {
    * in Word — can be matched to the host's record with `readDocumentId`
    * before it is imported. Without one, a new UUID is written. Copying the
    * file copies its id; telling such copies apart is left to the host.
+   *
+   * It must be a non-blank string a file can give back as given: no control
+   * character XML cannot hold, no lone surrogate. Anything else throws.
    */
   documentId?: string;
 }
@@ -80,9 +86,9 @@ export interface DocxExportResult {
  *
  * Returns `{ bytes, diagnostics, report, documentId }` so callers can
  * surface fidelity warnings ("exported with 2 warnings: ...") and say what
- * was carried across. Throws `DocxExportError` on fatal failures (e.g. the
- * `unsupported: "throw"` policy hits an unknown node, or `documentId` is
- * blank or holds a character XML cannot).
+ * was carried across. Throws `DocxExportError` on fatal failures: the
+ * `unsupported: "throw"` policy hits an unknown node, or `documentId`
+ * would not read back as given (see `DocxExportOptions.documentId`).
  */
 export async function exportDocx(
   editor: IBaseEditor,
@@ -138,7 +144,7 @@ export async function exportDocx(
     const bytes = zipDocxPackage(pkg);
     // A host's own packager writes what it chooses, from `ctx.documentId`;
     // the id is only claimed when the file it made reads back with it.
-    const written = !finalize || readDocumentId(bytes) === documentId;
+    const written = !finalize || carriesDocumentId(bytes, documentId);
     if (!written) {
       ctx.diagnostics.warn({
         code: "document-id-not-written",
@@ -156,6 +162,28 @@ export async function exportDocx(
     const message = err instanceof Error ? err.message : String(err);
     throw new DocxExportError(message, ctx.diagnostics.list());
   }
+}
+
+/**
+ * Whether the package reads back with `documentId`, its custom properties
+ * declared in `[Content_Types].xml` too: without that override Word repairs
+ * the file by dropping the part, and the id with it.
+ */
+function carriesDocumentId(bytes: Uint8Array, documentId: string): boolean {
+  const reading = readDocumentIdFrom((path) => readPackagePart(bytes, path));
+  if (reading.id !== documentId || reading.part === undefined) return false;
+  const partName = `/${reading.part}`.toLowerCase();
+  let types;
+  try {
+    types = parseOoxml(readPackagePart(bytes, "[Content_Types].xml") ?? "");
+  } catch {
+    return false;
+  }
+  // OPC part names compare case-insensitively.
+  return !!types && childElements(types).some((el) =>
+    stripNamespace(el.name) === "Override" &&
+    attr(el, "PartName")?.toLowerCase() === partName &&
+    attr(el, "ContentType") === CUSTOM_PROPERTIES_PART.contentType);
 }
 
 /**
