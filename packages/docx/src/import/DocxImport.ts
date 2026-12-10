@@ -94,7 +94,12 @@ export const DocxImport = Extension.create<DocxImportExtensionOptions>({
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 applyImportedDocument(editor, doc);
-                onImported?.(result);
+                // The document is applied by now: a host's handler failing is not a failed import.
+                try {
+                  onImported?.(result);
+                } catch (err) {
+                  console.error("[DocxImport] onImported threw:", err);
+                }
               })
               .catch((err: unknown) => {
                 console.error("[DocxImport] import failed:", err);
