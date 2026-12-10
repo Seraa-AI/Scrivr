@@ -73,8 +73,9 @@ export interface AiSuggestionBlock {
   /** The ordered list of diff operations for this block */
   ops: AiOp[];
   /**
-   * The block styling proposed for this block — heading level, alignment,
-   * indent — as one group, accepted or rejected like a word change.
+   * The block styling proposed for this block — heading level, alignment, left
+   * indent, right indent, first-line indent — as one group, accepted or
+   * rejected like a word change.
    */
   attrsChange?: AiAttrsChange;
   /**
