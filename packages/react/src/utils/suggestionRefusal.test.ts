@@ -46,4 +46,10 @@ describe("an edit stopped while suggesting", () => {
     expect(text.message).toMatch(/can't be suggested/);
     expect(text.remedy.length).toBeGreaterThan(0);
   });
+
+  it("says why a move's old place can't be moved, and where to move it from instead", () => {
+    const text = describeSuggestionRefusal({ reason: "moved-move-shadow" });
+    expect(text.message).toMatch(/moved content used to be/);
+    expect(text.remedy).toMatch(/new place/);
+  });
 });

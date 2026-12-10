@@ -26,6 +26,7 @@ import {
   assignBlockIds,
   importedFieldValues,
   prepareDocumentFonts,
+  twipsToPx,
   type FieldValue,
   type FontKey,
   type FontSynthesis,
@@ -49,6 +50,7 @@ import {
 import { readNumberingMap } from "./numbering";
 import { readStyleSheet } from "./styles";
 import { reconstructLists } from "./lists";
+import { paragraphDefaultsOf, resolveSpacing } from "./spacing";
 import { readRelationshipMap } from "./relationships";
 import { buildImageResolver } from "./media";
 import {
@@ -168,17 +170,16 @@ export async function importDocx(
     // Before the body is transformed: a run's formatting is its style's,
     // layered under whatever the run says directly.
     const styleSheet = readStyleSheet(pkg.readText("word/styles.xml"), tracker);
-    ctx.styles = styleSheet;
+    ctx.styles = { ...styleSheet, paragraphDefaults: paragraphDefaultsOf(styleSheet) };
     const listSources = { numbering, styles: styleSheet, diagnostics: parserSink };
 
     // Header/footer support: expose the section references + a part walker so
     // a contribution (HeaderFooter) can reconstruct each part's content
     // through the same handlers as the body. The inverse of the export seam.
     const sectionRefs = parseSectionReferences(root);
-    ctx.section = {
-      ...sectionRefs,
-      evenAndOdd: readEvenAndOddHeaders(pkg.readText("word/settings.xml"), tracker),
-    };
+    const settings = readSettings(pkg.readText("word/settings.xml"), tracker);
+    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd };
+    ctx.settings = { defaultTabStop: settings.defaultTabStop };
     // Installed with the handler set, before the lifecycle hooks below, so a
     // contribution can walk blocks from `onBeforeImport` as it can `walkPart`.
     ctx.walkBlocks = createBlockWalker(ctx, handlers);
@@ -276,7 +277,7 @@ export async function importDocx(
         return entry?.type === "hyperlink" ? entry.target : undefined;
       };
       try {
-        const model = reconstructLists(parseBlockContainer(partRoot, parserSink), listSources);
+        const model = reconstructLists(resolveSpacing(parseBlockContainer(partRoot, parserSink), listSources), listSources);
         return transformToProseMirror(model, ctx, handlers);
       } finally {
         ctx.media.resolveImage = savedResolveImage;
@@ -289,7 +290,7 @@ export async function importDocx(
     }
 
     const rawModel = parseDocumentBody(root, parserSink);
-    const model = reconstructLists(rawModel, listSources);
+    const model = reconstructLists(resolveSpacing(rawModel, listSources), listSources);
     let doc = transformToProseMirror(model, ctx, handlers);
 
     for (const { owner, hook } of lifecycleHooks.onImportComplete) {
@@ -393,7 +394,6 @@ const UNSUPPORTED_CODES = new Set([
   "unsupported-docx-element",
   "unsupported-block",
   "unsupported-mark",
-  "unsupported-docx-field",
 ]);
 
 function isUnsupportedCode(code: string): boolean {
@@ -428,13 +428,20 @@ function partRelsPath(partPath: string): string {
   return `${partPath.slice(0, slash)}/_rels/${partPath.slice(slash + 1)}.rels`;
 }
 
-/** Read `<w:evenAndOddHeaders/>` from settings.xml — activates even-page slots. */
-function readEvenAndOddHeaders(settingsXml: string | undefined, tracker?: ReadTracker): boolean {
-  if (settingsXml === undefined) return false;
-  const root = parsePart(settingsXml, "word/settings.xml", tracker);
-  if (!root) return false;
-  const el = findChild(root, "w:evenAndOddHeaders");
-  return el ? isOoxmlOn(attr(el, "w:val")) : false;
+/**
+ * What settings.xml says: `<w:evenAndOddHeaders/>`, which activates
+ * even-page slots, and `<w:defaultTabStop>` in px.
+ */
+function readSettings(settingsXml: string | undefined, tracker?: ReadTracker): { evenAndOdd: boolean; defaultTabStop: number | null } {
+  const root = settingsXml === undefined ? undefined : parsePart(settingsXml, "word/settings.xml", tracker);
+  if (!root) return { evenAndOdd: false, defaultTabStop: null };
+  const evenAndOddEl = findChild(root, "w:evenAndOddHeaders");
+  const tabStopEl = findChild(root, "w:defaultTabStop");
+  const tabStop = tabStopEl ? Number(attr(tabStopEl, "w:val")) : NaN;
+  return {
+    evenAndOdd: evenAndOddEl ? isOoxmlOn(attr(evenAndOddEl, "w:val")) : false,
+    defaultTabStop: Number.isInteger(tabStop) && tabStop > 0 ? twipsToPx(tabStop) : null,
+  };
 }
 
 // ── Handler collection ──────────────────────────────────────────────────────

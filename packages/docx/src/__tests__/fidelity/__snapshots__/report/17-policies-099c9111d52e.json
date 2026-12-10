@@ -34,7 +34,7 @@
       "sz": {
         "kept": 68,
         "dropped": 0,
-        "changed": 19
+        "changed": 0
       },
       "szCs": {
         "kept": 0,
@@ -48,13 +48,6 @@
       }
     },
     "entries": [
-      {
-        "outcome": "changed",
-        "kind": "sz",
-        "reason": "rounded to a whole pixel",
-        "owner": "fontSize",
-        "count": 19
-      },
       {
         "outcome": "dropped",
         "kind": "szCs",
@@ -87,21 +80,15 @@
     "unread": [
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
-        "outcome": "unread",
-        "count": 32
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:suppressAutoHyphens",
         "outcome": "unread",
         "count": 8
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 8
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr/w:szCs",
+        "outcome": "ignored",
+        "count": 23
       },
       {
         "part": "word/document.xml",
@@ -120,12 +107,6 @@
         "path": "w:document/w:body/w:p/w:bookmarkEnd",
         "outcome": "ignored",
         "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 4
       },
       {
         "part": "word/document.xml",
@@ -183,12 +164,6 @@
       },
       {
         "part": "word/styles.xml",
-        "path": "w:styles/w:docDefaults/w:pPrDefault",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/styles.xml",
         "path": "w:styles/w:latentStyles",
         "outcome": "unread",
         "count": 1
@@ -210,12 +185,6 @@
         "path": "w:styles/w:style/w:rsid",
         "outcome": "ignored",
         "count": 18
-      },
-      {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:spacing",
-        "outcome": "unread",
-        "count": 4
       },
       {
         "part": "word/styles.xml",
@@ -308,12 +277,6 @@
         "count": 1
       },
       {
-        "part": "word/styles.xml",
-        "path": "w:styles/w:style/w:pPr/w:ind",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
         "part": "word/settings.xml",
         "path": "w:settings/w:zoom",
         "outcome": "unread",
@@ -322,12 +285,6 @@
       {
         "part": "word/settings.xml",
         "path": "w:settings/w:proofState",
-        "outcome": "unread",
-        "count": 1
-      },
-      {
-        "part": "word/settings.xml",
-        "path": "w:settings/w:defaultTabStop",
         "outcome": "unread",
         "count": 1
       },
@@ -420,7 +377,7 @@
       "fontSize": {
         "kept": 21,
         "dropped": 0,
-        "changed": 7
+        "changed": 0
       },
       "heading": {
         "kept": 3,
@@ -443,14 +400,6 @@
         "changed": 0
       }
     },
-    "entries": [
-      {
-        "outcome": "changed",
-        "kind": "fontSize",
-        "reason": "rounded to a half point",
-        "owner": "fontSize",
-        "count": 7
-      }
-    ]
+    "entries": []
   }
 }

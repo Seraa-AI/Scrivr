@@ -19,7 +19,7 @@ describe("where an ordered list starts", () => {
 
   it("draws the largest start's marker at once, at every format", () => {
     const n = lists.listStart(orderedFrom(Number.MAX_SAFE_INTEGER));
-    const markers = [0, 1, 2].map((depth) => lists.listMarker("ordered", depth, n));
+    const markers = [0, 1, 2].map((depth) => lists.formatNumber(lists.listLevel(depth).ordered.format, n));
     expect(Math.max(...markers.map((marker) => marker.length))).toBeLessThan(2000);
   });
 });
@@ -39,23 +39,25 @@ describe("the level table", () => {
   it("cannot be changed through a level it hands out", () => {
     const level = lists.listLevel(0);
     Reflect.set(level.bullet, "glyph", "x");
-    expect(lists.listMarker("bullet", 0, 1)).toBe("•");
+    expect(lists.bulletMarker(0)).toBe("•");
   });
 });
 
 describe("markers", () => {
   it("cycles bullets •, ◦, ▪ by depth", () => {
-    expect([0, 1, 2, 3].map((depth) => lists.listMarker("bullet", depth, 1))).toEqual(["•", "◦", "▪", "•"]);
+    expect([0, 1, 2, 3].map((depth) => lists.bulletMarker(depth))).toEqual(["•", "◦", "▪", "•"]);
   });
 
-  it("numbers 1. / a. / i. by depth", () => {
-    expect([0, 1, 2, 3].map((depth) => lists.listMarker("ordered", depth, 4))).toEqual(["4.", "d.", "iv.", "4."]);
+  it("numbers decimal / lowerLetter / lowerRoman by depth", () => {
+    expect([0, 1, 2, 3].map((depth) => lists.listLevel(depth).ordered.format)).toEqual(["decimal", "lowerLetter", "lowerRoman", "decimal"]);
   });
 
   it("goes past z and into larger numerals as Word does", () => {
-    expect(lists.listMarker("ordered", 1, 27)).toBe("aa.");
-    expect(lists.listMarker("ordered", 1, 53)).toBe("aaa.");
-    expect(lists.listMarker("ordered", 2, 1999)).toBe("mcmxcix.");
+    expect(lists.formatNumber("lowerLetter", 27)).toBe("aa");
+    expect(lists.formatNumber("lowerLetter", 53)).toBe("aaa");
+    expect(lists.formatNumber("lowerRoman", 1999)).toBe("mcmxcix");
+    expect(lists.formatNumber("upperLetter", 28)).toBe("BB");
+    expect(lists.formatNumber("decimalZero", 7)).toBe("07");
   });
 
   it("draws each bullet as a shape, and numbers as text", () => {

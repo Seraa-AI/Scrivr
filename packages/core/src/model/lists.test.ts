@@ -49,7 +49,7 @@ describe("what @scrivr/core exports about lists", () => {
   it("exports what other packages ask, and keeps how a list looks inside List", () => {
     expect(typeof Reflect.get(core, "isListType")).toBe("function");
     const internal = [
-      "LIST_LEVELS", "LIST_MARKER_HANGING", "listKind", "listLevel", "listMarker", "listStart",
+      "LIST_LEVELS", "LIST_MARKER_HANGING", "listKind", "listLevel", "bulletMarker", "listStart",
       "bulletShape", "bulletBox", "listMarkerOf",
     ];
     expect(internal.filter((name) => Reflect.has(core, name))).toEqual([]);

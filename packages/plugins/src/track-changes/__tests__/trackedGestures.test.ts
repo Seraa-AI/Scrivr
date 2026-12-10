@@ -253,6 +253,13 @@ const acts = (...want: string[]) => (e: Editor) => {
 const hello = [p("hello world")];
 const digits = [p("0123456789")];
 
+/** Two numbered items with Word's hidden counter between them: positions 3–6 "one", 10 the counter, 14–17 "two". */
+const numberedWithCounter: DocNode = {
+  type: "orderedList",
+  attrs: { sequence: "s", numbering: { levels: [{ format: "decimal", text: "%1.", legal: false, start: 1 }] }, numberingLevel: 0 },
+  content: [li("one"), { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true } }] }, li("two")],
+};
+
 const scenarios: Scenario[] = [
   // Replay frame
   { name: "Enter over selection", doc: hello, gesture: e => { sel(e, 3, 8); key(e, "Enter"); } },
@@ -316,6 +323,8 @@ const scenarios: Scenario[] = [
   { name: "heading last paragraph", doc: [p("one"), p("two")], gesture: e => { sel(e, 7); e.commands.setHeading({ level: 1 }); } },
   { name: "heading only paragraph", doc: [p("one")], gesture: e => { sel(e, 2); e.commands.setHeading({ level: 1 }); } },
   { name: "Tab in list", doc: [ul("one", "two")], gesture: e => { sel(e, 9); key(e, "Tab"); } },
+  // The counter Word keeps between two clauses goes with them, and comes back on Reject.
+  { name: "delete across a hidden counter", doc: [numberedWithCounter], gesture: e => { sel(e, 4, 15); key(e, "Backspace"); }, mustChange: true },
   { name: "Shift-Tab in list", doc: [ul("one", "two")], gesture: e => { sel(e, 9); key(e, "Shift-Tab"); } },
   { name: "Enter in list item", doc: [ul("one", "two")], gesture: e => { sel(e, 5); key(e, "Enter"); } },
   { name: "Enter on empty item", doc: [ul("one", "")], gesture: e => { sel(e, 9); key(e, "Enter"); } },

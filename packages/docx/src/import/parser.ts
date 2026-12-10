@@ -4,8 +4,9 @@
  * Stage 2's job.
  *
  * Design notes (carried over from a review pass):
- *   - Preserve semantic intent. Hyperlinks survive as `link` marks
- *     carrying `relId`/`anchor`; Stage 2's Link extension resolves to a URL.
+ *   - Preserve semantic intent. Hyperlinks survive as `hyperlink` marks
+ *     carrying `relId` (or a HYPERLINK field's `target`) and `anchor`; Stage
+ *     2's Link extension resolves them to a URL.
  *   - Degrade explicitly. When an anchored drawing has no recognized wrap
  *     element we default to `"square"` AND emit a diagnostic instead of
  *     silently picking.
@@ -28,6 +29,8 @@ import {
   type OoxmlElement,
 } from "./xml";
 import { isIgnored } from "./ignored";
+import { readIndent } from "./indent";
+import { readSpacing } from "./spacing";
 import type {
   DocxBlock,
   DocxDiagnostic,
@@ -41,7 +44,7 @@ import type {
   DocxTableCell,
   DocxTableRow,
 } from "@scrivr/core";
-import { emuToPx, twipsToPx } from "@scrivr/core";
+import { emuToPx, fieldArguments, twipsToPx } from "@scrivr/core";
 import { NO_PARSER } from "../report";
 
 /** Matches the bound the paste path applies in `@scrivr/core`. */
@@ -279,7 +282,7 @@ function isPageBreakParagraph(el: OoxmlElement): boolean {
  */
 function parseParagraph(el: OoxmlElement, diag: ParserDiagnostics): DocxBlock[] {
   const attrs = parseParagraphProperties(el);
-  const inlines = parseParagraphInlines(el, diag);
+  const inlines = assembleFields(parseParagraphInlines(el, diag), diag);
   return splitOnInlinePageBreaks(attrs, inlines);
 }
 
@@ -311,7 +314,15 @@ function parseTable(el: OoxmlElement, diag: ParserDiagnostics): DocxBlock {
     rows.push({ repeatHeader, cells });
   }
 
-  return { type: "table", grid, rows };
+  const styleId = tableStyleIdOf(el);
+  return { type: "table", grid, rows, ...(styleId ? { styleId } : {}) };
+}
+
+/** The style a `<w:tbl>` names (`<w:tblPr><w:tblStyle>`), if any. */
+export function tableStyleIdOf(tbl: OoxmlElement): string | undefined {
+  const tblPr = findChild(tbl, "w:tblPr");
+  const tblStyle = tblPr && findChild(tblPr, "w:tblStyle");
+  return tblStyle && attr(tblStyle, "w:val");
 }
 
 function parseTableCell(tc: OoxmlElement, diag: ParserDiagnostics): DocxTableCell {
@@ -386,15 +397,31 @@ function parseParagraphProperties(el: OoxmlElement): DocxParagraphAttrs {
     if (numbering.numId !== undefined || numbering.ilvl !== undefined) attrs.numbering = numbering;
   }
 
+  const markProperties = findChild(pPr, "w:rPr");
+  if (markProperties) attrs.mark = parseRunProperties(markProperties);
+  const vanish = markProperties && findChild(markProperties, "w:vanish");
+  if (vanish && isOoxmlOn(attr(vanish, "w:val"))) attrs.hiddenMark = true;
+
+  const ind = findChild(pPr, "w:ind");
+  if (ind) attrs.indent = readIndent(ind);
+
+  const spacing = readSpacing(pPr);
+  if (Object.keys(spacing).length > 0) attrs.spacing = spacing;
+
   return attrs;
 }
 
 /**
- * What a run yields: inline content, or a page break, which no inline can
- * hold — a paragraph splits around it, and a content control, which cannot
- * split, keeps a line break in its place.
+ * Inline content or a page break. A paragraph splits at a page break; a
+ * content control or a field, which cannot split, keeps a line break there.
  */
-type RunItem = DocxInline | { type: "pageBreak"; marks: DocxMark[] };
+type ParagraphItem = DocxInline | { type: "pageBreak"; marks: DocxMark[] };
+
+/** What a run yields, with a complex field's markers, which `assembleFields` turns into fields. */
+type RunItem =
+  | ParagraphItem
+  | { type: "fieldChar"; kind: "begin" | "separate" | "end"; marks: DocxMark[] }
+  | { type: "instrText"; text: string; marks: DocxMark[] };
 
 function parseParagraphInlines(el: OoxmlElement, diag: ParserDiagnostics): RunItem[] {
   const content: RunItem[] = [];
@@ -403,12 +430,11 @@ function parseParagraphInlines(el: OoxmlElement, diag: ParserDiagnostics): RunIt
     if (child.name === "w:r") {
       content.push(...parseRun(child, diag));
     } else if (child.name === "w:fldSimple") {
-      // A simple field, e.g. `<w:fldSimple w:instr=" PAGE ">`. Keep the
-      // instruction as a `field` inline; Stage 2 maps it back to a token
-      // node. The inner runs are Word's cached display value — dropped,
-      // since the field regenerates it.
+      // A simple field, e.g. `<w:fldSimple w:instr=" PAGE ">`: its inner
+      // runs are what Word last showed for it.
       const instr = attr(child, "w:instr");
-      if (instr !== undefined) content.push({ type: "field", instr, marks: [] });
+      const result = inlinesOnly(assembleFields(parseParagraphInlines(child, diag), diag), diag, "inside a field");
+      if (instr !== undefined) content.push(...fieldInlines(instr, [], result, diag));
     } else if (child.name === "w:sdt") {
       content.push(parseInlineSdt(child, diag));
     } else if (child.name === "w:smartTag") {
@@ -439,7 +465,7 @@ function parseInlineSdt(el: OoxmlElement, diag: ParserDiagnostics): DocxInline {
     tag: (tagEl && attr(tagEl, "w:val")) ?? null,
     placeholder: sdtPr ? hasChild(sdtPr, "w:showingPlcHdr") : false,
     listItems: sdtPr ? sdtListItems(sdtPr) : [],
-    content: contentEl ? controlInlines(parseParagraphInlines(contentEl, diag), diag) : [],
+    content: contentEl ? inlinesOnly(assembleFields(parseParagraphInlines(contentEl, diag), diag), diag, "inside a content control") : [],
     marks: [],
   };
 }
@@ -469,17 +495,101 @@ function buildHyperlinkMark(hyperlink: OoxmlElement): DocxMark {
   return { kind: "hyperlink", attrs };
 }
 
+/** `inline` under `mark`, and a field's last result under it with it. */
 function addMark<T extends RunItem>(inline: T, mark: DocxMark): T {
-  return { ...inline, marks: [...inline.marks, mark] };
+  const marked = { ...inline, marks: [...inline.marks, mark] };
+  if (marked.type !== "field" || !marked.result) return marked;
+  return { ...marked, result: marked.result.map((item) => addMark(item, mark)) };
 }
 
-/** A content control's content: a page break inside it becomes a line break, reported. */
-function controlInlines(items: readonly RunItem[], diag: ParserDiagnostics): DocxInline[] {
-  return items.map((item) => {
+/** Inline content that cannot split, as a content control's or a field's: a page break inside it becomes a line break, reported. */
+function inlinesOnly(items: readonly ParagraphItem[], diag: ParserDiagnostics, where: string): DocxInline[] {
+  return items.map((item): DocxInline => {
     if (item.type !== "pageBreak") return item;
-    diag.dropped("pageBreak", "inside a content control; a line break stands in");
+    diag.dropped("pageBreak", `${where}; a line break stands in`);
     return { type: "hardBreak", marks: item.marks };
   });
+}
+
+/** A complex field being read: its instruction so far, and its result once `separate` starts it. */
+interface OpenField {
+  instr: string;
+  result: ParagraphItem[] | null;
+  marks: DocxMark[];
+}
+
+/**
+ * A paragraph's items with each complex field — the runs from its `begin`
+ * marker to its `end` — made one field. A field nested in another's
+ * instruction gives that instruction the text it shows, as Word evaluates it.
+ * A field still open where the paragraph ends (a table of contents running on
+ * over many) closes there, and the paragraphs after it keep their text. A
+ * stray marker is nothing.
+ */
+function assembleFields(items: readonly RunItem[], diag: ParserDiagnostics): ParagraphItem[] {
+  const out: ParagraphItem[] = [];
+  const open: OpenField[] = [];
+  const place = (...placed: ParagraphItem[]) => {
+    const top = open[open.length - 1];
+    if (!top) out.push(...placed);
+    else if (top.result) top.result.push(...placed);
+    // Word reads all it holds before `separate` as its instruction, and shows none of it.
+    else for (const item of placed) diag.dropped(item.type, "inside a field's instruction");
+  };
+  const close = () => {
+    const field = open.pop();
+    if (!field) return;
+    const result = inlinesOnly(field.result ?? [], diag, "inside a field");
+    const parent = open[open.length - 1];
+    if (parent && !parent.result) parent.instr += textOf(result);
+    else place(...fieldInlines(field.instr, field.marks, result, diag));
+  };
+  for (const item of items) {
+    const top = open[open.length - 1];
+    if (item.type === "fieldChar") {
+      if (item.kind === "begin") open.push({ instr: "", result: null, marks: item.marks });
+      else if (item.kind === "separate" && top && !top.result) top.result = [];
+      else if (item.kind === "end") close();
+    } else if (item.type === "instrText") {
+      if (top && !top.result) top.instr += item.text;
+    } else {
+      place(item);
+    }
+  }
+  while (open.length > 0) close();
+  return out;
+}
+
+const textOf = (items: readonly DocxInline[]): string => items.map((item) => (item.type === "text" ? item.text : "")).join("");
+
+/**
+ * What a field puts in its paragraph: the field, or for a HYPERLINK field its
+ * result, linked to the target it names as a `w:hyperlink` would be.
+ */
+function fieldInlines(instr: string, marks: DocxMark[], result: DocxInline[], diag: ParserDiagnostics): DocxInline[] {
+  const args = fieldArguments(instr);
+  if (args[0]?.toUpperCase() === "HYPERLINK") {
+    const link = hyperlinkFieldMark(args.slice(1));
+    if (link) return result.map((item) => addMark(item, link));
+    diag.dropped("hyperlink", "a HYPERLINK field naming no target; its text is kept");
+    return result;
+  }
+  return [{ type: "field", instr, marks, ...(result.length > 0 ? { result } : {}) }];
+}
+
+/** The link a HYPERLINK field's arguments name: its target, and `\l`'s place in it. */
+function hyperlinkFieldMark(args: readonly string[]): DocxMark | null {
+  let target: string | undefined;
+  let anchor: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "\\l") anchor = args[++i];
+    // A tooltip and a frame take an argument this link does not use; \n and \m take none.
+    else if (arg === "\\o" || arg === "\\t") i++;
+    else if (!arg.startsWith("\\") && target === undefined) target = arg;
+  }
+  if (target === undefined && anchor === undefined) return null;
+  return { kind: "hyperlink", attrs: { ...(target !== undefined ? { target } : {}), ...(anchor !== undefined ? { anchor } : {}) } };
 }
 
 /**
@@ -490,7 +600,7 @@ function controlInlines(items: readonly RunItem[], diag: ParserDiagnostics): Doc
  */
 function splitOnInlinePageBreaks(
   attrs: DocxParagraphAttrs,
-  inlines: readonly RunItem[],
+  inlines: readonly ParagraphItem[],
 ): DocxBlock[] {
   const splits: DocxInline[][] = [[]];
   for (const item of inlines) {
@@ -545,6 +655,13 @@ function parseRun(el: OoxmlElement, diag: ParserDiagnostics): RunItem[] {
     } else if (child.name === "w:drawing") {
       const image = parseDrawing(child, marks, diag);
       if (image) out.push(image);
+    } else if (child.name === "w:fldChar") {
+      markRead(child);
+      const kind = attr(child, "w:fldCharType");
+      if (kind === "begin" || kind === "separate" || kind === "end") out.push({ type: "fieldChar", kind, marks });
+    } else if (child.name === "w:instrText") {
+      markRead(child);
+      out.push({ type: "instrText", text: readWordText(child), marks });
     }
   }
   return out;

@@ -1,10 +1,12 @@
 import { Node } from "prosemirror-model";
 import type { LaidMarker } from "./markers";
 import { parseFontSizePx } from "../fonts/activeFontSize";
+import { textblockIndent } from "../model/textblockIndent";
+import { paragraphSpacing } from "../model/paragraphSpacing";
 import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolver";
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
-import { breakOf, type CompositeLayout, type CompositeUnit, type InlineRegistry, type RegionInset } from "./BlockRegistry";
+import { breakOf, type InlineRegistry, type RegionInset, type UnitItem } from "./BlockRegistry";
 import { anchoredOf, type WrapMode } from "./AnchoredObjects";
 import { LineBreaker, LayoutLine, InputSpan, indentFirstSegment, spanEndDocPos, computeObjectRenderY, type InlineObjectVerticalAlign, type LineSpaceProvider } from "./LineBreaker";
 import { CharacterMap } from "./CharacterMap";
@@ -18,6 +20,7 @@ import {
 } from "./FontConfig";
 import { resolveFont, parseFont } from "./StyleResolver";
 import { layoutRegions } from "./compositeLayout";
+import { isHiddenParagraph } from "../model/hiddenParagraph";
 
 /**
  * Resolves the rendered height and block spacing for a leaf block node.
@@ -183,12 +186,6 @@ export interface LayoutBlock {
   lastUnit?: true;
 }
 
-/** The first-line indent a node asks for itself, through its `textIndent` attr. */
-export function ownFirstLineIndent(node: Node): number {
-  const indent = node.attrs["textIndent"];
-  return typeof indent === "number" && Number.isFinite(indent) && indent > 0 ? indent : 0;
-}
-
 export function isHiddenAnchorLine(line: LayoutLine): boolean {
   return (
     line.lineHeight === 0 &&
@@ -256,7 +253,7 @@ export interface BlockLayoutOptions {
   /** Inline object registry — used to call measure() on tokens during layout. */
   inlineRegistry?: InlineRegistry | undefined;
   /** The composite unit this block is, laid out as its regions. */
-  unit?: { composite: CompositeLayout; unit: CompositeUnit };
+  unit?: UnitItem;
   /**
    * The first-line room a marker takes. A block with a marker keeps a line
    * for it even when it holds only floating images' anchors.
@@ -367,7 +364,7 @@ export function layoutLeafBlock(
  */
 function layoutCompositeUnit(
   node: Node,
-  unit: { composite: CompositeLayout; unit: CompositeUnit },
+  unit: UnitItem,
   options: BlockLayoutOptions,
 ): LayoutBlock {
   const { nodePos, x, y, availableWidth, page, measurer, fontConfig, fontModifiers, inlineRegistry, fonts } = options;
@@ -379,6 +376,7 @@ function layoutCompositeUnit(
     ...(fontModifiers ? { fontModifiers } : {}),
     ...(inlineRegistry ? { inlineRegistry } : {}),
     ...(fonts ? { fonts } : {}),
+    documentScope: unit.documentScope,
   });
 
   return {
@@ -485,7 +483,8 @@ export function layoutBlock(
     (s) => s.kind === "object" && s.width === 0 && s.height === 0,
   );
   const isAnchorOnlyFlow = !hasNonZeroContent && hasZeroSizeObjectSentinel;
-  if (isAnchorOnlyFlow && !marker) {
+  // A paragraph Word hides takes no space, whatever wraps it.
+  if ((isAnchorOnlyFlow && !marker) || isHiddenParagraph(node)) {
     return {
       kind: "text",
       node,
@@ -507,32 +506,37 @@ export function layoutBlock(
   // Measuring the sentinel in the requested family while every filled
   // paragraph is measured in the resolved one gives blank lines a different
   // height from the text around them, and makes the caret jump on the first
-  // keystroke.
-  const zwsAnswer = fonts?.resolve(baseFont);
-  const zwsSpan: InputSpan = {
-    kind: "text",
-    text: "​",
-    font: zwsAnswer?.font ?? baseFont,
-    ...(zwsAnswer ? { resolution: zwsAnswer.resolution } : {}),
-    docPos: nodePos + 1,
+  // keystroke. Resolved only when it is laid: the faces a layout asks for are
+  // the faces it paints, which is all an exporter prepares.
+  const zwsSpan = (docPos: number): InputSpan => {
+    const answer = fonts?.resolve(baseFont);
+    return {
+      kind: "text",
+      text: "​",
+      font: answer?.font ?? baseFont,
+      ...(answer ? { resolution: answer.resolution } : {}),
+      docPos,
+    };
   };
   // A kept anchor line ends in the sentinel, after the anchors it carries.
   const inputSpans: InputSpan[] = hasNonZeroContent
     ? spans
     : isAnchorOnlyFlow
-      ? [...spans, { ...zwsSpan, docPos: nodePos + 1 + node.content.size }]
-      : [zwsSpan];
+      ? [...spans, zwsSpan(nodePos + 1 + node.content.size)]
+      : [zwsSpan(nodePos + 1)];
 
   // ── 3. Break into lines ───────────────────────────────────────────────────
   const breaker = new LineBreaker(measurer);
 
-  // First-line indent: reduce first line's width so text wraps earlier.
-  const ownIndent = ownFirstLineIndent(node);
+  // First-line indent: narrows the first line, or widens it for a hang. A
+  // marker's block starts its first line where the marker leaves it: its own
+  // first-line indent placed the marker.
+  const ownFirstLine = marker ? 0 : textblockIndent(node).firstLine;
   const markerOffset = marker?.offset ?? 0;
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>
-    ownIndent + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
-  const indentsFirstLine = ownIndent + markerOffset > 0 || markerOffsetAt !== undefined;
+    ownFirstLine + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
+  const indentsFirstLine = ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined;
 
   // Wrap the line-space provider to apply the indent on the first line.
   let firstLineConsumed = false;
@@ -557,6 +561,7 @@ export function layoutBlock(
   // If alignment is left (no offset), we can pass it directly.
   // For center/right we populate the map manually below after offsetting.
   const parsedBase = parseFont(baseFont);
+  const lineSpacing = paragraphSpacing(node).line ?? blockStyle.lineSpacing;
   const lines = breaker.breakIntoLines(
     inputSpans,
     availableWidth,
@@ -566,6 +571,7 @@ export function layoutBlock(
       ...(indentAwareLineSpace ? { lineSpaceProvider: indentAwareLineSpace, startY: y } : {}),
       ...(markerOffset > 0 || markerOffsetAt ? { firstLineMayStayEmpty: true } : {}),
       ...(indentsFirstLine ? { firstLineIndent: firstLineIndentAt } : {}),
+      ...(lineSpacing ? { lineSpacing } : {}),
     },
   );
 

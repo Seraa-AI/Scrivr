@@ -2,8 +2,8 @@ import type { SemanticTextView } from "@scrivr/core";
 import { EditorState } from "@scrivr/core/pm";
 import type { Mapping, Node as PMNode } from "@scrivr/core/pm";
 import { findChanges } from "./findChanges";
-import { planChangeReview } from "./reviewPlan";
-import { updateChangesStatus } from "./engine/updateChangesStatus";
+import { planReviewOfChangeSet } from "./reviewPlan";
+import { executeReviewPlan } from "./engine/executeReviewPlan";
 
 /** Who the throwaway review is stamped by; the copy it decides is never kept. */
 const VIEW_READER = "semantic:view";
@@ -37,9 +37,9 @@ function decideEveryChange(doc: PMNode, decision: "accepted" | "rejected"): { do
   const changeSet = findChanges(state);
   const ids = changeSet.pending.map((change) => change.id);
   if (ids.length === 0) return null;
-  const plan = planChangeReview(changeSet, decision === "accepted" ? { accepted: ids, rejected: [] } : { accepted: [], rejected: ids });
+  const plan = planReviewOfChangeSet(changeSet, decision === "accepted" ? { accepted: ids, rejected: [] } : { accepted: [], rejected: ids });
   const tr = state.tr;
-  if (plan.status !== "ready" || updateChangesStatus(tr, changeSet, plan, VIEW_READER).status !== "applied") {
+  if (plan.status !== "ready" || executeReviewPlan(tr, changeSet, plan, VIEW_READER).status !== "applied") {
     throw new Error(`@scrivr/plugins track-changes: a view could not be computed — deciding every pending change as ${decision} failed`);
   }
   return { doc: tr.doc, mapping: tr.mapping };

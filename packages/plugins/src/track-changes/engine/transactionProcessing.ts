@@ -14,7 +14,7 @@ import {
 } from "@scrivr/core/pm";
 
 import { isIndentationAction, TrackChangesAction } from "../actions";
-import { genId, type Owner } from "../helpers";
+import { genId, pendingMoveShadowOf, type Owner } from "../helpers";
 import { canCancelInsertion, inlineNodesIn } from "../lib/deletionPolicy";
 import {
   TrackingRefusal,
@@ -303,5 +303,75 @@ export const groupMoveSteps = (
     }
   }
 };
+
+/**
+ * The node's own shadow record and, as `movedContent` pairs them, that of a
+ * floating object alone in it: dragging the object takes the paragraph away.
+ */
+function shadowRecordsOf(node: Node): string[] {
+  const only = node.isTextblock && node.childCount === 1 && !node.firstChild?.isText ? node.firstChild : null;
+  return [node, only].flatMap(held => (held && pendingMoveShadowOf(held)?.id) || []);
+}
+
+/**
+ * The pending move shadows among the whole blocks a slice carries, keyed by
+ * each shadow's own record and where `place` puts its offset, valued by that
+ * record. A block cut open at either end of the slice is partial, so it is not
+ * read; the blocks between are.
+ */
+function shadowsIn(slice: Slice, place: (offset: number) => string): Map<string, string> {
+  const shadows = new Map<string, string>();
+  const last = slice.content.childCount - 1;
+  slice.content.forEach((node, offset, index) => {
+    if ((index === 0 && slice.openStart > 0) || (index === last && slice.openEnd > 0)) return;
+    for (const recordId of shadowRecordsOf(node)) shadows.set(`${recordId}@${place(offset)}`, recordId);
+  });
+  return shadows;
+}
+
+/**
+ * The shadows a step writes and removes. A replace places each by its offset
+ * from the step's start; a step that keeps a range places each by the side of
+ * that range it is on.
+ */
+function shadowsAcross(step: ContentStep, doc: Node) {
+  if (step instanceof ReplaceAroundStep) {
+    return {
+      written: shadowsIn(step.slice, offset => offset < step.insert ? `before:${offset}` : `after:${offset - step.insert}`),
+      removed: new Map([
+        ...shadowsIn(doc.slice(step.from, step.gapFrom), offset => `before:${offset}`),
+        ...shadowsIn(doc.slice(step.gapTo, step.to), offset => `after:${offset}`),
+      ]),
+    };
+  }
+  return {
+    written: shadowsIn(step.slice, String),
+    removed: shadowsIn(doc.slice(step.from, step.to), String),
+  };
+}
+
+/**
+ * Does `tr` take a move's shadow away and write it back somewhere? The block
+ * already lives at the move's destination, so this would make a third copy, and
+ * the move's review could no longer tell which copy is the block.
+ *
+ * A shadow is known by its own record, not its content, since a drag across
+ * pages writes it back with new placement. Each step is read on both sides,
+ * since ProseMirror can remove a shadow and write filler in its place in one
+ * step. A shadow written back at the same place is rewritten in place, not moved.
+ */
+export function movesMoveShadow(tr: Transaction): boolean {
+  const takenFrom = new Set<string>();
+  const writtenTo = new Set<string>();
+  tr.steps.forEach((step, i) => {
+    const replace = contentStep(step);
+    const doc = tr.docs[i];
+    if (!replace || !doc) return;
+    const { written, removed } = shadowsAcross(replace, doc);
+    written.forEach((recordId, key) => { if (!removed.has(key)) writtenTo.add(recordId); });
+    removed.forEach((recordId, key) => { if (!written.has(key)) takenFrom.add(recordId); });
+  });
+  return [...takenFrom].some(recordId => writtenTo.has(recordId));
+}
 
 export const trFromHistory = (tr: Transaction): boolean => isHistoryTransaction(tr);

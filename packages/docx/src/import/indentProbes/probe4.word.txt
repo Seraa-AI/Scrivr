@@ -1,0 +1,12 @@
+108.0	1. H1x lorem ipsum dolor sit amet 
+122.0	2. G1x lorem ipsum dolor sit amet 
+117.0	3. G2x lorem ipsum dolor sit amet 
+127.0	4. G3x lorem ipsum dolor sit amet 
+122.5	5. G4x lorem ipsum dolor sit amet 
+144.0	6. G5x lorem ipsum dolor sit amet 
+LABEL H1x	162.0	705.3
+LABEL G1x	144.0	612.5
+LABEL G2x	144.0	519.6
+LABEL G3x	144.0	426.9
+LABEL G4x	144.5	334.1
+LABEL G5x	180.0	241.2

@@ -1,9 +1,12 @@
+import type { Node as PmNode } from "prosemirror-model";
 import { Extension } from "../Extension";
+import type { DocxContext, DocxImportContext } from "../../exports/docx";
+import { defaultTabStop, WORD_DEFAULT_TAB_STOP } from "../../model/defaultTabStop";
 
 /**
- * Document — root-of-doc extension. Its only contribution is the
- * baseline `text` markdown serializer rule (every doc has text nodes;
- * `prosemirror-markdown` needs an explicit serializer for them).
+ * Document — root-of-doc extension. It contributes the baseline `text`
+ * markdown serializer rule (every doc has text nodes; `prosemirror-markdown`
+ * needs an explicit serializer for them) and the document's own settings.
  *
  * The `doc` and `text` node specs are seeded by `ExtensionManager` as a
  * baseline so an editor with no extensions still parses. The
@@ -15,6 +18,33 @@ import { Extension } from "../Extension";
  */
 export const Document = Extension.create({
   name: "document",
+
+  addDocAttrs() {
+    // Word's default tab stops, in px; null is Word's own, half an inch. Read through defaultTabStop.
+    return { defaultTabStop: { default: null } };
+  },
+
+  addImports() {
+    return {
+      docx: {
+        onImportComplete: (doc: PmNode, ctx: DocxImportContext) => {
+          const { defaultTabStop: tabStop } = ctx.settings;
+          return tabStop === null ? doc : doc.type.create({ ...doc.attrs, defaultTabStop: tabStop }, doc.content, doc.marks);
+        },
+      },
+    };
+  },
+
+  addExports() {
+    return {
+      docx: {
+        onBeforeExport: (ctx: DocxContext) => {
+          const tabStop = defaultTabStop(ctx.editor.getState().doc);
+          if (tabStop !== WORD_DEFAULT_TAB_STOP) ctx.settings.setDefaultTabStop(tabStop);
+        },
+      },
+    };
+  },
 
   addMarkdownSerializerRules() {
     return {

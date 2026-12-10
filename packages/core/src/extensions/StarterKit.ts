@@ -17,6 +17,7 @@ import { Link } from "./built-in/Link";
 import { List } from "./built-in/List";
 import { Alignment } from "./built-in/Alignment";
 import { Indent } from "./built-in/Indent";
+import { Spacing } from "./built-in/Spacing";
 import { CodeBlock } from "./built-in/CodeBlock";
 import { HorizontalRule } from "./built-in/HorizontalRule";
 import { PageBreak } from "./built-in/PageBreak";
@@ -57,6 +58,7 @@ interface StarterKitOptions {
   link?: false;
   list?: false;
   alignment?: false;
+  spacing?: false;
   codeBlock?: false;
   horizontalRule?: false;
   pageBreak?: false;
@@ -164,6 +166,7 @@ export const StarterKit = Extension.create<StarterKitOptions>({
     // ── Block formatting ─────────────────────────────────────────────────────
     if (opts.alignment !== false) extensions.push(Alignment);
     extensions.push(Indent);
+    if (opts.spacing !== false) extensions.push(Spacing);
     if (opts.clearFormatting !== false) extensions.push(ClearFormatting);
 
     // ── Behaviour ────────────────────────────────────────────────────────────

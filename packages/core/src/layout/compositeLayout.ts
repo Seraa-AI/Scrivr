@@ -21,9 +21,9 @@ import type { LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { defaultFontConfig, type FontConfig } from "./FontConfig";
 import type { FontModifier } from "../extensions/types";
-import type { InlineRegistry, RegionPlacement } from "./BlockRegistry";
+import type { InlineRegistry, RegionPlacement, WrapScope } from "./BlockRegistry";
 import type { LayoutFontResolver } from "../fonts/layoutResolver";
-import { collapseMargins } from "./FlowPlacement";
+import { gapAbove, spaceAboveAfter, type SpaceAbove } from "./FlowPlacement";
 import { collectChildItems, layoutItem } from "./layoutItems";
 
 export interface RegionLayoutContext {
@@ -37,6 +37,8 @@ export interface RegionLayoutContext {
   inlineRegistry?: InlineRegistry;
   /** Region text is document text: it resolves its faces like any other block. */
   fonts?: LayoutFontResolver;
+  /** What wrappers read from the document, for the blocks in each region. */
+  documentScope: WrapScope;
 }
 
 /** Lay out a unit's regions. Returns them (with `y` relative to the unit top) and the unit's height. */
@@ -137,6 +139,9 @@ function layoutRegionContent(
   return { ...laid, floats: wrapped };
 }
 
+/** Nothing above a cell's first block: it keeps its space before, whoever set it. */
+const CELL_TOP: SpaceAbove = { kind: "block", after: 0, contextual: false, style: "" };
+
 function layoutRegionBlocks(
   placement: RegionPlacement,
   box: RegionBox,
@@ -147,12 +152,13 @@ function layoutRegionBlocks(
   // or section break) has no meaning inside a region.
   const blocks: LayoutBlock[] = [];
   // As Word spaces a cell: the first block keeps its space before and the last
-  // its space after, and between two blocks the larger of theirs is kept.
+  // its space after, and between two blocks the gap is collapsed as the body's.
   let bottom = box.top;
   let spaceAfter = 0;
-  for (const item of collectChildItems(placement.node, placement.pos + 1)) {
+  let above: SpaceAbove = CELL_TOP;
+  for (const item of collectChildItems(placement.node, placement.pos + 1, ctx.documentScope)) {
     if (item.boundary) continue;
-    const childBlock = layoutItem(item, { x: box.contentX, width: box.contentWidth }, (spaceBefore) => bottom + collapseMargins(spaceAfter, spaceBefore), {
+    const childBlock = layoutItem(item, { x: box.contentX, width: box.contentWidth }, (spaceBefore) => bottom + gapAbove(above, { node: item.node, spaceBefore }), {
       page: ctx.page,
       measurer: ctx.measurer,
       // No `map`: the CharacterMap is populated at paint time, matching the
@@ -165,6 +171,7 @@ function layoutRegionBlocks(
     blocks.push(childBlock);
     bottom = childBlock.y + childBlock.height;
     spaceAfter = childBlock.spaceAfter;
+    above = spaceAboveAfter(childBlock, true);
   }
   return { blocks, contentBottom: bottom + spaceAfter };
 }

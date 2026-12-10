@@ -97,6 +97,8 @@ export type {
   DocxInline,
   DocxMark,
   DocxParagraphAttrs,
+  DocxIndent,
+  DocxListItem,
   DocxImportModel,
 } from "./import/types";
 
