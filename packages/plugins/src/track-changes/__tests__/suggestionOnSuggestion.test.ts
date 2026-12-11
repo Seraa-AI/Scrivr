@@ -10,6 +10,7 @@ import type { IEditor, OverlayRenderHandler } from "@scrivr/core";
 import { findChanges, TrackChanges, TrackChangesStatus } from "../index";
 import { changeAtCaret } from "../createChangePopover";
 import { changeCovering, tintAt } from "../changeCovering";
+import { ATTR_CHANGE_COLOR, DELETE_COLORS, INSERT_COLORS, MOVE_COLOR } from "../TrackChanges";
 import type { TrackedChange } from "../types";
 
 type DocNode = Record<string, unknown>;
@@ -241,6 +242,42 @@ describe("one rule for the colour and the card", () => {
 
     for (let head = 0; head <= editor.getState().doc.content.size; head++) {
       expect(changeCovering(records, head, head)).toBe(changeAtCaret(records, head));
+    }
+  });
+});
+
+describe("the author palette", () => {
+  /** CIE76 ΔE between two sRGB colours, through CIE Lab under D65. */
+  function deltaE(a: string, b: string): number {
+    const lab = (hex: string): [number, number, number] => {
+      const linear = (i: number) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      const [r, g, bl] = [linear(1), linear(3), linear(5)];
+      const x = (r * 0.4124 + g * 0.3576 + bl * 0.1805) / 0.95047;
+      const y = r * 0.2126 + g * 0.7152 + bl * 0.0722;
+      const z = (r * 0.0193 + g * 0.1192 + bl * 0.9505) / 1.08883;
+      const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+      return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+    };
+    const [l1, a1, b1] = lab(a);
+    const [l2, a2, b2] = lab(b);
+    return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+  }
+  const pairs = (items: readonly string[]): Array<[string, string]> => items.flatMap((a, i) => items.slice(i + 1).map((b): [string, string] => [a, b]));
+
+  it("keeps any two authors ΔE 20 apart", () => {
+    for (const [a, b] of pairs(INSERT_COLORS)) expect(deltaE(a, b), `${a} and ${b}`).toBeGreaterThanOrEqual(20);
+  });
+
+  it("keeps every author ΔE 15 from a move, which is drawn with two lines rather than one", () => {
+    for (const colour of INSERT_COLORS) expect(deltaE(colour, MOVE_COLOR), colour).toBeGreaterThanOrEqual(15);
+  });
+
+  it("guards that every author stays ΔE 40 from a deletion or formatting colour", () => {
+    for (const colour of INSERT_COLORS) {
+      for (const other of [...DELETE_COLORS, ATTR_CHANGE_COLOR]) expect(deltaE(colour, other), `${colour} and ${other}`).toBeGreaterThanOrEqual(40);
     }
   });
 });

@@ -76,24 +76,25 @@ declare module "@scrivr/core" {
 
 
 /**
- * Insert palette — green family. Semantic: "adding content".
- * Different shades let you distinguish authors at a glance while keeping
- * the green = insert convention consistent.
+ * Insert palette, one slot per author. Each is ΔE 20 from the others, so
+ * authors tell apart; ΔE 15 from a move, which is also told by its two lines;
+ * and ΔE 40 from the reds and amber, so an addition never reads as a removal or
+ * a formatting change. Exported for the palette test only.
  */
-const INSERT_COLORS = ["#16a34a", "#15803d", "#059669", "#10b981", "#0d9488", "#0891b2"];
+export const INSERT_COLORS = ["#16a34a", "#2563eb", "#9333ea", "#0891b2", "#c026d3", "#65a30d"];
 
 /**
  * Delete palette — red/rose family. Semantic: "removing content".
  */
-const DELETE_COLORS = ["#dc2626", "#b91c1c", "#e11d48", "#be185d", "#c2410c", "#9a3412"];
+export const DELETE_COLORS = ["#dc2626", "#b91c1c", "#e11d48", "#be185d", "#c2410c", "#9a3412"];
 
 /**
  * Attribute-change color — amber. Distinct from insert/delete so reviewers
  * immediately recognise "formatting was changed here".
  */
-const ATTR_CHANGE_COLOR = "#d97706";
+export const ATTR_CHANGE_COLOR = "#d97706";
 /** Moves are one colour whoever made them, as Word marks moved text. */
-const MOVE_COLOR = "#15803d";
+export const MOVE_COLOR = "#15803d";
 
 type Box = { x: number; y: number; width: number; height: number };
 
