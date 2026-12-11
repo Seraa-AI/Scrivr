@@ -27,6 +27,7 @@ import { dispatchSuggestion } from "./suggestionBlocked";
 import { CHANGE_OPERATION, CHANGE_STATUS, TrackChangesOptions, TrackChangesStatus, type ReplacementView, type TrackedChange } from "./types";
 import { planReviewOfState } from "./reviewChanges";
 import { changeActs } from "./reviewPlan";
+import { insertionTints, isRowAddedOrRemoved, type Tint } from "./changeCovering";
 import type { ChangeSet } from "./ChangeSet";
 import { cloneTrackedChanges } from "./cloneTrackedChanges";
 import { documentIn, proposedDocument } from "./reviewViews";
@@ -117,11 +118,6 @@ function objectBox(
   return null;
 }
 
-/** A table row someone added or removed, marked as a row rather than as loose words in its cells. */
-const isRowAddedOrRemoved = (change: TrackedChange) =>
-  change.type === "node-change" && change.node.type.name === "tableRow" &&
-  (change.dataTracked.operation === CHANGE_OPERATION.insert || change.dataTracked.operation === CHANGE_OPERATION.delete);
-
 const rowRecordsCache = new WeakMap<ChangeSet, ReadonlySet<string>>();
 
 /**
@@ -140,6 +136,17 @@ function recordsInsideRowChanges(changeSet: ChangeSet): ReadonlySet<string> {
   );
   rowRecordsCache.set(changeSet, ids);
   return ids;
+}
+
+const tintsCache = new WeakMap<ChangeSet, readonly Tint[]>();
+
+/** The change set's insertion tints, worked out once for every page of a paint. */
+function tintsOf(changeSet: ChangeSet): readonly Tint[] {
+  const cached = tintsCache.get(changeSet);
+  if (cached) return cached;
+  const tints = insertionTints(changeSet.pending);
+  tintsCache.set(changeSet, tints);
+  return tints;
 }
 
 /**
@@ -386,13 +393,13 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
 
       const { changeSet } = pluginState;
 
-      // Deduplicate glyph rendering: multiple changes can cover the same glyphs
-      // (e.g. two authors' inserts at the same position). Rendering each change
-      // independently stacks fills at the same pixels, darkening them. Instead,
-      // collect the first-author color per glyph position and render each pixel once.
-      const insertGlyphs = new Map<number, { glyph: GlyphEntry; color: string }>();
+      // Several changes can cover one glyph; filling each would stack and darken
+      // it, so each glyph and line is filled once. A deletion keeps the first
+      // record's colour. An inserted letter takes the colour of the change the
+      // popover names there, or none where a row's box shows it.
+      const insertGlyphs = new Map<number, { glyph: GlyphEntry; color: string | null }>();
       const deleteGlyphs = new Map<number, { glyph: GlyphEntry; color: string }>();
-      const insertLines = new Map<number, { line: LineEntry; color: string }>();
+      const insertLines = new Map<number, { line: LineEntry; color: string | null }>();
       const deleteLines = new Map<number, { line: LineEntry; color: string }>();
       const movedTo = { glyphs: new Map<number, GlyphEntry>(), lines: new Map<number, LineEntry>() };
       const movedFrom = { glyphs: new Map<number, GlyphEntry>(), lines: new Map<number, LineEntry>() };
@@ -461,15 +468,7 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
           }
         }
 
-        if (operation === CHANGE_OPERATION.insert || operation === CHANGE_OPERATION.move) {
-          const color = insertColor(author);
-          for (const g of glyphs) {
-            if (!insertGlyphs.has(g.docPos)) insertGlyphs.set(g.docPos, { glyph: g, color });
-          }
-          for (const l of lines) {
-            if (!insertLines.has(l.lineIndex)) insertLines.set(l.lineIndex, { line: l, color });
-          }
-        } else if (operation === CHANGE_OPERATION.delete) {
+        if (operation === CHANGE_OPERATION.delete) {
           const color = deleteColor(author);
           for (const g of glyphs) {
             if (!deleteGlyphs.has(g.docPos)) deleteGlyphs.set(g.docPos, { glyph: g, color });
@@ -494,6 +493,17 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
         }
       }
 
+      // Innermost first: the first tint to reach a glyph or line keeps it.
+      for (const { record, change } of tintsOf(changeSet)) {
+        const color = change && insertColor(change.dataTracked.authorID ?? "unknown");
+        for (const g of charMap.glyphsInRange(record.from, record.to)) {
+          if (g.page === pageNumber && !insertGlyphs.has(g.docPos)) insertGlyphs.set(g.docPos, { glyph: g, color });
+        }
+        for (const l of charMap.linesInRange(record.from, record.to)) {
+          if (l.page === pageNumber && !insertLines.has(l.lineIndex)) insertLines.set(l.lineIndex, { line: l, color });
+        }
+      }
+
       for (const { box, color, removed } of rows) renderTrackedRow(ctx, box, color, removed);
       renderTrackedMove(ctx, [...movedTo.glyphs.values()], [...movedTo.lines.values()], MOVE_COLOR, false);
       renderTrackedMove(ctx, [...movedFrom.glyphs.values()], [...movedFrom.lines.values()], MOVE_COLOR, true);
@@ -503,10 +513,12 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
         // Group by color so we minimise ctx state changes
         const byColor = new Map<string, { glyphs: GlyphEntry[]; lines: LineEntry[] }>();
         for (const { glyph, color } of insertGlyphs.values()) {
+          if (!color) continue;
           if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
           byColor.get(color)!.glyphs.push(glyph);
         }
         for (const { line, color } of insertLines.values()) {
+          if (!color) continue;
           if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
           byColor.get(color)!.lines.push(line);
         }

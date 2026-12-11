@@ -5,6 +5,7 @@ import type { Node as PMNode } from "@scrivr/core/pm";
 import { trackChangesPluginKey } from "./engine/trackChangesPlugin";
 import { describeAttrChanges } from "./attrChanges";
 import { changeActs } from "./reviewPlan";
+import { changeCovering, isHeld } from "./changeCovering";
 import { marksToRestore, toReplacedMark } from "./formatSuggestions";
 import {
   CHANGE_OPERATION,
@@ -125,9 +126,6 @@ export interface ChangePopoverCallbacks {
   getPopoverElement?: () => HTMLElement | null;
 }
 
-/** A suggestion held by another change rather than standing on the text itself. */
-const isHeld = (change: TrackedChange) => change.type === "mark-change" && change.within !== undefined;
-
 /**
  * The conflict at the caret, if any: every pending change overlapping a change
  * flagged as a conflict, or, unflagged, opposing changes by different authors
@@ -157,25 +155,13 @@ export function conflictAt(
   return { group, parties: changeActs(group, view).map((act) => act.primary) };
 }
 
-/**
- * The change a popover offers at the caret: the act that owns the innermost
- * pending record there, shown by that act's primary. Inside a row someone
- * added, that is the row — its words are part of adding it — while an edit
- * someone else made inside the row is its own act and shows as itself.
- */
+/** The change a popover offers at the caret: the one covering it, by the rule the text is coloured by. */
 export function changeAtCaret(
   pending: readonly TrackedChange[],
   head: number,
   view: ReplacementView = "paired",
 ): TrackedChange | undefined {
-  // A held suggestion is not on the text: its holder is, and shows it.
-  const atCaret = pending.filter((c) => head >= c.from && head <= c.to && !isHeld(c));
-  const innermost = atCaret.reduce<TrackedChange | undefined>(
-    (best, c) => (!best || c.to - c.from < best.to - best.from ? c : best),
-    undefined,
-  );
-  if (!innermost) return undefined;
-  return changeActs(pending, view).find((act) => act.records.includes(innermost))?.primary ?? innermost;
+  return changeCovering(pending, head, head, view);
 }
 
 /**

@@ -1,0 +1,283 @@
+/**
+ * A suggestion made inside another author's is drawn in its own author's
+ * colour, in text and in table rows, and undo takes back the typist's own
+ * addition first. Which change colours a letter is read through `tintAt`, the
+ * rule the canvas paints by: the plugins tests have no canvas.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table } from "@scrivr/core";
+import type { IEditor, OverlayRenderHandler } from "@scrivr/core";
+import { findChanges, TrackChanges, TrackChangesStatus } from "../index";
+import { changeAtCaret } from "../createChangePopover";
+import { changeCovering, tintAt } from "../changeCovering";
+import type { TrackedChange } from "../types";
+
+type DocNode = Record<string, unknown>;
+const p = (text: string): DocNode => (text ? { type: "paragraph", content: [{ type: "text", text }] } : { type: "paragraph" });
+const cell = (text: string): DocNode => ({ type: "tableCell", content: [p(text)] });
+const row = (...cells: string[]): DocNode => ({ type: "tableRow", content: cells.map(cell) });
+
+const editorFor = (content: unknown, userID: string) =>
+  new ServerEditor({
+    extensions: [StarterKit, Table, TrackChanges.configure({ userID, initialStatus: TrackChangesStatus.enabled, canAcceptReject: true })],
+    content: { type: "doc", content },
+  });
+
+/** Alice's pending paragraph and table, as demo-user opens them: loaded with the file, not in demo-user's history. */
+function aliceSuggestions(): unknown {
+  const alice = editorFor([p("before"), p("after")], "alice");
+  const s0 = alice.getState();
+  alice.applyTransaction(s0.tr.insert(8, s0.schema.nodeFromJSON(p("Alice para"))));
+  const s1 = alice.getState();
+  alice.applyTransaction(s1.tr.insert(s1.doc.content.size - 7, s1.schema.nodeFromJSON({ type: "table", content: [row("a1", "a2")] })));
+  return alice.getState().doc.toJSON().content;
+}
+
+const textAt = (editor: ServerEditor, text: string): number => {
+  let at = -1;
+  editor.getState().doc.descendants((node, pos) => {
+    if (at < 0 && node.isText && node.text?.includes(text)) at = pos + node.text.indexOf(text);
+    return at < 0;
+  });
+  if (at < 0) throw new Error(`no "${text}" in the document`);
+  return at;
+};
+const nodeAt = (editor: ServerEditor, type: string): number => {
+  let at = -1;
+  editor.getState().doc.descendants((node, pos) => {
+    if (at < 0 && node.type.name === type) at = pos;
+    return at < 0;
+  });
+  return at;
+};
+const typeKeys = (editor: ServerEditor, at: number, text: string) =>
+  [...text].forEach((key, i) => editor.applyTransaction(editor.getState().tr.insertText(key, at + i)));
+const pending = (editor: ServerEditor) => findChanges(editor.getState()).pending;
+
+/** Who colours each letter of `text`, in order: an author, or `null` where nothing does. */
+const colouredBy = (editor: ServerEditor, text: string): Array<string | null> => {
+  const from = textAt(editor, text);
+  return [...text].map((_, i) => tintAt(pending(editor), from + i)?.dataTracked.authorID ?? null);
+};
+const all = (text: string, author: string | null) => [...text].map(() => author);
+
+/** Adds an empty row at the end of Alice's table, as demo-user. */
+function addRow(editor: ServerEditor): number {
+  const table = nodeAt(editor, "table");
+  const end = table + editor.getState().doc.nodeAt(table)!.nodeSize - 1;
+  editor.applyTransaction(editor.getState().tr.insert(end, editor.getState().schema.nodeFromJSON(row("", ""))));
+  return end + 3; // inside the new row's first paragraph
+}
+
+describe("a suggestion inside another author's", () => {
+  it("colours demo-user's text inside Alice's paragraph as demo-user's, and Alice's text as hers", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(editor, textAt(editor, "Alice para") + "Alice para".length, " details");
+
+    expect(colouredBy(editor, " details")).toEqual(all(" details", "demo-user"));
+    expect(colouredBy(editor, "Alice para")).toEqual(all("Alice para", "alice"));
+  });
+
+  it("colours demo-user's text in a cell of Alice's table as demo-user's", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(editor, textAt(editor, "a1") + 2, "+bob");
+
+    expect(colouredBy(editor, "+bob")).toEqual(all("+bob", "demo-user"));
+    expect(colouredBy(editor, "a1")).toEqual(all("a1", "alice"));
+  });
+
+  it("leaves text in a row demo-user added to Alice's table to the row's box", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(editor, addRow(editor), "new");
+
+    expect(pending(editor).some((c) => c.dataTracked.authorID === "demo-user" && c.type === "node-change")).toBe(true);
+    expect(colouredBy(editor, "new")).toEqual(all("new", null));
+    expect(colouredBy(editor, "a2")).toEqual(all("a2", "alice"));
+  });
+
+  it("colours what someone else typed inside that row as their own", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(editor, addRow(editor), "new");
+    const carol = editorFor(editor.getState().doc.toJSON().content, "carol");
+    typeKeys(carol, textAt(carol, "new") + 3, "!");
+
+    expect([...colouredBy(carol, "new"), ...colouredBy(carol, "!")]).toEqual([null, null, null, "carol"]);
+  });
+
+  it("guards that text in a row of Alice's that demo-user removed is left to the row's box", () => {
+    const alice = editorFor([{ type: "table", content: [row("x1", "x2")] }, p("after")], "alice");
+    const table = alice.getState().doc.firstChild!;
+    alice.applyTransaction(alice.getState().tr.insert(table.nodeSize - 1, alice.getState().schema.nodeFromJSON(row("a1", "a2"))));
+    const editor = editorFor(alice.getState().doc.toJSON().content, "demo-user");
+    const aliceRow = table.nodeSize - 1;
+    editor.applyTransaction(editor.getState().tr.delete(aliceRow, aliceRow + editor.getState().doc.nodeAt(aliceRow)!.nodeSize));
+
+    expect(pending(editor).some((c) => c.dataTracked.authorID === "demo-user" && c.type === "node-change" && c.dataTracked.operation === "delete")).toBe(true);
+    expect([...colouredBy(editor, "a1"), ...colouredBy(editor, "a2")]).toEqual(all("a1a2", null));
+  });
+
+  it("guards that nothing outside an insertion is coloured", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+
+    expect(colouredBy(editor, "before")).toEqual(all("before", null));
+  });
+});
+
+describe("the canvas", () => {
+  /** A stand-in 2D context that records the fill each glyph's box is painted in. */
+  function recordingContext(fills: Map<number, string>): CanvasRenderingContext2D {
+    const state: Record<string, unknown> = {};
+    const isContext = (value: unknown): value is CanvasRenderingContext2D => typeof value === "object" && value !== null;
+    const context: unknown = new Proxy(state, {
+      get(target, key) {
+        if (typeof key !== "string") return undefined;
+        if (key in target) return target[key];
+        return (...args: unknown[]) => {
+          if (key === "fillRect" && typeof args[0] === "number") fills.set(Math.round(args[0] / 10), String(target["fillStyle"]));
+        };
+      },
+      set(target, key, value) {
+        if (typeof key === "string") target[key] = value;
+        return true;
+      },
+    });
+    if (!isContext(context)) throw new Error("no context");
+    return context;
+  }
+
+  /** Paints page 1 through the plugin's own overlay, one 10px glyph per text position. */
+  function paint(editor: ServerEditor): Map<number, string> {
+    const charMap = new CharacterMap();
+    const doc = editor.getState().doc;
+    doc.descendants((node, pos) => {
+      if (node.isText) for (let i = 0; i < node.nodeSize; i++) charMap.registerGlyph({ docPos: pos + i, x: (pos + i) * 10, y: 0, lineY: 0, width: 10, height: 10, page: 1, lineIndex: 0 });
+    });
+    charMap.registerLine({ page: 1, lineIndex: 0, y: 0, height: 10, x: 0, contentWidth: 10 * doc.content.size, startDocPos: 0, endDocPos: doc.content.size });
+    let handler: OverlayRenderHandler | undefined;
+    // The painter reads only the state, the page's blocks and the handler hook.
+    const view: unknown = Object.assign(editor, {
+      layout: { pages: [{ pageNumber: 1, blocks: [] }], anchoredObjects: [] },
+      addOverlayRenderHandler: (h: OverlayRenderHandler) => {
+        handler = h;
+        return () => {};
+      },
+    });
+    const isView = (value: unknown): value is IEditor => value === editor;
+    if (!isView(view)) throw new Error("no view");
+    TrackChanges.configure({ userID: "demo-user" }).resolve(editor.schema).viewReadyCallback?.(view);
+    if (!handler) throw new Error("no overlay handler");
+    const fills = new Map<number, string>();
+    handler(recordingContext(fills), 1, defaultPageConfig, charMap, defaultEditorTheme);
+    return fills;
+  }
+
+  /** Every text position's tint, by author, beside the fill the canvas gave it. */
+  function tintsAndFills(editor: ServerEditor) {
+    const fills = paint(editor);
+    const records = pending(editor);
+    const letters: Array<{ author: string | null; fill: string | undefined }> = [];
+    editor.getState().doc.descendants((node, pos) => {
+      if (node.isText) for (let i = 0; i < node.nodeSize; i++) letters.push({ author: tintAt(records, pos + i)?.dataTracked.authorID ?? null, fill: fills.get(pos + i) });
+    });
+    return letters;
+  }
+
+  it.each([
+    ["typing in Alice's paragraph and her cell", (editor: ServerEditor) => {
+      typeKeys(editor, textAt(editor, "Alice para") + "Alice para".length, " details");
+      typeKeys(editor, textAt(editor, "a1") + 2, "+bob");
+    }],
+    ["a row added to Alice's table", (editor: ServerEditor) => typeKeys(editor, addRow(editor), "new")],
+  ])("fills each letter by tintAt after %s", (_, edit) => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    edit(editor);
+    const letters = tintsAndFills(editor);
+
+    for (const { author, fill } of letters) expect(fill !== undefined, `${author}`).toBe(author !== null);
+    for (const a of letters) {
+      for (const b of letters) if (a.author && b.author) expect(a.fill === b.fill).toBe(a.author === b.author);
+    }
+  });
+});
+
+describe("one rule for the colour and the card", () => {
+  /** Two authors' insertions stacked on one word, as a synced document can hold them. */
+  function stacked(first: { id: string; createdAt: number }, second: { id: string; createdAt: number }) {
+    const record = (authorID: string, r: { id: string; createdAt: number }) => ({
+      type: "trackedInsert",
+      attrs: { dataTracked: { ...r, authorID, operation: "insert", status: "pending" } },
+    });
+    const editor = editorFor(
+      [{ type: "paragraph", content: [{ type: "text", text: "word", marks: [record("alice", first), record("bob", second)] }] }],
+      "carol",
+    );
+    const records = pending(editor);
+    expect(records).toHaveLength(2);
+    return records;
+  }
+  const authorOf = (change: TrackedChange | null | undefined) => change?.dataTracked.authorID;
+
+  it("breaks a tie on equal ranges by the later createdAt, whatever order the records come in", () => {
+    const records = stacked({ id: "b", createdAt: 1 }, { id: "a", createdAt: 2 });
+
+    for (const order of [records, [...records].reverse()]) {
+      expect(authorOf(tintAt(order, 2))).toBe("bob");
+      expect(authorOf(changeAtCaret(order, 2))).toBe("bob");
+    }
+  });
+
+  it("then by the greater id, whatever order the records come in", () => {
+    const records = stacked({ id: "b", createdAt: 1 }, { id: "a", createdAt: 1 });
+
+    expect(authorOf(tintAt(records, 2))).toBe("alice");
+    expect(authorOf(tintAt([...records].reverse(), 2))).toBe("alice");
+    expect(authorOf(changeAtCaret([...records].reverse(), 2))).toBe("alice");
+  });
+
+  it("guards that a position names the same change as the popover", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(editor, textAt(editor, "Alice para") + "Alice para".length, " details");
+    const records = pending(editor);
+
+    for (let head = 0; head <= editor.getState().doc.content.size; head++) {
+      expect(changeCovering(records, head, head)).toBe(changeAtCaret(records, head));
+    }
+  });
+});
+
+describe("undo, with another author's suggestion in the document", () => {
+  const byDemo = (editor: ServerEditor) => pending(editor).filter((c) => c.dataTracked.authorID === "demo-user");
+  const alices = (editor: ServerEditor) => pending(editor).filter((c) => c.dataTracked.authorID === "alice").map((c) => c.id);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("guards that Ctrl+Z takes back demo-user's own addition, newest first, and keeps Alice's", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    const before = alices(editor);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    typeKeys(editor, textAt(editor, "Alice para") + "Alice para".length, " details");
+    // A pause, as between two edits, so each is its own undo step.
+    vi.advanceTimersByTime(10_000);
+    typeKeys(editor, textAt(editor, "a1") + 2, "+bob");
+
+    editor.commands.undo();
+    expect(editor.getState().doc.textContent).not.toContain("+bob");
+    expect(editor.getState().doc.textContent).toContain(" details");
+    editor.commands.undo();
+
+    expect(byDemo(editor)).toEqual([]);
+    expect(alices(editor)).toEqual(before);
+  });
+
+  it("guards that Ctrl+Z takes back a row demo-user added, and its text, and keeps Alice's table", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    const before = alices(editor);
+    typeKeys(editor, addRow(editor), "new");
+    editor.commands.undo();
+
+    expect(byDemo(editor)).toEqual([]);
+    expect(alices(editor)).toEqual(before);
+  });
+});
