@@ -288,7 +288,7 @@ Written first in each phase; each fails before its fix unless named a guard.
 | 2 | `word-signature-evidence-263-phase-2` | phase-1 | The document id: export, `readDocumentId`, import | `patch` (docx, core type) |
 | 3 | `word-signature-evidence-263-phase-3` | phase-2 | Read each signature as evidence, unchecked | `patch` (docx, core type) |
 | 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx, core type) |
-| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
+| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (docx, core, export-pdf) |
 
 Phase 4 verifies against the POI-signed fixture first. A file signed in
 desktop Word is still owed before claiming Word compatibility (see What
@@ -505,3 +505,31 @@ Each phase records here what it shipped and where.
   so the canonicalizer under test makes none of it.
 - A file signed in desktop Word is still owed before claiming Word
   compatibility.
+
+**Phase 5: the field, the seal and the certificate** (`word-signature-evidence-263-phase-5`).
+
+- **The field.** `wordSignatureEvidence` returns each intact signature's
+  value for its field, and `importDocx` lays it over the controls' values:
+  `{ kind: "image", src, signedAt }` when `SignatureImage` opens as PNG or
+  JPEG through `safeDrawingUrl`, else `{ kind: "text", text: signerText,
+  signedAt }`, else no value and `word-signature-image-not-printable`.
+  `SignatureImage` joins the details that must be signed and unique, so an
+  intact signature never shows a picture it did not sign. The POI fixture
+  fills its field with its PNG.
+- **The seal.** `createSnapshot`'s `evidence` (`ImportedFileEvidence`)
+  is kept as `snapshot.evidence` (`SealedEvidence`, in
+  `packages/core/src/sealing/wordSignature.ts`): a copy, each DER as base64.
+  A snapshot without it has no `evidence` key, as before.
+- **The certificate.** `exportCompletionCertificate` reads
+  `snapshot.evidence` and prints *Word signatures in the imported file*
+  after *Verified at issue*, in the `verified` slot of a host's layout.
+  "Document ID in file" is printed only when it is not the record's id.
+  Each signature's field, status with its reason, certificate subject and
+  issuer, and uncovered parts follow, under labels a host can translate.
+- **Not tested end to end:** a Word file imported, sealed and printed in one
+  test. `@scrivr/export-pdf` does not depend on `@scrivr/docx`, so the
+  field value is tested at import and the printing of image and text values
+  with `signedAt` by the executed PDF's own tests.
+- Tests: `packages/docx/src/wordSignatureFields.test.ts` (9),
+  `packages/core/src/sealing/snapshot.test.ts` (5 new) and
+  `packages/export-pdf/src/__tests__/certificate.test.ts` (8 new).

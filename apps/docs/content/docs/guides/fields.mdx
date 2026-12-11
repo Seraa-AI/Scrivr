@@ -302,6 +302,22 @@ A signature does not cover every part of a file, so a file can look signed while
 
 Whether to trust the signer's certificate (its issuer, whether it was revoked) is always yours to judge; its `der` bytes are there for that.
 
+An intact signature also fills its field in `fieldValues`: with the signer's picture when Word stored it as a PNG or JPEG, else with what they typed, and `signedAt` from Word's signing time, so the executed PDF prints it and its Date signed. The picture counts only when the signature signs it. A broken or unchecked signature leaves its field empty, since a filled field would print as signed. A signature with no typed text and no printable picture (Word draws its own line as EMF, which a PDF can't embed) leaves the field empty too, and the import warns `word-signature-image-not-printable`.
+
+To keep what the file showed with the revision, pass it to `createSnapshot`:
+
+```ts
+const imported = await importDocx(editor, bytes);
+const result = await createSnapshot(editor.getState().doc, {
+  assignedRoles: ["client-authorized-signatory"],
+  kinds: fieldKindsOf(editor),
+  evidence: { documentId: imported.documentId, wordSignatures: imported.wordSignatures },
+});
+// result.snapshot.evidence: the same facts as plain JSON, each certificate's der as base64
+```
+
+It is kept beside `fields`, outside `contentHash`: the hash stays what was agreed, and each signature's `fileHash` names the file. A [certificate](/docs/guides/certificate) issued from that snapshot prints it.
+
 ## In other formats
 
 | Format | A field becomes |

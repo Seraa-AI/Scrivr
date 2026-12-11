@@ -25,6 +25,8 @@ A certificate has two sections, and the difference between them is the whole poi
 
 Only signatures are shown — fields whose kind is a signature line. Initials, ticked boxes and every other answer are in the executed PDF, and they are covered by its hash, which the certificate does verify; they are not repeated on the certificate.
 
+**Word signatures in the imported file** is printed when the snapshot carries `evidence` from an imported Word file (see [Signatures made in Word](/docs/guides/fields#signatures-made-in-word)). It gives the file's document id when that is not your record's `documentId` (or you gave none), the imported file's hash, and for each Word signature its field, its status (Intact, Broken or Not checked, with the reason), its certificate's subject and issuer, and the parts it does not cover. It follows *Verified at issue* and stays apart from it: those checks ran when the file was imported, not when the certificate was issued. In [your own layout](#your-own-layout) it follows the `verified` slot.
+
 Your words can still reach that section in one way: its title and note are labels you may translate (see [Labels](#labels)). Scrivr never puts your record there; keeping your translated labels honest is yours.
 
 ## Issuing one
@@ -200,7 +202,7 @@ labels: {
 },
 ```
 
-`DEFAULT_CERTIFICATE_LABELS` holds the English defaults — spread it as the base for a full translation. A signature is headed by its field kind's own label (from `Field`'s kinds) — both under *Verified at issue* and beside its time in the record ("Signature: 2026-11-15 …") — and a party by its name.
+The Word signatures section's titles and labels (`wordSignatures`, `documentIdInFile`, `signatureIntact` and the rest) are in the same table. `DEFAULT_CERTIFICATE_LABELS` holds the English defaults — spread it as the base for a full translation. A signature is headed by its field kind's own label (from `Field`'s kinds) — both under *Verified at issue* and beside its time in the record ("Signature: 2026-11-15 …") — and a party by its name.
 
 Translating `verified` or `verifiedNote` is fine. Rewording them to claim more than Scrivr checked is not: they are printed inside *Verified at issue*, and the note says what was checked so a reader can rely on it. Scrivr cannot tell a translation from a new claim, so this one is yours to keep honest.
 
