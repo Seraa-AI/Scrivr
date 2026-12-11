@@ -10,6 +10,7 @@ import { StarterKit } from "../extensions/StarterKit";
 import { Field } from "../extensions/built-in/Field";
 import { BUILT_IN_FIELD_KINDS, type FieldKinds } from "../extensions/built-in/fieldKinds";
 import { createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
+import type { ImportedFileEvidence, SealedEvidence, WordSignatureEvidence } from "./wordSignature";
 
 const para = (text: string, marks?: Array<{ type: string; attrs?: Record<string, unknown> }>) => ({
   type: "paragraph",
@@ -212,6 +213,80 @@ describe("createSnapshot", () => {
       refusal: { reason: "unfilled-fields", prompts: ["Client name"] },
     });
     expect((await createSnapshot(filled, { kinds: BUILT_IN_FIELD_KINDS, assignedRoles: ["client"] })).ok).toBe(true);
+  });
+});
+
+describe("createSnapshot with what an imported file showed", () => {
+  const der = new Uint8Array([0x30, 0x82, 0x01, 0x0a, 0xff, 0x00]);
+  const intact: WordSignatureEvidence = {
+    part: "_xmlsignatures/sig1.xml",
+    fieldId: "field-client",
+    signedAt: "2026-12-09T07:19:25.000Z",
+    signerText: null,
+    certificate: {
+      subject: "CN=Test Signer",
+      issuer: "CN=Test Signer",
+      serialNumber: "0A",
+      notBefore: "2026-01-01T00:00:00.000Z",
+      notAfter: "2027-01-01T00:00:00.000Z",
+      der,
+    },
+    status: { kind: "intact" },
+    uncoveredParts: ["docProps/custom.xml"],
+    fileHash: "sha256:" + "ab".repeat(32),
+  };
+  const unchecked: WordSignatureEvidence = { ...intact, part: "_xmlsignatures/sig2.xml", certificate: null, status: { kind: "unchecked", reason: "no manifest" } };
+  const evidence = { documentId: "TEST-263-SIGNING", wordSignatures: [intact, unchecked] };
+
+  const sealedWith = async (given: ImportedFileEvidence | undefined) => {
+    const options = { kinds: BUILT_IN_FIELD_KINDS, assignedRoles: ["client"] };
+    const result = await createSnapshot(contract, given === undefined ? options : { ...options, evidence: given });
+    if (!result.ok) throw new Error(`refused: ${result.refusal.reason}`);
+    return result.snapshot;
+  };
+
+  it("keeps it beside the fields, out of the hash of what was agreed", async () => {
+    const without = await sealedWith(undefined);
+    const withEvidence = await sealedWith(evidence);
+
+    expect(withEvidence.contentHash).toBe(without.contentHash);
+    expect(withEvidence.content).toBe(without.content);
+    expect(withEvidence.evidence?.documentId).toBe("TEST-263-SIGNING");
+    expect(withEvidence.evidence?.wordSignatures.map((s) => s.status)).toEqual([{ kind: "intact" }, { kind: "unchecked", reason: "no manifest" }]);
+  });
+
+  it("keeps it as plain JSON, the certificate's bytes as base64, so a stored snapshot reads back the same", async () => {
+    const snapshot = await sealedWith(evidence);
+    const expected: SealedEvidence = {
+      documentId: "TEST-263-SIGNING",
+      wordSignatures: [
+        { ...intact, certificate: { ...intact.certificate!, der: "MIIBCv8A" } },
+        { ...unchecked, certificate: null },
+      ],
+    };
+
+    expect(snapshot.evidence).toEqual(expected);
+    expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it("keeps a file with no document id, or no signature, as the file was", async () => {
+    const snapshot = await sealedWith({ documentId: null, wordSignatures: [] });
+
+    expect(snapshot.evidence).toEqual({ documentId: null, wordSignatures: [] });
+  });
+
+  it("carries no evidence when given none, so a snapshot of a document made here is as it was", async () => {
+    expect(Object.keys(await sealedWith(undefined))).toEqual(["content", "contentHash", "fields"]);
+  });
+
+  it("is not changed by changing what it was given after the seal", async () => {
+    const given = { documentId: "TEST-263-SIGNING", wordSignatures: [{ ...intact, certificate: { ...intact.certificate!, der: new Uint8Array(der) } }] };
+    const snapshot = await sealedWith(given);
+    given.wordSignatures[0]!.certificate.der[0] = 0;
+    given.documentId = "OTHER";
+
+    expect(snapshot.evidence?.documentId).toBe("TEST-263-SIGNING");
+    expect(snapshot.evidence?.wordSignatures[0]?.certificate?.der).toBe("MIIBCv8A");
   });
 });
 

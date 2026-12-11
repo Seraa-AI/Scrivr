@@ -1,6 +1,7 @@
 import type { Node as PmNode } from "prosemirror-model";
 import { listSignerFields, type SignerFieldDescriptor } from "../extensions/built-in/Field";
 import { isDatedWhenSigned, isSigningKind, type FieldKinds } from "../extensions/built-in/fieldKinds";
+import { sealEvidence, type ImportedFileEvidence, type SealedEvidence } from "./wordSignature";
 
 /** A revision frozen as the exact bytes that were agreed. */
 export interface SealedSnapshot {
@@ -10,6 +11,13 @@ export interface SealedSnapshot {
   contentHash: string;
   /** The signer fields in `content`, taken from the same bytes as the hash. */
   fields: SignerFieldDescriptor[];
+  /**
+   * What the file the revision was imported from showed — its document id
+   * and Word signatures — when the host gave it. Kept beside the content, not
+   * in `contentHash`: the hash is what was agreed, and each signature's
+   * `fileHash` names the file.
+   */
+  evidence?: SealedEvidence;
 }
 
 /** Why a document could not be sealed. */
@@ -75,6 +83,11 @@ export interface CreateSnapshotOptions {
    * own kinds are checked as the signing view will treat them.
    */
   kinds: FieldKinds;
+  /**
+   * What the file the document was imported from showed, as `importDocx`
+   * returns it (`documentId`, `wordSignatures`), to seal beside the fields.
+   */
+  evidence?: ImportedFileEvidence;
 }
 
 async function hostRefusal(checks: readonly SealCheck[] | undefined, subject: SealCheckSubject): Promise<HostSealRefusal | null> {
@@ -217,7 +230,7 @@ function rolesDatedWithoutSigning(fields: readonly SignerFieldDescriptor[], kind
  */
 export async function createSnapshot(
   doc: PmNode,
-  { assignedRoles, checks, kinds }: CreateSnapshotOptions,
+  { assignedRoles, checks, kinds, evidence }: CreateSnapshotOptions,
 ): Promise<SnapshotResult> {
   const fields = listSignerFields(doc);
   const subject: SealCheckSubject = { doc, fields, assignedRoles };
@@ -239,7 +252,8 @@ export async function createSnapshot(
   const after = await hostRefusal(checks?.after, subject);
   if (after) return { ok: false, refusal: after };
   const content = canonicalJson(doc.toJSON());
-  return { ok: true, snapshot: { content, contentHash: await hashContent(content), fields } };
+  const contentHash = await hashContent(content);
+  return { ok: true, snapshot: evidence === undefined ? { content, contentHash, fields } : { content, contentHash, fields, evidence: sealEvidence(evidence) } };
 }
 
 const hashContent = (content: string): Promise<string> => sha256(new TextEncoder().encode(content));

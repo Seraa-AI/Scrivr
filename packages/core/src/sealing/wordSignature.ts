@@ -56,3 +56,49 @@ export interface WordSignatureEvidence {
   /** `hashArtifact` of the imported bytes, naming the exact file this evidence came from. */
   readonly fileHash: string;
 }
+
+/** What an imported file showed, as `importDocx` returns it: the input to `createSnapshot`'s `evidence`. */
+export interface ImportedFileEvidence {
+  /** The document id the file carried (`importDocx`'s `documentId`), or `null`. */
+  readonly documentId: string | null;
+  readonly wordSignatures: readonly WordSignatureEvidence[];
+}
+
+/** A signer's certificate as a snapshot keeps it: the DER bytes as base64, so it survives `JSON.stringify`. */
+export interface SealedWordSignatureCertificate extends Omit<WordSignatureCertificate, "der"> {
+  /** The certificate's DER bytes, base64-encoded. */
+  readonly der: string;
+}
+
+/** One Word signature as a snapshot keeps it. */
+export interface SealedWordSignature extends Omit<WordSignatureEvidence, "certificate"> {
+  readonly certificate: SealedWordSignatureCertificate | null;
+}
+
+/**
+ * What an imported file showed, as a snapshot keeps it beside `fields`:
+ * plain JSON, so a stored snapshot reads back the same with `JSON.parse`.
+ */
+export interface SealedEvidence {
+  readonly documentId: string | null;
+  readonly wordSignatures: readonly SealedWordSignature[];
+}
+
+/** `evidence` as a snapshot keeps it: a copy, so a later change to what was given changes nothing sealed. */
+export function sealEvidence(evidence: ImportedFileEvidence): SealedEvidence {
+  return {
+    documentId: evidence.documentId,
+    wordSignatures: evidence.wordSignatures.map((signature) => ({
+      ...signature,
+      status: { ...signature.status },
+      uncoveredParts: [...signature.uncoveredParts],
+      certificate: signature.certificate === null ? null : { ...signature.certificate, der: base64(signature.certificate.der) },
+    })),
+  };
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
