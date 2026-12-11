@@ -98,7 +98,7 @@ function digest(method: string, value: string): string {
 async function hash(method: string, data: Uint8Array): Promise<string> {
   const algorithm = HASHES[method];
   if (!algorithm) throw new Error(`signPackage: no hash for ${method}; an unknown one goes in afterSigning`);
-  return base64(new Uint8Array(await crypto.subtle.digest(algorithm, data)));
+  return base64(new Uint8Array(await crypto.subtle.digest(algorithm, new Uint8Array(data))));
 }
 
 async function sign(hashName: "SHA-1" | "SHA-256", data: Uint8Array): Promise<string> {
@@ -109,7 +109,7 @@ async function sign(hashName: "SHA-1" | "SHA-256", data: Uint8Array): Promise<st
     false,
     ["sign"],
   );
-  return base64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, data)));
+  return base64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new Uint8Array(data))));
 }
 
 function base64(bytes: Uint8Array): string {

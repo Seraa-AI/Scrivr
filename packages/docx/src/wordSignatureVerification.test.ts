@@ -195,7 +195,7 @@ describe("a .docx signed here", () => {
 
     const { wordSignatures } = await importFresh(bytes);
 
-    expect(wordSignatures[0]?.status.kind).toBe("unchecked");
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("manifest") });
   });
 
   it("is unchecked when two elements claim the id a reference names", async () => {
