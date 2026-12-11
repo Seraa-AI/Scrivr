@@ -86,7 +86,9 @@ export interface DocxImportResult {
   report: DocxReport;
   /**
    * What signers entered into fields' controls in Word, by field id — kept out
-   * of `doc`, as a signer's value always is. Pass on to `Field.configure({ values })`
+   * of `doc`, as a signer's value always is. A field whose signature line
+   * carries an intact Word signature holds the signer's picture when it is a
+   * PNG or JPEG, else what they typed, dated by Word's `SignatureTime`. Pass on to `Field.configure({ values })`
    * or `FieldCompletion`, or record it as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
@@ -97,8 +99,8 @@ export interface DocxImportResult {
   documentId: string | null;
   /**
    * Each Word signature in the file, with the field whose signature line it
-   * signed, or `fieldId: null` for one on no field. Not verified yet: every
-   * status is `"unchecked"`.
+   * signed, or `fieldId: null` for one on no field, and whether it still
+   * matches the file.
    */
   wordSignatures: WordSignatureEvidence[];
 }
@@ -393,9 +395,9 @@ export async function importDocx(
       doc,
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
-      fieldValues: importedFieldValues(ctx),
+      fieldValues: { ...importedFieldValues(ctx), ...wordSignatures.fieldValues },
       documentId: documentId.id,
-      wordSignatures,
+      wordSignatures: wordSignatures.signatures,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;

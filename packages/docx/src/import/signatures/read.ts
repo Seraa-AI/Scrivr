@@ -16,8 +16,14 @@ import { utcInstant } from "./time";
 const ORIGIN_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
 const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
 
-/** A signature as the file states it; the import adds what checking it found, and the hash of the file. */
-export type WordSignatureReading = Omit<WordSignatureEvidence, "fileHash" | "status" | "uncoveredParts">;
+/**
+ * A signature as the file states it; the import adds what checking it found,
+ * and the hash of the file. `signatureImage` is the signer's picture as
+ * base64, which fills the field rather than being evidence.
+ */
+export type WordSignatureReading = Omit<WordSignatureEvidence, "fileHash" | "status" | "uncoveredParts"> & {
+  readonly signatureImage: string | null;
+};
 
 export interface WordSignatureReadings {
   readonly signatures: WordSignatureReading[];
@@ -67,6 +73,7 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
         fieldId,
         signedAt: isoTimestamp(text(descendant(descendant(signature, "SignatureTime"), "Value"))),
         signerText: text(descendant(signature, "SignatureText")),
+        signatureImage: text(descendant(signature, "SignatureImage"))?.replace(/\s+/g, "") ?? null,
         // Word lists the signer's certificate first, then any chain; checking the signature makes sure it is this one.
         certificate: certificateOf(text(descendant(signature, "X509Certificate"))),
       });

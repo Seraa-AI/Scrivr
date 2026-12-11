@@ -34,8 +34,8 @@ const RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationsh
 const CONTENT_TYPES = "http://schemas.openxmlformats.org/package/2006/content-types";
 /** The relationship types of the signatures themselves, which no signature is expected to select. */
 const SIGNATURE_RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/";
-/** What the evidence reports from a signature's Office details, by local name, as `readWordSignatures` finds it. */
-const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureTime"];
+/** What the import reports or shows from a signature's Office details, by local name, as `readWordSignatures` finds it. */
+const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureImage", "SignatureTime"];
 
 type Hash = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
 
