@@ -10,6 +10,7 @@ import {
   type DocumentBlock,
   type FieldKindSpec,
   type FieldValue,
+  type SealedEvidence,
   type SealedSnapshot,
   type SignerFieldDescriptor,
   type SigningMoment,
@@ -75,6 +76,20 @@ export interface CertificateLabels {
   readonly userAgent: string;
   readonly events: string;
   readonly eventKinds: Readonly<Record<StandardEventKind, string>>;
+  /** Heads what the imported Word file showed: its document id and its signatures. */
+  readonly wordSignatures: string;
+  readonly wordSignaturesNote: string;
+  /** The id the imported file carried, printed when it is not the record's `documentId`. */
+  readonly documentIdInFile: string;
+  readonly importedFileHash: string;
+  readonly signatureField: string;
+  readonly signatureStatus: string;
+  readonly signatureIntact: string;
+  readonly signatureBroken: string;
+  readonly signatureUnchecked: string;
+  readonly certificateSubject: string;
+  readonly certificateIssuer: string;
+  readonly uncoveredParts: string;
 }
 
 /** The English labels a certificate uses unless given others — a base to spread for a full translation. */
@@ -95,6 +110,19 @@ export const DEFAULT_CERTIFICATE_LABELS: Readonly<CertificateLabels> = Object.fr
   userAgent: "User agent",
   events: "Events",
   eventKinds: Object.freeze({ sent: "Sent", viewed: "Viewed", consented: "Consented", signed: "Signed", declined: "Declined", completed: "Completed" }),
+  wordSignatures: "Word signatures in the imported file",
+  wordSignaturesNote:
+    "Read and checked when the Word file was imported, and kept with the agreed content, outside its hash. Not checked again for this certificate; whether each signer's certificate is trusted is not checked.",
+  documentIdInFile: "Document ID in file",
+  importedFileHash: "Imported file (SHA-256)",
+  signatureField: "Field",
+  signatureStatus: "Status",
+  signatureIntact: "Intact",
+  signatureBroken: "Broken",
+  signatureUnchecked: "Not checked",
+  certificateSubject: "Certificate subject",
+  certificateIssuer: "Certificate issuer",
+  uncoveredParts: "Parts not covered",
 });
 
 /** What a host's `content` is handed: the record section Scrivr would print, and the facts behind the certificate. */
@@ -232,7 +260,7 @@ export type CompletionCertificateResult =
  * that disagrees with the document or with time.
  */
 export async function exportCompletionCertificate(
-  snapshot: Pick<SealedSnapshot, "content" | "contentHash">,
+  snapshot: Pick<SealedSnapshot, "content" | "contentHash" | "evidence">,
   values: Readonly<Record<string, FieldValue>>,
   options: CompletionCertificateOptions,
 ): Promise<CompletionCertificateResult> {
@@ -243,7 +271,7 @@ export async function exportCompletionCertificate(
 
   const { editorOptions, ...pdfOptions } = executedOptions;
   const schema = getSchema(editorOptions.extensions ?? []);
-  const issued = certificateOf(snapshot.contentHash, print, record, labelsOf(labels), content, schema);
+  const issued = certificateOf(snapshot, print, record, labelsOf(labels), content, schema);
   if ("reason" in issued) return { ok: false, refusal: issued };
 
   // Printed in the signers' own setup — their extensions, fonts and page — so
@@ -319,7 +347,7 @@ interface TimedEvent {
  * writing in them.
  */
 function certificateOf(
-  contentHash: string,
+  { contentHash, evidence }: Pick<SealedSnapshot, "contentHash" | "evidence">,
   print: ExecutedPrint,
   record: CompletionRecord,
   labels: CertificateLabels,
@@ -345,12 +373,14 @@ function certificateOf(
   });
   const recordBody = recordBlocks(signatures, record, timeline, labels);
   const recordTitle: DocumentBlock = { title: `${labels.record} ${issuer}`, level: 2 };
+  const imported = evidence === undefined ? [] : importedFileBlocks(evidence, given(record.documentId), labels);
   const host = content?.({ record: recordBody, verified, labels, signingRecord: record }) ?? {};
   if (host.body === undefined) {
     const document = withAttrs(documentFromBlocks([
       ...(host.before ?? []),
       { title: labels.title, level: 1 },
       ...verifiedBlocks(verified, signatures, labels),
+      ...imported,
       recordTitle,
       ...(host.record ?? recordBody),
       ...(host.after ?? []),
@@ -360,7 +390,7 @@ function certificateOf(
   }
 
   const roles = new Set(record.parties.map((party) => party.role));
-  const laid = layOut(host.body, signatures, verified, labels, recordTitle, roles);
+  const laid = layOut(host.body, signatures, verified, imported, labels, recordTitle, roles);
   if ("reason" in laid) return laid;
   // Scrivr's own parts first: a setup that cannot hold them cannot print what was checked.
   const unprintable = schemaErrorOf(schema, { type: "doc", content: laid.filled });
@@ -409,6 +439,7 @@ function layOut(
   body: readonly CertificateNode[],
   signatures: readonly Signature[],
   verified: VerifiedFacts,
+  imported: readonly DocumentBlock[],
   labels: CertificateLabels,
   recordTitle: DocumentBlock,
   roles: ReadonlySet<string>,
@@ -427,7 +458,8 @@ function layOut(
   }
   const unplaced = signatures.filter(({ field }) => !placed.has(field.role));
   const fill = (slot: CertificateSlot): unknown[] => {
-    if (slot.slot === "verified") return nodesOf(verifiedBlocks(verified, unplaced, labels));
+    // What the imported file showed follows what was checked here, apart from it, wherever the host puts that.
+    if (slot.slot === "verified") return nodesOf([...verifiedBlocks(verified, unplaced, labels), ...imported]);
     if (slot.slot === "record") return nodesOf([recordTitle]);
     return nodesOf(signatures
       .filter(({ field }) => field.role === slot.role)
@@ -576,6 +608,18 @@ function labelsOf(overrides: CompletionCertificateOptions["labels"] = {}): Certi
     ip: pick(o.ip, d.ip),
     userAgent: pick(o.userAgent, d.userAgent),
     events: pick(o.events, d.events),
+    wordSignatures: pick(o.wordSignatures, d.wordSignatures),
+    wordSignaturesNote: pick(o.wordSignaturesNote, d.wordSignaturesNote),
+    documentIdInFile: pick(o.documentIdInFile, d.documentIdInFile),
+    importedFileHash: pick(o.importedFileHash, d.importedFileHash),
+    signatureField: pick(o.signatureField, d.signatureField),
+    signatureStatus: pick(o.signatureStatus, d.signatureStatus),
+    signatureIntact: pick(o.signatureIntact, d.signatureIntact),
+    signatureBroken: pick(o.signatureBroken, d.signatureBroken),
+    signatureUnchecked: pick(o.signatureUnchecked, d.signatureUnchecked),
+    certificateSubject: pick(o.certificateSubject, d.certificateSubject),
+    certificateIssuer: pick(o.certificateIssuer, d.certificateIssuer),
+    uncoveredParts: pick(o.uncoveredParts, d.uncoveredParts),
     eventKinds: {
       sent: pick(e.sent, d.eventKinds.sent),
       viewed: pick(e.viewed, d.eventKinds.viewed),
@@ -605,6 +649,40 @@ function verifiedBlocks(verified: VerifiedFacts, signatures: readonly Signature[
     { label: labels.contentHash, value: verified.contentHash },
     { label: labels.artifactHash, value: verified.artifactHash },
     ...signatures.flatMap(({ field, spec, shown }): DocumentBlock[] => [{ title: `${spec.label} — ${field.role}`, level: 3 }, shown]),
+  ];
+}
+
+/**
+ * What the imported Word file showed, as the snapshot kept it: the file's
+ * document id when the record does not already print it, and each signature
+ * with what checking it at import found. Nothing when there is nothing to add.
+ */
+function importedFileBlocks(evidence: SealedEvidence, recordDocumentId: string | null, labels: CertificateLabels): DocumentBlock[] {
+  const fileId = evidence.documentId !== null && evidence.documentId !== recordDocumentId ? evidence.documentId : null;
+  const [first] = evidence.wordSignatures;
+  if (fileId === null && first === undefined) return [];
+  const statusOf = ({ status }: SealedEvidence["wordSignatures"][number]): string => {
+    if (status.kind === "intact") return labels.signatureIntact;
+    return `${status.kind === "broken" ? labels.signatureBroken : labels.signatureUnchecked} — ${status.reason}`;
+  };
+  return [
+    { title: labels.wordSignatures, level: 2 },
+    { paragraph: labels.wordSignaturesNote },
+    ...(fileId === null ? [] : [{ label: labels.documentIdInFile, value: fileId }]),
+    // Every signature names the same file: the hash of the bytes imported.
+    ...(first === undefined ? [] : [{ label: labels.importedFileHash, value: first.fileHash }]),
+    ...evidence.wordSignatures.flatMap((signature): DocumentBlock[] => [
+      { title: signature.part, level: 3 },
+      ...(signature.fieldId === null ? [] : [{ label: labels.signatureField, value: signature.fieldId }]),
+      { label: labels.signatureStatus, value: statusOf(signature) },
+      ...(signature.certificate === null
+        ? []
+        : [
+            { label: labels.certificateSubject, value: signature.certificate.subject },
+            { label: labels.certificateIssuer, value: signature.certificate.issuer },
+          ]),
+      ...(signature.uncoveredParts.length === 0 ? [] : [{ label: labels.uncoveredParts, value: signature.uncoveredParts.join(", ") }]),
+    ]),
   ];
 }
 

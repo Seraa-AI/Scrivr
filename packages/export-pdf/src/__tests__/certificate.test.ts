@@ -23,6 +23,7 @@ import {
   type FieldValue,
   type SealedSnapshot,
   type TextMeasureContext,
+  type WordSignatureEvidence,
 } from "@scrivr/core";
 // Through the package barrel: what a host imports.
 import {
@@ -794,5 +795,127 @@ describe("a certificate the host lays out", () => {
     const pdf = await PDFDocument.load(result.certificate.pdf);
     expect(pdf.getPageCount()).toBeGreaterThan(0);
     expect(result.certificate.content["attrs"]).toEqual(expect.objectContaining({ headerFooter: expect.objectContaining({ defaultFooter: footer }) }));
+  });
+});
+
+/** Bug class: a Word file's own signatures and id, sealed with the revision, left off the certificate or printed as checked here. */
+describe("a certificate for a revision imported from a signed Word file", () => {
+  const wordSignature = (overrides: Partial<WordSignatureEvidence> = {}): WordSignatureEvidence => ({
+    part: "_xmlsignatures/sig1.xml",
+    fieldId: "client-sig",
+    signedAt: "2026-11-14T22:29:00.000Z",
+    signerText: null,
+    certificate: {
+      subject: "CN=Ada Lovelace,O=Analytical Engines",
+      issuer: "CN=Analytical Engines CA",
+      serialNumber: "0A",
+      notBefore: "2026-01-01T00:00:00.000Z",
+      notAfter: "2027-01-01T00:00:00.000Z",
+      der: new Uint8Array([0x30, 0x00]),
+    },
+    status: { kind: "intact" },
+    uncoveredParts: ["_rels/.rels", "docProps/custom.xml"],
+    fileHash: `sha256:${"ab".repeat(32)}`,
+    ...overrides,
+  });
+
+  const sealedFrom = async (documentId: string | null, wordSignatures: WordSignatureEvidence[]): Promise<SealedSnapshot> => {
+    const { content, contentHash, fields } = await sealed();
+    const author = new ServerEditor({ extensions: [StarterKit, Field], content: JSON.parse(content) });
+    const result = await createSnapshot(author.getState().doc, {
+      kinds: BUILT_IN_FIELD_KINDS,
+      assignedRoles: ["client", "vendor"],
+      evidence: { documentId, wordSignatures },
+    });
+    if (!result.ok) throw new Error(result.refusal.reason);
+    // The same revision: the evidence is kept beside it, not in it.
+    expect([result.snapshot.contentHash, result.snapshot.fields]).toEqual([contentHash, fields]);
+    return result.snapshot;
+  };
+
+  const linesFor = async (snapshot: SealedSnapshot, overrides: Partial<CompletionCertificateOptions> = {}) => {
+    const result = await exportCompletionCertificate(snapshot, signed, options(overrides));
+    if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.refusal)}`);
+    return linesOf(result.certificate.content);
+  };
+
+  const WORD = DEFAULT_CERTIFICATE_LABELS.wordSignatures;
+
+  it("prints the file's id beside the host's when they differ, and each signature's status, signer and issuer", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]));
+    const word = lines.slice(lines.indexOf(WORD), lines.indexOf(RECORD));
+
+    expect(lines).toContain("Document ID: AGR-2026-0042");
+    expect(word).toEqual(expect.arrayContaining([
+      "Document ID in file: TEST-263-SIGNING",
+      `Imported file (SHA-256): sha256:${"ab".repeat(32)}`,
+      "Status: Intact",
+      "Certificate subject: CN=Ada Lovelace,O=Analytical Engines",
+      "Certificate issuer: CN=Analytical Engines CA",
+      "Parts not covered: _rels/.rels, docProps/custom.xml",
+    ]));
+  });
+
+  it("prints the id once when the file's is the host's", async () => {
+    const lines = await linesFor(await sealedFrom("AGR-2026-0042", [wordSignature()]));
+
+    expect(lines.filter((line) => line.includes("AGR-2026-0042"))).toEqual(["Document ID: AGR-2026-0042"]);
+  });
+
+  it("prints the file's id when the host gives none", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", []), { record: (({ documentId: _, ...rest }) => rest)(record()) });
+
+    expect(lines).toContain("Document ID in file: TEST-263-SIGNING");
+  });
+
+  it("prints a broken or unchecked signature as what it is, with the reason", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [
+      wordSignature({ status: { kind: "broken", reason: "word/document.xml does not match its digest" } }),
+      wordSignature({ part: "_xmlsignatures/sig2.xml", fieldId: null, certificate: null, status: { kind: "unchecked", reason: "it names an algorithm Scrivr can't run" } }),
+    ]));
+
+    expect(lines).toContain("Status: Broken — word/document.xml does not match its digest");
+    expect(lines).toContain("Status: Not checked — it names an algorithm Scrivr can't run");
+    // A signature with no certificate that can be read prints no signer.
+    expect(lines.filter((line) => line.startsWith("Certificate subject"))).toHaveLength(1);
+  });
+
+  it("keeps it apart from Verified at issue: it was checked when the file was imported, not by this certificate", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]));
+    const verified = section(lines, VERIFIED, WORD).join("\n");
+
+    expect(lines.indexOf(WORD)).toBeGreaterThan(lines.indexOf(VERIFIED));
+    expect(lines.indexOf(WORD)).toBeLessThan(lines.indexOf(RECORD));
+    expect(verified).not.toContain("TEST-263-SIGNING");
+    expect(verified).not.toContain("Intact");
+  });
+
+  it("prints nothing of the kind for a revision with no evidence, or an unsigned file whose id is the host's", async () => {
+    expect(await linesFor(await sealed())).not.toContain(WORD);
+    expect(await linesFor(await sealedFrom("AGR-2026-0042", []))).not.toContain(WORD);
+  });
+
+  it("prints it in a certificate the host lays out, with what was verified", async () => {
+    const body: CertificateNode[] = [{ slot: "record" }, { type: "paragraph", content: [{ type: "text", text: "Host's own" }] }, { slot: "verified" }];
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]), { content: () => ({ body }) });
+
+    expect(lines).toContain("Document ID in file: TEST-263-SIGNING");
+    expect(lines.indexOf(WORD)).toBeGreaterThan(lines.indexOf(DEFAULT_CERTIFICATE_LABELS.verified));
+  });
+
+  it("speaks the host's language", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]), {
+      labels: { wordSignatures: "Signatures Word", documentIdInFile: "ID du document dans le fichier", signatureIntact: "Intacte" },
+    });
+
+    expect(lines).toContain("Signatures Word");
+    expect(lines).toContain("ID du document dans le fichier: TEST-263-SIGNING");
+    expect(lines).toContain("Status: Intacte");
+  });
+
+  it("reads back a stored snapshot, whose certificate bytes are base64", async () => {
+    const stored: SealedSnapshot = JSON.parse(JSON.stringify(await sealedFrom("TEST-263-SIGNING", [wordSignature()])));
+
+    expect(await linesFor(stored)).toContain("Status: Intact");
   });
 });
