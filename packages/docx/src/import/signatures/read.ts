@@ -4,11 +4,11 @@
  * XML-DSig part per signature. Office adds `SignatureInfoV1`, naming the
  * signature line signed by its GUID (`SetupID`) and what the signer typed.
  *
- * Nothing here checks a signature; every one is returned `"unchecked"`.
+ * Reading does not check a signature; `checkWordSignature` does.
  */
 
-import type { DocxDiagnostic, WordSignatureCertificate, WordSignatureEvidence, WordSignatureStatus } from "@scrivr/core";
-import { relatedParts } from "../opc";
+import type { DocxDiagnostic, WordSignatureCertificate, WordSignatureEvidence } from "@scrivr/core";
+import { relatedParts, relationshipsPartOf } from "../opc";
 import { parseOoxmlOrNull, stripNamespace, textContent, type OoxmlElement } from "../xml";
 import { readCertificate } from "./certificate";
 import { utcInstant } from "./time";
@@ -16,10 +16,14 @@ import { utcInstant } from "./time";
 const ORIGIN_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
 const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
 
-const UNCHECKED: WordSignatureStatus = { kind: "unchecked", reason: "Scrivr does not verify Word signatures yet" };
+/** A signature as the file states it; the import adds what checking it found, and the hash of the file. */
+export type WordSignatureReading = Omit<WordSignatureEvidence, "fileHash" | "status" | "uncoveredParts">;
 
-/** A signature as the file states it; the import adds the hash of the file it came from. */
-export type WordSignatureReading = Omit<WordSignatureEvidence, "fileHash">;
+export interface WordSignatureReadings {
+  readonly signatures: WordSignatureReading[];
+  /** The parts that make up the package's signatures: each origin, each signature, and their relationships. */
+  readonly signatureParts: ReadonlySet<string>;
+}
 
 export interface WordSignatureSources {
   readonly readText: (path: string) => string | undefined;
@@ -29,13 +33,14 @@ export interface WordSignatureSources {
 }
 
 /** The file's signatures in the order its origin lists them, each once; none for a file nobody signed. */
-export function readWordSignatures(sources: WordSignatureSources): WordSignatureReading[] {
+export function readWordSignatures(sources: WordSignatureSources): WordSignatureReadings {
   const readings: WordSignatureReading[] = [];
-  const seen = new Set<string>();
+  const signatureParts = new Set<string>();
   for (const origin of relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP)) {
+    signatureParts.add(origin).add(relationshipsPartOf(origin));
     for (const part of relatedParts(sources.readText, origin, SIGNATURE_RELATIONSHIP)) {
-      if (seen.has(part)) continue;
-      seen.add(part);
+      if (signatureParts.has(part)) continue;
+      signatureParts.add(part).add(relationshipsPartOf(part));
       const signature = signatureIn(sources.readText(part));
       if (!signature) {
         sources.warn({
@@ -57,13 +62,12 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
         fieldId,
         signedAt: isoTimestamp(text(descendant(descendant(signature, "SignatureTime"), "Value"))),
         signerText: text(descendant(signature, "SignatureText")),
-        // Word lists the signer's certificate first; phase 4 picks the one whose key verifies.
+        // Word lists the signer's certificate first, then any chain; the signature is checked against this one.
         certificate: certificateOf(text(descendant(signature, "X509Certificate"))),
-        status: UNCHECKED,
       });
     }
   }
-  return readings;
+  return { signatures: readings, signatureParts };
 }
 
 function signatureIn(xml: string | undefined): OoxmlElement | null {

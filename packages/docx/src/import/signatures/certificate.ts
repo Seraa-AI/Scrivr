@@ -88,6 +88,21 @@ export function readCertificate(der: Uint8Array): WordSignatureCertificate | nul
   }
 }
 
+/**
+ * The certificate's `SubjectPublicKeyInfo`, whole, as Web Crypto imports a
+ * key (`"spki"`); `null` when `der` is not a certificate this reader can read.
+ */
+export function subjectPublicKeyInfo(der: Uint8Array): Uint8Array | null {
+  try {
+    const [tbs] = children(expectTag(readTlv(der, 0), SEQUENCE, "Certificate").value);
+    const fields = children(expectTag(tbs, SEQUENCE, "TBSCertificate").value);
+    const rest = fields[0]?.tag === VERSION_TAG ? fields.slice(1) : fields;
+    return expectTag(rest[5], SEQUENCE, "subjectPublicKeyInfo").raw;
+  } catch {
+    return null;
+  }
+}
+
 /** A `Time` as an ISO timestamp. UTCTime's two-digit year means 1950–2049 (RFC 5280 §4.1.2.5.1). */
 function isoTime(tlv: Tlv | undefined): string {
   const text = tlv ? latin1(tlv.value) : "";

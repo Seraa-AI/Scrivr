@@ -24,7 +24,6 @@ import type { Node as PmNode } from "@scrivr/core/pm";
 import {
   applyPageFont,
   assignBlockIds,
-  hashArtifact,
   importedFieldValues,
   importedSignatureLines,
   prepareDocumentFonts,
@@ -40,9 +39,9 @@ import type {
   DocxDiagnostic,
   DocxReport,
 } from "@scrivr/core";
-import { readDocxPackage, relationshipsPartOf, resolveOpcTarget } from "./opc";
+import { readDocxPackage, relationshipsPartOf, resolveOpcTarget, type DocxPackageReader } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
-import { readWordSignatures } from "./signatures/read";
+import { wordSignatureEvidence } from "./signatures/evidence";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -148,7 +147,8 @@ export async function importDocx(
   };
 
   try {
-    const pkg = readDocxPackage(bytes);
+    const partsRead = new Set<string>();
+    const pkg = recordingReads(readDocxPackage(bytes), partsRead);
     const rels = readRelationshipMap(pkg.readText(relationshipsPartOf("word/document.xml")));
     ctx.media.resolveImage = buildImageResolver(
       rels,
@@ -351,14 +351,14 @@ export async function importDocx(
       }
     }
 
-    const readings = readWordSignatures({
-      readText: (path) => pkg.readText(path),
+    const wordSignatures = await wordSignatureEvidence({
+      bytes,
+      pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
+      // Taken before the signatures and the document id are read: those parts are not the document's content.
+      contentParts: new Set(partsRead),
       warn: (d) => ctx.diagnostics.warn(d),
     });
-    // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
-    const fileHash = readings.length > 0 ? await hashArtifact(bytes) : "";
-    const wordSignatures = readings.map((reading) => ({ ...reading, fileHash }));
 
     const documentId = readDocumentIdFrom((path) => pkg.readText(path));
     // An id that can't be read is one a person has to look at: the file may be
@@ -562,4 +562,19 @@ function describeFace(face: FontKey): string {
   const weight = face.weight >= 600 ? " Bold" : face.weight <= 300 ? " Light" : "";
   const style = face.style === "italic" ? " Italic" : "";
   return `${face.family}${weight}${style}`;
+}
+
+/** `pkg`, noting in `into` each part read through it, whether or not the package holds it. */
+function recordingReads(pkg: DocxPackageReader, into: Set<string>): DocxPackageReader {
+  return {
+    list: () => pkg.list(),
+    readBytes(path) {
+      into.add(path);
+      return pkg.readBytes(path);
+    },
+    readText(path) {
+      into.add(path);
+      return pkg.readText(path);
+    },
+  };
 }
