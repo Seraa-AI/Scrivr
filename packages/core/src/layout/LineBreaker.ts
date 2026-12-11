@@ -367,10 +367,23 @@ export class LineBreaker {
     let currentSegmentIndex = 0;
     let currentSegmentUsed = 0;
     let cumulativeLineY = 0;
-    // Tracks the most recently seen text font — used to size the phantom ZWS
-    // line emitted after a trailing line break.
+    // The last text font seen; a blank line takes its height from it.
     let lastSeenFont: string | undefined = undefined;
     let currentLinePositioned = false;
+
+    // A line of only floats' anchors, or of nothing, is still a full line, as
+    // Word gives an empty line its font's height. It ends in a ZWS at `docPos`
+    // so the caret has a stop, inside the room the floats beside it leave.
+    const blankLine = (docPos: number): LayoutLine => {
+      const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
+      const x = currentLinePositioned ? currentLineSegments[0]?.x ?? 0 : 0;
+      const closed = line([...currentLine, { kind: "text", text: "\u200B", font, x, width: 0, docPos }]);
+      if (currentLinePositioned) {
+        closed.positioned = true;
+        closed.segments = currentLineSegments;
+      }
+      return closed;
+    };
 
     // Tokenise all spans. Text spans → word tokens (space-split).
     // Object spans → single atomic tokens (cannot be split).
@@ -524,31 +537,25 @@ export class LineBreaker {
       // Hard line break: flush the current line and start a new one.
       // Handled before wordWidth because BreakToken has no text/font.
       if (word.kind === "break") {
-        if (currentLine.length > 0) {
-          // Normal case: flush the content line terminated by this break.
-          const finishedLine = line(currentLine);
+        // Every break closes one full line — N breaks make N lines — even with
+        // nothing but floats' anchors before it.
+        let finishedLine: LayoutLine;
+        if (currentLine.every(isAnchorSpan)) {
+          finishedLine = blankLine(word.docPos);
+        } else {
+          finishedLine = line(currentLine);
           if (currentLinePositioned) {
             finishedLine.positioned = true;
             finishedLine.segments = currentLineSegments;
           }
           finishedLine.terminalBreakDocPos = word.docPos;
-          lines.push(finishedLine);
-          cumulativeLineY += finishedLine.lineHeight;
-          currentLine = [];
-          currentSegmentIndex = 0;
-          currentSegmentUsed = 0;
-          currentLinePositioned = false;
-        } else {
-          // currentLine is empty: this is either a leading break or a consecutive
-          // break immediately following another break. Emit a phantom ZWS line so
-          // every break produces exactly one line box — N breaks → N new lines.
-          // font is always defined here: either a prior text span set lastSeenFont,
-          // or we fall back to the caller-provided default font (always defined).
-          const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-          const phantomLine = line([{ kind: "text", text: "\u200B", font, x: 0, width: 0, docPos: word.docPos }]);
-          lines.push(phantomLine);
-          cumulativeLineY += phantomLine.lineHeight;
         }
+        lines.push(finishedLine);
+        cumulativeLineY += finishedLine.lineHeight;
+        currentLine = [];
+        currentSegmentIndex = 0;
+        currentSegmentUsed = 0;
+        currentLinePositioned = false;
         continue;
       }
 
@@ -631,33 +638,27 @@ export class LineBreaker {
       currentSegmentUsed = nextPlacement.used;
     }
 
-    if (currentLine.length) {
+    const anchors = currentLine.every(isAnchorSpan) ? currentLine : [];
+    const lastAnchor = anchors.at(-1);
+    const trailingBreak = words.at(-1);
+    if (lastAnchor) {
+      // Floats alone after a break: their line still ends where the paragraph does.
+      lines.push(blankLine(lastAnchor.docPos + lastAnchor.node.nodeSize));
+    } else if (currentLine.length) {
       const lastLine = line(currentLine);
       if (currentLinePositioned) {
         lastLine.positioned = true;
         lastLine.segments = currentLineSegments;
       }
       lines.push(lastLine);
-    } else if (words.length > 0 && words[words.length - 1]!.kind === "break") {
-      // Trailing break: the paragraph ends with a line break and currentLine is empty.
-      // Emit a phantom ZWS line so the cursor after the break is reachable.
-      // Use the font of the last text token seen (guaranteed to exist because the
-      // ZWS fallback in BlockLayout replaces span-less paragraphs before we get here).
-      const trailingBreak = words[words.length - 1]! as BreakToken;
-      const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-      const phantomLine = line(
-        [
-          {
-            kind: "text",
-            text: "\u200B",
-            font,
-            x: 0,
-            width: 0,
-            docPos: trailingBreak.docPos + 1,
-          },
-        ]
-      );
-      lines.push(phantomLine);
+    } else if (trailingBreak?.kind === "break") {
+      // Trailing break: the paragraph ends with a line break, so the caret after
+      // it needs a line to rest on, in the room left where that line falls.
+      const { gap, space } = spaceFrom(cumulativeLineY, trailingBreak);
+      if (gap > 0) lines.push(spacerLine(gap));
+      currentLineSegments = space.segments;
+      currentLinePositioned = isPositionedLine(space.segments, maxWidth);
+      lines.push(blankLine(trailingBreak.docPos + 1));
     }
 
     if (map && pageContext) {
@@ -1002,7 +1003,7 @@ function spacerLine(height: number): LayoutLine {
 }
 
 /** A zero-size object span: a floating image's anchor. */
-function isAnchorSpan(span: LayoutSpan): boolean {
+function isAnchorSpan(span: LayoutSpan): span is Extract<LayoutSpan, { kind: "object" }> {
   return span.kind === "object" && span.width === 0 && span.height === 0;
 }
 

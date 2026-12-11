@@ -67,7 +67,7 @@ export interface ResolvedListItem {
   readonly marker: string;
   /** Where the item's text starts, from the content edge, and how far its marker hangs before it. */
   readonly indent: { readonly left: number; readonly hanging: number };
-  /** An empty item whose paragraph mark is hidden: it counts and takes no space. */
+  /** An item that opens with a hidden paragraph: it counts, but draws no bullet or number. */
   readonly hidden: boolean;
 }
 

@@ -7,7 +7,7 @@ import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model"
 import { Selection, type Command, type EditorState, type Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
-import { opensHidden } from "../../model/hiddenParagraph";
+import { opensEmptyHidden, opensHidden } from "../../model/hiddenParagraph";
 import { isHtmlElement } from "../../model/isHtmlElement";
 import { textblockIndent } from "../../model/textblockIndent";
 import { isListType, listKind, type ListKind } from "../../model/lists";
@@ -275,10 +275,11 @@ function renderShownList(
 
 /**
  * A list as a reader of an export sees it, as on the page: an item's hidden
- * paragraph goes, and the item with it where it held nothing else. For each
- * shown item, `places` is its index in the list, which still counts the hidden
- * ones, `offsets` where it starts in the list's content, and `unmarked`
- * whether its paragraph was hidden, so no bullet or number is written for it.
+ * paragraph goes unless it anchors floats, and the item with it where it held
+ * nothing else. For each shown item, `places` is its index in the list, which
+ * still counts the hidden ones, `offsets` where it starts in the list's
+ * content, and `unmarked` whether its paragraph was hidden, so no bullet or
+ * number is written for it.
  */
 function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: number[]; unmarked: boolean[] } {
   const items: PmNode[] = [];
@@ -287,7 +288,7 @@ function itemsShown(list: PmNode): { shown: PmNode; places: number[]; offsets: n
   const unmarked: boolean[] = [];
   list.forEach((item, offset, index) => {
     const hidden = opensHidden(item);
-    const kept = hidden ? item.content.cut(item.child(0).nodeSize) : item.content;
+    const kept = opensEmptyHidden(item) ? item.content.cut(item.child(0).nodeSize) : item.content;
     if (kept.size === 0) return;
     items.push(item.copy(kept));
     places.push(index);
@@ -624,8 +625,8 @@ export const List = Extension.create({
           if (left !== undefined) attrs["data-indent-left"] = String(left);
           if (hanging !== undefined) attrs["data-indent-hanging"] = String(hanging);
           // An item that opens with a hidden paragraph draws no bullet or number
-          // elsewhere either; one that holds nothing else shows nothing at all.
-          if (opensHidden(node)) attrs["style"] = node.childCount === 1 ? "display:none" : "list-style-type:none";
+          // elsewhere either; one that holds nothing at all shows nothing.
+          if (opensHidden(node)) attrs["style"] = node.childCount === 1 && opensEmptyHidden(node) ? "display:none" : "list-style-type:none";
           return ["li", attrs, 0];
         },
         layout: { kind: "transparent", wrap: listItemWrap },

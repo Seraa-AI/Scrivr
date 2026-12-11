@@ -358,6 +358,21 @@ export function floats(node: Node): boolean {
   return placement !== null && placement.wrapMode !== "inline";
 }
 
+/**
+ * Where a caret at `pos` really stands, looking in `dir`: past any floats next
+ * to it. A floating object takes no caret stop, as in Word, so the arrow keys
+ * and the deletion keys step over it.
+ */
+export function pastFloats(doc: Node, pos: number, dir: -1 | 1): number {
+  let at = pos;
+  for (;;) {
+    const $at = doc.resolve(at);
+    const node = dir > 0 ? $at.nodeAfter : $at.nodeBefore;
+    if (!node || !floats(node)) return at;
+    at += dir * node.nodeSize;
+  }
+}
+
 /** Type guard: is the value one of the legacy wrappingMode values? */
 export function isLegacyWrappingMode(value: unknown): value is LegacyWrappingMode {
   return (

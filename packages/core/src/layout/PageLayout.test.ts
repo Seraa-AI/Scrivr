@@ -1220,14 +1220,19 @@ describe("runPipeline — float image wrapping", () => {
     // zone's TOP (paintedGlobalY - margin) mid-way through a line of the SEPARATE
     // following paragraph (off the line grid), so that line's box straddles the
     // zone top while its own top sits just above it — the exact case the 1px
-    // probe missed.
+    // probe missed. Measured on the same blocks without the float: the anchor
+    // paragraph keeps its own line, and the zone top lands half-way through
+    // the following paragraph's second line.
+    const body = () => schema.node("paragraph", null, [schema.text(longText)]);
+    const bare = runPipeline(schema.node("doc", null, [schema.node("paragraph"), body()]), {
+      pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
+    }).pages[0]!.blocks;
+    const textLine = bare[1]!.lines[0]!.lineHeight;
+    const midSecondLine = bare[1]!.y - bare[0]!.y + 1.5 * textLine + ANCHORED_OBJECT_MARGIN;
     const img = schema.nodes["image"]!.create({
-      src: "", width: 200, height: 120, wrapMode: "square", xAlign: "left", yOffset: 40,
+      src: "", width: 200, height: 120, wrapMode: "square", xAlign: "left", yOffset: midSecondLine,
     });
-    const doc = schema.node("doc", null, [
-      schema.node("paragraph", null, [img]),
-      schema.node("paragraph", null, [schema.text(longText)]),
-    ]);
+    const doc = schema.node("doc", null, [schema.node("paragraph", null, [img]), body()]);
     const layout = runPipeline(doc, {
       pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
     });
@@ -1993,10 +1998,7 @@ describe("runPipeline — yOffset (Phase 1)", () => {
 
     const firstBlock = layout.pages[0]!.blocks[0]!;
     const anchorBlock = layout.pages[0]!.blocks[1]!;
-    expect(anchorBlock.height).toBe(0);
-    expect(anchorBlock.spaceBefore).toBe(0);
-    expect(anchorBlock.spaceAfter).toBe(0);
-    expect(anchorBlock.lines[0]!.cursorHeight).toBe(0);
+    expect(anchorBlock.height).toBeGreaterThan(0);
     expect(firstBlock.lines.some((line) => line.positioned)).toBe(true);
   });
 
@@ -2363,7 +2365,7 @@ describe("runPipeline — behind / front anchored modes", () => {
 });
 
 describe("runPipeline — anchor-only image paragraphs", () => {
-  it("square image anchor paragraph contributes no vertical gap before following text", () => {
+  it("keeps an anchor paragraph's line before the text that follows, as an empty paragraph keeps it", () => {
     const { schema, fontConfig } = buildStarterKitContext();
     const img = schema.nodes["image"]!.create({
       src: "",
@@ -2382,7 +2384,7 @@ describe("runPipeline — anchor-only image paragraphs", () => {
       fontConfig,
       measurer: createMeasurer(),
     });
-    const withoutAnchor = runPipeline(schema.node("doc", null, [title, body]), {
+    const withEmpty = runPipeline(schema.node("doc", null, [title, schema.node("paragraph"), body]), {
       pageConfig: defaultPageConfig,
       fontConfig,
       measurer: createMeasurer(),
@@ -2390,12 +2392,10 @@ describe("runPipeline — anchor-only image paragraphs", () => {
 
     const anchorBlock = withAnchor.pages.flatMap((page) => page.blocks).find((block) => block.node === anchor)!;
     const bodyWithAnchor = withAnchor.pages.flatMap((page) => page.blocks).find((block) => block.node === body)!;
-    const bodyWithoutAnchor = withoutAnchor.pages.flatMap((page) => page.blocks).find((block) => block.node === body)!;
+    const bodyWithEmpty = withEmpty.pages.flatMap((page) => page.blocks).find((block) => block.node === body)!;
 
-    expect(anchorBlock.height).toBe(0);
-    expect(anchorBlock.spaceBefore).toBe(0);
-    expect(anchorBlock.spaceAfter).toBe(0);
-    expect(bodyWithAnchor.y).toBeCloseTo(bodyWithoutAnchor.y, 1);
+    expect(anchorBlock.height).toBeGreaterThan(0);
+    expectSamePosition(bodyWithAnchor.y, bodyWithEmpty.y);
   });
 
   it("square image margin at page bottom does not create an exclusion gap on the next page", () => {

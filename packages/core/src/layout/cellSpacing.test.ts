@@ -38,13 +38,14 @@ describe("a table cell", () => {
     expectSamePosition(two.y, one.y + one.height + Math.max(one.spaceAfter, two.spaceBefore));
   });
 
-  it("gives no space of its own to a block that only anchors a float", () => {
-    // A heading, so that the space it would keep above is not already none.
+  it("spaces a block that only anchors a float like any other", () => {
+    // A heading, so it keeps space above for the gap to show.
     const anchor = schema.node("heading", { level: 2 }, [image({ wrapMode: "behind", width: 20, height: 20 })]);
     const inCell = blocksIn(whole(doc(table(row(cell(p("one"), anchor, h(2, "two"))))), PAGE));
     const [one, holder, two] = [must(inCell[0], "one"), must(inCell[1], "anchor"), must(inCell[2], "two")];
-    expectSamePosition(holder.y, one.y + one.height + one.spaceAfter);
-    expectSamePosition(two.y, holder.y + two.spaceBefore);
+    expect(holder.height).toBeGreaterThan(0);
+    expectSamePosition(holder.y, one.y + one.height + Math.max(one.spaceAfter, holder.spaceBefore));
+    expectSamePosition(two.y, holder.y + holder.height + Math.max(holder.spaceAfter, two.spaceBefore));
   });
 
   it("wraps a float from where the block's text starts, under the space it keeps above", () => {
