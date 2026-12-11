@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { EditorState, TextSelection } from "prosemirror-state";
-import type { Node as PMNode, Schema } from "prosemirror-model";
+import { DOMSerializer, type Node as PMNode, type Schema } from "prosemirror-model";
 import { ExtensionManager } from "../extensions/ExtensionManager";
 import { StarterKit } from "../extensions/StarterKit";
 import { serializeSelectionToHtml, serializeSelectionToText } from "./ClipboardSerializer";
@@ -365,6 +365,21 @@ describe("pasted image placement attrs", () => {
     );
     expect(img!.attrs["margin"]).toBe(12);
     expect(img!.attrs["zIndex"]).toBe(0);
+  });
+
+  it("reads a distance for each side, written top right bottom left, and refuses a negative one", () => {
+    const perSide = firstImage(pasteImage(`<img src="${SRC}" data-wrap-mode="square" data-margin="1 2 3 4">`));
+    expect(perSide!.attrs["margin"]).toEqual({ top: 1, right: 2, bottom: 3, left: 4 });
+    // A negative side is refused, and the image keeps its default distance.
+    const negative = firstImage(pasteImage(`<img src="${SRC}" data-wrap-mode="square" data-margin="1 2 -3 4">`));
+    expect(negative!.attrs["margin"]).toBe(12);
+  });
+
+  it("writes a distance for each side the way it reads one", () => {
+    const { schema } = makeContext();
+    const image = schema.nodes["image"]!.create({ src: SRC, width: 40, height: 20, wrapMode: "square", margin: { top: 1, right: 2, bottom: 3, left: 4 } });
+    const dom = DOMSerializer.fromSchema(schema).serializeNode(image);
+    expect(dom instanceof HTMLElement ? dom.getAttribute("data-margin") : null).toBe("1 2 3 4");
   });
 
   it("keeps a negative offset, which is a direction rather than a distance", () => {

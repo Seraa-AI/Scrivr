@@ -1,11 +1,9 @@
 import type { Node } from "prosemirror-model";
 import type { LayoutLine } from "./LineBreaker";
 
-// Default breathing room around an anchored object's exclusion rect, in px.
-// Word's "Square" / "Tight" wrap defaults are ~0.13" ≈ 12px; matching that
-// gives visible space between text and image at typical reading sizes.
-// 8px (the previous default) was tight enough that text appeared flush
-// against the image's visible pixels.
+// The default wrap distance, in px, when an object sets one number for every
+// side: Word's 0.125" beside a Square image. Word keeps none above or below,
+// which an object sets with a distance for each side.
 export const ANCHORED_OBJECT_MARGIN = 12;
 
 /**
@@ -69,7 +67,29 @@ export interface AnchoredPlacement {
    */
   yOffset: number;
   zIndex: number;
-  margin: number;
+  /** Room kept clear of text around the object, in px: one number for every side, or one per side, as Word sets them. */
+  margin: number | WrapDistance;
+}
+
+/** An anchored object's wrap distance on each side, in px. */
+export interface WrapDistance {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Whether `value` is a distance for each side, none of them negative. */
+export function isWrapDistance(value: unknown): value is WrapDistance {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("top" in value && "right" in value && "bottom" in value && "left" in value)) return false;
+  return [value.top, value.right, value.bottom, value.left].every((side) => isFiniteNumber(side) && side >= 0);
+}
+
+/** The wrap distance on each side of an object, however it was declared. */
+export function wrapDistanceOf(placement: Pick<AnchoredPlacement, "margin">): WrapDistance {
+  const { margin } = placement;
+  return typeof margin === "number" ? { top: margin, right: margin, bottom: margin, left: margin } : margin;
 }
 
 function isWrapMode(value: unknown): value is WrapMode {
@@ -247,9 +267,9 @@ export interface AnchoredObjectPlacement {
  * availability against this rectangle plus content area bounds.
  */
 export interface WrapZone {
-  /** zone left edge (image left - margin) */
+  /** zone left edge (image left minus its left distance) */
   x: number;
-  /** zone right edge (image right + margin) */
+  /** zone right edge (image right plus its right distance) */
   right: number;
   /** zone top in continuous global-Y */
   top: number;
@@ -303,7 +323,7 @@ function isAnchoredPlacement(value: unknown): value is AnchoredPlacement {
     && "x" in value && (value.x === null || isFiniteNumber(value.x))
     && "yOffset" in value && isFiniteNumber(value.yOffset)
     && "zIndex" in value && isFiniteNumber(value.zIndex)
-    && "margin" in value && isFiniteNumber(value.margin);
+    && "margin" in value && (isFiniteNumber(value.margin) || isWrapDistance(value.margin));
 }
 
 /** The placement fields a gesture changes: a drag, a resize, a return to the line. */

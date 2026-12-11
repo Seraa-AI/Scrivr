@@ -9,11 +9,11 @@
 export interface ExclusionRect {
   /** Page number (1-based) this exclusion is on */
   page: number;
-  /** Left edge of exclusion zone (image left - margin) in page coordinates */
+  /** Left edge of exclusion zone (image left minus its left distance) in page coordinates */
   x: number;
-  /** Right edge (image right + margin) in page coordinates */
+  /** Right edge (image right plus its right distance) in page coordinates */
   right: number;
-  /** Top of image (absolute page Y) */
+  /** Top of the zone (absolute page Y) */
   y: number;
   /** Bottom of image */
   bottom: number;

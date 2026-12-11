@@ -24,8 +24,8 @@ import type { Editor } from "../Editor";
 export interface DragDebugConfig {
   drag?: boolean;
   /**
-   * Anchored-object debug overlay. Paints wrap-zone fill (margin-inflated
-   * exclusion rect), clamp indicator, and a wrapMode + zIndex label on every
+   * Anchored-object debug overlay. Paints wrap-zone fill (the exclusion rect,
+   * grown by each side's wrap distance), clamp indicator, and a wrapMode + zIndex label on every
    * placement. Useful when "the image looks wrong" — visualises the
    * exclusion area and paint-order metadata that normally lives only in
    * `LayoutPage.anchoredObjects[]`. See `AnchoredObjectDebugOverlay.ts`.

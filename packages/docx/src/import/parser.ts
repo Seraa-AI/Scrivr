@@ -42,6 +42,7 @@ import type {
   DocxSdtListItem,
   DocxTableCell,
   DocxTableRow,
+  WrapDistance,
 } from "@scrivr/core";
 import { emuToPx, fieldArguments, twipsToPx } from "@scrivr/core";
 import { NO_PARSER } from "../report";
@@ -731,7 +732,27 @@ function parseDrawing(
   if (horizontal.relativeFrom) image.xRelativeFrom = horizontal.relativeFrom;
   if (vertical.yOffset !== undefined) image.yOffset = vertical.yOffset;
   if (vertical.relativeFrom) image.yRelativeFrom = vertical.relativeFrom;
+  image.margin = parseWrapDistance(wrapper);
   return image;
+}
+
+/** Word's wrap distance for a side an anchor leaves out, in EMU: none above or below, 0.125" beside. */
+const WORD_DEFAULT_DIST = { distT: 0, distR: 114300, distB: 0, distL: 114300 } as const;
+
+/**
+ * An anchor's wrap distance in px, one number when every side is the same. A
+ * side it leaves out takes Word's default; one Word wrote negative, or as an
+ * unsigned overflow of a negative, is 0.
+ */
+function parseWrapDistance(anchor: OoxmlElement): number | WrapDistance {
+  const side = (name: keyof typeof WORD_DEFAULT_DIST): number => {
+    const raw = attr(anchor, name);
+    const emu = raw === undefined ? WORD_DEFAULT_DIST[name] : Number(raw);
+    return Number.isFinite(emu) && emu > 0 && emu <= 2147483647 ? emuToPx(emu) : 0;
+  };
+  const distance = { top: side("distT"), right: side("distR"), bottom: side("distB"), left: side("distL") };
+  const { top, right, bottom, left } = distance;
+  return top === right && right === bottom && bottom === left ? top : distance;
 }
 
 interface ParsedPositionH {

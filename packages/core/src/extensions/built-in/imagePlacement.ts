@@ -6,6 +6,7 @@
 import type { Node } from "prosemirror-model";
 import {
   ANCHORED_OBJECT_MARGIN,
+  isWrapDistance,
   isWrapModeValue,
   isXAlignValue,
   type AnchoredPlacement,
@@ -62,7 +63,7 @@ export function imagePlacementOf(node: Node): AnchoredPlacement {
     x: resolveCustomX(a),
     yOffset: resolveYOffset(a),
     zIndex: numberOrDefault(a.zIndex, 0),
-    margin: numberOrDefault(a.margin, ANCHORED_OBJECT_MARGIN),
+    margin: isWrapDistance(a.margin) ? a.margin : numberOrDefault(a.margin, ANCHORED_OBJECT_MARGIN),
   };
 }
 

@@ -4,9 +4,9 @@
  *
  * Gated on `editor.debug?.anchoredObjects`. Paints, on every visible page:
  *
- *   - Translucent blue fill at the *wrap-zone* rect (margin-inflated
- *     exclusion area). Square wrap inflates on all four sides;
- *     top-bottom inflates only top/bottom and spans the full content width.
+ *   - Translucent blue fill at the *wrap-zone* rect (the exclusion area,
+ *     grown by each side's wrap distance). Top-bottom uses only the
+ *     distances above and below and spans the full content width.
  *     Behind/front contribute no exclusion and so render no fill.
  *   - Red 2px outline around the painted rect when the placement was
  *     `clamped` (yOffset pulled back onto the anchor's page).
@@ -18,7 +18,7 @@
  * debug = "what does my placement look like, and why?"
  */
 import type { Editor } from "../Editor";
-import { ANCHORED_OBJECT_MARGIN, anchoredOf } from "../layout/AnchoredObjects";
+import { ANCHORED_OBJECT_MARGIN, anchoredOf, wrapDistanceOf, type WrapDistance } from "../layout/AnchoredObjects";
 import type { Node } from "prosemirror-model";
 
 const WRAP_ZONE_FILL    = "rgba(59, 130, 246, 0.10)";  // blue-500 wash
@@ -46,17 +46,16 @@ export function installAnchoredObjectDebugOverlay(editor: Editor): () => void {
     for (const obj of objects) {
       if (obj.page !== pageNumber) continue;
 
-      const margin = readMargin(obj.node);
+      const distance = readDistance(obj.node);
 
-      // Wrap-zone fill. Square inflates on all four sides; top-bottom is a
+      // Wrap-zone fill. Square grows by each side's distance; top-bottom is a
       // full-width band (we don't have contentX/contentWidth on the
-      // placement, so paint only the inflated band height — the side margin
-      // for top-bottom isn't load-bearing for visual debugging anyway).
+      // placement, so paint only the band's height).
       if (obj.wrapMode === "square") {
-        const zoneX = obj.x - margin;
-        const zoneY = obj.y - margin;
-        const zoneW = obj.width + 2 * margin;
-        const zoneH = obj.height + 2 * margin;
+        const zoneX = obj.x - distance.left;
+        const zoneY = obj.y - distance.top;
+        const zoneW = obj.width + distance.left + distance.right;
+        const zoneH = obj.height + distance.top + distance.bottom;
         ctx.fillStyle = WRAP_ZONE_FILL;
         ctx.fillRect(zoneX, zoneY, zoneW, zoneH);
         ctx.strokeStyle = WRAP_ZONE_STROKE;
@@ -70,8 +69,8 @@ export function installAnchoredObjectDebugOverlay(editor: Editor): () => void {
         );
         ctx.setLineDash([]);
       } else if (obj.wrapMode === "top-bottom") {
-        const zoneY = obj.y - margin;
-        const zoneH = obj.height + 2 * margin;
+        const zoneY = obj.y - distance.top;
+        const zoneH = obj.height + distance.top + distance.bottom;
         ctx.fillStyle = WRAP_ZONE_FILL;
         ctx.fillRect(0, zoneY, _pageConfig.pageWidth, zoneH);
         ctx.strokeStyle = WRAP_ZONE_STROKE;
@@ -119,7 +118,7 @@ export function installAnchoredObjectDebugOverlay(editor: Editor): () => void {
   });
 }
 
-/** The margin a placement's node declares, or the default. */
-function readMargin(node: Node): number {
-  return anchoredOf(node)?.margin ?? ANCHORED_OBJECT_MARGIN;
+/** The wrap distance a placement's node declares on each side, or the default. */
+function readDistance(node: Node): WrapDistance {
+  return wrapDistanceOf(anchoredOf(node) ?? { margin: ANCHORED_OBJECT_MARGIN });
 }

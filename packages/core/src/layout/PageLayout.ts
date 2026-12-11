@@ -19,7 +19,9 @@ import type { LaidMarker, MarkerFace } from "./markers";
 import {
   anchoredOf,
   floats,
+  wrapDistanceOf,
   type AnchoredObjectPlacement,
+  type WrapDistance,
   type WrapMode,
 } from "./AnchoredObjects";
 import {
@@ -494,10 +496,19 @@ function findReusableTail(items: readonly LayoutItem[], layout: DocumentLayout):
   return tail;
 }
 
+/** A float's wrap distance on each side: none for a node that declares no placement. */
+const distanceOf = (float: AnchoredObjectPlacement): WrapDistance => wrapDistanceOf(anchoredOf(float.node) ?? { margin: 0 });
+
+/** Every side, so a change to any one re-wraps the text beside the float. */
+function distanceDigest(float: AnchoredObjectPlacement): string {
+  const { top, right, bottom, left } = distanceOf(float);
+  return `${top},${right},${bottom},${left}`;
+}
+
 function pageRectsDigest(rects: readonly AnchoredObjectPlacement[] | undefined): string {
   if (!rects || rects.length === 0) return "";
   return rects
-    .map((r) => `${r.page}:${r.x}:${r.x + r.width}:${r.y}:${r.y + r.height}:${r.wrapMode}:${r.docPos}:${anchoredOf(r.node)?.margin}`)
+    .map((r) => `${r.page}:${r.x}:${r.x + r.width}:${r.y}:${r.y + r.height}:${r.wrapMode}:${r.docPos}:${distanceDigest(r)}`)
     .sort()
     .join("|");
 }
@@ -740,9 +751,8 @@ function spaceAfterBefore(items: readonly LayoutItem[], index: number, config: F
 
 const wrapsText = (float: AnchoredObjectPlacement): boolean => float.wrapMode === "square" || float.wrapMode === "top-bottom";
 
-/** Where a float, with its margin, ends in the flow. */
-const wrapEndOf = (float: AnchoredObjectPlacement): number =>
-  float.globalY + float.height + (anchoredOf(float.node)?.margin ?? 0);
+/** Where a float, with its distance below, ends in the flow. */
+const wrapEndOf = (float: AnchoredObjectPlacement): number => float.globalY + float.height + distanceOf(float).bottom;
 
 /** Whether a float on one side of the snapshot's cutoff reaches over it, to be wrapped on the other. */
 function floatCrossesCutoff(

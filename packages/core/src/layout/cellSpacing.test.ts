@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { cell, doc, h, image, must, p, row, schema, SHORT_PAGE as PAGE, table, text, whole, words } from "../test/layoutOracle";
 import { expectSamePosition } from "../test-utils";
+// Through the package root, so a release that drops it from the barrel fails here.
+import { wrapDistanceOf } from "../index";
 import type { LayoutBlock } from "./BlockLayout";
 import type { DocumentLayout } from "./PageLayout";
 
@@ -53,7 +55,7 @@ describe("a table cell", () => {
     const layout = whole(doc(table(row(cell(floating, h(2, words(3)))))), PAGE);
     const region = must(layout.pages[0]?.blocks[0]?.regions?.[0], "cell");
     const [float, heading] = [must(region.floats?.[0], "float"), must(region.blocks[1], "heading")];
-    const floatEnds = float.y + float.height + float.margin;
+    const floatEnds = float.y + float.height + wrapDistanceOf(float).bottom;
     expect(heading.y - heading.spaceBefore).toBeLessThan(floatEnds);
     expect(heading.y).toBeGreaterThan(floatEnds);
     expect(heading.lines[0]?.spans[0]?.x).toBe(0);
