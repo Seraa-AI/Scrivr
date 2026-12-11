@@ -4,14 +4,11 @@
  * document property (`../customProperties`).
  */
 
-import { decodeXstring, DOCUMENT_ID_PROPERTY } from "../customProperties";
-import { readPackagePart, resolveOpcTarget } from "./opc";
+import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY } from "../customProperties";
+import { readPackagePart, relatedParts } from "./opc";
 import { DocxImportError } from "./error";
 import { survivesWriting } from "../export/xml";
-import { readRelationshipMap } from "./relationships";
-import { attr, childElements, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
-
-const ROOT_RELATIONSHIPS = "_rels/.rels";
+import { attr, childElements, parseOoxmlOrNull, stripNamespace, textContent } from "./xml";
 
 /** The value types a custom property holds text in; a number or a date is no id. */
 const TEXT_VALUE_TYPES = new Set(["lpwstr", "lpstr", "bstr"]);
@@ -54,9 +51,10 @@ export function readDocumentId(bytes: Uint8Array): string | null {
 
 /** What a package's custom properties say about its document id, read part by part; see `readDocumentId`. */
 export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
-  const path = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
-  if (path === null) return { id: null, otherProperties: [] };
-  const root = parseOrNull(readText(path));
+  // Followed rather than assumed at `docProps/custom.xml`: a writer may put the part anywhere.
+  const [path] = relatedParts(readText, "", CUSTOM_PROPERTIES_PART.relationshipType);
+  if (path === undefined) return { id: null, otherProperties: [] };
+  const root = parseOoxmlOrNull(readText(path));
   if (!root || stripNamespace(root.name) !== "Properties") {
     return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
   }
@@ -83,27 +81,3 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
   return { id, otherProperties, part: path };
 }
 
-/**
- * Where the package's relationships say its custom properties are. Followed
- * rather than assumed at `docProps/custom.xml`, since a writer may put the
- * part anywhere; an external target is no part of this package.
- */
-function customPropertiesPath(rootRels: string | undefined): string | null {
-  let rels;
-  try {
-    rels = readRelationshipMap(rootRels);
-  } catch {
-    return null;
-  }
-  const rel = rels.list().find((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
-  return rel ? resolveOpcTarget("", rel.target) : null;
-}
-
-function parseOrNull(xml: string | undefined): OoxmlElement | null {
-  if (xml === undefined) return null;
-  try {
-    return parseOoxml(xml);
-  } catch {
-    return null;
-  }
-}

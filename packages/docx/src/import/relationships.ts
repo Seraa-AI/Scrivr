@@ -14,11 +14,12 @@ const REL_TYPE_IMAGE_SUFFIX = "/relationships/image";
 const REL_TYPE_HYPERLINK_SUFFIX = "/relationships/hyperlink";
 const REL_TYPE_HEADER_SUFFIX = "/relationships/header";
 const REL_TYPE_FOOTER_SUFFIX = "/relationships/footer";
-const REL_TYPE_CUSTOM_PROPERTIES_SUFFIX = "/relationships/custom-properties";
 
 export interface RelationshipEntry {
   id: string;
-  type: "image" | "hyperlink" | "header" | "footer" | "customProperties" | "other";
+  type: "image" | "hyperlink" | "header" | "footer" | "other";
+  /** The relationship type as written, for a reader that looks for one `type` doesn't name. */
+  typeUri: string;
   /** Path inside the package — for images, usually `media/imageN.png`. */
   target: string;
   /** `"External"` for hyperlinks; absent for internal refs. */
@@ -47,6 +48,7 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
     entries.set(id, {
       id,
       type: classify(type),
+      typeUri: type,
       target,
       ...(attr(rel, "TargetMode") ? { targetMode: attr(rel, "TargetMode")! } : {}),
     });
@@ -63,7 +65,6 @@ function classify(typeUri: string): RelationshipEntry["type"] {
   if (typeUri.endsWith(REL_TYPE_HYPERLINK_SUFFIX)) return "hyperlink";
   if (typeUri.endsWith(REL_TYPE_HEADER_SUFFIX)) return "header";
   if (typeUri.endsWith(REL_TYPE_FOOTER_SUFFIX)) return "footer";
-  if (typeUri.endsWith(REL_TYPE_CUSTOM_PROPERTIES_SUFFIX)) return "customProperties";
   return "other";
 }
 

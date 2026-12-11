@@ -655,6 +655,8 @@ export interface DocxSdtInline {
   placeholder: boolean;
   /** A dropdown or combo box's choices, in order. */
   listItems: DocxSdtListItem[];
+  /** The id of a Word signature line inside the control, the GUID a Word signature names as its `SetupID`. */
+  signatureLineId: string | null;
   content: DocxInline[];
   marks: DocxMark[];
 }

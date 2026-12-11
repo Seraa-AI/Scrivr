@@ -20,6 +20,10 @@ export type {
   DocxUnreadElement,
 } from "@scrivr/core";
 
+// What `importDocx` returns as `wordSignatures`. Defined in core, where a
+// sealed revision keeps it.
+export type { WordSignatureCertificate, WordSignatureEvidence, WordSignatureStatus } from "@scrivr/core";
+
 export type {
   DocxNodeHandler,
   DocxMarkHandler,

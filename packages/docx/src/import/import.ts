@@ -24,12 +24,15 @@ import type { Node as PmNode } from "@scrivr/core/pm";
 import {
   applyPageFont,
   assignBlockIds,
+  hashArtifact,
   importedFieldValues,
+  importedSignatureLines,
   prepareDocumentFonts,
   twipsToPx,
   type FieldValue,
   type FontKey,
   type FontSynthesis,
+  type WordSignatureEvidence,
 } from "@scrivr/core";
 import type {
   DocxImports,
@@ -37,8 +40,9 @@ import type {
   DocxDiagnostic,
   DocxReport,
 } from "@scrivr/core";
-import { readDocxPackage, resolveOpcTarget } from "./opc";
+import { readDocxPackage, relationshipsPartOf, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
+import { readWordSignatures } from "./signatures/read";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -92,6 +96,12 @@ export interface DocxImportResult {
    * one. `readDocumentId` reads it without importing.
    */
   documentId: string | null;
+  /**
+   * Each Word signature in the file, with the field whose signature line it
+   * signed, or `fieldId: null` for one on no field. Not verified yet: every
+   * status is `"unchecked"`.
+   */
+  wordSignatures: WordSignatureEvidence[];
 }
 
 export interface DocxImportCallOptions extends DocxImportOptions {
@@ -139,7 +149,7 @@ export async function importDocx(
 
   try {
     const pkg = readDocxPackage(bytes);
-    const rels = readRelationshipMap(pkg.readText("word/_rels/document.xml.rels"));
+    const rels = readRelationshipMap(pkg.readText(relationshipsPartOf("word/document.xml")));
     ctx.media.resolveImage = buildImageResolver(
       rels,
       pkg,
@@ -261,7 +271,7 @@ export async function importDocx(
       // against word/_rels/header1.xml.rels, never the document's. Always
       // install a part-scoped map for the walk — an empty one when the part
       // has no .rels — so a missing file can't leak document-level rels.
-      const partRels = readRelationshipMap(pkg.readText(partRelsPath(path)));
+      const partRels = readRelationshipMap(pkg.readText(relationshipsPartOf(path)));
       const savedResolveImage = ctx.media.resolveImage;
       const savedResolveHyperlink = ctx.rels.resolveHyperlink;
       ctx.media.resolveImage = buildImageResolver(
@@ -341,6 +351,15 @@ export async function importDocx(
       }
     }
 
+    const readings = readWordSignatures({
+      readText: (path) => pkg.readText(path),
+      fieldIdsBySignatureLine: importedSignatureLines(ctx),
+      warn: (d) => ctx.diagnostics.warn(d),
+    });
+    // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
+    const fileHash = readings.length > 0 ? await hashArtifact(bytes) : "";
+    const wordSignatures = readings.map((reading) => ({ ...reading, fileHash }));
+
     const documentId = readDocumentIdFrom((path) => pkg.readText(path));
     // An id that can't be read is one a person has to look at: the file may be
     // Scrivr's. One with no id at all was made elsewhere, which is no warning.
@@ -374,6 +393,7 @@ export async function importDocx(
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
       documentId: documentId.id,
+      wordSignatures,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;
@@ -420,12 +440,6 @@ function parsePartOrNull(xml: string, path: string, tracker: ReadTracker | undef
 
 /** Word content parts the import does not read, tracked so what they hold is reported. */
 const UNOPENED_CONTENT_PARTS = ["word/footnotes.xml", "word/endnotes.xml", "word/comments.xml"];
-
-/** `word/header1.xml` → `word/_rels/header1.xml.rels`. */
-function partRelsPath(partPath: string): string {
-  const slash = partPath.lastIndexOf("/");
-  return `${partPath.slice(0, slash)}/_rels/${partPath.slice(slash + 1)}.rels`;
-}
 
 /**
  * What settings.xml says: `<w:evenAndOddHeaders/>`, which activates

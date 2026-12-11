@@ -6,6 +6,7 @@
  */
 
 import { unzipSync, strFromU8 } from "fflate";
+import { readRelationshipMap, type RelationshipMap } from "./relationships";
 
 export interface DocxPackageReader {
   /** All entry paths in the archive, in ZIP order. */
@@ -40,6 +41,36 @@ export function resolveOpcTarget(sourcePartPath: string, target: string): string
     segments.push(seg);
   }
   return segments.join("/");
+}
+
+/** Where a part's relationships are stored; `""` names the package itself. */
+export function relationshipsPartOf(partPath: string): string {
+  if (partPath === "") return "_rels/.rels";
+  const slash = partPath.lastIndexOf("/");
+  return `${partPath.slice(0, slash + 1)}_rels/${partPath.slice(slash + 1)}.rels`;
+}
+
+/**
+ * The parts `sourcePart`'s relationships of type `typeUri` point to, in order, as
+ * package paths; `""` names the package itself. External targets are left
+ * out, and relationships that are missing or not readable XML give none.
+ */
+export function relatedParts(
+  readText: (path: string) => string | undefined,
+  sourcePart: string,
+  typeUri: string,
+): string[] {
+  // Only unreadable XML gives none; a package that can't be read at all is the caller's to report.
+  const xml = readText(relationshipsPartOf(sourcePart));
+  let rels: RelationshipMap;
+  try {
+    rels = readRelationshipMap(xml);
+  } catch {
+    return [];
+  }
+  return rels.list()
+    .filter((rel) => rel.typeUri === typeUri && rel.targetMode !== "External")
+    .map((rel) => resolveOpcTarget(sourcePart, rel.target));
 }
 
 /**
