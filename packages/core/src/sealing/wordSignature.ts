@@ -84,7 +84,11 @@ export interface SealedEvidence {
   readonly wordSignatures: readonly SealedWordSignature[];
 }
 
-/** `evidence` as a snapshot keeps it: a copy, so a later change to what was given changes nothing sealed. */
+/**
+ * `evidence` as a snapshot keeps it: a copy, so a later change to what was
+ * given changes nothing sealed. Throws when a certificate's `der` is not
+ * bytes, as after a trip through JSON: the bytes it held can't be known.
+ */
 export function sealEvidence(evidence: ImportedFileEvidence): SealedEvidence {
   return {
     documentId: evidence.documentId,
@@ -97,7 +101,10 @@ export function sealEvidence(evidence: ImportedFileEvidence): SealedEvidence {
   };
 }
 
-function base64(bytes: Uint8Array): string {
+function base64(bytes: unknown): string {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new TypeError("A Word signature's certificate der is not bytes: pass the evidence as importDocx returned it, not read back from JSON");
+  }
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
