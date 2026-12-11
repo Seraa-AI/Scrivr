@@ -45,6 +45,13 @@ export interface WordSignatureEvidence {
   /** The signer's certificate, or `null` when the file carries none that can be read. */
   readonly certificate: WordSignatureCertificate | null;
   readonly status: WordSignatureStatus;
+  /**
+   * The package parts the signature does not cover, sorted: a change to one
+   * would not break it. The signature's own parts and `[Content_Types].xml`
+   * are not listed. When Scrivr can't read which parts it covers, as for an
+   * `"unchecked"` signature it stopped reading, every part is listed.
+   */
+  readonly uncoveredParts: readonly string[];
   /** `hashArtifact` of the imported bytes, naming the exact file this evidence came from. */
   readonly fileHash: string;
 }
