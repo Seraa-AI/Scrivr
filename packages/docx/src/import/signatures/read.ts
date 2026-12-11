@@ -35,12 +35,16 @@ export interface WordSignatureSources {
 /** The file's signatures in the order its origin lists them, each once; none for a file nobody signed. */
 export function readWordSignatures(sources: WordSignatureSources): WordSignatureReadings {
   const readings: WordSignatureReading[] = [];
+  // Only parts that are what the relationships call them count as the signatures' own:
+  // a relationship added after signing is not, and must not hide a part from `uncoveredParts`.
   const signatureParts = new Set<string>();
+  const seen = new Set<string>();
   for (const origin of relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP)) {
-    signatureParts.add(origin).add(relationshipsPartOf(origin));
+    // The origin part holds nothing; its relationships are what point to the signatures.
+    if (sources.readText(origin) === "") signatureParts.add(origin).add(relationshipsPartOf(origin));
     for (const part of relatedParts(sources.readText, origin, SIGNATURE_RELATIONSHIP)) {
-      if (signatureParts.has(part)) continue;
-      signatureParts.add(part).add(relationshipsPartOf(part));
+      if (seen.has(part)) continue;
+      seen.add(part);
       const signature = signatureIn(sources.readText(part));
       if (!signature) {
         sources.warn({
@@ -49,6 +53,7 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
         });
         continue;
       }
+      signatureParts.add(part).add(relationshipsPartOf(part));
       const setupId = text(descendant(signature, "SetupID"));
       const fieldId = setupId === null ? null : (sources.fieldIdsBySignatureLine.get(setupId.toUpperCase()) ?? null);
       if (fieldId === null) {
@@ -62,7 +67,7 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
         fieldId,
         signedAt: isoTimestamp(text(descendant(descendant(signature, "SignatureTime"), "Value"))),
         signerText: text(descendant(signature, "SignatureText")),
-        // Word lists the signer's certificate first, then any chain; the signature is checked against this one.
+        // Word lists the signer's certificate first, then any chain; checking the signature makes sure it is this one.
         certificate: certificateOf(text(descendant(signature, "X509Certificate"))),
       });
     }

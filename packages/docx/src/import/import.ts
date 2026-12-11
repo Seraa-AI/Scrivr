@@ -148,7 +148,8 @@ export async function importDocx(
 
   try {
     const partsRead = new Set<string>();
-    const pkg = recordingReads(readDocxPackage(bytes), partsRead);
+    const unrecorded = readDocxPackage(bytes);
+    const pkg = recordingReads(unrecorded, partsRead);
     const rels = readRelationshipMap(pkg.readText(relationshipsPartOf("word/document.xml")));
     ctx.media.resolveImage = buildImageResolver(
       rels,
@@ -212,9 +213,10 @@ export async function importDocx(
         const xml = pkg.readText(path);
         if (xml !== undefined) partTree(path, xml);
       }
-      // Opened only to list what is in them, so one cut short is a warning.
+      // Opened only to list what is in them, so one cut short is a warning. Read
+      // past the recorder: the document is not built from them.
       for (const path of UNOPENED_CONTENT_PARTS) {
-        const xml = pkg.readText(path);
+        const xml = unrecorded.readText(path);
         if (xml !== undefined && parsePartOrNull(xml, path, tracker) === null) {
           ctx.diagnostics.warn({ code: "docx-part-unreadable", message: `${path} is not readable XML — what it holds is not listed as unread` });
         }
