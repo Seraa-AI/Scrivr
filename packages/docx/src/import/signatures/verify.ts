@@ -225,12 +225,12 @@ function transformed(ref: Reference, part: string, bytes: Uint8Array): { bytes: 
 }
 
 /**
- * The evidence reads the signature line, the signer's text and time, and the
- * certificate as the first element of each name in the part. Each must be
- * the one the signature vouches for: inside what it signs, the only one of
- * its name, and for the certificate, XML-DSig's own. Otherwise an element
- * added after signing could name another field or signer under an intact
- * signature.
+ * The import reads the signature line, the signer's text, picture and time,
+ * and the certificate as the first element of each name in the part. Each
+ * must be the one the signature vouches for: inside what it signs, the only
+ * one of its name, and for the certificate, XML-DSig's own. Otherwise an
+ * element added after signing could name another field, signer or picture
+ * under an intact signature.
  */
 function reportedDetailsAreSigned(signature: XmlElement, signedElements: readonly XmlElement[]): void {
   for (const local of REPORTED_DETAILS) {

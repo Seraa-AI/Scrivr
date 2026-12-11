@@ -41,7 +41,7 @@ import type {
 } from "@scrivr/core";
 import { readDocxPackage, relationshipsPartOf, resolveOpcTarget, type DocxPackageReader } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
-import { wordSignatureEvidence } from "./signatures/evidence";
+import { importWordSignatures } from "./signatures/evidence";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -88,7 +88,9 @@ export interface DocxImportResult {
    * What signers entered into fields' controls in Word, by field id — kept out
    * of `doc`, as a signer's value always is. A field whose signature line
    * carries an intact Word signature holds the signer's picture when it is a
-   * PNG or JPEG, else what they typed, dated by Word's `SignatureTime`. Pass on to `Field.configure({ values })`
+   * PNG or JPEG, else what they typed, dated by Word's `SignatureTime`; with
+   * neither, it holds nothing (`word-signature-nothing-to-show`).
+   * Pass on to `Field.configure({ values })`
    * or `FieldCompletion`, or record it as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
@@ -355,7 +357,7 @@ export async function importDocx(
       }
     }
 
-    const wordSignatures = await wordSignatureEvidence({
+    const signed = await importWordSignatures({
       bytes,
       pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
@@ -395,9 +397,9 @@ export async function importDocx(
       doc,
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
-      fieldValues: { ...importedFieldValues(ctx), ...wordSignatures.fieldValues },
+      fieldValues: { ...importedFieldValues(ctx), ...signed.fieldValues },
       documentId: documentId.id,
-      wordSignatures: wordSignatures.signatures,
+      wordSignatures: signed.signatures,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;

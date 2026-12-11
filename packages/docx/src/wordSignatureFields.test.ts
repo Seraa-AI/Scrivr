@@ -18,8 +18,8 @@ const importFresh = (bytes: Uint8Array) => importDocx(new ServerEditor({ extensi
 const POI_SIGNED = new Uint8Array(readFileSync(new URL("./__tests__/signatures/poi-signed.docx", import.meta.url)));
 /** The GUID of the client's signature line in the POI-signed contract. */
 const CLIENT_LINE = "{4B44CD46-F0C7-4C4E-A412-1A9B091C5F0A}";
-/** The parts POI's signature covers. */
-const DOCUMENT_PARTS = ["word/document.xml", "word/numbering.xml", "word/settings.xml", "word/styles.xml"];
+/** Every part the document is imported from, so a signature over them fills its field. */
+const DOCUMENT_PARTS = ["word/document.xml", "word/_rels/document.xml.rels", "word/numbering.xml", "word/settings.xml", "word/styles.xml"];
 /** When the test signer says it signed. */
 const SIGNED_HERE_AT = "2026-12-11T09:00:00.000Z";
 
@@ -65,16 +65,17 @@ describe("a Word signature fills its field", () => {
     expect(fieldValues["client-signature"]).toEqual({ kind: "text", text: "Test Signer", signedAt: SIGNED_HERE_AT });
   });
 
-  it("with what the signer typed, when the picture is one a PDF can't print", async () => {
+  it("with what the signer typed, when the picture is one a PDF can't print, and says the picture was left out", async () => {
     const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signatureImage: EMF });
 
     const { fieldValues, diagnostics } = await importFresh(bytes);
 
     expect(fieldValues["client-signature"]).toEqual({ kind: "text", text: "Test Signer", signedAt: SIGNED_HERE_AT });
-    expect(codes(diagnostics)).not.toContain("word-signature-image-not-printable");
+    const warning = diagnostics.find((d) => d.code === "word-signature-image-not-printable");
+    expect(warning?.message).toContain("what the signer typed");
   });
 
-  it("not at all when there is neither text nor a printable picture, and says so", async () => {
+  it("not at all when the picture can't print and nothing was typed, and says so", async () => {
     const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signatureText: null, signatureImage: EMF });
 
     const { fieldValues, wordSignatures, diagnostics } = await importFresh(bytes);
@@ -83,6 +84,17 @@ describe("a Word signature fills its field", () => {
     expect(fieldValues["client-signature"]).toBeUndefined();
     const warning = diagnostics.find((d) => d.code === "word-signature-image-not-printable");
     expect(warning?.message).toContain("_xmlsignatures/sig1.xml");
+    expect(warning?.message).toContain("left empty");
+  });
+
+  it("not at all when there is no picture and nothing was typed, and says the signature has nothing to show", async () => {
+    const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signatureText: null });
+
+    const { fieldValues, diagnostics } = await importFresh(bytes);
+
+    expect(fieldValues["client-signature"]).toBeUndefined();
+    expect(codes(diagnostics)).toContain("word-signature-nothing-to-show");
+    expect(codes(diagnostics)).not.toContain("word-signature-image-not-printable");
   });
 });
 
@@ -107,8 +119,20 @@ describe("a Word signature leaves its field empty", () => {
     expect(fieldValues["client-signature"]).toBeUndefined();
   });
 
+  it("when it does not cover the part naming its signature line: the line could have been moved to another field", async () => {
+    const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/numbering.xml", "word/settings.xml", "word/styles.xml"] });
+
+    const { fieldValues, wordSignatures, diagnostics } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(fieldValues["client-signature"]).toBeUndefined();
+    const warning = diagnostics.find((d) => d.code === "word-signature-uncovered-parts");
+    expect(warning?.message).toContain("word/document.xml");
+    expect(warning?.message).toContain("left empty");
+  });
+
   it("when its picture is not one it signed: the signature is unchecked, so no picture is shown as signed", async () => {
-    // A second picture outside the signed objects, ahead of nothing the signer signed.
+    // A second, unsigned SignatureImage, appended after the signed objects.
     const bytes = await signPackage(POI_SIGNED, {
       setupId: CLIENT_LINE,
       parts: DOCUMENT_PARTS,

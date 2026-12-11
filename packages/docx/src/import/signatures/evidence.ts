@@ -1,9 +1,10 @@
 /**
- * Each Word signature in an imported file as evidence: read, checked against
- * the file, and tied to the file's bytes by their hash.
+ * Each Word signature in an imported file: read, checked against the file,
+ * tied to the file's bytes by their hash, and, when it holds, the value it
+ * gives the field whose signature line it signed.
  */
 
-import { hashArtifact, safeDrawingUrl, type DocxDiagnostic, type FieldValue, type WordSignatureEvidence } from "@scrivr/core";
+import { MAX_DRAWING_BYTES, hashArtifact, safeDrawingUrl, type DocxDiagnostic, type FieldValue, type WordSignatureEvidence } from "@scrivr/core";
 import type { DocxPackageReader } from "../opc";
 import { readWordSignatures } from "./read";
 import { checkWordSignature } from "./verify";
@@ -25,7 +26,8 @@ export interface WordSignatureImport {
   readonly fieldValues: Record<string, FieldValue>;
 }
 
-export async function wordSignatureEvidence(sources: WordSignatureEvidenceSources): Promise<WordSignatureImport> {
+/** The file's signatures as evidence, and the fields the intact ones fill. */
+export async function importWordSignatures(sources: WordSignatureEvidenceSources): Promise<WordSignatureImport> {
   const { pkg, warn } = sources;
   const { signatures, signatureParts } = readWordSignatures({
     readText: (path) => pkg.readText(path),
@@ -44,35 +46,43 @@ export async function wordSignatureEvidence(sources: WordSignatureEvidenceSource
     }
     // Only an intact signature misleads by what it leaves out: a broken one is reported, and an unchecked one claims nothing.
     const uncoveredContent = check.uncoveredParts.filter((part) => sources.contentParts.has(part));
+    // The line a signature names is found in the document's own parts: one it does not cover
+    // could have had that line moved onto another field, so it fills none.
+    const fills = check.status.kind === "intact" && reading.fieldId !== null && uncoveredContent.length === 0;
     if (check.status.kind === "intact" && uncoveredContent.length > 0) {
       warn({
         code: "word-signature-uncovered-parts",
         message:
           `The Word signature in ${reading.part} does not cover ${uncoveredContent.join(", ")}, ` +
-          `which the document was imported from; a change there would not break it`,
+          `which the document was imported from; a change there would not break it` +
+          (reading.fieldId === null ? "" : `, so its field is left empty`),
       });
     }
     evidence.push({ ...reading, status: check.status, uncoveredParts: check.uncoveredParts, fileHash });
     // A broken or unchecked signature is not a pass, and a filled field would print as signed.
-    if (check.status.kind !== "intact" || reading.fieldId === null) continue;
-    const value = signedValue(signatureImage, reading.signerText, reading.signedAt);
-    if (value) fieldValues[reading.fieldId] = value;
-    else {
+    if (!fills || reading.fieldId === null) continue;
+    const picture = signatureImage === null ? null : printableDrawing(signatureImage);
+    const dated = reading.signedAt === null ? {} : { signedAt: reading.signedAt };
+    if (picture !== null) fieldValues[reading.fieldId] = { kind: "image", src: picture, ...dated };
+    else if (reading.signerText !== null) fieldValues[reading.fieldId] = { kind: "text", text: reading.signerText, ...dated };
+    if (signatureImage !== null && picture === null) {
       warn({
         code: "word-signature-image-not-printable",
         message:
-          `The Word signature in ${reading.part} has no typed text, and its picture is not a PNG or JPEG a record can print; ` +
-          `its field is left empty`,
+          `The Word signature in ${reading.part} has a picture a record can't print (only a PNG or JPEG up to ${MAX_DRAWING_BYTES} bytes prints); ` +
+          (reading.signerText === null ? "nothing was typed either, so its field is left empty" : "its field shows what the signer typed instead"),
+      });
+    } else if (signatureImage === null && reading.signerText === null) {
+      warn({
+        code: "word-signature-nothing-to-show",
+        message: `The Word signature in ${reading.part} has no picture and nothing typed, so its field is left empty`,
       });
     }
   }
   return { signatures: evidence, fieldValues };
 }
 
-/** The signer's picture when it prints as a PNG or JPEG, else what they typed; `null` when neither. */
-function signedValue(image: string | null, text: string | null, signedAt: string | null): FieldValue | null {
-  const dated = signedAt === null ? {} : { signedAt };
-  const src = image === null ? null : (safeDrawingUrl(`data:image/png;base64,${image}`) ?? safeDrawingUrl(`data:image/jpeg;base64,${image}`));
-  if (src !== null) return { kind: "image", src, ...dated };
-  return text === null ? null : { kind: "text", text, ...dated };
+/** `image`, base64, as a drawing a record prints: a PNG or JPEG, told apart by its opening bytes. */
+function printableDrawing(image: string): string | null {
+  return safeDrawingUrl(`data:image/png;base64,${image}`) ?? safeDrawingUrl(`data:image/jpeg;base64,${image}`);
 }
