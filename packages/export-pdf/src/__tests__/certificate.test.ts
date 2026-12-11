@@ -22,6 +22,10 @@ import {
   type FieldKinds,
   type FieldValue,
   type SealedSnapshot,
+  type ImportedFileEvidence,
+  type SealedEvidence,
+  type SealedWordSignature,
+  type SealedWordSignatureCertificate,
   type TextMeasureContext,
   type WordSignatureEvidence,
 } from "@scrivr/core";
@@ -849,6 +853,7 @@ describe("a certificate for a revision imported from a signed Word file", () => 
     expect(word).toEqual(expect.arrayContaining([
       "Document ID in file: TEST-263-SIGNING",
       `Imported file (SHA-256): sha256:${"ab".repeat(32)}`,
+      "Field: Signature — client",
       "Status: Intact",
       "Certificate subject: CN=Ada Lovelace,O=Analytical Engines",
       "Certificate issuer: CN=Analytical Engines CA",
@@ -913,9 +918,15 @@ describe("a certificate for a revision imported from a signed Word file", () => 
     expect(lines).toContain("Status: Intacte");
   });
 
-  it("reads back a stored snapshot, whose certificate bytes are base64", async () => {
+  it("reads back a stored snapshot, whose certificate bytes are base64, in the types core names it by", async () => {
     const stored: SealedSnapshot = JSON.parse(JSON.stringify(await sealedFrom("TEST-263-SIGNING", [wordSignature()])));
+    const evidence: SealedEvidence | undefined = stored.evidence;
+    const signature: SealedWordSignature | undefined = evidence?.wordSignatures[0];
+    const certificate: SealedWordSignatureCertificate | null | undefined = signature?.certificate;
+    const given: ImportedFileEvidence = { documentId: null, wordSignatures: [wordSignature()] };
 
+    expect(certificate?.der).toBe("MAA=");
+    expect(given.wordSignatures).toHaveLength(1);
     expect(await linesFor(stored)).toContain("Status: Intact");
   });
 });

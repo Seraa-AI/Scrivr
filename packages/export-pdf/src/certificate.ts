@@ -12,6 +12,7 @@ import {
   type FieldValue,
   type SealedEvidence,
   type SealedSnapshot,
+  type SealedWordSignature,
   type SignerFieldDescriptor,
   type SigningMoment,
 } from "@scrivr/core";
@@ -143,7 +144,11 @@ export interface CertificateParts {
  * only ever sees frozen, so nothing the host writes appears inside one.
  */
 export type CertificateSlot =
-  /** *Verified at issue*: its title, note, both hashes, and every signature not placed in a `signature` slot. */
+  /**
+   * *Verified at issue*: its title, note, both hashes, and every signature not
+   * placed in a `signature` slot; then what an imported Word file showed, when
+   * the snapshot kept it.
+   */
   | { slot: "verified" }
   /** The record's title, naming the issuer: it heads the host's record. */
   | { slot: "record" }
@@ -253,8 +258,10 @@ export type CompletionCertificateResult =
  * it. Prints the executed record as `exportExecutedPdf` does (same checks,
  * same refusals), then the certificate: *Verified at issue* holds only what
  * was checked in this call — the snapshot against its hash, the executed
- * PDF's hash, every signature as it printed — and the host's record follows
- * under the issuer's name, as the host's word. The certificate is printed in
+ * PDF's hash, every signature as it printed. When the snapshot kept
+ * `evidence` from an imported Word file, what that file showed follows, apart
+ * from what was checked here. The host's record comes last, under the
+ * issuer's name, as the host's word. The certificate is printed in
  * `editorOptions` — the signers' extensions, fonts and page — its drawings from
  * the bytes the executed PDF embedded. Refuses rather than certify a record
  * that disagrees with the document or with time.
@@ -373,7 +380,9 @@ function certificateOf(
   });
   const recordBody = recordBlocks(signatures, record, timeline, labels);
   const recordTitle: DocumentBlock = { title: `${labels.record} ${issuer}`, level: 2 };
-  const imported = evidence === undefined ? [] : importedFileBlocks(evidence, given(record.documentId), labels);
+  // A Word signature's field is named as Verified at issue names a signature: by its kind and role.
+  const fieldNames = new Map(print.fields.map((f) => [f.id, `${print.kinds[f.kind]?.label ?? f.kind} — ${f.role}`]));
+  const imported = evidence === undefined ? [] : importedFileBlocks(evidence, given(record.documentId), fieldNames, labels);
   const host = content?.({ record: recordBody, verified, labels, signingRecord: record }) ?? {};
   if (host.body === undefined) {
     const document = withAttrs(documentFromBlocks([
@@ -657,11 +666,16 @@ function verifiedBlocks(verified: VerifiedFacts, signatures: readonly Signature[
  * document id when the record does not already print it, and each signature
  * with what checking it at import found. Nothing when there is nothing to add.
  */
-function importedFileBlocks(evidence: SealedEvidence, recordDocumentId: string | null, labels: CertificateLabels): DocumentBlock[] {
+function importedFileBlocks(
+  evidence: SealedEvidence,
+  recordDocumentId: string | null,
+  fieldNames: ReadonlyMap<string, string>,
+  labels: CertificateLabels,
+): DocumentBlock[] {
   const fileId = evidence.documentId !== null && evidence.documentId !== recordDocumentId ? evidence.documentId : null;
   const [first] = evidence.wordSignatures;
   if (fileId === null && first === undefined) return [];
-  const statusOf = ({ status }: SealedEvidence["wordSignatures"][number]): string => {
+  const statusOf = ({ status }: SealedWordSignature): string => {
     if (status.kind === "intact") return labels.signatureIntact;
     return `${status.kind === "broken" ? labels.signatureBroken : labels.signatureUnchecked} — ${status.reason}`;
   };
@@ -673,7 +687,7 @@ function importedFileBlocks(evidence: SealedEvidence, recordDocumentId: string |
     ...(first === undefined ? [] : [{ label: labels.importedFileHash, value: first.fileHash }]),
     ...evidence.wordSignatures.flatMap((signature): DocumentBlock[] => [
       { title: signature.part, level: 3 },
-      ...(signature.fieldId === null ? [] : [{ label: labels.signatureField, value: signature.fieldId }]),
+      ...(signature.fieldId === null ? [] : [{ label: labels.signatureField, value: fieldNames.get(signature.fieldId) ?? signature.fieldId }]),
       { label: labels.signatureStatus, value: statusOf(signature) },
       ...(signature.certificate === null
         ? []
