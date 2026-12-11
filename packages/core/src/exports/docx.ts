@@ -330,6 +330,15 @@ export interface DocxContext {
   /** Resolved export options — never undefined inside a handler. */
   readonly options: DocxResolvedOptions;
   /**
+   * The id this export writes into the file, given by the host or made for
+   * it, so a returning copy can be matched to its record. Always set inside
+   * `exportDocx`; `null` only from a `createDocxContext` call given none. An
+   * `onFinalize` packager writes it with `@scrivr/docx`'s
+   * `customPropertiesPart(documentId)`, or the export reports the file as
+   * carrying none.
+   */
+  readonly documentId: string | null;
+  /**
    * Width of the exported section's text column, in twips. A handler that
    * indents a table sizes it to fit what is left of the column.
    */

@@ -38,6 +38,7 @@ import type {
   DocxReport,
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
+import { readDocumentIdFrom } from "./documentId";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -86,6 +87,11 @@ export interface DocxImportResult {
    * or `FieldCompletion`, or record it as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
+  /**
+   * The id `exportDocx` wrote into the file, or `null` for a file without
+   * one. `readDocumentId` reads it without importing.
+   */
+  documentId: string | null;
 }
 
 export interface DocxImportCallOptions extends DocxImportOptions {
@@ -335,6 +341,22 @@ export async function importDocx(
       }
     }
 
+    const documentId = readDocumentIdFrom((path) => pkg.readText(path));
+    // An id that can't be read is one a person has to look at: the file may be
+    // Scrivr's. One with no id at all was made elsewhere, which is no warning.
+    if (documentId.unusable !== undefined) {
+      ctx.diagnostics.warn({
+        code: "document-id-unreadable",
+        message: `The file's document id can't be read: ${documentId.unusable}. It can't be matched to a record by its id`,
+      });
+    }
+    if (documentId.otherProperties.length > 0) {
+      ctx.diagnostics.warn({
+        code: "custom-properties-not-kept",
+        message: `${documentId.part} holds custom properties an export won't write again: ${documentId.otherProperties.join(", ")}`,
+      });
+    }
+
     const finalDiagnostics = ctx.diagnostics.list();
     if (ctx.options.unsupported === "throw") {
       // Mirrors export-side semantics: any content the importer couldn't
@@ -351,6 +373,7 @@ export async function importDocx(
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
+      documentId: documentId.id,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;

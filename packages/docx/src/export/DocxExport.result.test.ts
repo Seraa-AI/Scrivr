@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+/**
+ * The `exportDocx` command hands its result back, so a toolbar export makes a
+ * file whose id the host knows. Driven through the real export: the assertion
+ * is on the file the browser downloads.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ServerEditor, StarterKit } from "@scrivr/core";
+import { DocxExport, readDocumentId } from "../index";
+import type { DocxExportResult } from "../index";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+const editorWith = (extension: typeof DocxExport) =>
+  new ServerEditor({
+    extensions: [StarterKit, extension],
+    content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Agreement." }] }] },
+  });
+
+describe("the exportDocx command hands its result back", () => {
+  let downloads: Blob[];
+  beforeEach(() => {
+    downloads = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      if (blob instanceof Blob) downloads.push(blob);
+      return "blob:scrivr-test";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The bytes of the one file the command downloaded. */
+  async function downloaded(): Promise<Uint8Array> {
+    expect(downloads).toHaveLength(1);
+    return new Uint8Array(await downloads[0]!.arrayBuffer());
+  }
+
+  it("with the id it made, which the downloaded file carries", async () => {
+    const result = await new Promise<DocxExportResult>((onExported) => {
+      editorWith(DocxExport).commands["exportDocx"]?.({ onExported });
+    });
+
+    expect(result.documentId).toMatch(UUID);
+    expect(readDocumentId(await downloaded())).toBe(result.documentId);
+  });
+
+  it("with the host's id, which the downloaded file carries", async () => {
+    const result = await new Promise<DocxExportResult>((onExported) => {
+      editorWith(DocxExport).commands["exportDocx"]?.({ documentId: "AGR-1", onExported });
+    });
+
+    expect(result.documentId).toBe("AGR-1");
+    expect(readDocumentId(await downloaded())).toBe("AGR-1");
+  });
+
+  it("reports a handler that throws as the handler's failure, not the export's", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let handled!: () => void;
+    const thrown = new Promise<void>((resolve) => (handled = resolve));
+
+    editorWith(DocxExport).commands["exportDocx"]?.({
+      onExported: () => {
+        handled();
+        throw new Error("host bug");
+      },
+    });
+    await thrown;
+    await Promise.resolve();
+
+    expect(await downloaded()).toBeInstanceOf(Uint8Array);
+    expect(errors).toHaveBeenCalledWith("[DocxExport] onExported threw:", expect.any(Error));
+    expect(errors).not.toHaveBeenCalledWith("[DocxExport] export failed:", expect.anything());
+  });
+
+  it("to the extension's own handler, for the toolbar button", async () => {
+    const result = await new Promise<DocxExportResult>((onExported) => {
+      editorWith(DocxExport.configure({ onExported })).commands["exportDocx"]?.();
+    });
+
+    expect(readDocumentId(await downloaded())).toBe(result.documentId);
+  });
+});

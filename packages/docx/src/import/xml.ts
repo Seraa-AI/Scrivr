@@ -313,6 +313,17 @@ export function findDescendant(el: OoxmlElement, name: string): OoxmlElement | u
   return found(hit);
 }
 
+/** An element or attribute name without its prefix: `w:p` → `p`. */
+export function stripNamespace(qualified: string): string {
+  const colon = qualified.indexOf(":");
+  return colon >= 0 ? qualified.slice(colon + 1) : qualified;
+}
+
+/** The child elements of `el`, leaving out its text. */
+export function childElements(el: OoxmlElement): OoxmlElement[] {
+  return el.children.filter((child): child is OoxmlElement => typeof child !== "string");
+}
+
 /** Read an attribute value, or `undefined` if absent. */
 export function attr(el: OoxmlElement, name: string): string | undefined {
   return el.attrs[name];

@@ -233,8 +233,9 @@ describe("image DOCX export", () => {
   it("two exports of the same image doc produce identical bytes (picId determinism)", async () => {
     const editor = new ServerEditor();
     setImageDoc(editor, { wrapMode: "inline" });
-    const a = await exportDocx(editor);
-    const b = await exportDocx(editor);
+    // The same id, or each export would carry a new one.
+    const a = await exportDocx(editor, { documentId: "doc-1" });
+    const b = await exportDocx(editor, { documentId: "doc-1" });
     expect(a.bytes).toEqual(b.bytes);
   });
 

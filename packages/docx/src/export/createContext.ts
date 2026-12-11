@@ -40,6 +40,8 @@ export interface CreateContextOptions {
   handlers?: WalkerHandlers;
   unsupported?: DocxUnsupportedPolicy;
   fidelity?: DocxFidelity;
+  /** The id the package carries; see `DocxBuildState.documentId`. */
+  documentId?: string;
 }
 
 export type DocxStyleType = "paragraph" | "character" | "table";
@@ -97,6 +99,11 @@ export interface DocxBuildState {
   /** `<w:pPrDefault>`'s spacing, or null for Scrivr's own. */
   paragraphDefaults: DocumentParagraphSpacing | null;
   diagnostics: DocxDiagnostic[];
+  /**
+   * The id the package carries as its `ScrivrDocumentId` custom property, so
+   * a returning file can be matched to its record. Absent, none is written.
+   */
+  documentId?: string;
 }
 
 export interface CreateContextResult {
@@ -122,6 +129,7 @@ export function createDocxContext(
     defaultTabStop: null,
     paragraphDefaults: null,
     diagnostics: [],
+    ...(opts.documentId === undefined ? {} : { documentId: opts.documentId }),
   };
 
   const sharedStore = new Map<string, unknown>();
@@ -153,6 +161,7 @@ export function createDocxContext(
   const ctx: DocxContext = {
     editor: opts.editor,
     options,
+    documentId: opts.documentId ?? null,
     textWidthTwips: TEXT_WIDTH_TWIPS,
     styles: {
       paragraph: { getOrCreate: (n, s) => getOrCreateStyle("paragraph", n, s) },
