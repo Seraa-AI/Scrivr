@@ -87,8 +87,16 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
 
   return zipSync({
     ...files,
-    "_xmlsignatures/sig1.xml": strToU8(options.afterSigning ? options.afterSigning(signature) : signature),
+    "_xmlsignatures/sig1.xml": strToU8(afterSigning(signature, options.afterSigning)),
   });
+}
+
+/** `signature` changed by `change`, which must change it: a test whose change misses proves nothing. */
+function afterSigning(signature: string, change: ((xml: string) => string) | undefined): string {
+  if (!change) return signature;
+  const changed = change(signature);
+  if (changed === signature) throw new Error("signPackage: afterSigning changed nothing");
+  return changed;
 }
 
 function digest(method: string, value: string): string {

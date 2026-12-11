@@ -10,7 +10,10 @@
  * `normId` is left out, as the specification allows.
  */
 import { describe, expect, it } from "vitest";
-import { canonicalElement, canonicalXml } from "./c14n";
+import { XmlRefused, canonicalXml, canonicalize, elementById, parseXml } from "./c14n";
+
+/** The element whose `Id` is `id`, canonical, found as a signature's reference finds it. */
+const canonicalElement = (xml: string, id: string) => canonicalize(elementById(parseXml(xml).root, id));
 
 describe("Canonical XML 1.0, the specification's examples", () => {
   it("§3.1 drops the declaration, the DTD and comments, and keeps PIs outside the document element", () => {
@@ -124,7 +127,11 @@ describe("Canonical XML 1.0, beyond the examples", () => {
     expect(() => canonicalXml(`<doc>&nbsp;</doc>`)).toThrow(/nbsp/);
   });
 
-  it("refuses XML that is not well formed", () => {
+  it("refuses nesting deeper than any signature has, rather than running out of stack", () => {
+    expect(() => canonicalXml(`${"<a>".repeat(10000)}${"</a>".repeat(10000)}`)).toThrow(XmlRefused);
+  });
+
+  it("refuses malformed markup", () => {
     expect(() => canonicalXml(`<doc><a></doc>`)).toThrow();
     expect(() => canonicalXml(`<doc a="1" a="2"/>`)).toThrow();
     expect(() => canonicalXml(`<p:doc/>`)).toThrow(/p/);

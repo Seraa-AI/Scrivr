@@ -44,8 +44,9 @@ describe("a .docx a real signer signed", () => {
 
     expect(wordSignatures).toHaveLength(1);
     expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
-    // POI signs the document's parts and the package's link to the document, not the properties.
-    expect(wordSignatures[0]?.uncoveredParts).toEqual(["docProps/core.xml", "docProps/custom.xml"]);
+    // POI signs the document's parts and the package's link to the document, not the properties,
+    // so the package's relationships are signed only in part.
+    expect(wordSignatures[0]?.uncoveredParts).toEqual(["_rels/.rels", "docProps/core.xml", "docProps/custom.xml"]);
     expect(codes(diagnostics)).not.toContain("word-signature-broken");
     // Scrivr imports nothing from the properties but the id, which is never evidence.
     expect(codes(diagnostics)).not.toContain("word-signature-uncovered-parts");
@@ -74,7 +75,7 @@ describe("a .docx a real signer signed", () => {
     });
   });
 
-  it("stays intact when a relationship it did not select is added, and lists the part that relationship brings", async () => {
+  it("stays intact when a relationship it did not select is added, and lists that part and the one it brings", async () => {
     // The shape of the attack in "Every Signature is Broken" (USENIX Security 2023).
     const files = unzipSync(
       edited(POI_SIGNED, {
@@ -87,10 +88,23 @@ describe("a .docx a real signer signed", () => {
     );
     files["word/comments.xml"] = strToU8(`<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`);
 
-    const { wordSignatures } = await importFresh(zipSync(files));
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
 
     expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(wordSignatures[0]?.uncoveredParts).toEqual(expect.arrayContaining(["word/_rels/document.xml.rels", "word/comments.xml"]));
+    // The relationships route the document's links and images, so a change to them is warned.
+    expect(diagnostics.find((d) => d.code === "word-signature-uncovered-parts")?.message).toContain("word/_rels/document.xml.rels");
+  });
+
+  it("does not call a part the import only lists as unread one the document was imported from", async () => {
+    const files = unzipSync(POI_SIGNED);
+    files["word/comments.xml"] = strToU8(`<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`);
+    const bytes = zipSync(files);
+
+    const { wordSignatures, diagnostics } = await importDocx(new ServerEditor({ extensions }), bytes, { trackUnread: true });
+
     expect(wordSignatures[0]?.uncoveredParts).toContain("word/comments.xml");
+    expect(diagnostics.find((d) => d.code === "word-signature-uncovered-parts")?.message ?? "").not.toContain("word/comments.xml");
   });
 
   it("stays intact when a part it does not cover changes, such as the document id", async () => {
@@ -110,7 +124,41 @@ describe("a .docx a real signer signed", () => {
 
     const { wordSignatures } = await importFresh(bytes);
 
-    expect(wordSignatures[0]?.status.kind).toBe("broken");
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "broken", reason: expect.stringContaining("signature value") });
+  });
+
+  it("is unchecked when a signature line id it did not sign comes before the one it did", async () => {
+    // Read first, an unsigned id would tie an intact signature to another field's line.
+    const bytes = edited(POI_SIGNED, {
+      "_xmlsignatures/sig1.xml": (xml) =>
+        xml.replace("<SignedInfo>", `<x:SetupID xmlns:x="urn:x">{00000000-0000-0000-0000-000000000001}</x:SetupID><SignedInfo>`),
+    });
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("SetupID") });
+  });
+
+  it("is unchecked when a certificate it did not sign with comes before the signer's", async () => {
+    const certificate = /<X509Certificate>([^<]+)<\/X509Certificate>/.exec(strFromU8(unzipSync(POI_SIGNED)["_xmlsignatures/sig1.xml"]!))![1];
+    const bytes = edited(POI_SIGNED, {
+      "_xmlsignatures/sig1.xml": (xml) =>
+        xml.replace("<SignedInfo>", `<x:X509Certificate xmlns:x="urn:x">${certificate}</x:X509Certificate><SignedInfo>`),
+    });
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("X509Certificate") });
+  });
+
+  it("is unchecked, and the import goes on, when its part nests deeper than any signature does", async () => {
+    const bytes = edited(POI_SIGNED, {
+      "_xmlsignatures/sig1.xml": (xml) => xml.replace("</Signature>", `<Object>${"<a>".repeat(80)}${"</a>".repeat(80)}</Object></Signature>`),
+    });
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("deep") });
   });
 
   it("is broken when a part it covers is missing", async () => {
@@ -188,6 +236,38 @@ describe("a .docx signed here", () => {
     expect(warning?.message).toContain("word/styles.xml");
     // The properties are listed, but the document's content does not come from them.
     expect(warning?.message).not.toContain("docProps/");
+  });
+
+  it("is unchecked when it does not sign the Office details naming its signature line", async () => {
+    const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signedObjects: ["idPackageObject"] });
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("SetupID") });
+  });
+
+  it("is unchecked when its manifest names no part", async () => {
+    const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: [] });
+
+    const { wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("no part") });
+  });
+
+  it("still lists a part an unsigned relationship calls a signature", async () => {
+    const signedHere = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/document.xml"] });
+    const bytes = edited(signedHere, {
+      "_rels/.rels": (xml) =>
+        xml.replace(
+          "</Relationships>",
+          `<Relationship Id="rIdOrigin2" Target="word/styles.xml" Type="http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"/></Relationships>`,
+        ),
+    });
+
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.uncoveredParts).toContain("word/styles.xml");
+    expect(diagnostics.find((d) => d.code === "word-signature-uncovered-parts")?.message).toContain("word/styles.xml");
   });
 
   it("is unchecked when it does not sign its manifest, since then it covers no part", async () => {
