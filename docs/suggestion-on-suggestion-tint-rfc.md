@@ -84,9 +84,11 @@ its own transaction.
 1. **Each letter is coloured by the change the popover shows there.**
    `changeAtCaret` (`createChangePopover.ts:166`) already picks the innermost
    pending record at a position, leaving out held suggestions, and returns
-   the primary of the change it belongs to. It moves into one helper that
-   both the popover and the overlay use, so the colour and the card always
-   name the same author. Its tie-break becomes total: on equal ranges the
+   the primary of the change it belongs to. It moves into one helper,
+   `changeCovering` in `changeCovering.ts`, so the colour and the card
+   always name the same author. The overlay applies it among insertions
+   (`tintAt`), since an underline only marks added text: a removal over an
+   added letter strikes it in red and leaves its underline alone. Its tie-break becomes total: on equal ranges the
    later `createdAt` wins, then the greater `id`. Equal ranges are rare: a
    node record's range is always wider than the text inside it, so a tie
    needs two records on the same text or the same node.
@@ -169,8 +171,9 @@ its own transaction.
 Written first in phase 2, in
 `packages/plugins/src/track-changes/__tests__/suggestionOnSuggestion.test.ts`,
 on a `ServerEditor` with StarterKit, tables and TrackChanges. The tests read
-which change colours each position through the shared helper, never pixels:
-the plugins tests have no canvas. A colour is expected from the same
+which change colours each position through `tintAt`, and one test paints
+the plugin's overlay into a context that records each glyph's fill, to tie
+the canvas to `tintAt`: the plugins tests have no canvas. A colour is expected from the same
 function the code uses, never as a hex value, since slots depend on the
 order authors are first painted. A test named for a fix fails with its fix
 reverted; a guard is named as one.
@@ -179,14 +182,25 @@ reverted; a guard is named as one.
   Alice's text as hers"
 - "colours demo-user's text in a cell of Alice's table as demo-user's"
 - "leaves text in a row demo-user added to Alice's table to the row's box"
-- "leaves text in a row of Alice's that demo-user removed to the row's box"
-- "picks the same change for a position as the popover does"
-- "breaks a tie on equal ranges by the later createdAt, then the id"
-- "keeps author slots ΔE 20 apart, ΔE 15 from a move, and ΔE 40 from a
-  deletion or formatting colour"
-- guard: "fills each letter once where records overlap"
-- guard: "undoes demo-user's addition in the paragraph, the cell and the
-  added row, newest first, and keeps Alice's records"
+- "colours what someone else typed inside that row as their own"
+- guard: "text in a row of Alice's that demo-user removed is left to the
+  row's box": today's painter already leaves it, as both records are rows'
+- "fills each letter by tintAt", after typing in Alice's paragraph and cell
+  and after adding a row
+- "breaks a tie on equal ranges by the later createdAt, whatever order the
+  records come in", "then by the greater id, whatever order the records
+  come in"
+- "keeps any two authors ΔE 20 apart", "keeps every author ΔE 15 from a
+  move"
+- guards: a position names the same change as the popover; nothing outside
+  an insertion is coloured; every author stays ΔE 40 from a deletion or
+  formatting colour, which the old greens already met
+- guards: Ctrl+Z takes back demo-user's own addition, newest first, and a
+  row demo-user added with its text, and keeps Alice's records
+
+A fill drawn twice on one letter can't be told from once in a recording
+context, so that stays a property of the painter's per-position map rather
+than a test.
 
 The palette test reads `INSERT_COLORS`, which is exported from
 `TrackChanges.ts` for the test only, as `objectColor` is, and stays out of
@@ -209,7 +223,8 @@ inside another author's suggestion is drawn in its own author's colour.
 
 | File | Change |
 |---|---|
-| `packages/plugins/src/track-changes/createChangePopover.ts` | The innermost-change rule moves out of `changeAtCaret` into a shared helper, with the full tie-break |
+| `packages/plugins/src/track-changes/changeCovering.ts` | New: `changeCovering`, the innermost-change rule with the full tie-break, and `insertionTints` / `tintAt`, the same rule among insertions |
+| `packages/plugins/src/track-changes/createChangePopover.ts` | `changeAtCaret` calls `changeCovering` |
 | `packages/plugins/src/track-changes/TrackChanges.ts` | The overlay colours each letter by that helper; the palette; the comments above `INSERT_COLORS` (`:78`) and at the glyph dedupe (`:389`), which describe the old rules |
 | `packages/plugins/src/track-changes/__tests__/suggestionOnSuggestion.test.ts` | New: the tests |
 | `.changeset/suggestion-on-suggestion-tint.md` | Phase 2 |
