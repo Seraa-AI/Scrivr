@@ -4,10 +4,11 @@
  * it. Written here because the XML-DSig libraries need Node's `crypto`, and the
  * import's own parser decodes HTML entities and drops what canonical form keeps.
  *
- * The parser is strict: XML that is not well formed, an undeclared prefix, an
- * entity XML does not predefine, or an internal DTD subset (whose entities
- * could expand without bound) throws `XmlRefused`. A signature that can't be
- * canonicalized is never called intact.
+ * The parser is strict where it matters to a signature: malformed markup, an
+ * undeclared prefix, an entity XML does not predefine, an internal DTD subset
+ * (whose entities could expand without bound) and nesting deeper than any
+ * signature has throw `XmlRefused`. A signature that can't be canonicalized is
+ * never called intact.
  */
 
 /** XML the canonicalizer will not read, with why. */
@@ -50,11 +51,14 @@ export interface XmlDocument {
 
 const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
 
+/** Far deeper than any signature nests; past it a part is refused rather than run out of stack. */
+const MAX_DEPTH = 64;
+
 const PREDEFINED_ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", amp: "&", apos: "'", quot: '"' };
 
-/** `xml` as a document, line ends normalized as an XML parser does. Throws `XmlRefused`. */
+/** `xml` as a document, its byte order mark dropped and line ends normalized as an XML parser does. Throws `XmlRefused`. */
 export function parseXml(xml: string): XmlDocument {
-  return new Parser(xml.replace(/^﻿/, "").replace(/\r\n?/g, "\n")).document();
+  return new Parser(xml.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")).document();
 }
 
 /** The canonical form of a whole document. Throws `XmlRefused`. */
@@ -65,11 +69,6 @@ export function canonicalXml(xml: string): string {
     canonicalize(doc.root) +
     doc.after.map((pi) => `\n${instruction(pi)}`).join("")
   );
-}
-
-/** The canonical form of the one element in `xml` whose `Id` is `id`. Throws `XmlRefused`. */
-export function canonicalElement(xml: string, id: string): string {
-  return canonicalize(elementById(parseXml(xml).root, id));
 }
 
 /**
@@ -130,8 +129,6 @@ function writeElement(el: XmlElement, rendered: ReadonlyMap<string, string>, isA
   const nextRendered = new Map(rendered);
   for (const [prefix, uri] of scope) {
     if ((rendered.get(prefix) ?? "") === uri) continue;
-    // A prefix bound by no ancestor that was written needs no declaration to unbind it.
-    if (prefix !== "" && uri === "") continue;
     declarations.push([prefix, uri]);
     nextRendered.set(prefix, uri);
   }
@@ -193,7 +190,7 @@ class Parser {
     if (this.s.startsWith("<?xml") && /\s/.test(this.s[5] ?? "")) this.skipPast("?>", "XML declaration");
     const before = this.misc(true);
     if (!this.s.startsWith("<", this.at)) throw new XmlRefused("no document element");
-    const root = this.element(null);
+    const root = this.element(null, 1);
     const after = this.misc(false);
     if (this.at < this.s.length) throw new XmlRefused("content after the document element");
     return { before, root, after };
@@ -235,7 +232,8 @@ class Parser {
     return { kind: "pi", target, data };
   }
 
-  private element(parent: XmlElement | null): XmlElement {
+  private element(parent: XmlElement | null, depth: number): XmlElement {
+    if (depth > MAX_DEPTH) throw new XmlRefused(`elements nest deeper than ${MAX_DEPTH} levels`);
     this.at += 1;
     const name = this.name();
     const attributes: XmlAttribute[] = [];
@@ -261,7 +259,7 @@ class Parser {
       attributes.push({ name: attribute, value: this.attributeValue() });
     }
     this.checkNames(el);
-    this.content(el);
+    this.content(el, depth);
     return el;
   }
 
@@ -274,7 +272,7 @@ class Parser {
     for (const a of el.attributes) if (a.name !== "xmlns" && !a.name.startsWith("xmlns:")) expandedName(el, a.name, true);
   }
 
-  private content(el: XmlElement): void {
+  private content(el: XmlElement, depth: number): void {
     let text = "";
     const flush = () => {
       if (text !== "") el.children.push({ kind: "text", value: text });
@@ -312,7 +310,7 @@ class Parser {
         el.children.push(this.instruction());
       } else {
         flush();
-        el.children.push(this.element(el));
+        el.children.push(this.element(el, depth + 1));
       }
     }
   }
