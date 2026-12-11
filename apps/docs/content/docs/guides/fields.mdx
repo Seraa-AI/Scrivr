@@ -288,14 +288,19 @@ const { wordSignatures } = await importDocx(editor, bytes);
 //   signerText: "Ann Lee",                  // what they typed on the line, or null
 //   signedAt: "2026-12-09T03:10:00.000Z",   // Word's signing time, in UTC
 //   certificate: { subject: "CN=Ann Lee,O=Acme", issuer: "…", serialNumber: "…", notBefore: "…", notAfter: "…", der: Uint8Array },
-//   status: { kind: "unchecked", reason: "Scrivr does not verify Word signatures yet" },
+//   status: { kind: "intact" },              // or "broken" / "unchecked", with a reason
+//   uncoveredParts: ["docProps/core.xml", "docProps/custom.xml"],
 //   fileHash: "…",                          // hashArtifact of the imported bytes
 // }]
 ```
 
 A signature on no field, such as one added from File > Info, comes back with `fieldId: null` and the import warns `word-signature-not-on-field`. A signature part that can't be read is left out, with the warning `word-signature-unreadable`. Keep the bytes whose `fileHash` the evidence names: it describes that file and no other. Two fields sharing one signature line (a pasted field with a copied id) are warned as `field-signature-line-shared`.
 
-The signatures are **not verified yet**: every status is `"unchecked"`, which is never a pass. Whether to trust the signer's certificate is always yours to judge; its `der` bytes are there for that.
+Each signature is checked against the file. `"intact"` means every part its manifest names still matches its digest and content type, the details it signed (the signature line, the signer's text and time) are unchanged and are the ones reported, and the signature verifies against the signer's certificate in the file. `"broken"` names what no longer matches, and the import warns `word-signature-broken`; the evidence is still returned, for you to decide what to do with. `"unchecked"` means Scrivr could not check it, for example because it uses an algorithm Scrivr does not run (Scrivr runs RSA with SHA-1 or SHA-2), and it is never a pass.
+
+A signature does not cover every part of a file, so a file can look signed while parts the signature leaves out have changed. `uncoveredParts` lists them every time, with any relationships part the signature signs only some relationships of: a relationship added there is not covered. When an intact signature leaves out a part the document was imported from, the import warns `word-signature-uncovered-parts`. The document id's part is usually uncovered: the id routes a file and is never evidence.
+
+Whether to trust the signer's certificate (its issuer, whether it was revoked) is always yours to judge; its `der` bytes are there for that.
 
 ## In other formats
 

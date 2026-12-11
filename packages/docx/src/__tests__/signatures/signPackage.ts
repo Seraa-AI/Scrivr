@@ -1,0 +1,135 @@
+/**
+ * Signs a package for the verification tests, as Office lays a signature out,
+ * with the key of `TEST_SIGNER_CERTIFICATE`. Every signed element is written
+ * here already in its canonical form (C14N 1.0), so what is digested and
+ * signed does not come from the canonicalizer under test.
+ */
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { TEST_SIGNER_CERTIFICATE, TEST_SIGNER_PRIVATE_KEY } from "./testCertificate";
+
+const DSIG = "http://www.w3.org/2000/09/xmldsig#";
+const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+export const RSA_SHA256 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
+export const RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1";
+export const SHA256 = "http://www.w3.org/2001/04/xmlenc#sha256";
+export const SHA1 = "http://www.w3.org/2000/09/xmldsig#sha1";
+
+const HASHES: Record<string, "SHA-1" | "SHA-256"> = { [SHA256]: "SHA-256", [SHA1]: "SHA-1", [RSA_SHA256]: "SHA-256", [RSA_SHA1]: "SHA-1" };
+
+export interface SignOptions {
+  /** The signature line's GUID. */
+  readonly setupId: string;
+  /** The parts the manifest covers, each digested as its bytes. */
+  readonly parts: readonly string[];
+  readonly signatureMethod?: string;
+  readonly digestMethod?: string;
+  /** The objects `SignedInfo` references; both by default. */
+  readonly signedObjects?: readonly ("idPackageObject" | "idOfficeObject")[];
+  /** Changes the finished signature part, after signing. */
+  readonly afterSigning?: (xml: string) => string;
+}
+
+/**
+ * `bytes`, a package Office's signature layout is already in (the POI
+ * fixture), with its `_xmlsignatures/sig1.xml` replaced by a new signature.
+ */
+export async function signPackage(bytes: Uint8Array, options: SignOptions): Promise<Uint8Array> {
+  const files = unzipSync(bytes);
+  const digestMethod = options.digestMethod ?? SHA256;
+  const signatureMethod = options.signatureMethod ?? RSA_SHA256;
+  const contentTypes = strFromU8(files["[Content_Types].xml"]!);
+
+  const references: string[] = [];
+  for (const part of options.parts) {
+    const data = files[part];
+    if (!data) throw new Error(`signPackage: no part ${part}`);
+    references.push(
+      `<Reference URI="/${part}?ContentType=${contentTypeOf(contentTypes, part)}">` +
+        digest(digestMethod, await hash(digestMethod, data)) +
+        `</Reference>`,
+    );
+  }
+  const packageObject =
+    `<Object xmlns="${DSIG}" Id="idPackageObject"><Manifest>${references.join("")}</Manifest>` +
+    `<SignatureProperties><SignatureProperty Id="idSignatureTime" Target="#idPackageSignature">` +
+    `<mdssi:SignatureTime xmlns:mdssi="http://schemas.openxmlformats.org/package/2006/digital-signature">` +
+    `<mdssi:Format>YYYY-MM-DDThh:mm:ssTZD</mdssi:Format><mdssi:Value>2026-12-11T09:00:00Z</mdssi:Value>` +
+    `</mdssi:SignatureTime></SignatureProperty></SignatureProperties></Object>`;
+  const officeObject =
+    `<Object xmlns="${DSIG}" Id="idOfficeObject"><SignatureProperties>` +
+    `<SignatureProperty Id="idOfficeV1Details" Target="#idPackageSignature">` +
+    `<SignatureInfoV1 xmlns="http://schemas.microsoft.com/office/2006/digsig">` +
+    `<SetupID>${options.setupId}</SetupID><SignatureText>Test Signer</SignatureText>` +
+    `</SignatureInfoV1></SignatureProperty></SignatureProperties></Object>`;
+  const objects = { idPackageObject: packageObject, idOfficeObject: officeObject };
+
+  const signedReferences: string[] = [];
+  for (const id of options.signedObjects ?? ["idPackageObject", "idOfficeObject"]) {
+    signedReferences.push(
+      `<Reference Type="${DSIG}Object" URI="#${id}">` +
+        digest(digestMethod, await hash(digestMethod, strToU8(objects[id]))) +
+        `</Reference>`,
+    );
+  }
+  const signedInfo =
+    `<SignedInfo xmlns="${DSIG}"><CanonicalizationMethod Algorithm="${C14N}"></CanonicalizationMethod>` +
+    `<SignatureMethod Algorithm="${signatureMethod}"></SignatureMethod>${signedReferences.join("")}</SignedInfo>`;
+  const signatureValue = await sign(HASHES[signatureMethod] ?? "SHA-256", strToU8(signedInfo));
+
+  // In the part, each element inherits the signature's namespace rather than declaring it.
+  const inherit = (canonical: string) => canonical.replace(` xmlns="${DSIG}"`, "");
+  const signature =
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Signature xmlns="${DSIG}" Id="idPackageSignature">${inherit(signedInfo)}` +
+    `<SignatureValue>${signatureValue}</SignatureValue>` +
+    `<KeyInfo><X509Data><X509Certificate>${TEST_SIGNER_CERTIFICATE}</X509Certificate></X509Data></KeyInfo>` +
+    `${inherit(packageObject)}${inherit(officeObject)}</Signature>`;
+
+  return zipSync({
+    ...files,
+    "_xmlsignatures/sig1.xml": strToU8(afterSigning(signature, options.afterSigning)),
+  });
+}
+
+/** `signature` changed by `change`, which must change it: a test whose change misses proves nothing. */
+function afterSigning(signature: string, change: ((xml: string) => string) | undefined): string {
+  if (!change) return signature;
+  const changed = change(signature);
+  if (changed === signature) throw new Error("signPackage: afterSigning changed nothing");
+  return changed;
+}
+
+function digest(method: string, value: string): string {
+  return `<DigestMethod Algorithm="${method}"></DigestMethod><DigestValue>${value}</DigestValue>`;
+}
+
+async function hash(method: string, data: Uint8Array): Promise<string> {
+  const algorithm = HASHES[method];
+  if (!algorithm) throw new Error(`signPackage: no hash for ${method}; an unknown one goes in afterSigning`);
+  return base64(new Uint8Array(await crypto.subtle.digest(algorithm, new Uint8Array(data))));
+}
+
+async function sign(hashName: "SHA-1" | "SHA-256", data: Uint8Array): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    Uint8Array.from(atob(TEST_SIGNER_PRIVATE_KEY), (c) => c.charCodeAt(0)),
+    { name: "RSASSA-PKCS1-v1_5", hash: hashName },
+    false,
+    ["sign"],
+  );
+  return base64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new Uint8Array(data))));
+}
+
+function base64(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** A part's content type as `[Content_Types].xml` gives it: its Override, else its extension's Default. */
+export function contentTypeOf(contentTypes: string, part: string): string {
+  const override = new RegExp(`<Override [^>]*PartName="/${part.replace(/[.[\]]/g, "\\$&")}"[^>]*>`).exec(contentTypes)?.[0];
+  const extension = part.slice(part.lastIndexOf(".") + 1);
+  const entry = override ?? new RegExp(`<Default [^>]*Extension="${extension}"[^>]*>`).exec(contentTypes)?.[0];
+  const type = entry && /ContentType="([^"]+)"/.exec(entry)?.[1];
+  if (!type) throw new Error(`signPackage: no content type for ${part}`);
+  return type;
+}
