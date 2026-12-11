@@ -1,7 +1,7 @@
 # Suggestion on Suggestion RFC — an addition made inside another author's suggestion shows in its own tint, in text and in table rows
 
-Status: proposed, 2026-12-07. Issue to be filed; this branch takes its number
-once it is.
+Status: proposed, 2026-12-07. Issue #363. Rebased on `main` 2026-12-11; the
+code it cites is unchanged there.
 
 **Answer:** when demo-user types inside Alice's suggested paragraph, or in a
 table Alice added, their text is painted in Alice's tint today. The painter
@@ -13,7 +13,7 @@ author tints also need to be told apart: the six are close greens today, and
 the second author's insertion colour is exactly the colour of a move. Undo
 already starts with the reader's own addition and never touches Alice's
 suggestion (measured below). This RFC keeps that true with tests, including
-for rows. That one Ctrl+Z removes one key rather than a word is #298 (PR #324),
+for rows. How many keys one Ctrl+Z takes back is #298, merged as #324, and is
 not reopened here.
 
 ## Question
@@ -69,7 +69,9 @@ its own transaction.
 
 So undo already takes back the reader's own addition, newest first, and
 nothing of Alice's: her suggestions were loaded with the document, not done in
-this history. Each key is its own undo step, which is #298.
+this history. Each key was its own transaction here, measured before #324
+merged; with it, keys typed as one word undo together. Phase 2's guard tests
+measure this again on `main`.
 
 ## Decisions
 
@@ -101,8 +103,8 @@ this history. Each key is its own undo step, which is #298.
 5. **Undo stays the reader's own, and tests hold it.** Guard tests pin what
    was measured: Ctrl+Z takes back the reader's addition inside another
    author's paragraph, cell and table, newest first, and leaves the other
-   author's records untouched. Whole-word grouping comes from #298 once PR
-   #324 merges; this work stacks no change on it.
+   author's records untouched. Whole-word grouping is #298's, merged as
+   #324; this work changes nothing in it.
 
 ## Non-goals
 
@@ -128,9 +130,9 @@ this history. Each key is its own undo step, which is #298.
 - **Does the first author keep their colour?** Yes. Slot 1 stays `#16a34a`, and
   slots are still assigned in the order authors are first seen.
 - **Why does undo need no fix?** Measured, it already starts with the reader's
-  own addition. What a reader notices, one letter per Ctrl+Z, is #298.
-- **Does this conflict with #297's PRs (#328, #329)?** They change how records
-  merge and what a card reads, not the overlay. They touch different files.
+  own addition. How much one Ctrl+Z takes back is #298's, now on `main`.
+- **Does this conflict with #297's fix (#328, #329, both merged)?** It changed
+  how records merge and what a card reads, not the overlay, in other files.
 
 ## Tests
 
@@ -153,8 +155,8 @@ Each fails on `main` unless it is named a guard:
 
 | Phase | Branch | Into | Work | Release |
 |---|---|---|---|---|
-| 1 | `suggestion-on-suggestion-tint-phase-1` | `main` | This RFC | `no-release` |
-| 2 | `suggestion-on-suggestion-tint-phase-2` | phase-1 | Tests, then decisions 1–5 | `patch` (plugins) |
+| 1 | `suggestion-on-suggestion-tint-363-phase-1` | `main` | This RFC | `no-release` |
+| 2 | `suggestion-on-suggestion-tint-363-phase-2` | phase-1 | Tests, then decisions 1–5 | `patch` (plugins) |
 
 ## Release
 
