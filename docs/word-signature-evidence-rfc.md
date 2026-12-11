@@ -264,7 +264,7 @@ Written first in each phase; each fails before its fix unless named a guard.
 | 1 | `word-signature-evidence-263-phase-1` | `main` | This RFC | `no-release` |
 | 2 | `word-signature-evidence-263-phase-2` | phase-1 | The document id: export, `readDocumentId`, import | `patch` (docx, core type) |
 | 3 | `word-signature-evidence-263-phase-3` | phase-2 | Read each signature as evidence, unchecked | `patch` (docx, core type) |
-| 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx) |
+| 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx, core type) |
 | 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
 
 Phase 4 verifies against the POI-signed fixture first. A file signed in
@@ -435,6 +435,13 @@ Each phase records here what it shipped and where.
   type `[Content_Types].xml` gives it now, and digests to its value. The
   signature value verifies against the first certificate the signature
   carries, which Office writes as the signer's and the evidence reports.
+- **What the evidence reports is what was signed.** The evidence reads the
+  first `SetupID`, `SignatureText`, `SignatureTime` and `X509Certificate`
+  in the part, by local name. Each must be the only one of its name and
+  inside a signed element, and the certificate must be XML-DSig's, or the
+  signature is unchecked: an element added after signing could otherwise
+  tie an intact signature to another field or signer. A signer certificate
+  whose fields can't be read is unchecked too.
 - **Broken** names everything that no longer matches, at once, and warns
   `word-signature-broken`.
 - **Unchecked** for anything Scrivr does not run: a canonicalization other
@@ -442,26 +449,32 @@ Each phase records here what it shipped and where.
   `RelationshipTransform`, a digest other than SHA-1 or SHA-2, a signature
   other than RSA PKCS #1 v1.5, and a reference outside the signature. ECDSA
   is not run, since no test signs with it. A signature that signs no
-  manifest covers no part, and is unchecked too.
+  manifest, or whose manifest names no part, covers no part, and is
+  unchecked too.
 - **Wrapping refused.** An id that two elements claim is unchecked: a
   reference that could name either is how a signature is wrapped around
   content it never signed.
 - **`RelationshipTransform`** (ECMA-376 Part 2 §13.2.4.24): only the
   relationships selected by id or type, sorted by id, each with its
-  `TargetMode`. A relationship it does not select is not covered; the part
-  it points to is listed as uncovered unless the manifest names it.
+  `TargetMode`. A relationship it does not select is not covered: the
+  relationships part is listed as uncovered when any relationship but the
+  signatures' own is left out, and the part it points to unless the
+  manifest names it.
 - **`uncoveredParts`** is every part the manifest does not name, sorted,
-  leaving out the signature's own parts and `[Content_Types].xml`. Every
+  leaving out the signature's own parts and `[Content_Types].xml`. Only an
+  empty origin and the parts read as signatures are the signature's own, so
+  a relationship added after signing can't hide a part. Every
   part is listed when Scrivr stopped before reaching the manifest. The
   warning `word-signature-uncovered-parts` is given for an intact signature
   only, naming the parts the import read the document from; the document
-  id's part is not one.
+  id's part, and the parts `trackUnread` opens only to list, are not.
 - **C14N 1.0 without comments** is written here (`signatures/c14n.ts`), with
   its own strict parser: the import's parser decodes HTML entities and drops
   what canonical form keeps. It refuses an internal DTD subset, an entity XML
-  does not predefine, and an undeclared prefix.
-- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (15, through
-  the barrel) and `import/signatures/c14n.test.ts` (14: the specification's
+  does not predefine, an undeclared prefix, and nesting past 64 levels, so a
+  part built to exhaust the stack is unchecked rather than failing the import.
+- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (22, through
+  the barrel) and `import/signatures/c14n.test.ts` (15: the specification's
   §3.1, 3.2, 3.3 and 3.4 without their DTDs, and 3.6). The POI-signed file
   verifies as intact, which no Scrivr code signed. The other cases are
   signed by `__tests__/signatures/signPackage.ts`, with the test
