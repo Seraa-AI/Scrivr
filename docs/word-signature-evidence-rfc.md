@@ -197,6 +197,29 @@ document variable (`w:docVar` in `word/settings.xml`) and a custom XML part
 Word also opened a package that had `docProps/custom.xml` but no
 `docProps/core.xml`, which is the shape phase 2 writes.
 
+### Phase 5, settled before building
+
+Decisions 8–10 leave three things open. They are settled here.
+
+- **Only an intact signature fills its field.** A broken or unchecked
+  signature is still returned and sealed (decision 6), but its field is left
+  empty. Neither is a pass, and a filled field would print as signed. A host
+  that accepts one anyway passes the value itself.
+- **The value is the signer's picture when one prints, else their text.**
+  Office's `SignatureImage` is the picture the signer chose or drew. When it
+  opens as PNG or JPEG, the value is `{ kind: "image", src, signedAt }`, as a
+  drawn signature is. Otherwise it is `{ kind: "text", text: signerText,
+  signedAt }`. With neither, the field is left empty and the import warns
+  `word-signature-image-not-printable`. The POI fixture's `SignatureImage` is
+  a PNG.
+- **The sealed evidence is plain JSON.** A snapshot is stored as JSON
+  (`content` is loaded with `JSON.parse`), and `WordSignatureEvidence`
+  carries the certificate as a `Uint8Array`, which `JSON.stringify` turns
+  into an object of numbered keys. So `createSnapshot` takes the evidence and
+  keeps a sealed form beside `fields`: the same facts, with the certificate's
+  DER as base64, and the document id read from the file. It stays out of
+  `contentHash`.
+
 ## Non-goals
 
 - **Signing inside Scrivr's DOCX.** Scrivr does not write a signature into a
