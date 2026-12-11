@@ -38,6 +38,10 @@ export type {
   SnapshotResult,
 } from "./sealing/snapshot";
 export type {
+  ImportedFileEvidence,
+  SealedEvidence,
+  SealedWordSignature,
+  SealedWordSignatureCertificate,
   WordSignatureCertificate,
   WordSignatureEvidence,
   WordSignatureStatus,

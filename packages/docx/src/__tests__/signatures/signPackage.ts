@@ -25,6 +25,10 @@ export interface SignOptions {
   readonly digestMethod?: string;
   /** The objects `SignedInfo` references; both by default. */
   readonly signedObjects?: readonly ("idPackageObject" | "idOfficeObject")[];
+  /** What the signer typed; `"Test Signer"` by default, `null` for none. */
+  readonly signatureText?: string | null;
+  /** The signer's picture as base64, as Office stores it; none by default. */
+  readonly signatureImage?: string;
   /** Changes the finished signature part, after signing. */
   readonly afterSigning?: (xml: string) => string;
 }
@@ -59,7 +63,9 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
     `<Object xmlns="${DSIG}" Id="idOfficeObject"><SignatureProperties>` +
     `<SignatureProperty Id="idOfficeV1Details" Target="#idPackageSignature">` +
     `<SignatureInfoV1 xmlns="http://schemas.microsoft.com/office/2006/digsig">` +
-    `<SetupID>${options.setupId}</SetupID><SignatureText>Test Signer</SignatureText>` +
+    `<SetupID>${options.setupId}</SetupID>` +
+    signatureText(options.signatureText === undefined ? "Test Signer" : options.signatureText) +
+    (options.signatureImage === undefined ? "" : `<SignatureImage>${options.signatureImage}</SignatureImage>`) +
     `</SignatureInfoV1></SignatureProperty></SignatureProperties></Object>`;
   const objects = { idPackageObject: packageObject, idOfficeObject: officeObject };
 
@@ -97,6 +103,11 @@ function afterSigning(signature: string, change: ((xml: string) => string) | und
   const changed = change(signature);
   if (changed === signature) throw new Error("signPackage: afterSigning changed nothing");
   return changed;
+}
+
+/** Office writes the element empty when the signer typed nothing. */
+function signatureText(text: string | null): string {
+  return text === null ? "<SignatureText></SignatureText>" : `<SignatureText>${text}</SignatureText>`;
 }
 
 function digest(method: string, value: string): string {
