@@ -108,27 +108,6 @@ export interface SelectionSnapshot extends ToolbarState {
 	empty: boolean;
 }
 
-function moveDeleteRange(
-	doc: PmNode,
-	docPos: number,
-	node: PmNode,
-): { from: number; to: number } {
-	if (!node.isInline) return { from: docPos, to: docPos + node.nodeSize };
-
-	const $pos = doc.resolve(docPos);
-	const parent = $pos.parent;
-	if (
-		!parent.isTextblock ||
-		parent.childCount !== 1 ||
-		parent.firstChild !== node
-	) {
-		return { from: docPos, to: docPos + node.nodeSize };
-	}
-
-	const parentFrom = $pos.before($pos.depth);
-	return { from: parentFrom, to: parentFrom + parent.nodeSize };
-}
-
 export interface EditorOptions {
 	/**
 	 * Extensions that define the schema, keymap, and commands.
@@ -854,6 +833,11 @@ export class Editor extends BaseEditor implements IEditor {
 		);
 	}
 
+	/**
+	 * Moves the node at `docPos` to `targetPos` and selects it; false when the
+	 * target is on or inside it, or the schema refuses the move. The block it
+	 * leaves stays, even empty, as a drag in Word leaves the paragraph behind.
+	 */
 	moveNode(docPos: number, targetPos: number): boolean {
 		const state = this.getActiveState();
 		const node = state.doc.nodeAt(docPos);
@@ -862,12 +846,9 @@ export class Editor extends BaseEditor implements IEditor {
 		const from = docPos;
 		const to = docPos + node.nodeSize;
 		if (targetPos >= from && targetPos <= to) return false;
-		const deleteRange = moveDeleteRange(state.doc, docPos, node);
-		if (targetPos >= deleteRange.from && targetPos <= deleteRange.to)
-			return false;
 
 		try {
-			let tr = state.tr.delete(deleteRange.from, deleteRange.to);
+			let tr = state.tr.delete(from, to);
 			const finalInsertPos = Math.max(
 				0,
 				Math.min(tr.mapping.map(targetPos, -1), tr.doc.content.size),
@@ -906,11 +887,6 @@ export class Editor extends BaseEditor implements IEditor {
 			this.setNodeAttrs(docPos, attrs);
 			return true;
 		}
-		const deleteRange = moveDeleteRange(state.doc, docPos, node);
-		if (targetPos >= deleteRange.from && targetPos <= deleteRange.to) {
-			this.setNodeAttrs(docPos, attrs);
-			return true;
-		}
 
 		try {
 			const updated = node.type.create(
@@ -918,7 +894,7 @@ export class Editor extends BaseEditor implements IEditor {
 				node.content,
 				node.marks,
 			);
-			let tr = state.tr.delete(deleteRange.from, deleteRange.to);
+			let tr = state.tr.delete(from, to);
 			const finalInsertPos = Math.max(
 				0,
 				Math.min(tr.mapping.map(targetPos, -1), tr.doc.content.size),

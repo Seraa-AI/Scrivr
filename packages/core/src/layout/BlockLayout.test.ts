@@ -22,6 +22,7 @@ import {
   strikethroughParagraph,
   mixedParagraph,
   heading,
+  expectSamePosition,
 } from "../test-utils";
 
 /** Sum of every line's measured height — the invariant `block.height` should equal. */
@@ -1260,20 +1261,16 @@ describe("extractSpans — inline node handling", () => {
   });
 });
 
-// ── Phase 3: anchored-image sentinel does not inflate paragraph height ───────
+// ── A paragraph's floats and its line ────────────────────────────────────────
 
-describe("layoutBlock — anchored image sentinel (Phase 3)", () => {
+describe("layoutBlock — a paragraph's floats and its line", () => {
   const { schema, fontConfig } = buildStarterKitContext();
 
-  it("paragraph with only a non-inline image is an invisible zero-height anchor flow", () => {
-    const img = schema.nodes["image"]!.create({
-      src: "a.png",
-      width: 200,
-      height: 200,
-      wrapMode: "square",
-    });
-    const para = schema.node("paragraph", null, [img]);
-    const block = layoutBlock(para, {
+  const image = () => schema.nodes["image"]!.create({ src: "a.png", width: 200, height: 200, wrapMode: "square" });
+  const br = () => schema.nodes["hardBreak"]!.create();
+  const anchorOnly = (attrs: Record<string, unknown> = {}) => schema.node("paragraph", attrs, [image()]);
+  const lay = (node: ReturnType<typeof anchorOnly>, map?: CharacterMap) =>
+    layoutBlock(node, {
       nodePos: 0,
       x: 0,
       y: 0,
@@ -1281,64 +1278,70 @@ describe("layoutBlock — anchored image sentinel (Phase 3)", () => {
       page: 1,
       measurer: createMeasurer(),
       fontConfig,
+      ...(map ? { map, lineIndexOffset: 0 } : {}),
     });
-    // The zero-size object sentinel remains, but the paragraph does not
-    // create a visible blank line behind the floating image.
+
+  it("gives a paragraph holding only a floating image the line of its paragraph mark, as Word does", () => {
+    const block = lay(anchorOnly());
+    const empty = lay(schema.node("paragraph"));
     expect(block.lines).toHaveLength(1);
-    expect(isHiddenAnchorLine(block.lines[0]!)).toBe(true);
-    expect(block.lines[0]!.lineHeight).toBe(0);
-    expect(block.lines[0]!.cursorHeight).toBe(0);
-    expect(block.height).toBe(0);
-    expect(block.spaceBefore).toBe(0);
-    expect(block.spaceAfter).toBe(0);
+    expect(isHiddenAnchorLine(block.lines[0]!)).toBe(false);
+    expectSamePosition(block.height, empty.height);
+    expect(block.height).toBeGreaterThan(0);
+    expect(block.spaceBefore).toBe(empty.spaceBefore);
+    expect(block.spaceAfter).toBe(empty.spaceAfter);
   });
 
-  it("anchor-only paragraph does not register cursor glyphs", () => {
+  it("puts the caret after the floating image, on the paragraph's line", () => {
     const map = new CharacterMap();
-    const img = schema.nodes["image"]!.create({
-      src: "a.png",
-      width: 200,
-      height: 200,
-      wrapMode: "square",
-    });
-    const para = schema.node("paragraph", null, [img]);
-
-    layoutBlock(para, {
-      nodePos: 0,
-      x: 0,
-      y: 0,
-      availableWidth: 400,
-      page: 1,
-      measurer: createMeasurer(),
-      fontConfig,
-      map,
-      lineIndexOffset: 0,
-    });
-
-    expect(map.coordsAtPos(1)).toBeNull();
-    expect(map.coordsAtPos(2)).toBeNull();
+    lay(anchorOnly(), map);
+    expect(map.coordsAtPos(2)).not.toBeNull();
   });
 
-  it("anchor-only paragraph stays zero-height even when it overlaps its own exclusion zone", () => {
-    const img = schema.nodes["image"]!.create({
-      src: "a.png",
-      width: 200,
-      height: 200,
-      wrapMode: "top-bottom",
-    });
-    const para = schema.node("paragraph", null, [img]);
+  it("gives a line holding only a floating image before a line break its full height, as Word does", () => {
+    const map = new CharacterMap();
+    const floatFirst = lay(schema.node("paragraph", null, [image(), br()]), map);
+    const twoLines = 2 * lay(schema.node("paragraph")).height;
+    const floatLast = lay(schema.node("paragraph", null, [br(), image()]));
+    expect(floatFirst.lines.map(isHiddenAnchorLine)).toEqual([false, false]);
+    expectSamePosition(floatFirst.height, twoLines);
+    expectSamePosition(floatLast.height, twoLines);
+    expect(map.coordsAtPos(2)).not.toBeNull();
+  });
 
-    const block = layoutBlock(para, {
-      nodePos: 0,
-      x: 0,
-      y: 40,
-      availableWidth: 400,
-      page: 1,
-      measurer: createMeasurer(),
-      fontConfig,
-      lineSpaceProvider: () => ({ segments: [], skipToY: 260 }),
-    });
+  it("gives a line holding only a floating image after a line break its full height, and a caret at its end", () => {
+    const map = new CharacterMap();
+    // "ab" 1–3, the break at 3, the float at 4, the paragraph's end at 5.
+    const floatAfter = lay(schema.node("paragraph", null, [schema.text("ab"), br(), image()]), map);
+    const textAfter = lay(schema.node("paragraph", null, [schema.text("ab"), br(), schema.text("cd")]));
+    expectSamePosition(floatAfter.height, textAfter.height);
+    expect(map.coordsAtPos(5)?.y).toBeGreaterThan(map.coordsAtPos(1)?.y ?? Infinity);
+  });
 
+  it("keeps the caret on a float-only line beside a float that narrows it, whatever the alignment", () => {
+    for (const align of ["center", "right"]) {
+      const map = new CharacterMap();
+      layoutBlock(schema.node("paragraph", { align }, [image(), br(), schema.text("ab")]), {
+        nodePos: 0, x: 0, y: 0, availableWidth: 400, page: 1, measurer: createMeasurer(), fontConfig, map, lineIndexOffset: 0,
+        lineSpaceProvider: (lineY) => ({ segments: lineY < 10 ? [{ x: 0, width: 190 }] : [{ x: 0, width: 400 }] }),
+      });
+      // The break sits at 2: the caret on the float's line is in the free 190px, not over the float.
+      expect(map.coordsAtPos(2)?.x).toBeLessThanOrEqual(190);
+    }
+  });
+
+  it("puts the caret after a final line break in the room a float beside it leaves", () => {
+    const map = new CharacterMap();
+    // "ab" 1–3, the break at 3, the line after it ends at 4.
+    layoutBlock(schema.node("paragraph", null, [schema.text("ab"), br()]), {
+      nodePos: 0, x: 0, y: 0, availableWidth: 400, page: 1, measurer: createMeasurer(), fontConfig, map, lineIndexOffset: 0,
+      lineSpaceProvider: () => ({ segments: [{ x: 210, width: 190 }] }),
+    });
+    expect(map.coordsAtPos(4)?.x).toBeGreaterThanOrEqual(210);
+  });
+
+  it("takes no space when Word hides the paragraph's mark", () => {
+    const block = lay(anchorOnly({ hiddenMark: true }));
     expect(block.lines).toHaveLength(1);
     expect(isHiddenAnchorLine(block.lines[0]!)).toBe(true);
     expect(block.height).toBe(0);

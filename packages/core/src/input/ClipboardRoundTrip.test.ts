@@ -190,6 +190,22 @@ describe("clipboard round-trip — same-editor copy and paste", () => {
     expect(marks.slice(0, 2)).toEqual([false, true]);
   });
 
+  it("keeps hidden a paragraph a page marks hidden that holds only a floating image", () => {
+    const { schema, plugins, transformer } = makeContext();
+    const img = (wrap: string) => `<img src="https://example.com/logo.png" width="40" height="20" data-wrap-mode="${wrap}">`;
+    const html = [
+      `<p data-hidden-mark>${img("square")}</p>`,
+      `<p data-hidden-mark><a href="https://example.com">${img("behind")}</a></p>`,
+      `<p data-hidden-mark>${img("inline")}</p>`,
+      `<p data-hidden-mark>${img("tight")}</p>`,
+    ].join("");
+    const doc = paste(transformer, at(stateWith(schema, plugins, [para(schema, "")]), 1), { "text/html": html });
+    const marks: unknown[] = [];
+    doc.forEach((node) => marks.push(node.attrs["hiddenMark"]));
+    // A wrap mode the editor does not know reads as inline, as the image itself reads it.
+    expect(marks.slice(0, 4)).toEqual([true, true, false, false]);
+  });
+
   it("reads how deep a page says an item sits only within the levels a list has", () => {
     const { schema, plugins, transformer } = makeContext();
     const html = `<ol><li data-level-offset="999"><p>deep</p></li><li data-level-offset="-3"><p>flat</p></li><li data-level-offset="x"><p>odd</p></li></ol>`;

@@ -248,6 +248,28 @@ describe("an imported paragraph's mark", () => {
     expect(size).toBe(32 / 1.5);
   });
 
+  it("is a paragraph's that holds only a floating image, hidden or not", async () => {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const holder = (attrs: Record<string, unknown>) => ({
+      type: "paragraph",
+      attrs: { fontFamily: "Georgia", fontSize: 28 / 1.5, ...attrs },
+      content: [{ type: "image", attrs: { src: PNG, width: 40, height: 40, wrapMode: "square", xAlign: "center" } }],
+    });
+    const editor = new ServerEditor({ extensions: [StarterKit] });
+    editor.setContent({ type: "doc", content: [holder({}), holder({ hiddenMark: true }), { type: "paragraph", content: [{ type: "text", text: "after" }] }] });
+    const back = await importDocx(new ServerEditor({ extensions: [StarterKit] }), await exportDocxBytes(editor));
+    const holders: unknown[] = [];
+    back.doc.forEach((node) => {
+      if (node.childCount > 0 && node.textContent === "") {
+        holders.push({ fontFamily: node.attrs["fontFamily"], fontSize: node.attrs["fontSize"], hiddenMark: node.attrs["hiddenMark"] });
+      }
+    });
+    expect(holders).toEqual([
+      { fontFamily: "Georgia", fontSize: 28 / 1.5, hiddenMark: false },
+      { fontFamily: "Georgia", fontSize: 28 / 1.5, hiddenMark: true },
+    ]);
+  });
+
   it("goes back out as the paragraph mark's font, nothing reported lost", async () => {
     const { doc } = await imported('<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="28"/></w:rPr></w:pPr></w:p>');
     const editor = new ServerEditor({ extensions: [StarterKit.configure({ table: true })] });

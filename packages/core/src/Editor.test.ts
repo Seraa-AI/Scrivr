@@ -2,9 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { Editor } from "./Editor";
 import { StarterKit } from "./extensions/StarterKit";
 import { Extension } from "./extensions/Extension";
-import { NodeSelection } from "prosemirror-state";
+import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorState } from "prosemirror-state";
 import { createTestEditor } from "./test-utils";
+import { Field } from "./extensions/built-in/Field";
+import type { Node as PmNode } from "prosemirror-model";
 
 /**
  * Editor tests — cursor movement, selection, and edge case safety.
@@ -458,7 +460,9 @@ describe("Editor.placeInlineAtVisualPosition", () => {
 
     const firstParagraph = editor.getState().doc.child(0);
     const movedImage = firstParagraph.child(0);
-    expect(editor.getState().doc.childCount).toBe(1);
+    // The paragraph it was alone in stays, as Word leaves it.
+    expect(editor.getState().doc.childCount).toBe(2);
+    expect(editor.getState().doc.child(1).childCount).toBe(0);
     expect(movedImage.type.name).toBe("image");
     expect(movedImage.attrs["wrapMode"]).toBe("inline");
     expect(movedImage.attrs["wrappingMode"]).toBe("inline");
@@ -469,7 +473,7 @@ describe("Editor.placeInlineAtVisualPosition", () => {
     cleanup();
   });
 
-  it("removes the old image-only anchor paragraph when moving the image", () => {
+  it("leaves the paragraph a moved floating image was alone in, as Word does", () => {
     const { editor, cleanup } = makeEditor();
     const schema = editor.schema;
     const image = schema.nodes["image"]!.create({
@@ -495,8 +499,8 @@ describe("Editor.placeInlineAtVisualPosition", () => {
     const paragraphs = Array.from({ length: editor.getState().doc.childCount }, (_, index) =>
       editor.getState().doc.child(index),
     );
-    expect(paragraphs.map((node) => node.textContent)).toEqual(["Before", "After"]);
-    expect(paragraphs.every((node) => node.childCount > 0)).toBe(true);
+    expect(paragraphs.map((node) => node.textContent)).toEqual(["Before", "", "After"]);
+    expect(paragraphs.map((node) => node.childCount)).toEqual([1, 0, 2]);
     cleanup();
   });
 });
@@ -650,15 +654,11 @@ describe("Editor.moveLeft / moveRight", () => {
     cleanup();
   });
 
-  it("moveRight selects a non-inline image instead of landing in its hidden anchor paragraph", () => {
+  /** A heading, a paragraph holding only a floating image, then body text. */
+  const withFloatOnlyParagraph = () => {
     const { editor, cleanup } = makeEditor();
     const schema = editor.schema;
-    const image = schema.nodes["image"]!.create({
-      src: "",
-      width: 120,
-      height: 80,
-      wrapMode: "square",
-    });
+    const image = schema.nodes["image"]!.create({ src: "", width: 120, height: 80, wrapMode: "square" });
     const title = "Layout Engine";
     const doc = schema.node("doc", null, [
       schema.node("heading", { level: 2 }, [schema.text(title)]),
@@ -668,43 +668,95 @@ describe("Editor.moveLeft / moveRight", () => {
     editor.applyTransaction(
       editor.getState().tr.replaceWith(0, editor.getState().doc.content.size, doc.content),
     );
-
     const imagePos = findNodePos(editor.getState(), "image")!;
+    const bodyStart = findTextPos(editor.getState(), "Body text")!;
     editor.selection.moveCursorTo(1 + title.length);
-    editor.selection.moveRight();
+    return { editor, cleanup, imagePos, bodyStart };
+  };
 
-    const sel = editor.getState().selection;
-    expect(sel).toBeInstanceOf(NodeSelection);
-    expect(sel.from).toBe(imagePos);
+  it("moveRight stops once on a floating image's paragraph line and steps over the image, never selecting it", () => {
+    const { editor, cleanup, imagePos, bodyStart } = withFloatOnlyParagraph();
+    editor.selection.moveRight();
+    expect(editor.getState().selection).toBeInstanceOf(TextSelection);
+    expect(editor.getState().selection.head).toBe(imagePos);
+    editor.selection.moveRight();
+    expect(editor.getState().selection.head).toBe(bodyStart);
+    editor.selection.moveLeft();
+    expect(editor.getState().selection.head).toBe(imagePos + 1);
+    editor.selection.moveLeft();
+    expect(editor.getState().selection.head).toBeLessThan(imagePos);
     cleanup();
   });
 
-  it("shift+moveRight skips a hidden anchor paragraph when extending selection", () => {
+  it("Left and Right from a selected floating image put the caret beside it, as after a drag", () => {
     const { editor, cleanup } = makeEditor();
     const schema = editor.schema;
-    const image = schema.nodes["image"]!.create({
-      src: "",
-      width: 120,
-      height: 80,
-      wrapMode: "square",
-    });
-    const title = "Layout Engine";
-    const doc = schema.node("doc", null, [
-      schema.node("heading", { level: 2 }, [schema.text(title)]),
-      schema.node("paragraph", null, [image]),
-      schema.node("paragraph", null, [schema.text("Body text")]),
-    ]);
-    editor.applyTransaction(
-      editor.getState().tr.replaceWith(0, editor.getState().doc.content.size, doc.content),
-    );
-
+    const image = schema.nodes["image"]!.create({ src: "", width: 120, height: 80, wrapMode: "square" });
+    editor.applyTransaction(editor.getState().tr.replaceWith(0, editor.getState().doc.content.size,
+      schema.node("paragraph", null, [schema.text("ab"), image, schema.text("cd")])));
     const imagePos = findNodePos(editor.getState(), "image")!;
-    editor.selection.moveCursorTo(1 + title.length);
-    editor.selection.moveRight(true);
+    const select = () => editor.applyTransaction(editor.getState().tr.setSelection(NodeSelection.create(editor.getState().doc, imagePos)));
+    select();
+    editor.selection.moveLeft();
+    expect(editor.getState().selection.head).toBe(imagePos);
+    select();
+    editor.selection.moveRight();
+    expect(editor.getState().selection.head).toBe(imagePos + 1);
+    cleanup();
+  });
 
-    const sel = editor.getState().selection;
-    expect(sel).not.toBeInstanceOf(NodeSelection);
-    expect(sel.head).toBeGreaterThan(imagePos + image.nodeSize);
+  it("Left and Right from a selected float in a hidden paragraph go the way the arrow points", () => {
+    const { editor, cleanup } = makeEditor();
+    const schema = editor.schema;
+    const image = schema.nodes["image"]!.create({ src: "", width: 120, height: 80, wrapMode: "square" });
+    editor.applyTransaction(editor.getState().tr.replaceWith(0, editor.getState().doc.content.size, [
+      schema.node("paragraph", null, [schema.text("Before")]),
+      schema.node("paragraph", { hiddenMark: true }, [image]),
+      schema.node("paragraph", null, [schema.text("After")]),
+    ]));
+    const imagePos = findNodePos(editor.getState(), "image")!;
+    const select = () => editor.applyTransaction(editor.getState().tr.setSelection(NodeSelection.create(editor.getState().doc, imagePos)));
+    select();
+    editor.selection.moveLeft();
+    expect(editor.getState().selection.head).toBe(findTextPos(editor.getState(), "Before")! + "Before".length);
+    select();
+    editor.selection.moveRight();
+    expect(editor.getState().selection.head).toBe(findTextPos(editor.getState(), "After"));
+    cleanup();
+  });
+
+  it("Left and Right from a selected rule or table put the caret on that side of it", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const editor = createTestEditor({ extensions: [StarterKit.configure({ table: true })] });
+    editor.mount(container);
+    const cleanup = () => { editor.destroy(); container.remove(); };
+    const schema = editor.schema;
+    const cell = (text: string) => schema.node("tableCell", null, [schema.node("paragraph", null, [schema.text(text)])]);
+    const blocks = [schema.node("horizontalRule"), schema.node("table", null, [schema.node("tableRow", null, [cell("x")])])];
+    for (const block of blocks) {
+      editor.applyTransaction(editor.getState().tr.replaceWith(0, editor.getState().doc.content.size,
+        [schema.node("paragraph", null, [schema.text("ab")]), block, schema.node("paragraph", null, [schema.text("cd")])]));
+      // "ab" ends at 3; the block runs from 4 to 4 + its size; "cd" starts one past that.
+      const blockEnd = 4 + block.nodeSize;
+      const select = () => editor.applyTransaction(editor.getState().tr.setSelection(NodeSelection.create(editor.getState().doc, 4)));
+      select();
+      editor.selection.moveLeft();
+      expect(editor.getState().selection.head).toBe(3);
+      select();
+      editor.selection.moveRight();
+      expect(editor.getState().selection.head).toBe(blockEnd + 1);
+    }
+    cleanup();
+  });
+
+  it("shift+moveRight extends over a floating image's paragraph line by line", () => {
+    const { editor, cleanup, imagePos, bodyStart } = withFloatOnlyParagraph();
+    editor.selection.moveRight(true);
+    expect(editor.getState().selection).toBeInstanceOf(TextSelection);
+    expect(editor.getState().selection.head).toBe(imagePos);
+    editor.selection.moveRight(true);
+    expect(editor.getState().selection.head).toBe(bodyStart);
     cleanup();
   });
 
@@ -1985,5 +2037,206 @@ describe("Editor — pasted HTML reaches extension transforms", () => {
 
     editor.destroy();
     container.remove();
+  });
+});
+
+/** A floating logo, and a paragraph of text and inline nodes, for the float tests below. */
+const logo = { type: "image", attrs: { src: "https://example.com/logo.png", width: 40, height: 20, wrapMode: "square" } };
+const p = (...content: Array<string | Record<string, unknown>>) =>
+  ({ type: "paragraph", content: content.map((c) => (typeof c === "string" ? { type: "text", text: c } : c)) });
+const countOf = (doc: PmNode, type: string) => {
+  let n = 0;
+  doc.descendants((node) => { if (node.type.name === type) n++; });
+  return n;
+};
+
+describe("Backspace and Delete beside a floating image, as in Word", () => {
+  const field = { type: "field", attrs: { kind: "signature", fill: "signer", role: "client" } };
+  const li = (...content: Record<string, unknown>[]) => ({ type: "listItem", content });
+  const hidden = { type: "paragraph", attrs: { hiddenMark: true } };
+
+  type Press = { key: "Backspace" | "Delete"; altKey?: boolean; bold?: boolean };
+  /**
+   * The editor after pressing a key with the caret at `caret`, through its own
+   * keydown handling: the doc, what it selected, where the caret is, and the
+   * marks waiting for the next typed text.
+   */
+  const pressFor = (content: Record<string, unknown>[], caret: number, { key, altKey = false, bold = false }: Press) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const editor = createTestEditor({ extensions: [StarterKit, Field], content: { type: "doc", content } });
+    editor.mount(container);
+    const placed = editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, caret));
+    editor.applyTransaction(bold ? placed.setStoredMarks([editor.schema.marks["bold"]!.create()]) : placed);
+    container.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key, altKey, bubbles: true, cancelable: true }));
+    const { doc, selection, storedMarks } = editor.getState();
+    editor.destroy();
+    container.remove();
+    return {
+      doc,
+      selected: selection instanceof NodeSelection ? selection.node.type.name : null,
+      head: selection.head,
+      pending: (storedMarks ?? []).map((mark) => mark.type.name),
+    };
+  };
+  const press = (content: Record<string, unknown>[], caret: number, key: "Backspace" | "Delete") => pressFor(content, caret, { key }).doc;
+
+  it("Backspace after a float deletes the character before it, keeping the float", () => {
+    // "Hello " 1–7, the logo at 7, "world" from 8.
+    const doc = press([p("Hello ", logo, "world")], 8, "Backspace");
+    expect(doc.textContent).toBe("Helloworld");
+    expect(countOf(doc, "image")).toBe(1);
+  });
+
+  it("Delete before a float deletes the character after it, keeping the float", () => {
+    const doc = press([p("Hello ", logo, "world")], 7, "Delete");
+    expect(doc.textContent).toBe("Hello orld");
+    expect(countOf(doc, "image")).toBe(1);
+  });
+
+  it("joins a float-only paragraph's line to its neighbours, wherever the caret sits by the float", () => {
+    for (const caret of [9, 10]) {
+      const back = press([p("Before"), p(logo), p("After")], caret, "Backspace");
+      expect([back.childCount, back.child(0).textContent, countOf(back, "image")]).toEqual([2, "Before", 1]);
+      const forward = press([p("Before"), p(logo), p("After")], caret, "Delete");
+      expect([forward.childCount, forward.child(1).textContent, countOf(forward, "image")]).toEqual([2, "After", 1]);
+    }
+  });
+
+  it("outdents a nested item that opens with a float", () => {
+    const nested = (first: Record<string, unknown>) => [{ type: "bulletList", content: [li(p("ab"), { type: "bulletList", content: [li(first)] })] }];
+    // The nested item's text starts at 9; with the logo first, the caret after it is 10.
+    expect(press(nested(p("cd")), 9, "Backspace").child(0).childCount).toBe(2);
+    expect(press(nested(p(logo, "cd")), 10, "Backspace").child(0).childCount).toBe(2);
+  });
+
+  it("joins a line that opens with a float onto the list above", () => {
+    const doc = press([{ type: "bulletList", content: [li(p("ab"))] }, p(logo, "cd")], 9, "Backspace");
+    expect([doc.child(0).type.name, doc.child(0).childCount, doc.child(0).textContent]).toEqual(["bulletList", 1, "abcd"]);
+  });
+
+  it("joins past a hidden counter onto the item above, keeping every number", () => {
+    // "ab" 3–5; the counter's item 6–10; the last item's paragraph opens at 11, the logo at 12, "cd" from 13.
+    const doc = press([{ type: "orderedList", content: [li(p("ab")), li(hidden), li(p(logo, "cd"))] }], 13, "Backspace");
+    const items: string[] = [];
+    doc.child(0).forEach((item) => items.push(item.textContent));
+    expect(items).toEqual(["abcd", ""]);
+  });
+
+  it("selects a field beside the caret before deleting anything, with a float between", () => {
+    // "ab" 1–3, the field at 3, the logo at 4, "cd" from 5.
+    const back = pressFor([p("ab", field, logo, "cd")], 5, { key: "Backspace" });
+    expect([countOf(back.doc, "field"), back.selected]).toEqual([1, "field"]);
+    const forward = pressFor([p("ab", logo, field, "cd")], 3, { key: "Delete" });
+    expect([countOf(forward.doc, "field"), forward.selected]).toEqual([1, "field"]);
+  });
+
+  it("deletes the word beside a float with Option+Backspace and Option+Delete, keeping the float", () => {
+    // "ab " 1–4, the logo at 4, "cd" from 5.
+    const back = pressFor([p("ab ", logo, "cd")], 5, { key: "Backspace", altKey: true }).doc;
+    expect([back.textContent, countOf(back, "image")]).toEqual(["cd", 1]);
+    const forward = pressFor([p("ab ", logo, "cd")], 4, { key: "Delete", altKey: true }).doc;
+    expect([forward.textContent, countOf(forward, "image")]).toEqual(["ab ", 1]);
+  });
+
+  it("deletes a whole word past an inline image with Option+Backspace", () => {
+    const inline = { type: "image", attrs: { src: "https://example.com/logo.png", width: 40, height: 20 } };
+    // "Hello " 1–7, the image at 7, "world" 8–13, " foo" after.
+    const doc = pressFor([p("Hello ", inline, "world foo")], 13, { key: "Backspace", altKey: true }).doc;
+    expect([doc.textContent, countOf(doc, "image")]).toEqual(["Hello  foo", 1]);
+  });
+
+  it("leaves the caret and the formatting waiting for the next text where they were when there is nothing to delete", () => {
+    // The logo at 1, "ab" from 2: Backspace beside the float at the document's start has nothing to delete.
+    const result = pressFor([p(logo, "ab")], 2, { key: "Backspace", bold: true });
+    expect([result.doc.textContent, countOf(result.doc, "image"), result.head, result.pending]).toEqual(["ab", 1, 2, ["bold"]]);
+  });
+});
+
+describe("Word by word past a floating image, as in Word", () => {
+  // A float is invisible to words: it neither splits one nor counts as one.
+  const withParagraph = (paragraph: Record<string, unknown>, caret: number) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const editor = createTestEditor({ content: { type: "doc", content: [paragraph] } });
+    editor.mount(container);
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, caret)));
+    const images = () => countOf(editor.getState().doc, "image");
+    const cleanup = () => { editor.destroy(); container.remove(); };
+    return { editor, images, cleanup };
+  };
+
+  it("moves word by word over a float in the middle of a line without stopping at it", () => {
+    // "ab " 1–4, the logo at 4, " cd" 5–8.
+    const { editor, cleanup } = withParagraph(p("ab ", logo, " cd"), 1);
+    const stops: number[] = [];
+    for (let i = 0; i < 2; i++) { editor.selection.moveWordRight(); stops.push(editor.getState().selection.head); }
+    for (let i = 0; i < 2; i++) { editor.selection.moveWordLeft(); stops.push(editor.getState().selection.head); }
+    expect(stops).toEqual([3, 8, 6, 1]);
+    cleanup();
+  });
+
+  it("takes a float inside the words it deletes, as Word does", () => {
+    // "ab " 1–4, the logo at 4, " cd" 5–8: the second delete spans "ab ", the logo and " ".
+    const { editor, images, cleanup } = withParagraph(p("ab ", logo, " cd"), 8);
+    editor.selection.deleteWordBackward();
+    expect([editor.getState().doc.textContent, images()]).toEqual(["ab  ", 1]);
+    editor.selection.deleteWordBackward();
+    expect([editor.getState().doc.textContent, images()]).toEqual(["", 0]);
+    cleanup();
+  });
+
+  it("deletes a word a float sits inside in one go, float and all, as Word does", () => {
+    // "ab" 1–3, the logo at 3, "cd" 4–6.
+    const { editor, images, cleanup } = withParagraph(p("ab", logo, "cd"), 6);
+    editor.selection.deleteWordBackward();
+    expect([editor.getState().doc.textContent, images()]).toEqual(["", 0]);
+    cleanup();
+  });
+
+  it("leaves a float the caret sits beside when deleting the word before it, as Word does", () => {
+    // "ab" 1–3, the logo at 3, "cd" 4–6: the caret just after the logo.
+    const { editor, images, cleanup } = withParagraph(p("ab", logo, "cd"), 4);
+    editor.selection.deleteWordBackward();
+    expect([editor.getState().doc.textContent, images()]).toEqual(["cd", 1]);
+    cleanup();
+  });
+
+  it("selects no word at a position between blocks", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const editor = createTestEditor({ content: { type: "doc", content: [p("ab"), { type: "horizontalRule" }, p("cd")] } });
+    editor.mount(container);
+    // The rule sits between 4 and 5, outside any paragraph.
+    expect(editor.selection.selectWordAt(4)).toEqual({ from: 4, to: 4 });
+    editor.destroy();
+    container.remove();
+  });
+
+  it("deletes the word beside a float from either side through the editor's API, keeping the float", () => {
+    // "hello world" 1–12, the logo at 12.
+    const back = withParagraph(p("hello world", logo), 13);
+    back.editor.selection.deleteWordBackward();
+    expect([back.editor.getState().doc.textContent, back.images()]).toEqual(["hello ", 1]);
+    back.cleanup();
+    const forward = withParagraph(p(logo, "hello world"), 1);
+    forward.editor.selection.deleteWordForward();
+    expect([forward.editor.getState().doc.textContent, forward.images()]).toEqual([" world", 1]);
+    forward.cleanup();
+  });
+
+  it("moves word by word across a line break as across a space", () => {
+    // "ab" 1–3, the break at 3, "cd" 4–6.
+    const { editor, cleanup } = withParagraph(p("ab", { type: "hardBreak" }, "cd"), 6);
+    const stops: number[] = [];
+    for (let i = 0; i < 2; i++) { editor.selection.moveWordLeft(); stops.push(editor.getState().selection.head); }
+    expect(stops).toEqual([4, 1]);
+    cleanup();
+  });
+
+  it("selects a word without the float beside it", () => {
+    const { editor, cleanup } = withParagraph(p("hello world", logo), 1);
+    expect(editor.selection.selectWordAt(12)).toEqual({ from: 7, to: 12 });
+    cleanup();
   });
 });

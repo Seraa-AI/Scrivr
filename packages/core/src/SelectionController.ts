@@ -1,8 +1,9 @@
 import { NodeSelection, Selection, TextSelection } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
-import type { Node as PmNode, ResolvedPos } from "prosemirror-model";
+import type { ResolvedPos } from "prosemirror-model";
 import type { CharacterMap } from "./layout/CharacterMap";
-import { floats } from "./layout/AnchoredObjects";
+import { floats, pastFloats } from "./layout/AnchoredObjects";
+import { breakOf } from "./layout/BlockRegistry";
 import type { EditorNavigator } from "./extensions/types";
 
 /**
@@ -85,24 +86,23 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const state = this.deps.getState();
     const doc = state.doc;
+    // An arrow collapses a selected node to that side of it, instead of stepping
+    // a character from it.
+    if (!extend && state.selection instanceof NodeSelection) {
+      const edge = doc.resolve(dir < 0 ? state.selection.from : state.selection.to);
+      const caret = Selection.findFrom(edge, dir, true);
+      if (caret) this.applyMovement(caret.head, false);
+      return;
+    }
     let head = state.selection.head;
     const size = state.doc.content.size;
     if ((dir < 0 && head <= 0) || (dir > 0 && head >= size)) return;
 
     while (head >= 0 && head <= size) {
-      const $pos = doc.resolve(Math.max(0, Math.min(head + dir, size)));
+      const stand = pastFloats(doc, head, dir);
+      const $pos = doc.resolve(Math.max(0, Math.min(stand + dir, size)));
       const sel = TextSelection.findFrom($pos, dir);
-      if (!sel || sel.head === head) return;
-
-      const hiddenAnchorPos = hiddenAnchorImagePosAt(doc, sel.head, dir);
-      if (hiddenAnchorPos !== null) {
-        if (!extend) {
-          this.applyNodeSelection(hiddenAnchorPos);
-          return;
-        }
-        head = dir > 0 ? hiddenAnchorPos + 1 : hiddenAnchorPos;
-        continue;
-      }
+      if (!sel || sel.head === stand) return;
 
       if (this.deps.getCharMap().coordsAtPos(sel.head)) {
         this.applyMovement(sel.head, extend);
@@ -199,10 +199,7 @@ export class SelectionController implements EditorNavigator {
     this.setSelection(blockStart, blockEnd);
   }
 
-  /**
-   * Public access to word boundary scanning — used by TileManager
-   * for word-granularity drag selection after double-click.
-   */
+  /** Public access to word boundary scanning, for word-granularity drag after a double-click. */
   wordBoundary(pos: number, dir: -1 | 1): number {
     return this.findWordBoundary(pos, dir);
   }
@@ -219,7 +216,7 @@ export class SelectionController implements EditorNavigator {
     }
     const wordStart = this.findWordBoundary(head, -1);
     if (wordStart < head) {
-      this.deps.dispatch(state.tr.delete(wordStart, head));
+      this.deps.dispatch(deleteWord(state.tr, wordStart, head));
     }
   }
 
@@ -233,7 +230,7 @@ export class SelectionController implements EditorNavigator {
     }
     const wordEnd = this.findWordBoundary(head, 1);
     if (wordEnd > head) {
-      this.deps.dispatch(state.tr.delete(head, wordEnd));
+      this.deps.dispatch(deleteWord(state.tr, head, wordEnd));
     }
   }
 
@@ -254,50 +251,76 @@ export class SelectionController implements EditorNavigator {
     this.dispatchTextSelection(a, h);
   }
 
-  private applyNodeSelection(docPos: number): void {
-    const state = this.deps.getState();
-    this.deps.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, docPos)));
-  }
-
   /**
    * Find the next word boundary from `pos` in `dir` (-1 = left, 1 = right).
-   * Matches native text editor behaviour: skip whitespace, then skip word chars
-   * (or vice versa depending on what's under the cursor).
+   * Matches native text editor behaviour: skip whitespace, then a run of word
+   * characters or of punctuation. A position outside text has no word.
    */
   private findWordBoundary(pos: number, dir: -1 | 1): number {
-    const doc = this.deps.getState().doc;
-    const size = doc.content.size;
+    const $pos = this.deps.getState().doc.resolve(pos);
+    if (!$pos.parent.inlineContent) return pos;
+    const blockStart = $pos.start();
+    // The block's characters and where each sits. A float is left out: it
+    // neither splits a word nor counts as one. A line break reads as a space;
+    // any other inline leaf (an image, a field) reads as one punctuation mark.
+    const chars: string[] = [];
+    const positions: number[] = [];
+    $pos.parent.forEach((child, offset) => {
+      const start = blockStart + offset;
+      if (child.isText) {
+        const text = child.text ?? "";
+        for (let i = 0; i < text.length; i++) {
+          chars.push(text.charAt(i));
+          positions.push(start + i);
+        }
+      } else if (!floats(child)) {
+        chars.push(breakOf(child.type) === "line" ? "\n" : "\uFFFC");
+        positions.push(start);
+      }
+    });
 
-    const $pos = doc.resolve(pos);
-    const blockStart = $pos.start($pos.depth);
-    const blockEnd = $pos.end($pos.depth);
-    const blockText = doc.textBetween(blockStart, blockEnd);
-
-    let offset = pos - blockStart;
-    const ch = (i: number): string => blockText.charAt(i);
+    // Indices into `chars`: where the caret is, and where the scan stops.
+    const caret = positions.filter((charPos) => charPos < pos).length;
+    let index = caret;
+    const ch = (i: number): string => chars[i] ?? "";
 
     if (dir === -1) {
-      while (offset > 0 && isWhitespace(ch(offset - 1))) offset--;
-      if (offset > 0 && isWordChar(ch(offset - 1))) {
-        while (offset > 0 && isWordChar(ch(offset - 1))) offset--;
+      while (index > 0 && isWhitespace(ch(index - 1))) index--;
+      if (index > 0 && isWordChar(ch(index - 1))) {
+        while (index > 0 && isWordChar(ch(index - 1))) index--;
       } else {
-        while (offset > 0 && !isWordChar(ch(offset - 1)) && !isWhitespace(ch(offset - 1))) offset--;
+        while (index > 0 && !isWordChar(ch(index - 1)) && !isWhitespace(ch(index - 1))) index--;
       }
     } else {
-      const len = blockText.length;
-      while (offset < len && isWhitespace(ch(offset))) offset++;
-      if (offset < len && isWordChar(ch(offset))) {
-        while (offset < len && isWordChar(ch(offset))) offset++;
+      const len = chars.length;
+      while (index < len && isWhitespace(ch(index))) index++;
+      if (index < len && isWordChar(ch(index))) {
+        while (index < len && isWordChar(ch(index))) index++;
       } else {
-        while (offset < len && !isWordChar(ch(offset)) && !isWhitespace(ch(offset))) offset++;
+        while (index < len && !isWordChar(ch(index)) && !isWhitespace(ch(index))) index++;
       }
     }
 
-    return Math.max(0, Math.min(blockStart + offset, size));
+    if (index === caret) return pos;
+    // A word starts at its first character and ends just past its last, so
+    // the floats beside it stay outside.
+    const edge = dir < 0 ? positions[index] : positions[index - 1];
+    if (edge === undefined) return pos;
+    return dir < 0 ? edge : edge + 1;
   }
 }
 
 // ── Module-level helpers ────────────────────────────────────────────────────
+
+/**
+ * Deletes a word's range as Word does: a float inside the word goes with it,
+ * but one at either end, beside the caret, stays.
+ */
+function deleteWord(tr: Transaction, from: number, to: number): Transaction {
+  const start = pastFloats(tr.doc, from, 1);
+  const end = pastFloats(tr.doc, to, -1);
+  return start < end ? tr.delete(start, end) : tr;
+}
 
 /**
  * Move `$pos` out of any `isolating` ancestor node that `$other` is not also
@@ -333,15 +356,4 @@ function isWordChar(ch: string): boolean {
 
 function isWhitespace(ch: string): boolean {
   return /\s/.test(ch);
-}
-
-function hiddenAnchorImagePosAt(doc: PmNode, pos: number, dir: -1 | 1): number | null {
-  const $pos = doc.resolve(pos);
-  if (dir > 0 && isNonInlineImage($pos.nodeAfter)) return pos;
-  if (dir < 0 && isNonInlineImage($pos.nodeBefore)) return pos - $pos.nodeBefore.nodeSize;
-  return null;
-}
-
-function isNonInlineImage(node: PmNode | null): node is PmNode {
-  return node ? floats(node) : false;
 }

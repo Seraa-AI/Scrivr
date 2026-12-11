@@ -17,13 +17,17 @@ import { canonical, type WordParagraph } from "./wordReference";
 export const TYPED_AT_END = "Typed at the end by the fidelity suite.";
 export const INSERTED_IN_MIDDLE = "Inserted in the middle by the fidelity suite.";
 
-/** An editor that can press a key the way a user does: through its keymap. */
+/**
+ * An editor that runs the commands its keymap binds to a key. A keypress in the
+ * mounted editor also steps a deletion key past the floats beside the caret,
+ * which these scripted edits, pressing only Enter, never need.
+ */
 export class ScriptedEditor extends ServerEditor {
   constructor(doc: PmNode) {
     super({ extensions: fidelityExtensions(), content: doc.toJSON() });
   }
 
-  /** Run the command the editor binds to `key`, as a keypress would. */
+  /** Run the command the editor binds to `key`. */
   press(key: string): void {
     const command = this.manager.buildKeymap()[key];
     if (!command || !command(this.getState(), (tr) => this.applyTransaction(tr))) {
