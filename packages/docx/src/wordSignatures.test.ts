@@ -174,15 +174,6 @@ describe("Word signatures as evidence", () => {
     expect(certificate?.der).toEqual(Uint8Array.from(atob(TEST_SIGNER_CERTIFICATE), (c) => c.charCodeAt(0)));
   });
 
-  it("marks every signature unchecked, since this release does not verify them", async () => {
-    const exported = await exportedContract();
-    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]);
-
-    const { wordSignatures } = await importFresh(bytes);
-
-    expect(wordSignatures[0]?.status.kind).toBe("unchecked");
-  });
-
   it("names the exact file the evidence came from", async () => {
     const exported = await exportedContract();
     const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]);
@@ -314,7 +305,7 @@ describe("a .docx signed by a real signer", () => {
       fieldId: NAMED_FIELD,
       signedAt: "2026-12-09T07:19:25.000Z",
       signerText: null,
-      status: { kind: "unchecked" },
+      status: { kind: "intact" },
       fileHash: await hashArtifact(bytes),
     });
     expect(signature?.certificate).toMatchObject({

@@ -2,7 +2,7 @@
  * A self-signed test certificate, base64 DER, as a signature's
  * `X509Certificate` holds it. Made for these tests with `keytool`: RSA,
  * `CN=Test Signer, O=Scrivr test fixture`, valid 2026-12-09 to 2126-11-15.
- * Its key is not kept; only its fields are read.
+ * Its key is `TEST_SIGNER_PRIVATE_KEY`, below.
  */
 export const TEST_SIGNER_CERTIFICATE =
   "MIIDGjCCAgKgAwIBAgIIAOU8p0AsnQowDQYJKoZIhvcNAQELBQAwNDEcMBoGA1UEChMTU2NyaXZy" +
@@ -19,3 +19,35 @@ export const TEST_SIGNER_CERTIFICATE =
   "NvwcKv98aAd4GA16A4MwYTvjDf3m+Vv8IVS/bFZKD4z9HblhM+qKBuzBF2OC8sZdKQu2PPRc/Ne1" +
   "ylsCgQWa7qx+rVR5fdY4G5LXGy6H3XEx+8bm2wditkECPIjl9ybrorzO/gyuZ37e0nncBemBPmJf" +
   "zv3Uv3t/1sjSSkSH115CFZMkTUPeCM6/PYkyWaQdLxE9apCkvgQR1QYpji2+6LFB/WnVUmQzPqvw";
+
+/**
+ * The private key of `TEST_SIGNER_CERTIFICATE`, PKCS #8 base64, kept so the
+ * tests can sign packages Scrivr then verifies. It signs nothing outside them.
+ */
+export const TEST_SIGNER_PRIVATE_KEY =
+  "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCVcd6J4k3bJ6YM" +
+  "kDtdRd/JY13T9vDiAdZxYXuQugdP6Ej0xNYGudLGkYa3QG8VGsUZVH2FTGdBh2Xr" +
+  "+iBJLK/9TM08QUQ4CE0FX8ef0XwPqZwTXpH1ZSrN6Dgr3YRXfHLOCyVYd2RRaLFK" +
+  "JQ1pKlpgfBSVvM0L7PyOZR87GxHOF8EOnYa5ec3xs2B9sk3zocUwVmeTq4LyHEVh" +
+  "rTlwNnpgn4MO1BlVDzrTGGAzNvsWOTUaXvTHebB5R+PAlvzu7WMUNEjJdsmyHR55" +
+  "hDYZNLUnpnKfSaqddH8cpBYPpouojdU86a98snzpqP+wnirIuTVKn1qzBOGza0YH" +
+  "N9+5CljzAgMBAAECggEARXXoppPt9gfmsP406XR5wIQT71peud16y7YwlaMxlN11" +
+  "U3dNt1CVfD/VqsUjHF8V72EK+nL5p0aEg/r9GKXRot0Yo4H+cEDDc9UB1vGqRSlj" +
+  "ZslU9AcyrwPZX+IVCgjI36XklMrhcMlFZh30rsXFvgTOGI7pizp6ZMDxlCpPy0cf" +
+  "UutPhJLNxbEDehQWvosNDE3k1/ddmAss0IqOczQK00N379Z9iGNWE7lrZGIT/Iyy" +
+  "laHYG0UsusCBgwnJMjaqYC7NEtNe9xOGASkD+LvBxDToeaLwFNS9bnRLmOFWF1be" +
+  "RioDvVaz6rQ8zX/N4rcvZeaQhe6AeEYoGkNUPtdD2QKBgQC/v+zvPCratTc4MnUd" +
+  "ZqOOXeHHz7RonnaiwDOSEJFPyO5Q/XqKoEWJn/WwaYy1tNOUVGfRfhndn/QuzKxL" +
+  "rw2oHQqLQu5s0Wtt8rlavfOgNrvPrS1bvY6kHkDNQcjalC/YF0s0YyKXGJgGPMxO" +
+  "ZdlUJ8I7W52Mobl4lF3tYXvw9QKBgQDHhROOSbIQ9S1gB5sTB6mLngwqzBLS1DDm" +
+  "/AKq2LhepUEKPNz2VLQwu5k6Dh0AfG1xWqYQmEDwMEZVZIFTvHEmxpOyvNhfWEPJ" +
+  "jGf/TaRH2HaNV6epC4rV+7E/5xRAf/DsK5NA8Jz49T67IREocruOOmd6Hopqmj+6" +
+  "tCpC3plRRwKBgQCay+sP2yfRdhgFAx7uxExngzzhXLmM99hYXQeE9GEK4vAZa/iA" +
+  "bxCUIRFsAFm62ycviNBjHATvmNC88zhoxQImZIN9l2P5bzrmANxH+C70eRs3ddu3" +
+  "QxkjPtUbnu7yHk1diriIqztidVVNO8nHxIslWA+CcdyHiou7XzNQjrFK/QKBgQCc" +
+  "MfgvSk5WrDpLlWi3qyX2IVLRJlYOKwPlsKC980/S+HhEdYVeas1t4U+BfY8C1GYx" +
+  "eY/MKgWcg45sR3Rfg4TpoEf8g464hbb70CmSWswjWrjkyhx9YIXeI16N8m+OVxrb" +
+  "KPnsuvGIjSYBBVATZE6kd+COX95oujzuAyGam/1W/QKBgHrUcls+EtxD9m9H57ox" +
+  "N8Ynxw/++m4VQfc5zGpT/18v2uMXz/aZ7cmxc/l8wk/W+IW+lQ25NuR0HyrIjvwv" +
+  "3h+A+QB+3n4Zgy1BzddzpuiYVHvVQgucoiFR/fXdYifGlfnrv/d9MBXi+8rjOqE/" +
+  "HdinJMig0dtqaNTlIFiwFqGy";
