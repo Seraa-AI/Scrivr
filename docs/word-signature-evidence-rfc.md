@@ -423,3 +423,49 @@ Each phase records here what it shipped and where.
   A file signed in desktop Word is still owed: Word's Sign button on the
   machine used offered to install WPS rather than sign. Phase 4 verifies
   against the POI file first.
+
+**Phase 4: each signature checked** (`word-signature-evidence-263-phase-4`).
+
+- `checkWordSignature` (`packages/docx/src/import/signatures/verify.ts`)
+  gives each signature its `status` and `uncoveredParts`;
+  `wordSignatureEvidence` (`signatures/evidence.ts`) reads, checks and
+  reports them for `importDocx`.
+- **Intact, as built.** Every `SignedInfo` reference digests to its value.
+  Every manifest reference names a part the file holds, under the content
+  type `[Content_Types].xml` gives it now, and digests to its value. The
+  signature value verifies against the first certificate the signature
+  carries, which Office writes as the signer's and the evidence reports.
+- **Broken** names everything that no longer matches, at once, and warns
+  `word-signature-broken`.
+- **Unchecked** for anything Scrivr does not run: a canonicalization other
+  than C14N 1.0, a transform other than C14N 1.0 and Office's
+  `RelationshipTransform`, a digest other than SHA-1 or SHA-2, a signature
+  other than RSA PKCS #1 v1.5, and a reference outside the signature. ECDSA
+  is not run, since no test signs with it. A signature that signs no
+  manifest covers no part, and is unchecked too.
+- **Wrapping refused.** An id that two elements claim is unchecked: a
+  reference that could name either is how a signature is wrapped around
+  content it never signed.
+- **`RelationshipTransform`** (ECMA-376 Part 2 §13.2.4.24): only the
+  relationships selected by id or type, sorted by id, each with its
+  `TargetMode`. A relationship it does not select is not covered; the part
+  it points to is listed as uncovered unless the manifest names it.
+- **`uncoveredParts`** is every part the manifest does not name, sorted,
+  leaving out the signature's own parts and `[Content_Types].xml`. Every
+  part is listed when Scrivr stopped before reaching the manifest. The
+  warning `word-signature-uncovered-parts` is given for an intact signature
+  only, naming the parts the import read the document from; the document
+  id's part is not one.
+- **C14N 1.0 without comments** is written here (`signatures/c14n.ts`), with
+  its own strict parser: the import's parser decodes HTML entities and drops
+  what canonical form keeps. It refuses an internal DTD subset, an entity XML
+  does not predefine, and an undeclared prefix.
+- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (15, through
+  the barrel) and `import/signatures/c14n.test.ts` (14: the specification's
+  §3.1, 3.2, 3.3 and 3.4 without their DTDs, and 3.6). The POI-signed file
+  verifies as intact, which no Scrivr code signed. The other cases are
+  signed by `__tests__/signatures/signPackage.ts`, with the test
+  certificate's key, writing each signed element in canonical form by hand
+  so the canonicalizer under test makes none of it.
+- A file signed in desktop Word is still owed before claiming Word
+  compatibility.
