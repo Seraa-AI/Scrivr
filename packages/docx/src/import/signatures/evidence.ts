@@ -29,11 +29,9 @@ export async function wordSignatureEvidence(sources: WordSignatureEvidenceSource
   if (signatures.length === 0) return [];
   // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
   const fileHash = await hashArtifact(sources.bytes);
-  const signed = { parts: pkg.list(), readBytes: (path: string) => pkg.readBytes(path), readText: (path: string) => pkg.readText(path) };
-
   const evidence: WordSignatureEvidence[] = [];
   for (const reading of signatures) {
-    const check = await checkWordSignature(reading.part, signed, signatureParts);
+    const check = await checkWordSignature(reading.part, pkg, signatureParts);
     if (check.status.kind === "broken") {
       warn({ code: "word-signature-broken", message: `The Word signature in ${reading.part} is broken: ${check.status.reason}` });
     }

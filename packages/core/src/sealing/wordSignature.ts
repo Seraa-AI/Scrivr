@@ -47,8 +47,9 @@ export interface WordSignatureEvidence {
   readonly status: WordSignatureStatus;
   /**
    * The package parts the signature does not cover, sorted: a change to one
-   * would not break it. The signature's own parts and `[Content_Types].xml`
-   * are not listed. When Scrivr can't read which parts it covers, as for an
+   * would not break it. A relationships part it signs only some
+   * relationships of is listed too. The signature's own parts and
+   * `[Content_Types].xml` are not listed. When Scrivr can't read which parts it covers, as for an
    * `"unchecked"` signature it stopped reading, every part is listed.
    */
   readonly uncoveredParts: readonly string[];
