@@ -84,7 +84,10 @@ function mergeContributions<T>(
 ): void {
   for (const [key, spec] of Object.entries(incoming)) {
     const prev = target.get(key);
-    if (prev) {
+    // A later copy of the same extension overrides the earlier one, as
+    // `findExtension` resolves names: `[StarterKit, Pagination.configure(x)]`
+    // reconfigures the kit's own Pagination rather than colliding with it.
+    if (prev && prev.owner !== newOwner) {
       if (policy === "throw") {
         throw new Error(
           `[ExtensionManager] ${kind} "${key}" is contributed by both ` +

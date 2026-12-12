@@ -20,6 +20,7 @@ import {
   WORD_PART_NAMESPACES,
   xml,
   prepareDocxImages,
+  pxToTwips,
   type DocxContext,
   type DocxHandlers,
   type XmlNode,
@@ -124,11 +125,28 @@ function childEl(node: XmlNode, name: string): XmlNode | undefined {
   );
 }
 
-/** Inject the header/footer references (and titlePg) into the body `<w:sectPr>`. */
-function injectSectPr(ctx: DocxContext, refs: SlotRef[], differentFirstPage: boolean): void {
+/**
+ * Inject the header/footer references (and titlePg) into the body `<w:sectPr>`,
+ * and the bands' distances from the edge into its `<w:pgMar>`. Word keeps one
+ * distance a section, so the default band's speaks for it, else the first
+ * page's, else the even pages'.
+ */
+function injectSectPr(ctx: DocxContext, refs: SlotRef[], policy: HeaderFooterPolicy): void {
   const body = childEl(ctx.document, "w:body");
   const sectPr = body ? childEl(body, "w:sectPr") : undefined;
   if (!sectPr) return;
+  const { differentFirstPage } = policy;
+
+  const pgMar = childEl(sectPr, "w:pgMar");
+  const header = policy.defaultHeader?.marginTop ?? policy.firstPageHeader?.marginTop ?? policy.evenPageHeader?.marginTop;
+  const footer = policy.defaultFooter?.marginBottom ?? policy.firstPageFooter?.marginBottom ?? policy.evenPageFooter?.marginBottom;
+  if (pgMar) {
+    pgMar.attributes = {
+      ...pgMar.attributes,
+      ...(header === undefined ? {} : { "w:header": String(pxToTwips(header)) }),
+      ...(footer === undefined ? {} : { "w:footer": String(pxToTwips(footer)) }),
+    };
+  }
 
   const refNodes = refs.map((r) =>
     xml(r.kind === "header" ? "w:headerReference" : "w:footerReference", {
@@ -150,7 +168,7 @@ function buildHeaderFooterParts(ctx: DocxContext): void {
   if (policy.differentOddEven) ctx.settings.enableEvenAndOddHeaders();
   if (refs.length === 0) return;
 
-  injectSectPr(ctx, refs, policy.differentFirstPage);
+  injectSectPr(ctx, refs, policy);
 }
 
 /**

@@ -90,8 +90,22 @@ describe("resolveSlot", () => {
       evenPageHeader: makeDef("even-header"),
       evenPageFooter: makeDef("even-footer"),
     };
-    expect(resolveSlotKey(policy, 2, "header")).toBe("evenPageHeader");
-    expect(resolveSlotKey(policy, 2, "footer")).toBe("evenPageFooter");
-    expect(resolveSlotKey(policy, 3, "header")).toBe("defaultHeader");
+    expect(resolveSlotKey(policy, { pageNumber: 2 }, "header")).toBe("evenPageHeader");
+    expect(resolveSlotKey(policy, { pageNumber: 2 }, "footer")).toBe("evenPageFooter");
+    expect(resolveSlotKey(policy, { pageNumber: 3 }, "header")).toBe("defaultHeader");
+  });
+
+  it("tells odd from even by the number a page shows, and the first page by where it sits", () => {
+    const policy: HeaderFooterPolicy = {
+      ...basePolicy,
+      differentFirstPage: true,
+      differentOddEven: true,
+      firstPageHeader: makeDef("first-header"),
+      evenPageHeader: makeDef("even-header"),
+    };
+    // Numbered from 0: the first sheet shows 0, the second 1, the third 2.
+    expect(resolveSlotKey(policy, { pageNumber: 1, shownPageNumber: 0 }, "header")).toBe("firstPageHeader");
+    expect(resolveSlotKey(policy, { pageNumber: 2, shownPageNumber: 1 }, "header")).toBe("defaultHeader");
+    expect(resolveSlotKey(policy, { pageNumber: 3, shownPageNumber: 2 }, "header")).toBe("evenPageHeader");
   });
 });

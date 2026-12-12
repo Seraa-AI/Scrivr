@@ -19,15 +19,15 @@ export interface HeaderFooterDefinition {
   /** Optional upper bound on reserved height (px). Content beyond this clips. */
   maxHeight?: number;
   /**
-   * Distance from the page edge to where header content starts (px).
-   * Replaces pageConfig.margins.top when a header is present.
-   * Default: uses pageConfig.margins.top.
+   * Distance from the page edge to where header content starts (px), Word's
+   * header distance. The body starts below the top margin, or below the
+   * header when it reaches further. Default: pageConfig.margins.top.
    */
   marginTop?: number;
   /**
-   * Distance from the page bottom edge to where footer content starts (px).
-   * Replaces pageConfig.margins.bottom when a footer is present.
-   * Default: uses pageConfig.margins.bottom.
+   * Distance from the page bottom edge to where footer content ends (px),
+   * Word's footer distance. The body ends above the bottom margin, or above
+   * the footer when it reaches further. Default: pageConfig.margins.bottom.
    */
   marginBottom?: number;
   /** Space between the chrome band and the body content (px). Default 12. */
@@ -60,7 +60,10 @@ export interface HeaderFooterPolicy {
 
 /** Context for slot resolution — grows a `section` field when sections land. */
 export interface SlotContext {
+  /** The physical page, 1-based: page 1 takes a first-page slot. */
   pageNumber: number;
+  /** The number the page shows, which decides odd and even as in Word. Absent: `pageNumber`. */
+  shownPageNumber?: number;
   /** v2: the section this page belongs to. Currently always undefined. */
   section?: string;
 }

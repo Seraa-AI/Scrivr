@@ -18,7 +18,7 @@ export function resolveSlot(
   if (!policy?.enabled) return null;
 
   const isFirst = ctx.pageNumber === 1;
-  const isEven = ctx.pageNumber % 2 === 0;
+  const isEven = (ctx.shownPageNumber ?? ctx.pageNumber) % 2 === 0;
 
   if (isFirst && policy.differentFirstPage) {
     return policy[kind === "header" ? "firstPageHeader" : "firstPageFooter"] ?? null;
@@ -35,10 +35,10 @@ export function resolveSlot(
  */
 export function resolveSlotKey(
   policy: HeaderFooterPolicy,
-  pageNumber: number,
+  ctx: SlotContext,
   kind: "header" | "footer",
 ): SlotKey | null {
-  const def = resolveSlot(policy, { pageNumber }, kind);
+  const def = resolveSlot(policy, ctx, kind);
   if (!def) return null;
   if (kind === "header") {
     if (def === policy.firstPageHeader) return "firstPageHeader";

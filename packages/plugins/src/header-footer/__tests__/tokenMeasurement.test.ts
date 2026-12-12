@@ -434,6 +434,38 @@ describe("the box a page number gets on the page it is painted on", () => {
   });
 });
 
+describe("a document numbered from its own start", () => {
+  const numberedFrom = (pageNumberStart: number) =>
+    doc.type.create({ ...doc.attrs, pageSettings: { ...pageConfig, pageNumberStart } }, doc.content);
+  const resolvedFor = (start: number, pages: number) => {
+    const contribution = resolveChrome(
+      headerOf({ type: "pageNumber" }),
+      { doc: numberedFrom(start), pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
+      ctxWithPages(pages),
+      0,
+    );
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
+    return contribution.payload;
+  };
+  const tokenWidth = (layout: DocumentLayout) =>
+    layout.pages[0]!.blocks.flatMap((b) => b.lines).flatMap((l) => l.spans).filter((sp) => sp.kind === "object")[0]!.width;
+
+  it("shows each page's number counted from the start", () => {
+    const resolved = resolvedFor(0, 13);
+    expect([1, 2, 13].map(resolved.shownPageNumber)).toEqual([0, 1, 12]);
+  });
+
+  it("sizes the box for the numbers the pages show, not how many pages there are", () => {
+    // From 0, ten pages end on 9 and a hundred on 99: a digit short of their count.
+    expect(tokenWidth(resolvedFor(0, 10).slots.defaultHeader!.layout)).toBe(DIGIT_W);
+    const hundred = resolvedFor(0, 100).slots.defaultHeader!;
+    expect(tokenWidth(hundred.layout)).toBe(DIGIT_W * 2);
+    expect(tokenWidth(slotLayoutForPage(hundred, 9))).toBe(DIGIT_W);
+    // From 5, page 96 shows 100.
+    expect(tokenWidth(resolvedFor(5, 96).slots.defaultHeader!.layout)).toBe(DIGIT_W * 3);
+  });
+});
+
 /**
  * Only a band is arranged per page. A token anywhere else is measured once for
  * the whole document and painted wherever it lands, so it has to reserve the

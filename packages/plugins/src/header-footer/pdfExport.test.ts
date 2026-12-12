@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import type { DocumentLayout, LayoutBlock } from "@scrivr/core";
 import { renderHeaderFooterPdf } from "./pdfExport";
+import { getCurrentPageNumber } from "./tokenStrategies";
 
 /**
  * Which blocks the band hands to the pipeline, and where on the page.
@@ -93,6 +94,7 @@ describe("header/footer PDF chrome — what it draws", () => {
       {
         policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: {}, defaultFooter: {} },
         slots: { defaultHeader: slot("heading"), defaultFooter: slot("paragraph") },
+        shownPageNumber: (page: number) => page,
       },
       ctx,
     );
@@ -115,6 +117,7 @@ describe("header/footer PDF chrome — what it draws", () => {
         firstPageHeader: {},
       },
       slots: { defaultHeader: slot("paragraph"), firstPageHeader: slot("heading") },
+      shownPageNumber: (page: number) => page,
     };
 
     const first = recordingCtx(METRICS);
@@ -126,6 +129,16 @@ describe("header/footer PDF chrome — what it draws", () => {
     expect(second.drawn.map((d) => d.nodeType)).toEqual(["paragraph"]);
   });
 
+  it("numbers the page as the document counts it", () => {
+    const payload = {
+      policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: {} },
+      slots: { defaultHeader: slot("paragraph") },
+      shownPageNumber: (page: number) => page - 1,
+    };
+    renderHeaderFooterPdf({ pageNumber: 2 }, payload, recordingCtx(METRICS).ctx);
+    expect(getCurrentPageNumber()).toBe(1);
+  });
+
   it("draws nothing when the page has no metrics", () => {
     const { ctx, drawn } = recordingCtx([]);
     renderHeaderFooterPdf(
@@ -133,6 +146,7 @@ describe("header/footer PDF chrome — what it draws", () => {
       {
         policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: {} },
         slots: { defaultHeader: slot("paragraph") },
+        shownPageNumber: (page: number) => page,
       },
       ctx,
     );
@@ -146,6 +160,7 @@ describe("header/footer PDF chrome — what it draws", () => {
       {
         policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: {} },
         slots: {},
+        shownPageNumber: (page: number) => page,
       },
       ctx,
     );
@@ -170,6 +185,7 @@ describe("header/footer PDF chrome — what it draws", () => {
       {
         policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: {} },
         slots: { defaultHeader: shared },
+        shownPageNumber: (page: number) => page,
       },
       ctx,
     );
@@ -201,6 +217,7 @@ describe("header/footer PDF chrome — who draws a block", () => {
       {
         policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: {} },
         slots: { defaultHeader: band },
+        shownPageNumber: (page: number) => page,
       },
       ctx,
     );

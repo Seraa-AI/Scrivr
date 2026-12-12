@@ -292,3 +292,51 @@ describe("putting an imported document into an editor", () => {
     expect(trackedMarks).toEqual([]);
   });
 });
+
+describe("header/footer DOCX import — where the bands sit", () => {
+  it("places them at the section's header and footer distances, with no gap of Scrivr's own", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            defaultFooter: { content: para("Foot") },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const entries = unzipSync((await exportDocx(exporter)).bytes);
+    const xml = strFromU8(entries["word/document.xml"]!)
+      .replace(/w:header="\d+"/, 'w:header="360"')
+      .replace(/w:footer="\d+"/, 'w:footer="540"');
+    const importer = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
+    const { doc } = await importDocx(importer, zipSync({ ...entries, "word/document.xml": strToU8(xml) }));
+    const policy = getHeaderFooterPolicy(doc);
+    expect(policy?.defaultHeader).toMatchObject({ marginTop: 24, margin: 0 });
+    expect(policy?.defaultFooter).toMatchObject({ marginBottom: 36, margin: 0 });
+  });
+
+  it("writes a band's distance back as the section's", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head"), marginTop: 24 },
+            defaultFooter: { content: para("Foot"), marginBottom: 36 },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
+    expect(xml).toContain(`w:header="360"`);
+    expect(xml).toContain(`w:footer="540"`);
+  });
+});

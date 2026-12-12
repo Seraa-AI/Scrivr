@@ -60,6 +60,7 @@ import { regionAtCoords } from "./layout/regionHitTest";
 import { nodeFragmentRects } from "./layout/nodeRects";
 import { TextMeasurer, type TextMeasurerLike } from "./layout/TextMeasurer";
 import { defaultPageConfig } from "./layout/PageLayout";
+import { pageSettingsFrom, pageSettingsOf, resolvePageConfig, samePageConfig } from "./model/pageSettings";
 import type { RecloneOptions } from "./model/assignBlockIds";
 import type { PageConfig, DocumentLayout } from "./layout/PageLayout";
 import type { FontConfig } from "./layout/FontConfig";
@@ -389,8 +390,10 @@ export class Editor extends BaseEditor implements IEditor {
 	/** rAF id for the coalesced theme refresh — tracked so destroy/unmount can cancel it. */
 	private themeRefreshRafId: number | null = null;
 
-	/** Page dimensions and margins — passed to LayoutCoordinator and read by renderers. */
-	readonly pageConfig: PageConfig;
+	/** The page this editor is configured with; a document's own page settings go over it. */
+	private readonly configuredPage: PageConfig;
+	/** The last page `pageConfig` handed out, kept while the page is unchanged in value. */
+	private shownPage: PageConfig;
 
 	/** The text measurer — created once; its internal caches are reused across layouts. */
 	readonly measurer: TextMeasurerLike;
@@ -571,10 +574,16 @@ export class Editor extends BaseEditor implements IEditor {
 		const builtConfig = this.manager.buildPageConfig();
 		// User-supplied pageConfig overrides extension-built config so that
 		// top-level options like fontFamily are always respected.
-		this.pageConfig =
+		this.configuredPage =
 			builtConfig && pageConfig
 				? { ...builtConfig, ...pageConfig }
 				: (builtConfig ?? pageConfig ?? defaultPageConfig);
+		this.shownPage = this.configuredPage;
+		if (content === undefined && this.manager.getDocAttrNames().includes("pageSettings")) {
+			this.editorState = this.editorState.apply(
+				this.editorState.tr.setDocAttribute("pageSettings", pageSettingsFrom(this.configuredPage)).setMeta("addToHistory", false),
+			);
+		}
 		this.zoomAsked = this.zoomAskable(zoom);
 		// A fit has no view to fit until TileManager mounts one: 100% until then.
 		this.zoomShown = resolveZoom(this.zoomAsked, null, this.pageConfig) ?? 1;
@@ -660,7 +669,7 @@ export class Editor extends BaseEditor implements IEditor {
 		};
 
 		this.lc = new LayoutCoordinator({
-			pageConfig: this.pageConfig,
+			pageConfigFor: (doc) => this.pageConfigFor(doc),
 			fontConfig: this.fontConfig,
 			measurer: this.measurer,
 			fontModifiers: this.fontModifiers,
@@ -1016,6 +1025,21 @@ export class Editor extends BaseEditor implements IEditor {
 	 */
 	get charMap(): CharacterMap {
 		return this.surfaces.activeSurface?.charMap ?? this.lc.charMap;
+	}
+
+	/**
+	 * The page the document is laid out on: the configured page, with the
+	 * document's own page settings over it. One object while the page is
+	 * unchanged in value, so a consumer may compare it by identity.
+	 */
+	get pageConfig(): PageConfig {
+		return this.pageConfigFor(this.editorState.doc);
+	}
+
+	private pageConfigFor(doc: PmNode): PageConfig {
+		const page = resolvePageConfig(this.configuredPage, pageSettingsOf(doc));
+		if (!samePageConfig(page, this.shownPage)) this.shownPage = page;
+		return this.shownPage;
 	}
 
 	/**
@@ -1904,7 +1928,10 @@ export class Editor extends BaseEditor implements IEditor {
 		// matches the stale layout it came from, so the geometry looks coherent
 		// while describing text that has already moved.
 		this.lc.invalidate();
+		const pageBefore = this.pageConfig;
 		if (!this.applyState(tr)) return false;
+		// A fit zoom fits the page: a document that changed its page refits.
+		if (this.pageConfig !== pageBefore) this.applyZoom(false);
 		// resetSilent: reset blink state WITHOUT calling onTick (which fires notifyListeners).
 		// Calling reset() here was the root cause of O(N²) repaints during Y.js initial sync.
 		this.cursorManager.resetSilent();

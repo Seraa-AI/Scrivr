@@ -10,13 +10,14 @@
 import type { Node } from "@scrivr/core/pm";
 import {
   runMiniPipeline,
+  shownPageNumber,
   type DocumentLayout,
   type FontConfig,
   type PageChromeMeasureInput,
   type ChromeContribution,
   type LayoutIterationContext,
 } from "@scrivr/core";
-import type { HeaderFooterPolicy, HeaderFooterDefinition } from "./types";
+import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./types";
 import { resolveSlot } from "./resolveSlot";
 import { chromeFontConfigOf } from "./chromeFontConfig";
 import {
@@ -79,6 +80,8 @@ export interface ResolvedHeaderFooter {
   fontConfig: FontConfig;
   /** The document's default tab stop, which applies in its headers and footers too. */
   defaultTabStop: unknown;
+  /** The number physical page `page` shows, counted from the document's page-number start. */
+  shownPageNumber: (page: number) => number;
 }
 
 /**
@@ -93,7 +96,8 @@ export function asPartOf(part: Node, defaultTabStop: unknown): Node {
 /** Narrows a ChromeContribution payload back to this contributor's own. */
 export function isResolvedHeaderFooter(value: unknown): value is ResolvedHeaderFooter {
   if (typeof value !== "object" || value === null) return false;
-  return "policy" in value && "slots" in value;
+  return "policy" in value && "slots" in value
+    && "shownPageNumber" in value && typeof value.shownPageNumber === "function";
 }
 
 /** Whether a mini-doc holds any node in `types`. */
@@ -138,11 +142,12 @@ function measureSlot(
     ...(input.inlineRegistry ? { inlineRegistry: input.inlineRegistry } : {}),
   });
 
-  const widest = digitsIn(totalPages);
+  const lastShown = shownPageNumber(input.doc, totalPages);
+  const widest = digitsIn(lastShown);
   // Keep the widest number as the paint fallback. Its arrangement need not
   // be tallest: wrapping can distribute tall inline objects across more lines
   // when the page-number token is narrower.
-  const layout = arrangedForPage(totalPages, totalPages, arrange);
+  const layout = arrangedForPage(lastShown, totalPages, arrange);
   let natural = layout.totalContentHeight ?? 0;
 
   let byDigits: Map<number, DocumentLayout> | undefined;
@@ -226,6 +231,7 @@ export function resolveChrome(
     policy,
     fontConfig,
     defaultTabStop: input.doc.attrs["defaultTabStop"],
+    shownPageNumber: (page) => shownPageNumber(input.doc, page),
     defaultMarginTop: input.pageConfig.margins.top,
     defaultMarginBottom: input.pageConfig.margins.bottom,
     slots: {
@@ -246,8 +252,10 @@ export function resolveChrome(
     },
   };
 
+  const slotContext = (pageNumber: number): SlotContext => ({ pageNumber, shownPageNumber: resolved.shownPageNumber(pageNumber) });
+
   const pickHeader = (pageNumber: number): SlotLayout | undefined => {
-    const def = resolveSlot(policy, { pageNumber }, "header");
+    const def = resolveSlot(policy, slotContext(pageNumber), "header");
     if (!def) return undefined;
     if (def === policy.firstPageHeader) return resolved.slots.firstPageHeader;
     if (def === policy.evenPageHeader) return resolved.slots.evenPageHeader;
@@ -255,7 +263,7 @@ export function resolveChrome(
   };
 
   const pickFooter = (pageNumber: number): SlotLayout | undefined => {
-    const def = resolveSlot(policy, { pageNumber }, "footer");
+    const def = resolveSlot(policy, slotContext(pageNumber), "footer");
     if (!def) return undefined;
     if (def === policy.firstPageFooter) return resolved.slots.firstPageFooter;
     if (def === policy.evenPageFooter) return resolved.slots.evenPageFooter;
@@ -268,7 +276,7 @@ export function resolveChrome(
   const headerTopForPage = (pageNumber: number): number => {
     const slot = pickHeader(pageNumber);
     if (!slot) return 0;
-    const def = resolveSlot(policy, { pageNumber }, "header");
+    const def = resolveSlot(policy, slotContext(pageNumber), "header");
     const marginTop = def?.marginTop ?? input.pageConfig.margins.top;
     return marginTop + slot.reservedHeight;
   };
@@ -276,34 +284,24 @@ export function resolveChrome(
   const footerBottomForPage = (pageNumber: number): number => {
     const slot = pickFooter(pageNumber);
     if (!slot) return 0;
-    const def = resolveSlot(policy, { pageNumber }, "footer");
+    const def = resolveSlot(policy, slotContext(pageNumber), "footer");
     const marginBottom = def?.marginBottom ?? input.pageConfig.margins.bottom;
     return marginBottom + slot.reservedHeight;
   };
 
-  // A contributor replaces the margin only when it guarantees a non-zero
-  // value on every possible page. When differentFirstPage is true, page 1
-  // uses the first-page slot and pages 2+ use the default slot — both must
-  // exist. Without this, the missing slot returns topForPage=0, and
-  // replacesTopMargin causes contentTop=0 (body flush to page edge).
-  const hasHeader = !!policy.defaultHeader &&
-    (!policy.differentFirstPage || !!policy.firstPageHeader) &&
-    (!policy.differentOddEven || !!policy.evenPageHeader);
-  const hasFooter = !!policy.defaultFooter &&
-    (!policy.differentFirstPage || !!policy.firstPageFooter) &&
-    (!policy.differentOddEven || !!policy.evenPageFooter);
-
+  // Bands sit in the margins, measured from the page edge; a page without
+  // one reports 0 and keeps its margin.
   return {
     topForPage: headerTopForPage,
     bottomForPage: footerBottomForPage,
-    replacesTopMargin: hasHeader,
-    replacesBottomMargin: hasFooter,
+    replacesTopMargin: true,
+    replacesBottomMargin: true,
     topBandStart: (pageNumber: number) => {
-      const def = resolveSlot(policy, { pageNumber }, "header");
+      const def = resolveSlot(policy, slotContext(pageNumber), "header");
       return def?.marginTop ?? input.pageConfig.margins.top;
     },
     bottomBandStart: (pageNumber: number) => {
-      const def = resolveSlot(policy, { pageNumber }, "footer");
+      const def = resolveSlot(policy, slotContext(pageNumber), "footer");
       return def?.marginBottom ?? input.pageConfig.margins.bottom;
     },
     payload: resolved,

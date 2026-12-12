@@ -38,6 +38,7 @@ import type {
   DocxInline,
   DocxMark,
   DocxParagraphAttrs,
+  DocxSectionPage,
   DocxSectionRef,
   DocxSdtListItem,
   DocxTableCell,
@@ -124,8 +125,8 @@ export function parseBlockContainer(
     } else if (child.name === "w:sdt") {
       blocks.push(parseSdt(child, diagnostics));
     } else if (child.name === "w:sectPr") {
-      // Section properties — page size, margins, etc. Not modeled yet.
-      // Header/footer references are read separately via parseSectionReferences.
+      // The body's own section: read separately, by parseSectionPage and
+      // parseSectionReferences.
       continue;
     } else if (isIgnored("w:body", child.name)) {
       continue;
@@ -177,6 +178,64 @@ export function parseSectionReferences(documentRoot: OoxmlElement): {
     if (relId) bucket.push({ type, relId });
   }
   return { headers, footers, titlePg };
+}
+
+/** Word's page where a section leaves one out: US Letter, 1" margins, header and footer 0.5" from the edge. */
+const WORD_DEFAULT_PAGE_TWIPS = { w: 12240, h: 15840, margin: 1440, header: 720, footer: 720 };
+
+/** What a section's page loses on its way into a document, which takes one page for every section. */
+export interface SectionPageLosses {
+  gutter: boolean;
+  fixedTop: boolean;
+  fixedBottom: boolean;
+  /** Sections before the body's own, each ended by a paragraph's `<w:sectPr>`. */
+  earlierSections: number;
+}
+
+/**
+ * The body section's page: `<w:pgSz>`, `<w:pgMar>` and `<w:pgNumType>` of the
+ * body's `<w:sectPr>`, the last section's, in px. A width or height is taken
+ * as given, landscape included: `w:orient` only tells a printer which way to
+ * feed. A negative top or bottom margin is Word's "exactly" — the body starts
+ * there even under a taller header; the document keeps it as a minimum.
+ */
+export function parseSectionPage(documentRoot: OoxmlElement): { page: DocxSectionPage; losses: SectionPageLosses } {
+  const body = findChild(documentRoot, "w:body");
+  const sectPr = body ? findChild(body, "w:sectPr") : undefined;
+  const pgSz = sectPr ? findChild(sectPr, "w:pgSz") : undefined;
+  const pgMar = sectPr ? findChild(sectPr, "w:pgMar") : undefined;
+  const pgNumType = sectPr ? findChild(sectPr, "w:pgNumType") : undefined;
+  const twips = (el: OoxmlElement | undefined, name: string, fallback: number): number => {
+    const value = el ? Number.parseInt(attr(el, name) ?? "", 10) : Number.NaN;
+    return Number.isFinite(value) ? value : fallback;
+  };
+  const d = WORD_DEFAULT_PAGE_TWIPS;
+  const top = twips(pgMar, "w:top", d.margin);
+  const bottom = twips(pgMar, "w:bottom", d.margin);
+  const start = pgNumType ? Number.parseInt(attr(pgNumType, "w:start") ?? "", 10) : Number.NaN;
+  const page: DocxSectionPage = {
+    pageWidth: twipsToPx(twips(pgSz, "w:w", d.w)),
+    pageHeight: twipsToPx(twips(pgSz, "w:h", d.h)),
+    margins: {
+      top: twipsToPx(Math.abs(top)),
+      right: twipsToPx(twips(pgMar, "w:right", d.margin)),
+      bottom: twipsToPx(Math.abs(bottom)),
+      left: twipsToPx(twips(pgMar, "w:left", d.margin)),
+    },
+    header: twipsToPx(twips(pgMar, "w:header", d.header)),
+    footer: twipsToPx(twips(pgMar, "w:footer", d.footer)),
+    ...(Number.isInteger(start) && start >= 0 ? { pageNumberStart: start } : {}),
+  };
+  let earlierSections = 0;
+  for (const child of body?.children ?? []) {
+    if (typeof child === "string" || child.name !== "w:p") continue;
+    const pPr = findChild(child, "w:pPr");
+    if (pPr && findChild(pPr, "w:sectPr")) earlierSections++;
+  }
+  return {
+    page,
+    losses: { gutter: twips(pgMar, "w:gutter", 0) !== 0, fixedTop: top < 0, fixedBottom: bottom < 0, earlierSections },
+  };
 }
 
 /** OOXML on/off toggle: absent val = on; `"false"`/`"0"`/`"off"` = off. */

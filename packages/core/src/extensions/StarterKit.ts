@@ -29,8 +29,11 @@ import { UniqueId } from "./built-in/UniqueId";
 import { Typography } from "./built-in/Typography";
 import { TrailingNode } from "./built-in/TrailingNode";
 import { ClearFormatting } from "./built-in/ClearFormatting";
+import { Pagination } from "./built-in/Pagination";
 import { defaultPageConfig } from "../layout/PageLayout";
 import type { PageConfig } from "../layout/PageLayout";
+
+const PaginationWithoutPageConfig = Pagination.extend({ addPageConfig: () => undefined });
 
 interface StarterKitOptions {
   /** Page dimensions and margins. Pass false to exclude the Pagination extension entirely. Defaults to A4 with 1-inch margins. */
@@ -148,6 +151,10 @@ export const StarterKit = Extension.create<StarterKitOptions>({
     if (opts.horizontalRule !== false) extensions.push(HorizontalRule);
     if (opts.pageBreak !== false) extensions.push(PageBreak);
     if (opts.sections !== false) extensions.push(Sections);
+    // The document's own page and the commands that change it. The page an
+    // editor is configured with stays the kit's `addPageConfig` below, so an
+    // unset `pagination` still holds no opinion over a host's own provider.
+    if (opts.pagination !== false) extensions.push(PaginationWithoutPageConfig);
     if (opts.image !== false) extensions.push(Image);
     // Backspace + Delete are not optional — the editor is unusable without them.
     extensions.push(BaseEditing);

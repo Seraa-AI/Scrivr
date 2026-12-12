@@ -720,3 +720,47 @@ describe("YBinding — undo manager covers doc-attr changes", () => {
     binding.destroy();
   });
 });
+
+describe("YBinding — a document's page", () => {
+  const LETTER = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } };
+
+  it("reaches every peer, and undoes on every peer", () => {
+    const a = makePeer();
+    const b = makePeer();
+    const unpair = pairDocs(a.ydoc, b.ydoc);
+    a.binding.markSynced();
+    b.binding.markSynced();
+
+    a.editor.commands.setPageSettings({ ...LETTER, pageNumberStart: 0 });
+    expect(b.editor.getState().doc.attrs["pageSettings"]).toEqual({ ...LETTER, pageNumberStart: 0 });
+
+    a.binding.undoManager.undo();
+    expect(a.editor.getState().doc.attrs["pageSettings"]).toBeNull();
+    expect(b.editor.getState().doc.attrs["pageSettings"]).toBeNull();
+
+    unpair();
+    a.binding.destroy();
+    b.binding.destroy();
+  });
+
+  it("takes the room's page on joining, never writing its own over it", () => {
+    const room = makePeer();
+    room.binding.markSynced();
+    room.editor.commands.setPageSettings(LETTER);
+
+    const joiner = new ServerEditor({
+      content: { type: "doc", attrs: { pageSettings: { ...LETTER, pageWidth: 600 } }, content: [{ type: "paragraph" }] },
+    });
+    const ydoc = new Y.Doc();
+    Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(room.ydoc));
+    const binding = new YBinding(joiner, ydoc, ydoc.getXmlFragment("prosemirror"), ydoc.getMap<DocAttrEnvelope>(DOC_ATTRS_MAP_NAME));
+    binding.bind();
+    binding.markSynced();
+
+    expect(joiner.getState().doc.attrs["pageSettings"]).toEqual(LETTER);
+    expect(ydoc.getMap<DocAttrEnvelope>(DOC_ATTRS_MAP_NAME).get("pageSettings")?.value).toEqual(LETTER);
+
+    binding.destroy();
+    room.binding.destroy();
+  });
+});

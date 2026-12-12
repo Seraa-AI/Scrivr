@@ -38,7 +38,7 @@ export function drawPageChrome(options: DrawChromeOptions): void {
   const { ctx, resolved, activeSurface, activePage } = options;
 
   // Set page context so token strategies render actual values (page number, total pages)
-  setTokenContext(ctx.pageNumber, ctx.totalPages);
+  setTokenContext(resolved.shownPageNumber(ctx.pageNumber), ctx.totalPages);
 
   // All pages show live edits when a surface is active. Only the active
   // page populates the charMap (for cursor placement + click positioning).
@@ -58,7 +58,8 @@ function drawBandIfPresent(
     : paintCtx.metrics.footerHeight;
   if (bandHeight <= 0) return;
 
-  const slotKey = resolveSlotKey(resolved.policy, paintCtx.pageNumber, kind);
+  const shown = resolved.shownPageNumber(paintCtx.pageNumber);
+  const slotKey = resolveSlotKey(resolved.policy, { pageNumber: paintCtx.pageNumber, shownPageNumber: shown }, kind);
   if (!slotKey) return;
 
   const slot = resolved.slots[slotKey];
@@ -75,7 +76,7 @@ function drawBandIfPresent(
     // Live editing: re-layout from the surface's current doc
     const charMap = isCursorPage ? activeSurface!.charMap : THROWAWAY_CHARMAP;
     charMap.clear();
-    const layout = layoutAtBandY(asPartOf(activeSurface!.state.doc, resolved.defaultTabStop), paintCtx, bandY, resolved.fontConfig);
+    const layout = layoutAtBandY(asPartOf(activeSurface!.state.doc, resolved.defaultTabStop), paintCtx, shown, bandY, resolved.fontConfig);
     const page = layout.pages[0];
     if (!page || page.blocks.length === 0) return;
     drawBlocks(paintCtx, layout, charMap);
@@ -84,7 +85,7 @@ function drawBandIfPresent(
     // No runMiniPipeline call — the layout was already computed during measure().
     // Which arrangement depends on how many digits this page's number takes, so
     // "2" is not painted into a box sized for "1040".
-    const stored = slotLayoutForPage(slot, paintCtx.pageNumber);
+    const stored = slotLayoutForPage(slot, shown);
     const storedPage = stored.pages[0];
     if (!storedPage || storedPage.blocks.length === 0) return;
     const offsetY = bandY - stored.pageConfig.margins.top;
@@ -96,12 +97,13 @@ function drawBandIfPresent(
 function layoutAtBandY(
   doc: Node,
   paintCtx: PageChromePaintContext,
+  shownPageNumber: number,
   bandY: number,
   fontConfig: FontConfig,
 ): DocumentLayout {
   // Arranged for the page being painted, so a band under the caret keeps the
   // token width the stored arrangement gave it and the line does not shift.
-  return arrangedForPage(paintCtx.pageNumber, paintCtx.totalPages, () => runMiniPipeline(doc, {
+  return arrangedForPage(shownPageNumber, paintCtx.totalPages, () => runMiniPipeline(doc, {
     pageConfig: {
       ...paintCtx.pageConfig,
       margins: { ...paintCtx.pageConfig.margins, top: bandY },

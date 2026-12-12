@@ -46,7 +46,7 @@ export function renderHeaderFooterPdf(
   const metrics = pdfCtx.layout.metrics?.[pageNumber - 1];
   if (!metrics) return;
 
-  setTokenContext(pageNumber, pdfCtx.layout.pages.length);
+  setTokenContext(payload.shownPageNumber(pageNumber), pdfCtx.layout.pages.length);
 
   renderBand(payload, pageNumber, "header", metrics.headerTop, pdfCtx);
   renderBand(payload, pageNumber, "footer", metrics.footerTop, pdfCtx);
@@ -59,7 +59,8 @@ function renderBand(
   bandY: number,
   pdfCtx: BandContext,
 ): void {
-  const slotKey = resolveSlotKey(resolved.policy, pageNumber, kind);
+  const shown = resolved.shownPageNumber(pageNumber);
+  const slotKey = resolveSlotKey(resolved.policy, { pageNumber, shownPageNumber: shown }, kind);
   if (!slotKey) return;
 
   const slot = resolved.slots[slotKey];
@@ -67,7 +68,7 @@ function renderBand(
 
   // Same arrangement the canvas paints this page with — the band is measured
   // once for the whole document, so the page number's box is sized per width.
-  const stored = slotLayoutForPage(slot, pageNumber);
+  const stored = slotLayoutForPage(slot, shown);
   const page = stored.pages[0];
   if (!page || page.blocks.length === 0) return;
 

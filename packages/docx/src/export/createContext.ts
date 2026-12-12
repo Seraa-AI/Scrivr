@@ -6,7 +6,7 @@
  * is the backing store the OPC builder walks when assembling the ZIP parts.
  */
 
-import { DOCX_DEFAULT_PARAGRAPH_STYLE, pxToTwips, type DocumentParagraphSpacing, type IBaseEditor } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, pxToTwips, type DocumentParagraphSpacing, type IBaseEditor, type PageSettings } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { xml, serializeXml } from "./xml";
 import { walkDocument, type WalkerHandlers } from "./walker";
@@ -94,6 +94,8 @@ export interface DocxBuildState {
   evenAndOddHeaders: boolean;
   /** `<w:defaultTabStop>` in twips, or null to leave Word's own. */
   defaultTabStop: number | null;
+  /** The body section's page, or null for US Letter at 1". */
+  page: PageSettings | null;
   /** `<w:pPrDefault>`'s spacing, or null for Scrivr's own. */
   paragraphDefaults: DocumentParagraphSpacing | null;
   diagnostics: DocxDiagnostic[];
@@ -120,6 +122,7 @@ export function createDocxContext(
     parts: [],
     evenAndOddHeaders: false,
     defaultTabStop: null,
+    page: null,
     paragraphDefaults: null,
     diagnostics: [],
   };
@@ -153,7 +156,15 @@ export function createDocxContext(
   const ctx: DocxContext = {
     editor: opts.editor,
     options,
-    textWidthTwips: TEXT_WIDTH_TWIPS,
+    get textWidthTwips() {
+      const page = state.page;
+      return page ? pxToTwips(page.pageWidth - page.margins.left - page.margins.right) : TEXT_WIDTH_TWIPS;
+    },
+    section: {
+      setPage(page) {
+        state.page = page;
+      },
+    },
     styles: {
       paragraph: { getOrCreate: (n, s) => getOrCreateStyle("paragraph", n, s) },
       character: { getOrCreate: (n, s) => getOrCreateStyle("character", n, s) },
