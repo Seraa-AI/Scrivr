@@ -106,5 +106,5 @@ Known bugs older than this work, recorded in the RFCs' "To check":
 - Wrapper layout (lists): `docs/wrapper-layout-rfc.md` (#238)
 - Node declarations (breaks, outline, markdown paste): `docs/node-declarations-rfc.md` (#239)
 - Engine declarations (marks, sections, outline on the spec, floats, files): `docs/engine-declarations-rfc.md` (#241–#244)
-- Composite layout (tables): `docs/composite-layout-rfc.md`
-- The future these land into: `docs/resumable-layout-rfc.md`, `docs/columns-rfc.md`, `docs/sections-roadmap.md`
+- Composite layout (tables): [the composite layout RFC](https://linear.app/seraa-ai/document/rfc-composite-layout-tables-owned-by-their-extension-f4d64242ead9)
+- The future these land into: [the resumable layout RFC](https://linear.app/seraa-ai/document/rfc-resumable-layout-287c93d0cf80), [the columns RFC](https://linear.app/seraa-ai/document/rfc-columns-newspaper-snaking-21ed71338a64), `docs/sections-roadmap.md`
