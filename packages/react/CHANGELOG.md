@@ -1,5 +1,22 @@
 # @scrivr/react
 
+## 1.0.29
+
+### Patch Changes
+
+- e26560b: The notice that explains a refused review now reads in a dark theme. Its text followed the host's `--scrivr-react-text`, but its background stayed light unless `--scrivr-react-notice-surface` was set, so a dark host got light text on pale yellow. With no notice colours set, its background and border are now an amber tint of `--scrivr-react-surface` and `--scrivr-react-border`. A host that sets the notice variables keeps what it set. The README lists every CSS variable the components read.
+- 8173e69: Moving the old place a pending move left behind is refused while suggesting, like any edit that can't be recorded. That struck block only marks where the moved content came from, so moving it made a third copy, and rejecting the changes then failed with `invalid-result`. It is refused however one gesture moves that struck block; an item inside a struck list is not checked yet (#354). Restyling it where it stands, such as aligning or indenting it, is not a move and still applies. The gesture now never lands: the host is told through `onRefused` with the new reason `moved-move-shadow`, `suggestionBlocked` returns it before dispatch, and `describeSuggestionRefusal` from `@scrivr/react/track-changes` has words for it. A block proposed for deletion can still be moved, and the moved content can still be moved again from its new place.
+
+  **Breaking:** `TrackingRefusal` has a new reason, `moved-move-shadow`. A host that maps every reason exhaustively, as `describeSuggestionRefusal` does, needs a case for it.
+
+- Updated dependencies [5c08230]
+- Updated dependencies [840f526]
+- Updated dependencies [8173e69]
+- Updated dependencies [1665e55]
+  - @scrivr/core@1.0.29
+  - @scrivr/plugins@1.0.29
+  - @scrivr/ai@1.0.29
+
 ## 1.0.28
 
 ### Patch Changes

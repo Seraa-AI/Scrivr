@@ -1,5 +1,25 @@
 # @scrivr/plugins
 
+## 1.0.29
+
+### Patch Changes
+
+- 8173e69: Moving the old place a pending move left behind is refused while suggesting, like any edit that can't be recorded. That struck block only marks where the moved content came from, so moving it made a third copy, and rejecting the changes then failed with `invalid-result`. It is refused however one gesture moves that struck block; an item inside a struck list is not checked yet (#354). Restyling it where it stands, such as aligning or indenting it, is not a move and still applies. The gesture now never lands: the host is told through `onRefused` with the new reason `moved-move-shadow`, `suggestionBlocked` returns it before dispatch, and `describeSuggestionRefusal` from `@scrivr/react/track-changes` has words for it. A block proposed for deletion can still be moved, and the moved content can still be moved again from its new place.
+
+  **Breaking:** `TrackingRefusal` has a new reason, `moved-move-shadow`. A host that maps every reason exhaustively, as `describeSuggestionRefusal` does, needs a case for it.
+
+- 1665e55: The review planners are named for what they take, and the engine's verdicts can no longer be forged. `planReview` takes an editor and is unchanged. `planReviewOfState` takes an `EditorState`, and `planReviewOfChangeSet` takes a `ChangeSet` and is the narrower check: it doesn't ask about permission or the formatting suggestions a decision displaces. `lastReview` and `lastTracking` in plugin state now come only from the engine: it hands them over on the transaction it appends, where no host can write them. Reading them is unchanged.
+
+  **Breaking:**
+
+  - `planReviewIn` is renamed `planReviewOfState`, and `planChangeReview` is renamed `planReviewOfChangeSet`.
+  - `TrackChangesAction.reviewResult` and `TrackChangesAction.trackingResult` are removed, and so are their entries in `TrackChangesActionParams`, which `getAction` and `setAction` take. `hasAction` no longer counts them. Read `lastReview` and `lastTracking` from `trackChangesPluginKey.getState(state)` instead.
+  - The engine no longer sets the `track-changes-review-result` and `track-changes-tracking-result` metas at all. A host that read them with `tr.getMeta` gets no compile error, only `undefined`.
+
+- Updated dependencies [5c08230]
+- Updated dependencies [840f526]
+  - @scrivr/core@1.0.29
+
 ## 1.0.28
 
 ### Patch Changes
