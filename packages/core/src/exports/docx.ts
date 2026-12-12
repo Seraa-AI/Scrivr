@@ -11,6 +11,7 @@
  */
 
 import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
+import type { WrapDistance } from "../layout/AnchoredObjects";
 import type { IBaseEditor } from "../extensions/types";
 import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
@@ -586,6 +587,8 @@ export interface DocxImageInline {
   x?: number;
   /** Vertical offset from anchor (px). */
   yOffset?: number;
+  /** Wrap distance (px) from `distT/distR/distB/distL`: one number when every side is the same. */
+  margin?: number | WrapDistance;
   /**
    * OOXML `relativeFrom` on `wp:positionH` — `"margin" | "page" | "column"
    * | "character" | "leftMargin" | …`. Preserved verbatim so Stage 2

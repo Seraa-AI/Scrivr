@@ -7,7 +7,7 @@ import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolv
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { breakOf, type InlineRegistry, type RegionInset, type UnitItem } from "./BlockRegistry";
-import { anchoredOf, type WrapMode } from "./AnchoredObjects";
+import { anchoredOf, type WrapDistance, type WrapMode } from "./AnchoredObjects";
 import { LineBreaker, LayoutLine, InputSpan, indentFirstSegment, spanEndDocPos, computeObjectRenderY, type InlineObjectVerticalAlign, type LineSpaceProvider } from "./LineBreaker";
 import { CharacterMap } from "./CharacterMap";
 import {
@@ -119,7 +119,7 @@ export interface RegionFloat {
   height: number;
   wrapMode: WrapMode;
   zIndex: number;
-  margin: number;
+  margin: number | WrapDistance;
   anchorY: number;
   clamped?: true;
   /** How far keeping clear of an earlier image moved it down. */

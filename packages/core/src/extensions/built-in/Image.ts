@@ -10,6 +10,7 @@ import type { Node as PmNode } from "prosemirror-model";
 import type { ResolvedTheme } from "../../model/theme";
 import { safeImageUrl } from "../../model/safeUrl";
 import { getNodeAttrs } from "../../model/getNodeAttrs";
+import { DEFAULT_WRAP_DISTANCE, isWrapDistance, wrapDistanceOf, type WrapDistance } from "../../layout/AnchoredObjects";
 import {
   xml,
   pxToEmu,
@@ -63,11 +64,22 @@ const PLACEMENT_NUMBER_ATTRS = {
   x: "data-x",
   yOffset: "data-y-offset",
   zIndex: "data-z-index",
-  margin: "data-margin",
 } as const;
 
-/** Placement attrs that describe a distance and cannot be negative. */
-const NON_NEGATIVE_PLACEMENT_ATTRS: readonly string[] = ["margin"];
+/** An image's wrap distance as `data-margin`: one number, or four, top right bottom left, as in CSS. */
+function writeMargin(margin: unknown): string | null {
+  if (typeof margin === "number") return String(margin);
+  return isWrapDistance(margin) ? [margin.top, margin.right, margin.bottom, margin.left].join(" ") : null;
+}
+
+/** A `data-margin` read back: one distance or one per side, none negative; null for anything else. */
+function readMargin(value: string): number | WrapDistance | null {
+  const numbers = value.trim().split(/\s+/).map(Number);
+  const [top, right, bottom, left] = numbers;
+  if (numbers.length === 1) return top !== undefined && Number.isFinite(top) && top >= 0 ? top : null;
+  const perSide = { top, right, bottom, left };
+  return numbers.length === 4 && isWrapDistance(perSide) ? perSide : null;
+}
 
 /** Placement attrs as DOM attributes. Null-valued attrs (e.g. an unset custom x) are omitted. */
 function writePlacementAttrs(node: PmNode): Record<string, string> {
@@ -80,6 +92,8 @@ function writePlacementAttrs(node: PmNode): Record<string, string> {
     const value = node.attrs[attr];
     if (typeof value === "number") out[domAttr] = String(value);
   }
+  const margin = writeMargin(node.attrs["margin"]);
+  if (margin !== null) out["data-margin"] = margin;
   return out;
 }
 
@@ -97,9 +111,11 @@ function readPlacementAttrs(dom: Element): Record<string, unknown> {
     if (value === null) continue;
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) continue;
-    if (parsed < 0 && NON_NEGATIVE_PLACEMENT_ATTRS.includes(attr)) continue;
     out[attr] = parsed;
   }
+  const rawMargin = dom.getAttribute("data-margin");
+  const margin = rawMargin === null ? null : readMargin(rawMargin);
+  if (margin !== null) out["margin"] = margin;
   return out;
 }
 
@@ -451,7 +467,7 @@ interface AnchorAttrs {
   xAlign: string;
   xCustom?: number;
   yOffset: number;
-  marginPx: number;
+  distance: WrapDistance;
 }
 
 function buildAnchoredDrawing(
@@ -460,7 +476,7 @@ function buildAnchoredDrawing(
   const cx = String(pxToEmu(widthPx));
   const cy = String(pxToEmu(heightPx));
   const id = nextDocxPicId(ctx);
-  const marginEmu = String(pxToEmu(anchor.marginPx));
+  const toEmu = (px: number) => String(pxToEmu(px));
   const behindDoc = anchor.wrapMode === "behind" ? "1" : "0";
   // Layout moves a square image below earlier square images it would overlap;
   // Word does the same only when overlap is disallowed.
@@ -496,7 +512,8 @@ function buildAnchoredDrawing(
       "wp:anchor",
       {
         "xmlns:wp": NS_WP,
-        distT: marginEmu, distB: marginEmu, distL: marginEmu, distR: marginEmu,
+        distT: toEmu(anchor.distance.top), distB: toEmu(anchor.distance.bottom),
+        distL: toEmu(anchor.distance.left), distR: toEmu(anchor.distance.right),
         simplePos: "0", relativeHeight: "0", behindDoc,
         locked: "0", layoutInCell: "1", allowOverlap,
       },
@@ -567,7 +584,7 @@ const imageDocxHandler: DocxNodeHandler = (node, _children, ctx) => {
     wrapMode,
     xAlign: readString(node.attrs["xAlign"]) ?? "left",
     yOffset: typeof node.attrs["yOffset"] === "number" ? node.attrs["yOffset"] : 0,
-    marginPx: typeof node.attrs["margin"] === "number" ? node.attrs["margin"] : 12,
+    distance: wrapDistanceOf(imagePlacementOf(node)),
   };
   if (anchor.xAlign === "custom" && typeof node.attrs["x"] === "number") anchor.xCustom = node.attrs["x"];
 
@@ -689,8 +706,8 @@ export const Image = Extension.create({
           yOffset: { default: 0 },
           /** Paint/hit-test stacking order among anchored objects. */
           zIndex: { default: 0 },
-          /** Wrap-zone breathing room in px (Word's ~0.13" Square default). */
-          margin: { default: 12 },
+          /** Room text keeps from the image, in px: one number, or { top, right, bottom, left }. */
+          margin: { default: DEFAULT_WRAP_DISTANCE },
           // ── Legacy attrs (read-side compat — see imagePlacementOf) ────
           /** @deprecated — replaced by `wrapMode` + `xAlign`. Mapped on read. */
           wrappingMode: { default: "inline" },
@@ -857,6 +874,7 @@ export const Image = Extension.create({
         if (i.xAlign) attrs["xAlign"] = i.xAlign;
         if (i.x !== undefined) attrs["x"] = i.x;
         if (i.yOffset !== undefined) attrs["yOffset"] = i.yOffset;
+        if (i.margin !== undefined) attrs["margin"] = i.margin;
       }
       return t.create(attrs);
     };
@@ -897,7 +915,7 @@ declare module "@scrivr/core" {
       x: number | null;
       yOffset: number;
       zIndex: number;
-      margin: number;
+      margin: number | WrapDistance;
       /** @deprecated read-side compat — mapped by imagePlacementOf */
       wrappingMode: string;
       /** @deprecated read-side compat — mapped by imagePlacementOf */

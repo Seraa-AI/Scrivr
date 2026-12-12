@@ -28,6 +28,7 @@ export type {
   XAlign,
   LegacyWrappingMode,
   AnchoredPlacement,
+  WrapDistance,
   AnchoredSpec,
   PlacementPatch,
   AnchoredObjectInput,
@@ -38,6 +39,7 @@ export type {
 export {
   ANCHORED_OBJECT_MARGIN,
   anchoredOf,
+  wrapDistanceOf,
   floats,
   placementAttrs,
   isXAlignValue,

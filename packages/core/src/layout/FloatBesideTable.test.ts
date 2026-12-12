@@ -44,8 +44,9 @@ function para(text: string, ...inline: Node[]): Node {
   return schema.node("paragraph", null, [schema.text(text), ...inline]);
 }
 
+/** A float with a 12px band on every side, as these scenarios' geometry was measured with. */
 function image(attrs: Record<string, unknown>): Node {
-  return schema.node("image", { src: "", width: 200, height: 150, xAlign: "right", ...attrs });
+  return schema.node("image", { src: "", width: 200, height: 150, xAlign: "right", margin: ANCHORED_OBJECT_MARGIN, ...attrs });
 }
 
 /** Two-column table whose cell text starts with `label` so rows can be found. */

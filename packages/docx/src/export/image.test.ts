@@ -15,9 +15,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { unzipSync, strFromU8 } from "fflate";
+import { unzipSync, strFromU8, strToU8, zipSync } from "fflate";
 import { ServerEditor } from "@scrivr/core";
 import { exportDocx } from "./export";
+import { importDocx } from "../import/import";
 
 const TINY_PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -144,6 +145,50 @@ describe("image DOCX export", () => {
     const documentXml = readText(readZip(bytes), "word/document.xml");
 
     expect(documentXml).toContain('allowOverlap="1"');
+  });
+
+  it("writes each side's wrap distance, as Word keeps one per side", async () => {
+    const editor = new ServerEditor();
+    setImageDoc(editor, { wrapMode: "square", margin: { top: 1, right: 2, bottom: 3, left: 4 } });
+    const documentXml = readText(readZip((await exportDocx(editor)).bytes), "word/document.xml");
+    // A px is 9525 EMU.
+    const anchor = documentXml.match(/<wp:anchor[^>]*>/)?.[0] ?? "";
+    for (const side of ['distT="9525"', 'distR="19050"', 'distB="28575"', 'distL="38100"']) expect(anchor).toContain(side);
+  });
+
+  it("reads each side's wrap distance back, and a uniform one as one number", async () => {
+    const marginAfterRoundTrip = async (margin: unknown) => {
+      const editor = new ServerEditor();
+      setImageDoc(editor, { wrapMode: "square", margin });
+      const { doc } = await importDocx(new ServerEditor(), (await exportDocx(editor)).bytes);
+      let read: unknown;
+      doc.descendants((node) => {
+        if (node.type.name === "image") read = node.attrs["margin"];
+      });
+      return read;
+    };
+    expect(await marginAfterRoundTrip({ top: 1, right: 2, bottom: 3, left: 4 })).toEqual({ top: 1, right: 2, bottom: 3, left: 4 });
+    expect(await marginAfterRoundTrip(12)).toBe(12);
+  });
+
+  it("reads a wrap distance Word leaves out or writes negative as Word does", async () => {
+    const editor = new ServerEditor();
+    setImageDoc(editor, { wrapMode: "square", margin: 7 });
+    const entries = readZip((await exportDocx(editor)).bytes);
+    const marginWithout = async (sides: RegExp, put = "") => {
+      const document = readText(entries, "word/document.xml").replace(/<wp:anchor [^>]*>/, (tag) => tag.replace(sides, put));
+      const bytes = zipSync({ ...entries, "word/document.xml": strToU8(document) });
+      let read: unknown;
+      (await importDocx(new ServerEditor(), bytes)).doc.descendants((node) => {
+        if (node.type.name === "image") read = node.attrs["margin"];
+      });
+      return read;
+    };
+    // Measured in Word: a drawing without distT/distL, or without any, wraps 0 above and below and 9pt (12px) beside.
+    expect(await marginWithout(/ dist[TL]="\d+"/g)).toEqual({ top: 0, right: 7, bottom: 7, left: 12 });
+    expect(await marginWithout(/ dist[TBLR]="\d+"/g)).toEqual({ top: 0, right: 12, bottom: 0, left: 12 });
+    // Word writes a negative distance as its unsigned 32-bit overflow: -7 is 4294967289.
+    expect(await marginWithout(/ distT="\d+"/, ' distT="4294967289"')).toEqual({ top: 0, right: 7, bottom: 7, left: 7 });
   });
 
   it("emits wp:wrapTopAndBottom for top-bottom wrap", async () => {

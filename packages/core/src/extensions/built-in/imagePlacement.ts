@@ -5,11 +5,13 @@
  */
 import type { Node } from "prosemirror-model";
 import {
-  ANCHORED_OBJECT_MARGIN,
+  DEFAULT_WRAP_DISTANCE,
+  isWrapDistance,
   isWrapModeValue,
   isXAlignValue,
   type AnchoredPlacement,
   type PlacementPatch,
+  type WrapDistance,
   type WrapMode,
   type XAlign,
 } from "../../layout/AnchoredObjects";
@@ -62,7 +64,7 @@ export function imagePlacementOf(node: Node): AnchoredPlacement {
     x: resolveCustomX(a),
     yOffset: resolveYOffset(a),
     zIndex: numberOrDefault(a.zIndex, 0),
-    margin: numberOrDefault(a.margin, ANCHORED_OBJECT_MARGIN),
+    margin: marginOf(a.margin),
   };
 }
 
@@ -131,6 +133,12 @@ function resolveXAlign(a: RawImageAttrs): XAlign {
 function resolveCustomX(a: RawImageAttrs): number | null {
   if (typeof a.x === "number" && Number.isFinite(a.x)) return a.x;
   return null;
+}
+
+/** A declared wrap distance, one number or one per side, none negative; Word's default for anything else. */
+function marginOf(value: unknown): number | WrapDistance {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  return isWrapDistance(value) ? value : DEFAULT_WRAP_DISTANCE;
 }
 
 function numberOrDefault(value: unknown, fallback: number): number {
