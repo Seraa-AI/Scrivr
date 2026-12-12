@@ -18,7 +18,7 @@ import {
   type LayoutIterationContext,
 } from "@scrivr/core";
 import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./types";
-import { resolveSlot } from "./resolveSlot";
+import { resolveSlot, resolveSlotKey } from "./resolveSlot";
 import { chromeFontConfigOf } from "./chromeFontConfig";
 import {
   arrangedForPage,
@@ -47,7 +47,10 @@ export interface SlotLayout {
    * thousand-page document — and leaves painting a lookup.
    */
   byDigits?: ReadonlyMap<number, DocumentLayout>;
+  /** Content height plus `gap`, at least the slot's `minHeight`. */
   reservedHeight: number;
+  /** Space kept between the band's content and the body: below a header, above a footer. */
+  gap: number;
 }
 
 /** The arrangement to paint page `pageNumber` with. */
@@ -165,24 +168,13 @@ function measureSlot(
     }
   }
 
-  // Floor + default in one expression:
-  //   def.margin === undefined → margin = activeEditingGap
-  //   def.margin >= activeEditingGap → margin = def.margin
-  //   def.margin <  activeEditingGap → margin = activeEditingGap
-  //
-  // One number expresses "the editing affordance is N px tall,
-  // reserve N below header content," so the body never shifts when
-  // a surface activates. Headless callers pass 0 to honor slot.margin
-  // verbatim (no whitespace reserved for a UI that isn't drawn).
-  //
-  // This is the single place the floor is applied. The value becomes
-  // part of `reservedHeight` below, which the chrome aggregator folds
-  // into `metrics.contentTop`. Every downstream consumer (canvas
-  // paint, PDF chrome render) reads those metrics unchanged — there
-  // is no per-render override of the gap.
-  const margin = Math.max(def.margin ?? activeEditingGap, activeEditingGap);
-  const reservedHeight = Math.max(natural + margin, def.minHeight ?? 0);
-  return { doc: miniDoc, layout, ...(byDigits ? { byDigits } : {}), reservedHeight };
+  // A slot that states its gap — a Word document's says none — keeps it, so
+  // the body lands where its author put it. One that does not leaves room for
+  // the editing ribbon. Decided once per layout, in `reservedHeight`: canvas
+  // and PDF read the same metrics.
+  const gap = def.margin ?? activeEditingGap;
+  const reservedHeight = Math.max(natural + gap, def.minHeight ?? 0);
+  return { doc: miniDoc, layout, ...(byDigits ? { byDigits } : {}), reservedHeight, gap };
 }
 
 /**
@@ -254,27 +246,15 @@ export function resolveChrome(
 
   const slotContext = (pageNumber: number): SlotContext => ({ pageNumber, shownPageNumber: resolved.shownPageNumber(pageNumber) });
 
-  const pickHeader = (pageNumber: number): SlotLayout | undefined => {
-    const def = resolveSlot(policy, slotContext(pageNumber), "header");
-    if (!def) return undefined;
-    if (def === policy.firstPageHeader) return resolved.slots.firstPageHeader;
-    if (def === policy.evenPageHeader) return resolved.slots.evenPageHeader;
-    return resolved.slots.defaultHeader;
+  const pick = (pageNumber: number, kind: "header" | "footer"): SlotLayout | undefined => {
+    const key = resolveSlotKey(policy, slotContext(pageNumber), kind);
+    return key ? resolved.slots[key] : undefined;
   };
 
-  const pickFooter = (pageNumber: number): SlotLayout | undefined => {
-    const def = resolveSlot(policy, slotContext(pageNumber), "footer");
-    if (!def) return undefined;
-    if (def === policy.firstPageFooter) return resolved.slots.firstPageFooter;
-    if (def === policy.evenPageFooter) return resolved.slots.evenPageFooter;
-    return resolved.slots.defaultFooter;
-  };
-
-  // topForPage returns the FULL distance from page edge to contentTop:
-  //   marginTop (where header band starts) + reservedHeight (content + gap)
-  // This replaces margins.top — header owns the top of the page.
+  // Where each band ends, from its page edge: its distance from the edge, then
+  // its content and gap. The body starts past this or the margin, the further.
   const headerTopForPage = (pageNumber: number): number => {
-    const slot = pickHeader(pageNumber);
+    const slot = pick(pageNumber, "header");
     if (!slot) return 0;
     const def = resolveSlot(policy, slotContext(pageNumber), "header");
     const marginTop = def?.marginTop ?? input.pageConfig.margins.top;
@@ -282,7 +262,7 @@ export function resolveChrome(
   };
 
   const footerBottomForPage = (pageNumber: number): number => {
-    const slot = pickFooter(pageNumber);
+    const slot = pick(pageNumber, "footer");
     if (!slot) return 0;
     const def = resolveSlot(policy, slotContext(pageNumber), "footer");
     const marginBottom = def?.marginBottom ?? input.pageConfig.margins.bottom;

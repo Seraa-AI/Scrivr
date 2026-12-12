@@ -10,10 +10,11 @@
  * Feature flag is extension presence — when absent, zero overhead.
  */
 
-import { Extension, renderCursor } from "@scrivr/core";
+import { Extension, renderCursor, shownPageNumber } from "@scrivr/core";
 import type { IEditor, EditorSurface } from "@scrivr/core";
-import { TextSelection } from "@scrivr/core/pm";
-import type { HeaderFooterPolicy, HeaderFooterDefinition } from "./types";
+import { TextSelection, type Node } from "@scrivr/core/pm";
+import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./types";
+import { slotKeyFor } from "./resolveSlot";
 import { getHeaderFooterPolicy } from "./getPolicy";
 import { resolveChrome, isResolvedHeaderFooter } from "./resolveChrome";
 import type { ResolvedHeaderFooter } from "./resolveChrome";
@@ -95,17 +96,9 @@ function slotBand(slotKey: SlotKey): "header" | "footer" {
   return slotKey.includes("Header") ? "header" : "footer";
 }
 
-function slotForPage(
-  policy: HeaderFooterPolicy,
-  page: number,
-  band: "header" | "footer",
-): SlotKey {
-  const useFirstPage = page === 1 && policy.differentFirstPage;
-  const useEvenPage = page % 2 === 0 && policy.differentOddEven;
-  if (band === "header") {
-    return useFirstPage ? "firstPageHeader" : useEvenPage ? "evenPageHeader" : "defaultHeader";
-  }
-  return useFirstPage ? "firstPageFooter" : useEvenPage ? "evenPageFooter" : "defaultFooter";
+/** Physical page `page` of `doc`, with the number it shows. */
+function slotContextOf(doc: Node, page: number): SlotContext {
+  return { pageNumber: page, shownPageNumber: shownPageNumber(doc, page) };
 }
 
 function sameContent(a: unknown, b: unknown): boolean {
@@ -181,10 +174,10 @@ export interface HeaderFooterOptions {
    * change this option and re-layout (which happens automatically
    * when an extension is reconfigured at editor construction).
    *
-   * Acts as a floor on `slot.margin`. Slot margins smaller than this
-   * are clamped up at measure time so activating a surface does not
-   * push body content down. Margins larger than the gap are honored
-   * as-is.
+   * The gap of a slot that sets no `margin` of its own. A slot that
+   * does keeps it as set: an imported Word header or footer sets 0,
+   * so the body lands where Word puts it, and the ribbon shows over
+   * the body while that band is being edited, as Word's tab does.
    *
    * Pick the value at editor construction:
    *
@@ -516,7 +509,7 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
       const policy = getHeaderFooterPolicy(editor.getState().doc);
       if (!entry || !activeSlot || !policy?.enabled) return;
 
-      const desiredSlot = slotForPage(policy, entry.activePage, slotBand(activeSlot));
+      const desiredSlot = slotKeyFor(policy, slotContextOf(editor.getState().doc, entry.activePage), slotBand(activeSlot));
       if (desiredSlot === activeSlot) return;
 
       reconcilingSurface = true;
@@ -594,7 +587,7 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
         }
       }
 
-      const slotKey = slotForPage(policy, page, band);
+      const slotKey = slotKeyFor(policy, slotContextOf(editor.getState().doc, page), band);
 
       let def = policy[slotKey];
       if (!def) {

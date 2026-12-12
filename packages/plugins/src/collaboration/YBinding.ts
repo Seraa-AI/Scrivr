@@ -304,6 +304,12 @@ export class YBinding {
    * doesn't immediately push its local defaults over the room's policy.
    */
   markSynced(): void {
+    // A room with nothing in it is a document being created: the attributes
+    // this editor gave it — the page it is set on — are the room's first.
+    if (this.attrsMap.size === 0 && this.type.length === 0) {
+      this.seedRoomAttrs();
+      return;
+    }
     // synced is still false here — applyAttrsFromMap() can dispatch
     // transactions safely; targetObserver early-returns on !synced so we
     // won't bounce anything back to the wire. applyAttrsFromMap seeds
@@ -315,6 +321,19 @@ export class YBinding {
     });
     this.prevDoc = this.editor.getState().doc;
     this.synced = true;
+  }
+
+  /** Write this editor's attributes into an empty room; each still at its default stays unwritten. */
+  private seedRoomAttrs(): void {
+    const docSpecAttrs = this.editor.getState().schema.nodes["doc"]?.spec.attrs ?? {};
+    for (const key of this.editor.getDocAttrNames()) {
+      this.lastWrittenValue[key] = docSpecAttrs[key]?.default ?? null;
+    }
+    this.prevDoc = this.editor.getState().doc;
+    this.synced = true;
+    this.targetObserver();
+    // Nobody made it, so nobody undoes it.
+    this.undoManager.clear();
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────

@@ -60,7 +60,7 @@ import { regionAtCoords } from "./layout/regionHitTest";
 import { nodeFragmentRects } from "./layout/nodeRects";
 import { TextMeasurer, type TextMeasurerLike } from "./layout/TextMeasurer";
 import { defaultPageConfig } from "./layout/PageLayout";
-import { pageSettingsFrom, pageSettingsOf, resolvePageConfig, samePageConfig } from "./model/pageSettings";
+import { isPageSettings, pageSettingsFrom } from "./model/pageSettings";
 import type { RecloneOptions } from "./model/assignBlockIds";
 import type { PageConfig, DocumentLayout } from "./layout/PageLayout";
 import type { FontConfig } from "./layout/FontConfig";
@@ -130,8 +130,9 @@ export interface EditorOptions {
 	 */
 	clone?: boolean | RecloneOptions;
 	/**
-	 * Page dimensions and margins. Defaults to A4 with 1-inch margins.
-	 * The editor owns layout — it needs page geometry to run layoutDocument.
+	 * The page this editor is configured with: size and margins, and whether it
+	 * is pageless. Defaults to A4 with ¾" (72px) margins. A document's own page
+	 * settings go over its size and margins.
 	 */
 	pageConfig?: PageConfig;
 	/**
@@ -390,10 +391,6 @@ export class Editor extends BaseEditor implements IEditor {
 	/** rAF id for the coalesced theme refresh — tracked so destroy/unmount can cancel it. */
 	private themeRefreshRafId: number | null = null;
 
-	/** The page this editor is configured with; a document's own page settings go over it. */
-	private readonly configuredPage: PageConfig;
-	/** The last page `pageConfig` handed out, kept while the page is unchanged in value. */
-	private shownPage: PageConfig;
 
 	/** The text measurer — created once; its internal caches are reused across layouts. */
 	readonly measurer: TextMeasurerLike;
@@ -553,6 +550,7 @@ export class Editor extends BaseEditor implements IEditor {
 		super({
 			extensions,
 			clone,
+			...(pageConfig ? { pageConfig } : {}),
 			...(content !== undefined ? { content } : {}),
 			...(fonts ? { fonts } : {}),
 		});
@@ -571,17 +569,14 @@ export class Editor extends BaseEditor implements IEditor {
 		this.onChangeHandler = onChange;
 		this.onFocusChangeHandler = onFocusChange;
 
-		const builtConfig = this.manager.buildPageConfig();
-		// User-supplied pageConfig overrides extension-built config so that
-		// top-level options like fontFamily are always respected.
-		this.configuredPage =
-			builtConfig && pageConfig
-				? { ...builtConfig, ...pageConfig }
-				: (builtConfig ?? pageConfig ?? defaultPageConfig);
-		this.shownPage = this.configuredPage;
-		if (content === undefined && this.manager.getDocAttrNames().includes("pageSettings")) {
+		// A new document takes its editor's page, so its page travels with it; a
+		// loaded one keeps what it has. Not an undo step: nobody made it. A
+		// pageless editor has no page to give.
+		const newPage = pageSettingsFrom(this.configuredPage);
+		if (content === undefined && !this.configuredPage.pageless && isPageSettings(newPage)
+			&& this.manager.getDocAttrNames().includes("pageSettings")) {
 			this.editorState = this.editorState.apply(
-				this.editorState.tr.setDocAttribute("pageSettings", pageSettingsFrom(this.configuredPage)).setMeta("addToHistory", false),
+				this.editorState.tr.setDocAttribute("pageSettings", newPage).setMeta("addToHistory", false),
 			);
 		}
 		this.zoomAsked = this.zoomAskable(zoom);
@@ -1025,21 +1020,6 @@ export class Editor extends BaseEditor implements IEditor {
 	 */
 	get charMap(): CharacterMap {
 		return this.surfaces.activeSurface?.charMap ?? this.lc.charMap;
-	}
-
-	/**
-	 * The page the document is laid out on: the configured page, with the
-	 * document's own page settings over it. One object while the page is
-	 * unchanged in value, so a consumer may compare it by identity.
-	 */
-	get pageConfig(): PageConfig {
-		return this.pageConfigFor(this.editorState.doc);
-	}
-
-	private pageConfigFor(doc: PmNode): PageConfig {
-		const page = resolvePageConfig(this.configuredPage, pageSettingsOf(doc));
-		if (!samePageConfig(page, this.shownPage)) this.shownPage = page;
-		return this.shownPage;
 	}
 
 	/**

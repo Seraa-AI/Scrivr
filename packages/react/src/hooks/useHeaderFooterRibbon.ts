@@ -126,11 +126,12 @@ export function useHeaderFooterRibbon(
       const pageTop = pageScreen && overlayRect
         ? pageScreen.screenTop - overlayRect.top
         : pageOffsetY;
-      // Position the ribbon's bottom edge at the body's contentTop
-      // (header band) or above the footer's footerTop. `ribbonHeight`
-      // matches the gap the extension reserved at layout time, so the
-      // ribbon fits exactly without overlapping content above or below.
-      const top = pageTop + (isHeader ? metrics.contentTop : metrics.footerTop) * zoom - ribbonHeight;
+      // In the gap between band and body: its bottom edge on the body's
+      // contentTop for a header, its top edge on footerTop, where a footer's
+      // gap starts, for a footer.
+      const top = isHeader
+        ? pageTop + metrics.contentTop * zoom - ribbonHeight
+        : pageTop + metrics.footerTop * zoom;
 
       ribbons.push({
         pageNum,

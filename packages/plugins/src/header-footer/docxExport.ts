@@ -129,7 +129,8 @@ function childEl(node: XmlNode, name: string): XmlNode | undefined {
  * Inject the header/footer references (and titlePg) into the body `<w:sectPr>`,
  * and the bands' distances from the edge into its `<w:pgMar>`. Word keeps one
  * distance a section, so the default band's speaks for it, else the first
- * page's, else the even pages'.
+ * page's, else the even pages'. A band that sets none sits at the page's
+ * margin, as layout puts it.
  */
 function injectSectPr(ctx: DocxContext, refs: SlotRef[], policy: HeaderFooterPolicy): void {
   const body = childEl(ctx.document, "w:body");
@@ -138,8 +139,9 @@ function injectSectPr(ctx: DocxContext, refs: SlotRef[], policy: HeaderFooterPol
   const { differentFirstPage } = policy;
 
   const pgMar = childEl(sectPr, "w:pgMar");
-  const header = policy.defaultHeader?.marginTop ?? policy.firstPageHeader?.marginTop ?? policy.evenPageHeader?.marginTop;
-  const footer = policy.defaultFooter?.marginBottom ?? policy.firstPageFooter?.marginBottom ?? policy.evenPageFooter?.marginBottom;
+  const margins = ctx.section.page?.margins;
+  const header = policy.defaultHeader?.marginTop ?? policy.firstPageHeader?.marginTop ?? policy.evenPageHeader?.marginTop ?? margins?.top;
+  const footer = policy.defaultFooter?.marginBottom ?? policy.firstPageFooter?.marginBottom ?? policy.evenPageFooter?.marginBottom ?? margins?.bottom;
   if (pgMar) {
     pgMar.attributes = {
       ...pgMar.attributes,

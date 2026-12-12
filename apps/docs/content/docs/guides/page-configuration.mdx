@@ -38,7 +38,7 @@ const editor = useScrivrEditor({
 });
 ```
 
-A new document takes its editor's page when it is created, so from then on its page is its own. A document you load that sets no page stays without one, and is laid out on whichever editor opens it.
+A new document takes its editor's page when it is created, so from then on its page is its own. A shared document takes the page of the editor that creates its room. A document you load that sets no page stays without one, and is laid out on whichever editor opens it. A pageless editor has no page to give, so a document it creates has none.
 
 `pageless` and `fontFamily` stay the editor's: they are how a host shows a document, not part of it. A pageless editor still uses the document's width and margins.
 
@@ -80,10 +80,10 @@ With different odd and even headers, a page is odd or even by the number it show
 
 ## Headers and footers
 
-A header sits in the top margin, measured from the top edge of the page; a footer in the bottom margin, measured from the bottom edge. The body starts below the top margin, or below the header if the header reaches further, as in Word. See the header/footer `marginTop` and `marginBottom`.
+A header sits in the top margin, measured from the top edge of the page by its `marginTop`; a footer in the bottom margin, measured from the bottom edge by its `marginBottom`. The body starts below the top margin, or below the header if the header reaches further, as in Word. A header or footer imported from Word keeps Word's distances and no gap of its own, so the body lands where Word puts it.
 
 ---
 
 ## DOCX
 
-Import reads the page size, margins and page-number start of the document's last section (`w:pgSz`, `w:pgMar`, `w:pgNumType`). Headers and footers keep their distance from the edge. Import reports what does not carry over: a gutter, a fixed ("exactly") top or bottom margin, which is kept as a minimum, and the page of any section before the last. Export writes the document's page back.
+Import reads the page size, margins and page-number start of the document's last section (`w:pgSz`, `w:pgMar`, `w:pgNumType`). Headers and footers keep their distance from the edge. Import reports what does not carry over: a gutter, a fixed ("exactly") top or bottom margin, which is kept as a minimum, page numbers in another format such as roman numerals, and the page of any section before the last. Export writes the document's page back, or its editor's page for a document that sets none.

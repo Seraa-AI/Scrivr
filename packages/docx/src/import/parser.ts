@@ -47,6 +47,7 @@ import type {
 } from "@scrivr/core";
 import { emuToPx, fieldArguments, twipsToPx } from "@scrivr/core";
 import { NO_PARSER } from "../report";
+import { HEADER_FOOTER_DISTANCE_TWIPS, PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "../export/section";
 
 /** Matches the bound the paste path applies in `@scrivr/core`. */
 const MAX_GRID_SPAN = 64;
@@ -180,16 +181,16 @@ export function parseSectionReferences(documentRoot: OoxmlElement): {
   return { headers, footers, titlePg };
 }
 
-/** Word's page where a section leaves one out: US Letter, 1" margins, header and footer 0.5" from the edge. */
-const WORD_DEFAULT_PAGE_TWIPS = { w: 12240, h: 15840, margin: 1440, header: 720, footer: 720 };
 
-/** What a section's page loses on its way into a document, which takes one page for every section. */
+/** What a section's page loses on import: a document has one page for all its sections. */
 export interface SectionPageLosses {
   gutter: boolean;
   fixedTop: boolean;
   fixedBottom: boolean;
   /** Sections before the body's own, each ended by a paragraph's `<w:sectPr>`. */
   earlierSections: number;
+  /** `w:pgNumType w:fmt` other than plain numbers: roman, letters. Page numbers show as plain numbers. */
+  numberFormat: string | null;
 }
 
 /**
@@ -209,21 +210,21 @@ export function parseSectionPage(documentRoot: OoxmlElement): { page: DocxSectio
     const value = el ? Number.parseInt(attr(el, name) ?? "", 10) : Number.NaN;
     return Number.isFinite(value) ? value : fallback;
   };
-  const d = WORD_DEFAULT_PAGE_TWIPS;
-  const top = twips(pgMar, "w:top", d.margin);
-  const bottom = twips(pgMar, "w:bottom", d.margin);
+  const top = twips(pgMar, "w:top", PAGE_MARGIN_TWIPS);
+  const bottom = twips(pgMar, "w:bottom", PAGE_MARGIN_TWIPS);
   const start = pgNumType ? Number.parseInt(attr(pgNumType, "w:start") ?? "", 10) : Number.NaN;
+  const format = pgNumType ? attr(pgNumType, "w:fmt") : undefined;
   const page: DocxSectionPage = {
-    pageWidth: twipsToPx(twips(pgSz, "w:w", d.w)),
-    pageHeight: twipsToPx(twips(pgSz, "w:h", d.h)),
+    pageWidth: twipsToPx(twips(pgSz, "w:w", PAGE_WIDTH_TWIPS)),
+    pageHeight: twipsToPx(twips(pgSz, "w:h", PAGE_HEIGHT_TWIPS)),
     margins: {
       top: twipsToPx(Math.abs(top)),
-      right: twipsToPx(twips(pgMar, "w:right", d.margin)),
+      right: twipsToPx(twips(pgMar, "w:right", PAGE_MARGIN_TWIPS)),
       bottom: twipsToPx(Math.abs(bottom)),
-      left: twipsToPx(twips(pgMar, "w:left", d.margin)),
+      left: twipsToPx(twips(pgMar, "w:left", PAGE_MARGIN_TWIPS)),
     },
-    header: twipsToPx(twips(pgMar, "w:header", d.header)),
-    footer: twipsToPx(twips(pgMar, "w:footer", d.footer)),
+    header: twipsToPx(twips(pgMar, "w:header", HEADER_FOOTER_DISTANCE_TWIPS)),
+    footer: twipsToPx(twips(pgMar, "w:footer", HEADER_FOOTER_DISTANCE_TWIPS)),
     ...(Number.isInteger(start) && start >= 0 ? { pageNumberStart: start } : {}),
   };
   let earlierSections = 0;
@@ -234,7 +235,13 @@ export function parseSectionPage(documentRoot: OoxmlElement): { page: DocxSectio
   }
   return {
     page,
-    losses: { gutter: twips(pgMar, "w:gutter", 0) !== 0, fixedTop: top < 0, fixedBottom: bottom < 0, earlierSections },
+    losses: {
+      gutter: twips(pgMar, "w:gutter", 0) !== 0,
+      fixedTop: top < 0,
+      fixedBottom: bottom < 0,
+      earlierSections,
+      numberFormat: format && format !== "decimal" ? format : null,
+    },
   };
 }
 

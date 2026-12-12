@@ -743,6 +743,22 @@ describe("YBinding — a document's page", () => {
     b.binding.destroy();
   });
 
+  it("gives an empty room the page of the document that creates it, as no one's undo step", () => {
+    const creator = new ServerEditor({
+      content: { type: "doc", attrs: { pageSettings: LETTER }, content: [{ type: "paragraph" }] },
+    });
+    const ydoc = new Y.Doc();
+    const attrsMap = ydoc.getMap<DocAttrEnvelope>(DOC_ATTRS_MAP_NAME);
+    const binding = new YBinding(creator, ydoc, ydoc.getXmlFragment("prosemirror"), attrsMap);
+    binding.bind();
+    binding.markSynced();
+
+    expect(attrsMap.get("pageSettings")?.value).toEqual(LETTER);
+    expect(creator.getState().doc.attrs["pageSettings"]).toEqual(LETTER);
+    expect(binding.undoManager.canUndo()).toBe(false);
+    binding.destroy();
+  });
+
   it("takes the room's page on joining, never writing its own over it", () => {
     const room = makePeer();
     room.binding.markSynced();

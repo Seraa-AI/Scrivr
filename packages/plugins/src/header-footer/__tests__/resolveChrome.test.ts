@@ -196,7 +196,7 @@ describe("resolveChrome", () => {
     expect(contrib.topForPage(1)).toBe(96 + 36 + 28);
   });
 
-  it("does not shrink the gap below activeEditingGap when the slot sets a smaller margin", () => {
+  it("keeps a smaller gap the slot sets, as a Word document's band says none", () => {
     const policy: HeaderFooterPolicy = {
       enabled: true,
       differentFirstPage: false,
@@ -205,8 +205,7 @@ describe("resolveChrome", () => {
     };
 
     const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
-    // 96 (marginTop) + 36 (content) + max(4, 28) = 160
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 28);
+    expect(contrib.topForPage(1)).toBe(96 + 36 + 4);
   });
 
   it("respects a larger user-set margin (no upper clamp)", () => {
@@ -218,7 +217,6 @@ describe("resolveChrome", () => {
     };
 
     const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
-    // 96 + 36 + max(60, 28) = 192
     expect(contrib.topForPage(1)).toBe(96 + 36 + 60);
   });
 

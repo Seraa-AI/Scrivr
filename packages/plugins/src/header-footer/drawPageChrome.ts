@@ -67,7 +67,7 @@ function drawBandIfPresent(
 
   const bandY = kind === "header"
     ? paintCtx.metrics.headerTop
-    : paintCtx.metrics.footerTop;
+    : paintCtx.metrics.footerTop + slot.gap;
 
   const isLive = activeSurface !== null
     && HeaderFooterSurfaceCache.slotKeyFromId(activeSurface.id) === slotKey;

@@ -33,11 +33,14 @@ export class Extension<Options extends object = object> {
   readonly options: Options;
 
   private readonly config: StoredConfig<Options>;
+  /** Shared by an extension and every configured or extended copy of it that keeps its name. */
+  private readonly origin: symbol;
 
-  private constructor(config: StoredConfig<Options>, options: Options) {
+  private constructor(config: StoredConfig<Options>, options: Options, origin: symbol) {
     this.name = config.name;
     this.options = options;
     this.config = config;
+    this.origin = origin;
   }
 
   /**
@@ -51,8 +54,17 @@ export class Extension<Options extends object = object> {
   }
 
   /** Also takes an extended config, which names every hook, declared or not. */
-  private static fromConfig<Opts extends object>(config: StoredConfig<Opts>): Extension<Opts> {
-    return new Extension<Opts>(config, (config.defaultOptions ?? {}) as Opts);
+  private static fromConfig<Opts extends object>(config: StoredConfig<Opts>, origin = Symbol(config.name)): Extension<Opts> {
+    return new Extension<Opts>(config, (config.defaultOptions ?? {}) as Opts, origin);
+  }
+
+  /**
+   * Whether this and `other` are one extension, configured or extended under
+   * its own name. Listed twice, the later one replaces the earlier:
+   * `[StarterKit, Heading.configure(...)]` uses the caller's Heading.
+   */
+  isVersionOf(other: Extension<object>): boolean {
+    return this.origin === other.origin;
   }
 
   /**
@@ -62,7 +74,7 @@ export class Extension<Options extends object = object> {
    * Heading.configure({ levels: [1, 2, 3] })
    */
   configure(options?: Partial<Options>): Extension<Options> {
-    return new Extension(this.config, { ...this.options, ...options });
+    return new Extension(this.config, { ...this.options, ...options }, this.origin);
   }
 
   /**
@@ -129,12 +141,13 @@ export class Extension<Options extends object = object> {
     };
     const defaultOptions: Partial<NewOptions> = { ...this.options, ...overrides.defaultOptions };
     const keymapPriority = overrides.keymapPriority ?? base.keymapPriority;
+    const name = overrides.name ?? base.name;
     return Extension.fromConfig<NewOptions>({
       ...hooks,
-      name: overrides.name ?? base.name,
+      name,
       defaultOptions,
       ...(keymapPriority !== undefined ? { keymapPriority } : {}),
-    });
+    }, name === base.name ? this.origin : undefined);
   }
 
   /**

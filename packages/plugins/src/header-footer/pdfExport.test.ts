@@ -33,8 +33,9 @@ function bandBlock(nodeType: string, y: number): LayoutBlock {
 }
 
 /** A slot whose stored layout puts its block at the mini-pipeline's top margin. */
-function slot(nodeType: string, marginTop = 36) {
+function slot(nodeType: string, marginTop = 36, gap = 0) {
   return {
+    gap,
     layout: {
       pages: [{ pageNumber: 1, blocks: [bandBlock(nodeType, marginTop)] }],
       pageConfig: { margins: { top: marginTop } },
@@ -127,6 +128,20 @@ describe("header/footer PDF chrome — what it draws", () => {
     const second = recordingCtx(METRICS);
     renderHeaderFooterPdf({ pageNumber: 2 }, payload, second.ctx);
     expect(second.drawn.map((d) => d.nodeType)).toEqual(["paragraph"]);
+  });
+
+  it("keeps a footer's gap above its content, on the body's side", () => {
+    const { ctx, drawn } = recordingCtx(METRICS);
+    renderHeaderFooterPdf(
+      { pageNumber: 1 },
+      {
+        policy: { enabled: true, differentFirstPage: false, differentOddEven: false, defaultFooter: {} },
+        slots: { defaultFooter: slot("paragraph", 36, 28) },
+        shownPageNumber: (page: number) => page,
+      },
+      ctx,
+    );
+    expect(drawn.map((d) => d.y)).toEqual([736 + 28]);
   });
 
   it("numbers the page as the document counts it", () => {

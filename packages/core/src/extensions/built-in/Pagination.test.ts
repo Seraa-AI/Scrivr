@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { StarterKit } from "../StarterKit";
+import { Extension } from "../Extension";
+import { Paragraph } from "./Paragraph";
+import { Pagination } from "./Pagination";
+import { ServerEditor } from "../../ServerEditor";
+import { defaultPagelessConfig } from "../../layout/PageLayout";
 import { createTestEditor } from "../../test-utils";
-import { shownPageNumber } from "../../model/pageSettings";
+// Through the package barrel: what a host reads a document's page with.
+import { isPageSettings, pageSettingsOf, shownPageNumber, type PageSettings, type PageSettingsPatch } from "../../index";
 
 /** US Letter with 1" margins, at 96 px to the inch. */
 const LETTER = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } };
@@ -55,6 +61,9 @@ describe("page settings on the document", () => {
       { ...NARROW, pageHeight: Number.NaN },
       { ...NARROW, margins: { ...NARROW.margins, left: 400, right: 400 } },
       { pageWidth: 600 },
+      { ...NARROW, margins: { ...NARROW.margins, left: -50 } },
+      { ...NARROW, pageWidth: 23 * 96 },
+      { ...NARROW, pageNumberStart: -1 },
     ]) {
       expect(letterEditor(doc({ pageSettings: bad })).pageConfig.pageWidth).toBe(816);
     }
@@ -79,6 +88,52 @@ describe("page settings on the document", () => {
   });
 });
 
+describe("the page an editor without a view lays a document out on", () => {
+  it("is its kit's configured page, which a change to a document without one starts from", () => {
+    const server = new ServerEditor({ extensions: [StarterKit.configure({ pagination: LETTER })], content: doc(null) });
+    expect(server.pageConfig).toMatchObject(LETTER);
+    server.commands.setPageSettings({ margins: { left: 48 } });
+    expect(server.getState().doc.attrs["pageSettings"]).toEqual({ ...LETTER, margins: { ...LETTER.margins, left: 48 } });
+  });
+
+  it("follows the document's own page", () => {
+    expect(new ServerEditor({ content: doc({ pageSettings: NARROW }) }).pageConfig).toMatchObject(NARROW);
+  });
+});
+
+describe("a pageless editor and the document's page", () => {
+  const pageless = (content?: Record<string, unknown>) =>
+    createTestEditor({ extensions: [StarterKit.configure({ pagination: defaultPagelessConfig })], ...(content ? { content } : {}) });
+
+  it("gives a new document no page, having none of its own to give", () => {
+    expect(pageless().getState().doc.attrs["pageSettings"]).toBeNull();
+  });
+
+  it("takes the document's width and margins but keeps its own height", () => {
+    const editor = pageless(doc({ pageSettings: NARROW }));
+    expect(editor.pageConfig).toMatchObject({ pageWidth: 600, margins: NARROW.margins, pageHeight: 0, pageless: true });
+  });
+
+  it("keeps its column when a change leaves the size alone", () => {
+    const editor = pageless(doc(null));
+    editor.commands.setPageSettings({ pageNumberStart: 5 });
+    expect(editor.pageConfig).toMatchObject({ pageWidth: defaultPagelessConfig.pageWidth, margins: defaultPagelessConfig.margins });
+  });
+});
+
+describe("an extension listed again", () => {
+  it("replaces the kit's own where it stood, so a paragraph still opens a new document", () => {
+    const editor = createTestEditor({ extensions: [StarterKit, Paragraph.configure({}), Pagination.configure(LETTER)] });
+    expect(editor.getState().doc.firstChild?.type.name).toBe("paragraph");
+    expect(editor.pageConfig.pageWidth).toBe(816);
+  });
+
+  it("still clashes with an unrelated extension of the same name", () => {
+    const impostor = Extension.create({ name: "pagination", addDocAttrs: () => ({ pageSettings: { default: null } }) });
+    expect(() => createTestEditor({ extensions: [StarterKit, impostor] })).toThrow(/pageSettings/);
+  });
+});
+
 describe("the number a page shows", () => {
   const withStart = (pageNumberStart?: number) =>
     letterEditor(doc({ pageSettings: { ...LETTER, ...(pageNumberStart === undefined ? {} : { pageNumberStart }) } })).getState().doc;
@@ -91,5 +146,16 @@ describe("the number a page shows", () => {
 
   it("counts from 1 for a document without page settings", () => {
     expect(shownPageNumber(letterEditor(doc(null)).getState().doc, 4)).toBe(4);
+  });
+});
+
+describe("reading a document's page", () => {
+  it("answers with the page it stores, or null for none or one it cannot be laid out on", () => {
+    const page: PageSettings = { ...LETTER, pageNumberStart: 0 };
+    const patch: PageSettingsPatch = { margins: { left: 48 } };
+    expect(isPageSettings(page)).toBe(true);
+    expect(isPageSettings(patch)).toBe(false);
+    expect(pageSettingsOf(letterEditor(doc({ pageSettings: page })).getState().doc)).toEqual(page);
+    expect(pageSettingsOf(letterEditor(doc({ pageSettings: { pageWidth: 600 } })).getState().doc)).toBeNull();
   });
 });

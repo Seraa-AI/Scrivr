@@ -17,11 +17,11 @@ import {
 /**
  * Pagination — the page a document is laid out on.
  *
- * Its options are the page an editor is configured with. A document stores
- * its own page in `doc.attrs.pageSettings`, which wins over the configured one
- * and travels with the document: a new document is given its editor's page
- * when it is created, and an imported one the page its file sets. Without this
- * extension the editor falls back to `EditorOptions.pageConfig`, then to A4.
+ * Its options are the page an editor is configured with; `EditorOptions.pageConfig`
+ * goes over them, and without either the editor uses A4. A document stores its
+ * own page in `doc.attrs.pageSettings`, which wins over the configured one and
+ * travels with the document: a new document is given its editor's page when it
+ * is created, and an imported one the page its file sets.
  *
  * Usage:
  *   // US Letter
@@ -49,9 +49,9 @@ export const Pagination = Extension.create<PageConfig>({
           if (!page) return doc;
           const { pageWidth, pageHeight, margins, pageNumberStart } = page;
           const pageSettings = { pageWidth, pageHeight, margins, ...(pageNumberStart === undefined ? {} : { pageNumberStart }) };
-          return isPageSettings(pageSettings)
-            ? doc.type.create({ ...doc.attrs, pageSettings }, doc.content, doc.marks)
-            : doc;
+          if (isPageSettings(pageSettings)) return doc.type.create({ ...doc.attrs, pageSettings }, doc.content, doc.marks);
+          ctx.report.changed("w:sectPr", "page ignored: no room for text inside its margins, or larger than Word allows");
+          return doc;
         },
       },
     };
@@ -61,19 +61,15 @@ export const Pagination = Extension.create<PageConfig>({
     return {
       docx: {
         onBeforeExport: (ctx: DocxContext) => {
-          const page = pageShownBy(ctx.editor);
-          if (page) ctx.section.setPage(page);
+          ctx.section.setPage(pageOf(ctx.editor.getState().doc, ctx.editor));
         },
       },
     };
   },
 
   addCommands() {
-    // The page a change starts from: the one the document is shown on, else this extension's own.
-    const currentPage = (doc: PmNode): PageSettings =>
-      pageSettingsOf(doc) ?? pageShownBy(this.editor()) ?? pageSettingsFrom(this.options);
     const setPageSettings = (patch: PageSettingsPatch): Command => (state, dispatch) => {
-      const next = applyPageSettingsPatch(currentPage(state.doc), patch);
+      const next = applyPageSettingsPatch(pageOf(state.doc, this.editor()), patch);
       if (!isPageSettings(next)) return false;
       if (dispatch) dispatch(state.tr.setDocAttribute("pageSettings", next));
       return true;
@@ -87,12 +83,9 @@ export const Pagination = Extension.create<PageConfig>({
   },
 });
 
-/** The page a document is shown on: its own, else the one its editor lays it out on; null for an editor without a view and a document without a page. */
-function pageShownBy(editor: IBaseEditor): PageSettings | null {
-  const own = pageSettingsOf(editor.getState().doc);
-  if (own) return own;
-  const shown: unknown = "pageConfig" in editor ? editor.pageConfig : undefined;
-  return isPageSettings(shown) ? pageSettingsFrom(shown) : null;
+/** The page `doc` is on: its own, else the one its editor lays it out on. */
+function pageOf(doc: PmNode, editor: IBaseEditor): PageSettings {
+  return pageSettingsOf(doc) ?? pageSettingsFrom(editor.pageConfig);
 }
 
 declare module "@scrivr/core" {

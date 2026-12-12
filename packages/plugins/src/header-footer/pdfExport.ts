@@ -65,6 +65,8 @@ function renderBand(
 
   const slot = resolved.slots[slotKey];
   if (!slot) return;
+  // A footer's gap is on the body's side of it, above its content.
+  const contentY = kind === "footer" ? bandY + slot.gap : bandY;
 
   // Same arrangement the canvas paints this page with — the band is measured
   // once for the whole document, so the page number's box is sized per width.
@@ -74,7 +76,7 @@ function renderBand(
 
   // The stored layout has blocks at margins.top (from runMiniPipeline).
   // Offset to the actual band Y on the page.
-  const offsetY = bandY - stored.pageConfig.margins.top;
+  const offsetY = contentY - stored.pageConfig.margins.top;
 
   // Offset copies — the stored blocks are not mutated.
   const banded = page.blocks.map((block) => ({ ...block, y: block.y + offsetY }));

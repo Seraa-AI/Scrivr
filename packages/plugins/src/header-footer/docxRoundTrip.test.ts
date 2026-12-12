@@ -339,4 +339,25 @@ describe("header/footer DOCX import — where the bands sit", () => {
     expect(xml).toContain(`w:header="360"`);
     expect(xml).toContain(`w:footer="540"`);
   });
+
+  it("writes a band that sets no distance at the page's margin, where layout shows it", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          pageSettings: { pageWidth: 816, pageHeight: 1056, margins: { top: 72, right: 96, bottom: 60, left: 96 } },
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            defaultFooter: { content: para("Foot") },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
+    expect(xml).toContain(`w:header="1080"`);
+    expect(xml).toContain(`w:footer="900"`);
+  });
 });

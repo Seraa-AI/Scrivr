@@ -537,6 +537,7 @@ function reportSectionPageLosses(report: DocxReporter, losses: SectionPageLosses
   if (losses.gutter) report.changed("w:sectPr", "gutter ignored");
   if (losses.fixedTop) report.changed("w:sectPr", "fixed top margin taken as a minimum");
   if (losses.fixedBottom) report.changed("w:sectPr", "fixed bottom margin taken as a minimum");
+  if (losses.numberFormat) report.changed("w:pgNumType", `"${losses.numberFormat}" page numbers shown as plain numbers`);
   for (let i = 0; i < losses.earlierSections; i++) {
     report.changed("w:sectPr", "an earlier section's page ignored: the document takes its last section's");
   }

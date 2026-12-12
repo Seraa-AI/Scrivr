@@ -340,6 +340,8 @@ export interface DocxContext {
   section: {
     /** The page the body section is set on: `<w:pgSz>`, `<w:pgMar>`, `<w:pgNumType>`. Without one, US Letter at 1". */
     setPage(page: PageSettings): void;
+    /** The page set so far, or null while none is. */
+    readonly page: PageSettings | null;
   };
 
   styles: {
@@ -921,7 +923,6 @@ export interface DocxImportContext {
   };
 }
 
-/** A header/footer reference from `<w:sectPr>`. */
 /** A section's page as Word sets it, in px; what the section leaves out is Word's default. */
 export interface DocxSectionPage {
   pageWidth: number;
@@ -935,6 +936,7 @@ export interface DocxSectionPage {
   pageNumberStart?: number;
 }
 
+/** A header/footer reference from `<w:sectPr>`. */
 export interface DocxSectionRef {
   /** `w:type` on the reference — which page slot it applies to. */
   type: "default" | "first" | "even";

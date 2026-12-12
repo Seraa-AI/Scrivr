@@ -84,10 +84,7 @@ function mergeContributions<T>(
 ): void {
   for (const [key, spec] of Object.entries(incoming)) {
     const prev = target.get(key);
-    // A later copy of the same extension overrides the earlier one, as
-    // `findExtension` resolves names: `[StarterKit, Pagination.configure(x)]`
-    // reconfigures the kit's own Pagination rather than colliding with it.
-    if (prev && prev.owner !== newOwner) {
+    if (prev) {
       if (policy === "throw") {
         throw new Error(
           `[ExtensionManager] ${kind} "${key}" is contributed by both ` +
@@ -126,7 +123,8 @@ function specsOf<T>(target: Map<string, Contribution<T>>): Record<string, T> {
  * contribution it forgot to forward, because it does not forward anything.
  *
  * Parent-before-children keeps the composition rule consumers already rely on:
- * anything listed after a bundle still layers on top of everything inside it.
+ * anything listed after a bundle still layers on top of everything inside it,
+ * and a later version of an extension the bundle holds replaces it.
  */
 export function flattenExtensions(extensions: Extension[]): Extension[] {
   const out: Extension[] = [];
@@ -149,7 +147,25 @@ export function flattenExtensions(extensions: Extension[]): Extension[] {
   };
 
   for (const ext of extensions) visit(ext);
-  return out;
+  // A later version of an extension replaces the earlier one where the earlier
+  // one stood, so a kit's order — Paragraph first — survives a caller's override.
+  const kept = new Set<Extension>();
+  const replaced: Extension[] = [];
+  for (const ext of out) {
+    const latest = lastVersionOf(ext, out);
+    if (kept.has(latest)) continue;
+    kept.add(latest);
+    replaced.push(latest);
+  }
+  return replaced;
+}
+
+function lastVersionOf(ext: Extension, all: readonly Extension[]): Extension {
+  for (let i = all.length - 1; i >= 0; i--) {
+    const other = all[i]!;
+    if (other.name === ext.name && other.isVersionOf(ext)) return other;
+  }
+  return ext;
 }
 
 /**

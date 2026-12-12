@@ -5,7 +5,6 @@ import {
   TextMeasurer,
   defaultPageConfig,
   normalizeDrawNumber,
-  pageSettingsOf,
   runPipeline,
   type BaseEditor,
   type DocumentLayout,
@@ -49,19 +48,10 @@ const LINE_PREFIX = 16;
 
 /**
  * Lay the editor's document out the way the editor would — its block styles,
- * font modifiers and inline registry — on `pageConfig`. The body only: a
- * server editor has no header or footer to draw.
- *
- * Import does not yet carry a document's page size and margins, so the editor
- * itself would lay it out on the default page.
+ * font modifiers, inline registry and page — or on `pageConfig`. The body
+ * only: a server editor has no header or footer to draw.
  */
-/** The page an editor lays a document out on: the document's own, over the default. */
-function pageOf(doc: PmNode): PageConfig {
-  const own = pageSettingsOf(doc);
-  return own ? { ...defaultPageConfig, pageWidth: own.pageWidth, pageHeight: own.pageHeight, margins: own.margins } : defaultPageConfig;
-}
-
-export function layOut(editor: BaseEditor, measurer: TextMeasurerLike, pageConfig: PageConfig = pageOf(editor.getState().doc)): DocumentLayout {
+export function layOut(editor: BaseEditor, measurer: TextMeasurerLike, pageConfig: PageConfig = editor.pageConfig): DocumentLayout {
   return runPipeline(editor.getState().doc, {
     pageConfig,
     measurer,

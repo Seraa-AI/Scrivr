@@ -291,7 +291,7 @@ export const EMPTY_RESOLVED_CHROME: ResolvedChrome = Object.freeze({
   metricsVersion: 0,
 });
 
-/** Find the band start position from contributions that replace margins. */
+/** Where the band in the margin starts, from its page edge. */
 function computeBandStart(
   resolved: ResolvedChrome,
   pageNumber: number,

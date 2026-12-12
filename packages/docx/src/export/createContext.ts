@@ -164,6 +164,9 @@ export function createDocxContext(
       setPage(page) {
         state.page = page;
       },
+      get page() {
+        return state.page;
+      },
     },
     styles: {
       paragraph: { getOrCreate: (n, s) => getOrCreateStyle("paragraph", n, s) },

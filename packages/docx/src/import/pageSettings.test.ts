@@ -87,10 +87,16 @@ describe("DOCX export — the page a document is set on", () => {
     expect(doc.attrs["pageSettings"]).toEqual(pageSettings);
   });
 
-  it("writes US Letter at 1\" for a document that sets no page, as before", async () => {
+  it("writes its editor's page for a document that sets none", async () => {
     const xml = strFromU8(unzipSync(await exportDocxBytes(new ServerEditor({ content: "plain" })))["word/document.xml"]!);
-    expect(xml).toContain(`<w:pgSz w:h="15840" w:w="12240"/>`);
-    expect(xml).toContain(`w:header="720"`);
+    // The default page: A4 at 72px margins.
+    expect(xml).toContain(`<w:pgSz w:h="16845" w:w="11910"/>`);
+    expect(xml).toContain(`w:left="1080"`);
     expect(xml).not.toContain("w:pgNumType");
+  });
+
+  it("reports page numbers Word shows in another format", async () => {
+    const { report } = await pageOf(`<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgNumType w:fmt="lowerRoman" w:start="1"/></w:sectPr>`);
+    expect(changedReasons(report, "w:pgNumType")).toEqual([`"lowerRoman" page numbers shown as plain numbers`]);
   });
 });

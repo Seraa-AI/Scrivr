@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveSlot, resolveSlotKey } from "../resolveSlot";
+import { resolveSlot, resolveSlotKey, slotKeyFor } from "../resolveSlot";
 import type { HeaderFooterPolicy, HeaderFooterDefinition } from "../types";
 
 const makeDef = (text = "test"): HeaderFooterDefinition => ({
@@ -107,5 +107,13 @@ describe("resolveSlot", () => {
     expect(resolveSlotKey(policy, { pageNumber: 1, shownPageNumber: 0 }, "header")).toBe("firstPageHeader");
     expect(resolveSlotKey(policy, { pageNumber: 2, shownPageNumber: 1 }, "header")).toBe("defaultHeader");
     expect(resolveSlotKey(policy, { pageNumber: 3, shownPageNumber: 2 }, "header")).toBe("evenPageHeader");
+  });
+
+  it("names the slot a page takes for editing by the same rule it paints by, filled or not", () => {
+    const policy: HeaderFooterPolicy = { ...basePolicy, differentOddEven: true };
+    // Numbered from 2: the first sheet shows 2, an even page with no even header yet.
+    expect(resolveSlotKey(policy, { pageNumber: 1, shownPageNumber: 2 }, "header")).toBeNull();
+    expect(slotKeyFor(policy, { pageNumber: 1, shownPageNumber: 2 }, "header")).toBe("evenPageHeader");
+    expect(slotKeyFor(policy, { pageNumber: 2, shownPageNumber: 3 }, "footer")).toBe("defaultFooter");
   });
 });

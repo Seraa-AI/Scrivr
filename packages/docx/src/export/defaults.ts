@@ -10,14 +10,14 @@
  * Conventions:
  *   - Internal document rels use stable named IDs (rIdStyles, rIdNumbering,
  *     rIdSettings) so they never collide with user-allocated rId{n} IDs.
- *   - sectPr is US-Letter / 1in margins by default. Feature PRs may swap
- *     this when page-size is wired through `doc.attrs`.
+ *   - sectPr is the document's page, as its extensions set it; Word's
+ *     default, US Letter at 1in, when none does.
  */
 
 import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, pxToTwips, WORD_PART_NAMESPACES, type DocumentParagraphSpacing, type PageSettings } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
-import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
+import { HEADER_FOOTER_DISTANCE_TWIPS, PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
 import type {
   DocxBuildState,
   NumberingEntry,
@@ -171,8 +171,8 @@ function sectionProperties(page: PageSettings | null): XmlNode {
       "w:right": margins.right,
       "w:bottom": margins.bottom,
       "w:left": margins.left,
-      "w:header": "720",
-      "w:footer": "720",
+      "w:header": String(HEADER_FOOTER_DISTANCE_TWIPS),
+      "w:footer": String(HEADER_FOOTER_DISTANCE_TWIPS),
       "w:gutter": "0",
     }),
     ...(page?.pageNumberStart === undefined ? [] : [xml("w:pgNumType", { "w:start": String(page.pageNumberStart) })]),

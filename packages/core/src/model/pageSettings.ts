@@ -7,7 +7,7 @@
  * editor's own.
  */
 import type { Node } from "prosemirror-model";
-import type { PageConfig } from "../layout/PageLayout";
+import { defaultPageConfig, type PageConfig } from "../layout/PageLayout";
 
 /** A page, in CSS px at 96 to the inch. */
 export interface PageSettings {
@@ -26,21 +26,28 @@ export interface PageSettingsPatch {
   pageNumberStart?: number;
 }
 
-const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+/** Word's largest page side, 22in. */
+const MAX_PAGE_SIDE = 22 * 96;
 
-/** Whether `value` is a page a document can be laid out on: a positive size, and room for content inside its margins. */
+const isLength = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/**
+ * Whether `value` is a page a document can be laid out on: a size no larger
+ * than Word allows, margins of 0 or more, and room for content inside them.
+ */
 export function isPageSettings(value: unknown): value is PageSettings {
   if (typeof value !== "object" || value === null) return false;
   if (!("pageWidth" in value && "pageHeight" in value && "margins" in value)) return false;
   const { pageWidth, pageHeight, margins } = value;
-  if (!isFiniteNumber(pageWidth) || !isFiniteNumber(pageHeight) || pageWidth <= 0 || pageHeight <= 0) return false;
+  if (!isLength(pageWidth) || !isLength(pageHeight) || pageWidth > MAX_PAGE_SIDE || pageHeight > MAX_PAGE_SIDE) return false;
   if (typeof margins !== "object" || margins === null) return false;
   if (!("top" in margins && "right" in margins && "bottom" in margins && "left" in margins)) return false;
   const { top, right, bottom, left } = margins;
-  if (!isFiniteNumber(left) || !isFiniteNumber(right) || !isFiniteNumber(top) || !isFiniteNumber(bottom)) return false;
+  if (!isLength(left) || !isLength(right) || !isLength(top) || !isLength(bottom)) return false;
   if (pageWidth - left - right <= 0 || pageHeight - top - bottom <= 0) return false;
   if (!("pageNumberStart" in value) || value.pageNumberStart === undefined) return true;
-  return Number.isInteger(value.pageNumberStart) && Number(value.pageNumberStart) >= 0;
+  const start = value.pageNumberStart;
+  return isLength(start) && Number.isInteger(start);
 }
 
 /** The page a document stores, or null when it stores none or one it cannot be laid out on. */
@@ -49,9 +56,13 @@ export function pageSettingsOf(doc: Node): PageSettings | null {
   return isPageSettings(value) ? value : null;
 }
 
-/** The page a page config describes, as a document stores one. */
+/**
+ * The page a page config describes, as a document stores one. A pageless page
+ * has no height; the page its document prints on takes the default's.
+ */
 export function pageSettingsFrom(page: PageSettings | PageConfig): PageSettings {
-  const { pageWidth, pageHeight, margins } = page;
+  const { pageWidth, margins } = page;
+  const pageHeight = "pageless" in page && page.pageless ? defaultPageConfig.pageHeight : page.pageHeight;
   const pageNumberStart = "pageNumberStart" in page ? page.pageNumberStart : undefined;
   return { pageWidth, pageHeight, margins: { ...margins }, ...(pageNumberStart === undefined ? {} : { pageNumberStart }) };
 }
@@ -62,10 +73,15 @@ export function applyPageSettingsPatch(base: PageSettings, patch: PageSettingsPa
   return { ...base, ...rest, margins: { ...base.margins, ...margins } };
 }
 
-/** The page an editor lays out on: the configured page, with a document's own size and margins over it. */
+/**
+ * The page an editor lays out on: the configured page, with a document's own
+ * size and margins over it. A pageless editor keeps its own height, which it
+ * has none of: the document's width and margins apply, its height does not.
+ */
 export function resolvePageConfig(configured: PageConfig, settings: PageSettings | null): PageConfig {
   if (!settings) return configured;
-  return { ...configured, pageWidth: settings.pageWidth, pageHeight: settings.pageHeight, margins: { ...settings.margins } };
+  const pageHeight = configured.pageless ? configured.pageHeight : settings.pageHeight;
+  return { ...configured, pageWidth: settings.pageWidth, pageHeight, margins: { ...settings.margins } };
 }
 
 /** Whether two pages lay a document out the same way. */
