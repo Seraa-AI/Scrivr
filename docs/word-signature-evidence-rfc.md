@@ -1,0 +1,269 @@
+# Word Signature Evidence RFC — a signature made in Word comes back as evidence, and a document id travels with the file
+
+Status: proposed, 2026-12-07. Tracks #263. Follows the decision "Word signing
+will come back as evidence" in `docs/sealed-revisions-rfc.md`.
+
+**Answer:** an export writes a document id into the `.docx` as a custom
+document property, `ScrivrDocumentId`. The id is the host's, or a UUID Scrivr
+makes. Measured: the property survives two rounds of editing and saving in
+desktop Word and a round trip through LibreOffice. `readDocumentId(bytes)`
+reads it without importing the file, so a host can find its record before
+anything else. An import also reads each signature Word stored in
+`_xmlsignatures/`: which field was signed, what the signer typed, when, by
+which certificate, and whether the parts it covers still match their digests.
+That is evidence, not a signature Scrivr vouches for. A broken signature is
+still returned, marked broken, and reported in the import's diagnostics. The
+host seals it with the revision. The work ships in four phases after this RFC.
+The document id comes first, because it needs no signed file to test.
+
+## Question
+
+A signer signs a Scrivr document in Word, and the file comes back to the host,
+often through a drive. How does the host know which of its documents the file
+is, and what can Scrivr truthfully say about the signatures in it?
+
+## Current state
+
+Line numbers are `main` at `cbadac7c`.
+
+- **A signature field exports as Word's signature line**
+  (`packages/core/src/extensions/built-in/fieldDocx.ts:78`), inside a content
+  control whose `w:tag` carries the field's id and role (`:133`). Word's
+  Sign works on that line.
+- **The line's GUID is the field id only when the id is a UUID.** Any other id
+  gets a fresh random GUID on every export (`braced`, `fieldDocx.ts:68`). A
+  returning signature must therefore be matched to its field through the
+  content control's tag, not through the GUID.
+- **An export writes no document properties.** The package is
+  `[Content_Types].xml`, `_rels/.rels`, the `word/` parts and media
+  (`packages/docx/src/export/defaults.ts:114`). There is no `docProps/`.
+- **An import reads `word/` only.** Nothing reads `docProps/` or
+  `_xmlsignatures/`. A drawing in a signer's field is dropped with the
+  `field-drawing-not-imported` warning (`fieldDocx.ts:237`).
+- **The certificate prints the host's `documentId` only**
+  (`packages/export-pdf/src/certificate.ts:615`), as decided in
+  `docs/completion-certificate-rfc.md` (decision 3), which leaves room for "a
+  document id of Scrivr's own, carried in the document".
+- **A seal freezes content, its hash and the signer fields**
+  (`packages/core/src/sealing/snapshot.ts:6`). It has no place for evidence.
+
+## What Word stores when a document is signed
+
+This comes from ECMA-376 Part 2 (§13, digital signatures) and the research
+recorded in `docs/sealed-revisions-rfc.md`. Phase 3 confirms each point
+against a file signed in desktop Word before code relies on it.
+
+- `_rels/.rels` points to `_xmlsignatures/origin.sigs`, whose relationships
+  point to each `_xmlsignatures/sigN.xml`.
+- Each `sigN.xml` is an XML-DSig `Signature`:
+  - a `Manifest` listing each signed part with its digest;
+  - `SignatureTime` (UTC);
+  - Office's `SignatureInfoV1`, holding the `SetupID` (the signature line's
+    GUID), the text the signer typed (`SignatureText`) and an image they chose
+    (`SignatureImage`);
+  - the line's "valid" and "invalid" pictures (`idValidSigLnImg`,
+    `idInvalidSigLnImg`), expected to be EMF;
+  - the signer's certificate (`X509Certificate`).
+- A signature does not cover every part of the file. Rohlmann et al., "Every
+  Signature is Broken: On the Insecurity of Microsoft Office's OOXML
+  Signatures" (USENIX Security 2023), showed that a file can look signed while
+  parts the signature does not cover have changed.
+
+## Decisions
+
+1. **The id is a custom document property.** `docProps/custom.xml` holds
+   `ScrivrDocumentId` as a string. Measured (below), it survives desktop Word
+   and LibreOffice, as the two other candidates do. It is the cheapest to
+   read: one small part, so `readDocumentId` unzips nothing else. Word shows
+   it under File > Properties > Custom, where a person can change it. That is
+   acceptable, because the id routes a file and is never evidence; the host
+   checks it against its own record.
+2. **`exportDocx` takes `documentId`; without one it writes a new UUID.** The
+   result returns the id it wrote, so a host that let Scrivr make one can
+   store it. Copying a file copies its id, as decided; telling two such files
+   apart is the host's job.
+3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
+   the property without importing. `importDocx` also returns it, as
+   `documentId`. A file with no id, or an unreadable one, gives `null`, and
+   an import reports `document-id-missing` as information, not a warning: a
+   file made outside Scrivr has none.
+4. **Each signature comes back as evidence.** `importDocx` returns
+   `wordSignatures: WordSignatureEvidence[]`, one per `sigN.xml`:
+   - `fieldId`: the field whose signature line carries the signature's
+     `SetupID`, found through that line's content control tag. It is `null`
+     for a signature on no Scrivr field, such as one added from File > Info,
+     which is reported as `word-signature-not-on-field`.
+   - `signedAt`: Word's `SignatureTime`, as an ISO timestamp in UTC.
+   - `signerText`: what the signer typed, or `null`.
+   - `certificate`: subject, issuer, serial number, validity dates and the
+     DER bytes. The DER bytes let a host judge trust itself.
+   - `status`: `"intact"`, `"broken"` or `"unchecked"`, with `reason` for the
+     last two.
+   - `uncoveredParts`: the package parts the signature does not cover.
+   - `fileHash`: `sha256` of the imported bytes, so the evidence names the
+     exact file the host keeps.
+5. **What Scrivr claims is what it checked.**
+   - *Intact* means every digest in the manifest matches its part, and the
+     signature verifies against the certificate stored in the file.
+   - Whether that certificate is trustworthy (its issuer, revocation) is the
+     host's call, as identity is on the certificate of completion.
+   - A part the signature does not cover is listed every time, and reported as
+     `word-signature-uncovered-parts` when the part is one Scrivr imports from.
+   - An algorithm Scrivr cannot run gives `"unchecked"`, never `"intact"`.
+6. **A broken signature is still returned and sealed, marked broken.** It is
+   reported as `word-signature-broken`, the same channel as
+   `field-drawing-not-imported`. The host decides what to do with it.
+7. **Verification runs in `@scrivr/docx`, on Web Crypto only.**
+   `crypto.subtle` runs in browsers and in Node 20 and later. It covers the
+   digests (SHA-1, SHA-256) and the signature algorithms Office uses
+   (RSA PKCS #1 v1.5, ECDSA). Two pieces are written here rather than taken
+   as a dependency:
+   - **XML canonicalization (C14N 1.0).** The XML-DSig libraries
+     (`xml-crypto`) need Node's `crypto`.
+   - **A small DER reader** for the certificate fields above and its public
+     key. `pkijs` and `@peculiar/x509` are far larger than the five fields
+     needed.
+
+   `@scrivr/core` gains only the evidence type: plain data, no crypto.
+8. **Word's signature fills the field.** The signed field's value is
+   `{ kind: "text", text: signerText, signedAt }`. `exportExecutedPdf` and the
+   certificate then print it, and the party's Date signed follows from
+   `signedAt`. Two limits are stated, not hidden:
+   - **The picture is not the value.** Word stores the signature line's
+     picture as EMF (to be confirmed in phase 3), which a PDF cannot embed and
+     Scrivr has no decoder for. A signer's chosen image is used only if it
+     opens as PNG or JPEG through `safeDrawingUrl`. Otherwise the import
+     reports `word-signature-image-not-printable`, and a host that wants the
+     picture renders it and passes the value itself.
+   - **Word's time is UTC.** The Date signed is the UTC day, not necessarily
+     the signer's own. A host that knows the signer's zone restamps
+     `signedAt`, as the sealed-revisions RFC already allows.
+9. **The evidence is sealed with the revision.** `createSnapshot` takes
+   `evidence` and keeps it on the snapshot beside `fields`. It stays out of
+   `contentHash`, which stays "what was agreed". The evidence's own
+   `fileHash` ties it to the bytes the host keeps.
+10. **The certificate prints the file's id beside the host's.** When the file's
+    id differs from the host's `documentId`, or the host gives none, it is
+    printed on a line of its own, "Document ID in file". When they are the
+    same, it is printed once. The certificate also lists each Word signature's
+    status, certificate subject and issuer, and uncovered parts.
+11. **Re-exporting a signed file is allowed by design.** A DOCX is for
+    editing; the signed record is the PDF (decided 2026-11-14). The signature
+    cannot survive an export, and the evidence already lives in the sealed
+    record, not in the document. Exporting again keeps the document id when
+    the host passes it.
+
+### What was measured
+
+A `.docx` with the id in all three candidate places: a custom property, a
+document variable (`w:docVar` in `word/settings.xml`) and a custom XML part
+(`customXml/item1.xml`).
+
+| Round trip | Custom property | Document variable | Custom XML part |
+|---|---|---|---|
+| Desktop Word 16: open, edit, save as; reopen, edit, save | kept | kept | kept |
+| LibreOffice (headless) convert to `.docx` | kept | kept | kept |
+| Google Docs | not measured | not measured | not measured |
+
+Word also opened a package that had `docProps/custom.xml` but no
+`docProps/core.xml`, which is the shape phase 2 writes.
+
+## Non-goals
+
+- **Signing inside Scrivr's DOCX.** Scrivr does not write a signature into a
+  `.docx`.
+- **Trust in the certificate.** Chain building, revocation and timestamp
+  authorities are the host's.
+- **Signatures in a binary `.doc`, or PAdES in a PDF.**
+- **Telling two copies with the same id apart** (decided as the host's).
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A document variable in `word/settings.xml` | Survives as well, but Word rewrites `settings.xml` on every save, and reading it means parsing the largest settings part |
+| A custom XML part | Survives as well, but takes four parts (item, its properties, two relationships) to say one string |
+| Word's own `w15:docId` | Word's id, not ours: Word sets it, and a host cannot choose it |
+| Match the signature to its field by the line's GUID | The GUID is random for every field whose id is not a UUID (`fieldDocx.ts:68`) |
+| `xml-crypto` for verification | Needs Node's `crypto`; an import also runs in the browser |
+| Report the picture as the signature's value | Expected to be EMF, which neither a PDF nor Scrivr can draw |
+
+## Questions a reviewer will ask
+
+- **Is the id covered by the signature?** Not known until phase 3 has a signed
+  file. If `docProps/custom.xml` is uncovered, it is listed in
+  `uncoveredParts` like any other part. The id routes a file and proves
+  nothing, so neither answer changes decision 1.
+- **Why a UUID and not the content hash?** The id names the document across
+  its revisions; a hash would change with every edit.
+- **Does `readDocumentId` cost a full unzip?** No. `fflate`'s `unzipSync` takes
+  a filter, so it inflates `docProps/custom.xml` alone.
+- **Why not verify in core?** Core must run anywhere the editor does, and C14N
+  and a DER reader belong with the format that needs them.
+
+## Tests
+
+Written first in each phase; each fails before its fix unless named a guard.
+
+- **Phase 2.**
+  - An export writes the given id, and a generated UUID when none is given.
+  - `readDocumentId` and `importDocx` return it.
+  - A file from outside Scrivr gives `null` and `document-id-missing`.
+  - Guard: the id survives a Scrivr export, import and export.
+- **Phase 3.** Against a file signed in desktop Word, committed as a fixture:
+  - the signature maps to its field, with `signedAt`, `signerText` and the
+    certificate's subject and issuer;
+  - a signature on no field is reported;
+  - status is `"unchecked"` in this phase.
+- **Phase 4.**
+  - The fixture verifies as intact.
+  - Changing one byte of a covered part makes it broken.
+  - A change to an uncovered part leaves it intact but lists the part.
+  - An unknown algorithm gives `"unchecked"`.
+  - C14N against the W3C examples.
+- **Phase 5.**
+  - The signed field prints its text and Date signed in `exportExecutedPdf`.
+  - The snapshot carries the evidence without changing `contentHash`.
+  - The certificate prints both ids and each signature's status.
+
+## Phases
+
+| Phase | Branch | Into | Work | Release |
+|---|---|---|---|---|
+| 1 | `word-signature-evidence-263-phase-1` | `main` | This RFC | `no-release` |
+| 2 | `word-signature-evidence-263-phase-2` | phase-1 | The document id: export, `readDocumentId`, import | `minor` (docx) |
+| 3 | `word-signature-evidence-263-phase-3` | phase-2 | Read each signature as evidence, unchecked | `minor` (docx, core type) |
+| 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `minor` (docx) |
+| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `minor` (core, export-pdf) |
+
+Phase 3 cannot start without a signed fixture.
+
+## Before claiming Word compatibility
+
+These need desktop Word and a person, so they are listed for the reviewer, not
+claimed here. Word can make a test certificate with `SELFCERT.EXE` in the
+Office folder.
+
+- A Scrivr export's signature line renders, and Sign works. The signed file is
+  the phase 3 fixture.
+- For every control: fill, save, reopen, then re-import.
+- Copied and multiline controls.
+- What re-export does to signatures and document protection.
+- The document id through Google Docs.
+
+## Files to create / modify
+
+| File | Change |
+|---|---|
+| `packages/docx/src/export/defaults.ts` | Phase 2: `docProps/custom.xml`, its content type and relationship |
+| `packages/docx/src/export/export.ts` | Phase 2: `documentId` option and result |
+| `packages/docx/src/import/documentId.ts` | Phase 2: new, `readDocumentId` |
+| `packages/docx/src/import/import.ts` | Phases 2–3: `documentId`, `wordSignatures` |
+| `packages/docx/src/import/signatures/` | Phases 3–4: new, reading, C14N, DER, verification |
+| `packages/core/src/sealing/snapshot.ts` | Phase 5: `evidence` |
+| `packages/core/src/extensions/built-in/fieldDocx.ts` | Phase 3: the signature line's GUID read back with its field |
+| `packages/export-pdf/src/certificate.ts` | Phase 5: the file's id and each signature |
+
+## What shipped
+
+Nothing yet. Each phase records here what it shipped and where.
