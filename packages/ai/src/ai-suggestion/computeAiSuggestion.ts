@@ -2,18 +2,18 @@
  * The word-level diff between each block's accepted text and the agent's
  * proposal, as a serializable AiSuggestion — saved as JSON, shown as an
  * overlay, or applied. Pure: nothing is dispatched. A change is never made
- * inside a word.
+ * inside a word. A block's proposed styling rides along as `attrsChange`.
  */
 
 import type { EditorState, Node as PmNode, Schema } from "@scrivr/core/pm";
 
 import { findLiveNodeById } from "@scrivr/plugins";
-import { acceptedMarksAt, bridgeable, buildAcceptedTextMap, diffText, namedMoreThanOnce, phraseReplacements, plainProposalMarks } from "@scrivr/plugins";
+import { acceptedMarksAt, agentBlockMarkup, attrChanges, bridgeable, buildAcceptedTextMap, diffText, namedMoreThanOnce, phraseReplacements, plainProposalMarks } from "@scrivr/plugins";
 import type { PairedDiffOp } from "@scrivr/plugins";
 import { describeInlineMark, resolveInlineMarks, stableStringify, type InlineMark } from "@scrivr/core";
 import type { InlineSpan } from "../schema/edit";
 import { toCoreSpans } from "../ai-toolkit/spans";
-import type { AiSuggestion, AiSuggestionBlock, AiOp } from "./types";
+import type { AiAttrsChange, AiSuggestion, AiSuggestionBlock, AiOp } from "./types";
 import { sameMarks } from "./marks";
 
 // ── Public types ──────────────────────────────────────────────────────────────
@@ -35,16 +35,47 @@ export interface ComputeAiSuggestionOptions {
      * where the words are unchanged. Takes precedence when both are given.
      */
     proposedSpans?: InlineSpan[];
+    /**
+     * The proposed block styling, in the vocabulary a `richText` edit's `attrs`
+     * uses: `level` (1–6 a heading, 0 a paragraph), `align`, `indentLeft`,
+     * `indentRight`, `textIndent`. May come without any wording. Styling an agent may not set
+     * leaves the whole block out, its words too, as applying it would refuse it.
+     */
+    proposedAttrs?: Record<string, unknown>;
     /** Optional human-authored summary, e.g. "Simplified tone and removed jargon". */
     summary?:      string;
   }>;
   /** Author identifier for the suggestion, e.g. "AI Assistant". */
   authorID: string;
-  /** Told of each block left out because the call names it more than once. */
+  /** Told of each block left out: named more than once, or proposing styling an agent may not set. */
   onWarn?: (message: string) => void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * The styling `proposedAttrs` would change on the block at `pos`: each
+ * attribute that differs, its value now and its proposed value. `null` when it
+ * all reads that way already, which is not a proposal; `"refused"` when an
+ * agent may not set it.
+ */
+function proposedStyling(
+  doc: PmNode,
+  pos: number,
+  node: PmNode,
+  nodeId: string,
+  proposedAttrs: Record<string, unknown>,
+): AiAttrsChange | null | "refused" {
+  const markup = agentBlockMarkup(doc, pos, node, proposedAttrs);
+  if (markup.kind === "refused") return "refused";
+  if (markup.kind === "unchanged") return null;
+  // Read as drawn: a saved step indent is the left indent it draws at.
+  const { keys, before, after } = attrChanges(node.attrs, markup.attrs);
+  if (keys.length === 0) return null;
+  // Missing is `null`, as a tracked change records a paragraph's level.
+  const valuesOf = (attrs: Record<string, unknown>) => Object.fromEntries(keys.map((key) => [key, attrs[key] ?? null]));
+  return { groupId: `attrs_${nodeId}`, accepted: valuesOf(before), proposed: valuesOf(after) };
+}
 
 /** Simple unique id — no external dep needed for a suggestion id. */
 function genId(): string {
@@ -157,14 +188,23 @@ export function computeAiSuggestion(
     if (repeated.includes(nodeId)) continue;
     const found = findLiveNodeById(state.doc, nodeId);
     if (!found || !found.node.isTextblock) continue;
-    const proposal = readProposal(block, schema, found.node);
-    if (!proposal) continue;
+    const styling = block.proposedAttrs
+      ? proposedStyling(state.doc, found.pos, found.node, nodeId, block.proposedAttrs)
+      : null;
+    if (styling === "refused") {
+      onWarn?.(`[computeAiSuggestion] nodeId "${nodeId}" proposes styling an agent may not set — left out`);
+      continue;
+    }
+    const wording = readProposal(block, schema, found.node);
+    if (!wording && !styling) continue;
 
     const { acceptedText, map } = buildAcceptedTextMap(
       found.node,
       found.pos,
       schema,
     );
+    // Styling alone keeps the words as they are: every op a keep.
+    const proposal = wording ?? { text: acceptedText, marksAt: null };
 
     // Phrases, as the tracked rewrite writes them, so the proposal reads the
     // same before it is applied as after.
@@ -215,9 +255,9 @@ export function computeAiSuggestion(
     // A wording change shows up as a non-keep op; a formatting change shows up
     // as a keep that carries marks. One derivation, read off the ops themselves,
     // so what the overlay draws and what the apply writes cannot disagree.
-    if (!ops.some((o) => o.type !== "keep" || o.marks)) continue;
+    if (!ops.some((o) => o.type !== "keep" || o.marks) && !styling) continue;
 
-    resultBlocks.push({ nodeId, acceptedText, ops, ...(summary ? { summary } : {}) });
+    resultBlocks.push({ nodeId, acceptedText, ops, ...(styling ? { attrsChange: styling } : {}), ...(summary ? { summary } : {}) });
   }
 
   if (resultBlocks.length === 0) return null;

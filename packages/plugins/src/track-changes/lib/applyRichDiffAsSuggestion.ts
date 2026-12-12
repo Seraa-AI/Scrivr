@@ -26,7 +26,7 @@
  * merge or poisons the document.
  */
 
-import type { NodeType, Node as PMNode, Schema } from "@scrivr/core/pm";
+import type { Node as PMNode, Schema } from "@scrivr/core/pm";
 import type { EditorState, Transaction } from "@scrivr/core/pm";
 import {
   findNodeById,
@@ -34,7 +34,6 @@ import {
   sameMark,
   spansToFragment,
   stableStringify,
-  textblockIndent,
   type InlineMark,
   type InlineSpan,
 } from "@scrivr/core";
@@ -47,6 +46,7 @@ import { diffText, phraseReplacements } from "./diffText";
 import { groupToSpans } from "./plainProposalMarks";
 import { writeProposal } from "./writeProposal";
 import { dispatchSuggestion } from "../suggestionBlocked";
+import { agentBlockMarkup } from "./agentBlockMarkup";
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -88,29 +88,6 @@ export interface RichDiffResult {
    * for what an agent may not set.
    */
   rejected: string[];
-}
-
-/** Block styling the agent may set. */
-const ALLOWED_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
-const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
-
-/**
- * The block attrs an agent is allowed to set, keeping only well-formed values.
- *
- * Agent output is untrusted and its `attrs` is an open record, so this is the
- * one place that decides what may reach a node. Identity and review bookkeeping
- * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
- * `nodeId` collides with the ids the protocol addresses by, and forged
- * `dataTracked` invents a review history.
- */
-export function pickAgentAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
-  const picked: Record<string, unknown> = {};
-  for (const key of ALLOWED_ATTRS) {
-    if (!(key in attrs)) continue;
-    const value = attrs[key];
-    if (isValidAttr(key, value)) picked[key] = value;
-  }
-  return picked;
 }
 
 // ── Public API ──────────────────────────────────────────────────────────────
@@ -174,7 +151,7 @@ function applyRichBlockToTr(
   const found = findLiveNodeById(tr.doc, edit.nodeId);
   if (!found) return false;
   // An edit is taken whole or not at all: attrs it cannot apply refuse its text too.
-  if (edit.attrs && !attrsApplicable(tr, found.pos, found.node, edit.attrs)) return false;
+  if (edit.attrs && agentBlockMarkup(tr.doc, found.pos, found.node, edit.attrs).kind === "refused") return false;
   const stepsBefore = tr.steps.length;
   if (edit.spans) {
     clearAuthorPendingMarks(tr, found.pos, found.pos + found.node.nodeSize, owner, schema);
@@ -187,7 +164,9 @@ function applyRichBlockToTr(
 
   // 1. Block attrs first — setNodeMarkup keeps the node's size, so inline
   //    positions computed below stay valid.
-  if (edit.attrs && applyAttrsChange(tr, updated.pos, updated.node, edit.attrs)) {
+  const markup = edit.attrs ? agentBlockMarkup(tr.doc, updated.pos, updated.node, edit.attrs) : null;
+  if (markup?.kind === "changed") {
+    tr.setNodeMarkup(updated.pos, markup.type, markup.attrs, updated.node.marks);
     applied = true;
   }
 
@@ -197,61 +176,6 @@ function applyRichBlockToTr(
   }
 
   return applied;
-}
-
-// ── Block attrs ───────────────────────────────────────────────────────────────
-
-/** Every key is one an agent may set, with a value the block can take. */
-function attrsApplicable(tr: Transaction, nodeFrom: number, node: PMNode, editAttrs: Record<string, unknown>): boolean {
-  const { level, ...styling } = editAttrs;
-  if (!Object.entries(styling).every(([key, value]) => ALLOWED_ATTRS.includes(key) && isValidAttr(key, value))) return false;
-  return level === undefined || typeAt(tr, nodeFrom, node, level) !== undefined;
-}
-
-/** The type `level` makes this block, where its parent allows that type. */
-function typeAt(tr: Transaction, nodeFrom: number, node: PMNode, level: unknown): NodeType | undefined {
-  const type = level === undefined ? node.type : typeForLevel(node, level);
-  const $node = tr.doc.resolve(nodeFrom);
-  return type && $node.parent.canReplaceWith($node.index(), $node.index() + 1, type) ? type : undefined;
-}
-
-function applyAttrsChange(
-  tr: Transaction,
-  nodeFrom: number,
-  node: PMNode,
-  editAttrs: Record<string, unknown>,
-): boolean {
-  const { level } = editAttrs;
-  const type = typeAt(tr, nodeFrom, node, level);
-  if (!type) return false;
-
-  const typeAttrs = Object.keys(type.spec.attrs ?? {});
-  const picked: Record<string, unknown> = { ...pickAgentAttrs(editAttrs), ...(level !== undefined && type.name === "heading" ? { level } : {}) };
-  if ("indentLeft" in picked && typeAttrs.includes("indentLeft")) {
-    // The left indent it already draws at is no change; any other replaces a saved step indent, which would add to it.
-    if (picked["indentLeft"] === textblockIndent(node).left) delete picked["indentLeft"];
-    else picked["indent"] = 0;
-  }
-  const next = Object.fromEntries(typeAttrs.flatMap((key) =>
-    key in picked ? [[key, picked[key]]] : key in node.attrs ? [[key, node.attrs[key]]] : []));
-  if (type === node.type && typeAttrs.every((key) => next[key] === node.attrs[key])) return false;
-
-  tr.setNodeMarkup(nodeFrom, type, next, node.marks);
-  return true;
-}
-
-/** The block a `level` asks for: a heading at 1–6, a paragraph at 0. Only those two change. */
-function typeForLevel(node: PMNode, level: unknown): NodeType | undefined {
-  const { heading, paragraph } = node.type.schema.nodes;
-  if (node.type !== heading && node.type !== paragraph) return undefined;
-  if (level === 0) return paragraph;
-  return Number.isInteger(level) && typeof level === "number" && level >= 1 && level <= 6 ? heading : undefined;
-}
-
-function isValidAttr(key: string, value: unknown): boolean {
-  if (key === "align") return typeof value === "string" && VALID_ALIGN.has(value);
-  // An indent is a length in px; any of them may reach into the margin, as in Word.
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 // ── Inline content → tracked insert/delete/mark-change ────────────────────────

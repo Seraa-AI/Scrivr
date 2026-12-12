@@ -48,6 +48,21 @@ export interface AiOp {
 }
 
 /**
+ * A block's proposed styling: only the attributes that would change, in the
+ * node's own terms, as a tracked change records them — a paragraph's `level`
+ * is `null`. `describeAttrChanges(accepted, proposed)` reads it as a reviewer
+ * will once it is applied.
+ */
+export interface AiAttrsChange {
+  /** Names this styling for `applyAiSuggestion` and `rejectAiSuggestion`. */
+  groupId: string;
+  /** The values the block had when the proposal was computed. A live value that differs makes the block stale. */
+  accepted: Record<string, unknown>;
+  /** The values proposed for those same attributes. */
+  proposed: Record<string, unknown>;
+}
+
+/**
  * One block (paragraph, heading, etc.) that has pending AI suggestion ops.
  */
 export interface AiSuggestionBlock {
@@ -57,6 +72,12 @@ export interface AiSuggestionBlock {
   acceptedText: string;
   /** The ordered list of diff operations for this block */
   ops: AiOp[];
+  /**
+   * The block styling proposed for this block — heading level, alignment, left
+   * indent, right indent, first-line indent — as one group, accepted or
+   * rejected like a word change.
+   */
+  attrsChange?: AiAttrsChange;
   /**
    * Optional human-authored summary for this block's change.
    * e.g. "Simplified tone and removed jargon"

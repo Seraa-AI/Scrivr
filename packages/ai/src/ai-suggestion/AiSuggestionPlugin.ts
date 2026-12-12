@@ -21,7 +21,7 @@
 import { Plugin, PluginKey } from "@scrivr/core/pm";
 import type { EditorState, Transaction } from "@scrivr/core/pm";
 import { driftedBlocks } from "./drift";
-import type { AiSuggestionPluginState } from "./types";
+import type { AiAttrsChange, AiSuggestion, AiSuggestionPluginState } from "./types";
 
 export const aiSuggestionPluginKey = new PluginKey<AiSuggestionPluginState>("aiSuggestion");
 
@@ -44,6 +44,34 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a.size !== b.size) return false;
   for (const id of a) if (!b.has(id)) return false;
   return true;
+}
+
+/** Whether a stored block's styling has the shape apply and drift read. */
+function isAttrsChange(value: unknown): value is AiAttrsChange {
+  return (
+    typeof value === "object" && value !== null &&
+    "groupId" in value && typeof value.groupId === "string" &&
+    "accepted" in value && isRecord(value.accepted) &&
+    "proposed" in value && isRecord(value.proposed)
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The suggestion with every block whose styling is malformed left out, its
+ * words too: they were proposed with that styling, and writing them alone
+ * would accept half a proposal. A stored suggestion's shape is whatever was
+ * saved, and one bad block must not keep the reader from the rest. None left
+ * is no suggestion.
+ */
+function withWellFormedStyling(suggestion: AiSuggestion | null): AiSuggestion | null {
+  if (!suggestion) return suggestion;
+  const blocks = suggestion.blocks.filter((b) => b.attrsChange === undefined || isAttrsChange(b.attrsChange));
+  if (blocks.length === suggestion.blocks.length) return suggestion;
+  return blocks.length > 0 ? { ...suggestion, blocks } : null;
 }
 
 const EMPTY_STATE: AiSuggestionPluginState = {
@@ -72,10 +100,11 @@ export const aiSuggestionPlugin = new Plugin<AiSuggestionPluginState>({
       if (newSuggestion !== undefined) {
         // Computed, not assumed empty: a host can hand us a proposal that was
         // already out of date when it arrived.
+        const suggestion = withWellFormedStyling(newSuggestion.payload);
         return {
           ...prev,
-          suggestion:    newSuggestion.payload,
-          staleBlockIds: driftedBlocks(newState, newSuggestion.payload),
+          suggestion,
+          staleBlockIds: driftedBlocks(newState, suggestion),
           hoverBlockId:  null,
           activeBlockId: null,
         };

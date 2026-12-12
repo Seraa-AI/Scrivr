@@ -26,7 +26,7 @@ export {
   proposedForDeletion,
 } from "./helpers";
 export { changePreviewText, createChangePopover } from "./createChangePopover";
-export { changedAttrKeys, describeAttrChanges } from "./attrChanges";
+export { attrChanges, changedAttrKeys, describeAttrChanges, withStepIndentFolded } from "./attrChanges";
 export type { ChangePopoverInfo, ChangePopoverCallbacks } from "./createChangePopover";
 export { isTrackedMark } from "./helpers";
 export type { Owner } from "./helpers";
@@ -72,7 +72,9 @@ export type {
 
 // Rich (leaf-based) semantic edits → tracked suggestions. The write-side merge
 // primitive @scrivr/ai's applyRichEdit drives.
-export { applyRichDiffAsSuggestion, pickAgentAttrs } from "./lib/applyRichDiffAsSuggestion";
+export { applyRichDiffAsSuggestion } from "./lib/applyRichDiffAsSuggestion";
+export { AGENT_BLOCK_ATTRS, agentBlockMarkup, pickAgentAttrs } from "./lib/agentBlockMarkup";
+export type { AgentBlockMarkup } from "./lib/agentBlockMarkup";
 export type { RichBlockEdit, RichDiffOptions, RichDiffResult } from "./lib/applyRichDiffAsSuggestion";
 export { clearAuthorPendingMarks } from "./lib/applyDiffAsSuggestion";
 export { writeProposal } from "./lib/writeProposal";

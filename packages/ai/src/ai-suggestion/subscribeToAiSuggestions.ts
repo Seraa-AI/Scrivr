@@ -20,7 +20,7 @@ import {
   AI_SUGGESTION_SET_HOVER,
 } from "./AiSuggestionPlugin";
 import { applyAiSuggestion, rejectAiSuggestion } from "./showHideApply";
-import { findLiveNodeById } from "@scrivr/plugins";
+import { describeAttrChanges, findLiveNodeById } from "@scrivr/plugins";
 import type { AiSuggestionBlock, AiOp, AiSuggestionPluginState } from "./types";
 import type { AcceptedSpan } from "./groupSpans";
 
@@ -129,9 +129,17 @@ function deriveCard(
   let autoLabel: string;
   let kind: AiSuggestionCardData["kind"];
 
-  if (!hasInsert && !hasDelete && formatted.length > 0) {
+  if (!hasInsert && !hasDelete && (formatted.length > 0 || block.attrsChange)) {
+    // Styling is formatting too: a block that proposes only its heading level
+    // or alignment removes nothing, and must not read as a removal.
     kind = "format";
-    autoLabel = truncate(formatted.map((o: AiOp) => o.text).join(" ").trim(), 36) || "Formatting";
+    const described =
+      formatted.length > 0
+        ? formatted.map((o: AiOp) => o.text).join(" ")
+        : block.attrsChange
+          ? describeAttrChanges(block.attrsChange.accepted, block.attrsChange.proposed)
+          : "";
+    autoLabel = truncate(described.trim(), 36) || "Formatting";
   } else if (hasInsert && hasDelete) {
     kind = "rewrite";
     autoLabel = truncate(block.acceptedText.trim(), 36) || "Rewrite";

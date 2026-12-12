@@ -19,6 +19,10 @@ interface ChatPanelProps {
 const stringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** The formatting the proposed text has between `at` and `at + length`. */
 function marksOver(spans: InlineSpan[], at: number, length: number): InlineSpan["marks"] {
   const marks = new Map<string, InlineSpan["marks"][number]>();
@@ -128,12 +132,16 @@ export function ChatPanel({ editor, hideBorder }: ChatPanelProps) {
     const { toolType, output } = dataPart.data;
 
     if (toolType === "edit_paragraph") {
-      const { nodeId, proposedText } = output as { nodeId?: string; proposedText?: string };
-      if (!nodeId || !proposedText) return;
+      const { nodeId, proposedText, proposedAttrs } = output;
+      if (typeof nodeId !== "string") return;
+      const text = typeof proposedText === "string" ? proposedText : undefined;
+      const attrs = isRecord(proposedAttrs) ? proposedAttrs : undefined;
+      if (text === undefined && attrs === undefined) return;
       const ai = getAiToolkit(ed);
       const suggestion = ai?.suggestions?.compute({
-        blocks: [{ nodeId, proposedText }],
+        blocks: [{ nodeId, ...(text !== undefined && { proposedText: text }), ...(attrs !== undefined && { proposedAttrs: attrs }) }],
         authorID: "AI Assistant",
+        onWarn: (message) => console.warn(message),
       });
       if (suggestion) ai?.suggestions?.show(suggestion);
       return;

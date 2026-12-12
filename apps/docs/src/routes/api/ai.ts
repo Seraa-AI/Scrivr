@@ -11,7 +11,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { SemanticEditSchema } from "@scrivr/ai";
-import { IMAGE_ALIGNS, IMAGE_WRAPS } from "@scrivr/core";
+import { IMAGE_ALIGNS, IMAGE_WRAPS, WORD_INDENT_RANGE } from "@scrivr/core";
 
 // ── Typed data parts emitted per tool result ────────────────────────────────
 // The client's onData callback receives these during streaming.
@@ -20,6 +20,9 @@ export type ToolOutputData = {
   toolType: string;
   output: Record<string, unknown>;
 };
+
+/** An indent in px, as far into the margin or the page as layout draws one. */
+const indentPx = z.number().min(-WORD_INDENT_RANGE).max(WORD_INDENT_RANGE).optional();
 
 /** A unit of `getRichBlocks()`, trimmed to what the agent needs to address it. */
 const DocUnitSchema = z.object({
@@ -141,7 +144,8 @@ export const Route = createFileRoute("/api/ai")({
           "You are a writing assistant embedded in a document editor.",
           "",
           "## Tool usage rules (follow strictly)",
-          "- To edit one paragraph → `edit_paragraph(nodeId, proposedText)`.",
+          "- To edit one paragraph → `edit_paragraph(nodeId, proposedText)`. To propose its styling (heading level,",
+          "  alignment, indents) for the user to accept first, add `proposedAttrs`, with or without `proposedText`.",
           "- To rewrite multiple paragraphs at once → `edit_section(edits)` — one atomic change.",
           "- To insert entirely new text at the cursor → `insert_text(text)`.",
           "- To replace the currently selected text → `replace_selection(text)`.",
@@ -202,19 +206,30 @@ export const Route = createFileRoute("/api/ai")({
               tools: {
                 edit_paragraph: tool({
                   description:
-                    "Rewrite or edit a single paragraph. Use the nodeId from the document context. Provide the full replacement for the paragraph's accepted text — plain text, no markup.",
+                    "Rewrite or restyle a single paragraph as a suggestion the user accepts or dismisses. Use the nodeId from the document context. Give the full replacement for the paragraph's accepted text (plain text, no markup), its proposed styling, or both.",
                   inputSchema: z.object({
                     nodeId: z.string().describe("The nodeId of the paragraph to edit"),
                     proposedText: z
                       .string()
-                      .describe("The full replacement text (plain text, no markup)"),
+                      .optional()
+                      .describe("The full replacement text (plain text, no markup). Omit to propose styling alone."),
+                    proposedAttrs: z
+                      .object({
+                        level: z.number().int().min(0).max(6).optional().describe("1-6 makes it a heading, 0 a paragraph"),
+                        align: z.enum(["left", "center", "right", "justify"]).optional(),
+                        indentLeft: indentPx.describe("Left indent in px"),
+                        indentRight: indentPx.describe("Right indent in px"),
+                        textIndent: indentPx.describe("First-line indent in px"),
+                      })
+                      .optional()
+                      .describe("The proposed block styling, shown before anything changes"),
                   }),
-                  execute: async ({ nodeId, proposedText }, { toolCallId }) => {
+                  execute: async ({ nodeId, proposedText, proposedAttrs }, { toolCallId }) => {
                     writer.write({
                       type: "data-tool_result",
-                      data: { toolCallId, toolType: "edit_paragraph", output: { nodeId, proposedText } } satisfies ToolOutputData,
+                      data: { toolCallId, toolType: "edit_paragraph", output: { nodeId, proposedText, proposedAttrs } } satisfies ToolOutputData,
                     });
-                    return { nodeId, proposedText };
+                    return { nodeId, proposedText, proposedAttrs };
                   },
                 }),
 
