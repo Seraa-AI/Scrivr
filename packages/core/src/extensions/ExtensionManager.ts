@@ -123,8 +123,7 @@ function specsOf<T>(target: Map<string, Contribution<T>>): Record<string, T> {
  * contribution it forgot to forward, because it does not forward anything.
  *
  * Parent-before-children keeps the composition rule consumers already rely on:
- * anything listed after a bundle still layers on top of everything inside it,
- * and a later version of an extension the bundle holds replaces it.
+ * anything listed after a bundle still layers on top of everything inside it.
  */
 export function flattenExtensions(extensions: Extension[]): Extension[] {
   const out: Extension[] = [];
@@ -147,25 +146,28 @@ export function flattenExtensions(extensions: Extension[]): Extension[] {
   };
 
   for (const ext of extensions) visit(ext);
-  // A later version of an extension replaces the earlier one where the earlier
-  // one stood, so a kit's order — Paragraph first — survives a caller's override.
+  // One version of each extension stays, where its first version stood, so a
+  // kit's order — Paragraph first — survives a caller's override.
+  const listed = new Set(extensions);
   const kept = new Set<Extension>();
-  const replaced: Extension[] = [];
+  const result: Extension[] = [];
   for (const ext of out) {
-    const latest = lastVersionOf(ext, out);
-    if (kept.has(latest)) continue;
-    kept.add(latest);
-    replaced.push(latest);
+    const version = versionToKeep(ext, out, listed);
+    if (kept.has(version)) continue;
+    kept.add(version);
+    result.push(version);
   }
-  return replaced;
+  return result;
 }
 
-function lastVersionOf(ext: Extension, all: readonly Extension[]): Extension {
-  for (let i = all.length - 1; i >= 0; i--) {
-    const other = all[i]!;
-    if (other.name === ext.name && other.isVersionOf(ext)) return other;
-  }
-  return ext;
+/**
+ * The version of `ext` an editor keeps: the last one the caller listed, before
+ * or after the kit that holds another — `[Pagination.configure(x), StarterKit]`
+ * keeps the caller's — else the last a kit holds.
+ */
+function versionToKeep(ext: Extension, all: readonly Extension[], listed: ReadonlySet<Extension>): Extension {
+  const versions = all.filter((other) => other.isVersionOf(ext));
+  return versions.findLast((version) => listed.has(version)) ?? versions[versions.length - 1] ?? ext;
 }
 
 /**
@@ -330,11 +332,8 @@ export class ExtensionManager {
    * shape.
    */
   findExtension(name: string): Extension | null {
-    // Last match wins, matching how every other contribution resolves: a name
-    // listed after a bundle overrides the bundle's own copy. `[StarterKit,
-    // Heading.configure({levels:[1]})]` must resolve to the caller's Heading,
-    // not the kit's — the kit's child is registered under the same name and
-    // comes first.
+    // One version of an extension is kept (see `flattenExtensions`); between
+    // unrelated extensions that share a name, the last one listed answers.
     for (let i = this.extensions.length - 1; i >= 0; i--) {
       const ext = this.extensions[i];
       if (ext && ext.name === name) return ext;
@@ -407,17 +406,14 @@ export class ExtensionManager {
 
   /**
    * Resolve the PageConfig contributed by extensions through the `addPageConfig`
-   * lane. Returns undefined when no extension contributes a value, in which
-   * case Editor falls back to `EditorOptions.pageConfig`, then to
-   * `defaultPageConfig`.
+   * lane. Returns undefined when no extension contributes a value; the editor
+   * then takes `pageConfig` from its options, then `defaultPageConfig`, and
+   * lays its options' `pageConfig` over a contributed one otherwise.
    *
-   * Resolution: the first extension in registration order whose
-   * `addPageConfig()` returns a non-undefined value wins. StarterKit holds
-   * no opinion unless its `pagination` option is set, so the common
-   * `[StarterKit, Pagination.configure(...)]` pattern resolves to the
-   * standalone Pagination contribution without ambiguity. When two
-   * extensions both contribute explicit configs, the first wins and a
-   * warning surfaces the conflict.
+   * The first extension in registration order whose `addPageConfig()` returns
+   * a value wins, and a warning names the others. A caller's
+   * `Pagination.configure(...)` is the only Pagination kept beside StarterKit,
+   * whose own holds no opinion unless its `pagination` option is set.
    */
   buildPageConfig(): PageConfig | undefined {
     // Count contributors by actual return value, not by hook presence — an

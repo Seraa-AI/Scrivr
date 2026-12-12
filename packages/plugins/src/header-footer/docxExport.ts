@@ -140,8 +140,10 @@ function injectSectPr(ctx: DocxContext, refs: SlotRef[], policy: HeaderFooterPol
 
   const pgMar = childEl(sectPr, "w:pgMar");
   const margins = ctx.section.page?.margins;
-  const header = policy.defaultHeader?.marginTop ?? policy.firstPageHeader?.marginTop ?? policy.evenPageHeader?.marginTop ?? margins?.top;
-  const footer = policy.defaultFooter?.marginBottom ?? policy.firstPageFooter?.marginBottom ?? policy.evenPageFooter?.marginBottom ?? margins?.bottom;
+  const headerBand = policy.defaultHeader ?? policy.firstPageHeader ?? policy.evenPageHeader;
+  const footerBand = policy.defaultFooter ?? policy.firstPageFooter ?? policy.evenPageFooter;
+  const header = headerBand?.marginTop ?? margins?.top;
+  const footer = footerBand?.marginBottom ?? margins?.bottom;
   if (pgMar) {
     pgMar.attributes = {
       ...pgMar.attributes,

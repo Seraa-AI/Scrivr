@@ -147,7 +147,7 @@ export class BaseEditor implements IBaseEditor {
   /** The page this editor is configured with; a document's own page settings go over it. */
   protected readonly configuredPage: PageConfig;
   /** The page `pageConfig` last handed out, kept while it is unchanged in value. */
-  private lastPage: PageConfig;
+  private pageHandedOut: PageConfig;
   /**
    * The root editor's state.
    *
@@ -235,7 +235,7 @@ export class BaseEditor implements IBaseEditor {
     this.configuredPage = builtConfig && pageConfig
       ? { ...builtConfig, ...pageConfig }
       : (builtConfig ?? pageConfig ?? defaultPageConfig);
-    this.lastPage = this.configuredPage;
+    this.pageHandedOut = this.configuredPage;
     this.inlineRegistry = this.manager.buildInlineRegistry();
 
     const rawInitialDoc =
@@ -604,8 +604,8 @@ export class BaseEditor implements IBaseEditor {
    */
   get pageConfig(): PageConfig {
     const page = this.pageConfigFor(this.editorState.doc);
-    if (!samePageConfig(page, this.lastPage)) this.lastPage = page;
-    return this.lastPage;
+    if (!samePageConfig(page, this.pageHandedOut)) this.pageHandedOut = page;
+    return this.pageHandedOut;
   }
 
   /** The page `doc` is laid out on in this editor. */

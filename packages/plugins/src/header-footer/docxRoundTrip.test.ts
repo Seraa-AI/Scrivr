@@ -360,4 +360,24 @@ describe("header/footer DOCX import — where the bands sit", () => {
     expect(xml).toContain(`w:header="1080"`);
     expect(xml).toContain(`w:footer="900"`);
   });
+
+  it("writes the default band's distance, not another band's, when it sets none", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          pageSettings: { pageWidth: 816, pageHeight: 1056, margins: { top: 72, right: 96, bottom: 72, left: 96 } },
+          headerFooter: {
+            enabled: true, differentFirstPage: true, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            firstPageHeader: { content: para("Cover"), marginTop: 24 },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
+    expect(xml).toContain(`w:header="1080"`);
+  });
 });

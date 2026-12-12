@@ -301,12 +301,14 @@ export class YBinding {
    * Called by Collaboration.onEditorReady once the HocusPocus provider fires
    * its onSynced event. Seeds the dedup tables — attrs absent from the Y.Map
    * included — and then enables the PM→Y.js direction, so a late-joining peer
-   * doesn't immediately push its local defaults over the room's policy.
+   * doesn't immediately push its local defaults over the room's policy. An
+   * empty room is a new document instead: its author's attributes seed it.
    */
   markSynced(): void {
     // A room with nothing in it is a document being created: the attributes
-    // this editor gave it — the page it is set on — are the room's first.
-    if (this.attrsMap.size === 0 && this.type.length === 0) {
+    // its author's editor gave it — the page it is set on — are the room's
+    // first. A viewer authors nothing, so it takes the room as it is.
+    if (this.attrsMap.size === 0 && this.type.length === 0 && !this.editor.readOnly) {
       this.seedRoomAttrs();
       return;
     }

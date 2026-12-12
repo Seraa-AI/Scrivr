@@ -759,6 +759,21 @@ describe("YBinding — a document's page", () => {
     binding.destroy();
   });
 
+  it("leaves an empty room as it is for a viewer", () => {
+    const viewer = new ServerEditor({
+      content: { type: "doc", attrs: { pageSettings: LETTER }, content: [{ type: "paragraph" }] },
+    });
+    viewer.setReadOnly(true);
+    const ydoc = new Y.Doc();
+    const attrsMap = ydoc.getMap<DocAttrEnvelope>(DOC_ATTRS_MAP_NAME);
+    const binding = new YBinding(viewer, ydoc, ydoc.getXmlFragment("prosemirror"), attrsMap);
+    binding.bind();
+    binding.markSynced();
+
+    expect(attrsMap.has("pageSettings")).toBe(false);
+    binding.destroy();
+  });
+
   it("takes the room's page on joining, never writing its own over it", () => {
     const room = makePeer();
     room.binding.markSynced();

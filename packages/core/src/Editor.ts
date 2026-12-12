@@ -59,7 +59,6 @@ import { resolvePointOwner, type PointOwner } from "./layout/pointOwnership";
 import { regionAtCoords } from "./layout/regionHitTest";
 import { nodeFragmentRects } from "./layout/nodeRects";
 import { TextMeasurer, type TextMeasurerLike } from "./layout/TextMeasurer";
-import { defaultPageConfig } from "./layout/PageLayout";
 import { isPageSettings, pageSettingsFrom } from "./model/pageSettings";
 import type { RecloneOptions } from "./model/assignBlockIds";
 import type { PageConfig, DocumentLayout } from "./layout/PageLayout";
@@ -390,7 +389,6 @@ export class Editor extends BaseEditor implements IEditor {
 	private themeObserver: MutationObserver | null = null;
 	/** rAF id for the coalesced theme refresh — tracked so destroy/unmount can cancel it. */
 	private themeRefreshRafId: number | null = null;
-
 
 	/** The text measurer — created once; its internal caches are reused across layouts. */
 	readonly measurer: TextMeasurerLike;

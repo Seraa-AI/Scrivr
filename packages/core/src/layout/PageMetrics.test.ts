@@ -219,8 +219,8 @@ describe("computePageMetrics — a band in the margin, as Word places one", () =
       headerFooter: {
         topForPage: () => 48 + height,
         bottomForPage: () => 48 + height,
-        replacesTopMargin: true,
-        replacesBottomMargin: true,
+        inTopMargin: true,
+        inBottomMargin: true,
         topBandStart: () => 48,
         bottomBandStart: () => 48,
         stable: true,

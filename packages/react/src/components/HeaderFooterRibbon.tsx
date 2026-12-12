@@ -91,10 +91,8 @@ export function HeaderFooterRibbon({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              // Sized from `HeaderFooter.options.activeEditingGap` via
-              // the hook — matches the gap the extension reserved at
-              // layout time. Change the extension config and the
-              // ribbon's height + the body's gap both follow.
+              // `HeaderFooter.options.activeEditingGap`, via the hook: the
+              // gap a band without a `margin` of its own reserves.
               height: ribbon.ribbonHeight,
               userSelect: "none",
               zIndex: "var(--scrivr-react-ribbon-z, 10)",

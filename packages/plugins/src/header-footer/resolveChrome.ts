@@ -12,6 +12,7 @@ import {
   runMiniPipeline,
   shownPageNumber,
   type DocumentLayout,
+  type PageMetrics,
   type FontConfig,
   type PageChromeMeasureInput,
   type ChromeContribution,
@@ -53,15 +54,36 @@ export interface SlotLayout {
   gap: number;
 }
 
-/** The arrangement to paint page `pageNumber` with. */
-export function slotLayoutForPage(slot: SlotLayout, pageNumber: number): DocumentLayout {
+/**
+ * Where a band's content sits on a page. A header's runs down from its
+ * distance from the top edge, a footer's up to its distance from the bottom;
+ * the gap lies between the content and the body.
+ */
+export function bandContentOf(metrics: PageMetrics, slot: Pick<SlotLayout, "gap">, kind: "header" | "footer"): { top: number; bottom: number } {
+  return kind === "header"
+    ? { top: metrics.headerTop, bottom: metrics.headerTop + metrics.headerHeight - slot.gap }
+    : { top: metrics.footerTop + slot.gap, bottom: metrics.footerTop + metrics.footerHeight };
+}
+
+/** Where page `pageNumber`'s header or footer content sits in `layout`, or null when the page has none. */
+export function bandContentOnPage(layout: DocumentLayout, pageNumber: number, kind: "header" | "footer"): { top: number; bottom: number } | null {
+  const payload = layout.chromePayloads?.["headerFooter"];
+  const metrics = layout.metrics?.[pageNumber - 1];
+  if (!isResolvedHeaderFooter(payload) || !metrics) return null;
+  const key = resolveSlotKey(payload.policy, { pageNumber, shownPageNumber: payload.shownPageNumber(pageNumber) }, kind);
+  const slot = key ? payload.slots[key] : undefined;
+  return slot ? bandContentOf(metrics, slot, kind) : null;
+}
+
+/** The arrangement to paint a page showing `shownPageNumber` with. */
+export function slotLayoutForPage(slot: SlotLayout, shownPageNumber: number): DocumentLayout {
   if (!slot.byDigits) return slot.layout;
   // Reachable when the aggregator exhausts: the accepted payload was measured
   // against the previous iteration's flow, so a document that grew past a digit
   // boundary on the last iteration asks for an arrangement nobody measured.
   // The widest is then a digit short and the number overruns it — the same
   // overflow as before any of this, and better than a band that does not paint.
-  return slot.byDigits.get(digitsIn(pageNumber)) ?? slot.layout;
+  return slot.byDigits.get(digitsIn(shownPageNumber)) ?? slot.layout;
 }
 
 /** Payload stashed on ChromeContribution and routed to render(). */
@@ -168,7 +190,7 @@ function measureSlot(
     }
   }
 
-  // A slot that states its gap — a Word document's says none — keeps it, so
+  // A slot that states its gap — an imported Word band states 0 — keeps it, so
   // the body lands where its author put it. One that does not leaves room for
   // the editing ribbon. Decided once per layout, in `reservedHeight`: canvas
   // and PDF read the same metrics.
@@ -179,15 +201,14 @@ function measureSlot(
 
 /**
  * Resolve all header/footer slots and return a ChromeContribution.
- * Heights vary by page (`differentFirstPage`) via the `topForPage` /
+ * Heights vary by page — first, odd and even — via the `topForPage` /
  * `bottomForPage` closures.
  *
- * `activeEditingGap` — minimum pixels reserved between header content
- * and body. The React `HeaderFooterRibbon` overlays this gap while a
- * surface is active, so the default React wiring passes 28 (the
- * ribbon's height). Headless callers (PDF-only `ServerEditor`,
- * non-React renders) pass 0 to honor each slot's `margin` as-is
- * without reserving whitespace for a UI that isn't drawn.
+ * `activeEditingGap` — the gap of a slot that sets no `margin` of its
+ * own, which the React `HeaderFooterRibbon` fills while a band is being
+ * edited; the default React wiring passes 28, its height. Headless
+ * callers (PDF-only `ServerEditor`, non-React renders) pass 0, reserving
+ * no whitespace for a UI that isn't drawn.
  *
  * The value is plumbed in from `HeaderFooter.configure({
  * activeEditingGap })` via `addPageChrome().measure`, applied in
@@ -274,8 +295,8 @@ export function resolveChrome(
   return {
     topForPage: headerTopForPage,
     bottomForPage: footerBottomForPage,
-    replacesTopMargin: true,
-    replacesBottomMargin: true,
+    inTopMargin: true,
+    inBottomMargin: true,
     topBandStart: (pageNumber: number) => {
       const def = resolveSlot(policy, slotContext(pageNumber), "header");
       return def?.marginTop ?? input.pageConfig.margins.top;

@@ -176,8 +176,9 @@ export interface HeaderFooterOptions {
    *
    * The gap of a slot that sets no `margin` of its own. A slot that
    * does keeps it as set: an imported Word header or footer sets 0,
-   * so the body lands where Word puts it, and the ribbon shows over
-   * the body while that band is being edited, as Word's tab does.
+   * so the body lands where Word puts it. The ribbon always sits on
+   * the body's side of the band's content, so with less gap than its
+   * height it shows over the body, as Word's tab does.
    *
    * Pick the value at editor construction:
    *
@@ -199,10 +200,9 @@ export interface HeaderFooterOptions {
    * sizes itself from this value (via `useHeaderFooterRibbon`, which
    * calls `editor.findExtension("headerFooter")` and reads
    * `options.activeEditingGap`). Change the option and the ribbon's
-   * `height` + the body's reserved gap move together — no separate
-   * hardcoded constant to keep in sync. A custom React ribbon
-   * consumer that wants a different height passes it here; the React
-   * hook propagates it.
+   * `height` and the gap of every slot without its own `margin` move
+   * together. A custom React ribbon consumer that wants a different
+   * height passes it here; the React hook propagates it.
    */
   activeEditingGap: number;
 }

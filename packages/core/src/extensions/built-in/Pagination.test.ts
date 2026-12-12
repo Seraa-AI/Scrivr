@@ -128,6 +128,12 @@ describe("an extension listed again", () => {
     expect(editor.pageConfig.pageWidth).toBe(816);
   });
 
+  it("keeps the one the caller lists, before the kit as after it", () => {
+    for (const extensions of [[Pagination.configure(LETTER), StarterKit], [StarterKit, Pagination.configure(LETTER)]]) {
+      expect(createTestEditor({ extensions }).pageConfig.pageWidth).toBe(816);
+    }
+  });
+
   it("still clashes with an unrelated extension of the same name", () => {
     const impostor = Extension.create({ name: "pagination", addDocAttrs: () => ({ pageSettings: { default: null } }) });
     expect(() => createTestEditor({ extensions: [StarterKit, impostor] })).toThrow(/pageSettings/);

@@ -19,9 +19,9 @@
  * doc JSON).
  */
 
-import type { LayoutBlock, PdfNodeContext, Rgb } from "@scrivr/core";
+import type { LayoutBlock, PageMetrics, PdfNodeContext, Rgb } from "@scrivr/core";
 import { fontSizeOf } from "@scrivr/core";
-import { isResolvedHeaderFooter, slotLayoutForPage } from "./resolveChrome";
+import { bandContentOf, isResolvedHeaderFooter, slotLayoutForPage } from "./resolveChrome";
 import type { ResolvedHeaderFooter } from "./resolveChrome";
 import { resolveSlotKey } from "./resolveSlot";
 import { setTokenContext, getCurrentPageNumber, getCurrentTotalPages } from "./tokenStrategies";
@@ -48,15 +48,15 @@ export function renderHeaderFooterPdf(
 
   setTokenContext(payload.shownPageNumber(pageNumber), pdfCtx.layout.pages.length);
 
-  renderBand(payload, pageNumber, "header", metrics.headerTop, pdfCtx);
-  renderBand(payload, pageNumber, "footer", metrics.footerTop, pdfCtx);
+  renderBand(payload, pageNumber, "header", metrics, pdfCtx);
+  renderBand(payload, pageNumber, "footer", metrics, pdfCtx);
 }
 
 function renderBand(
   resolved: ResolvedHeaderFooter,
   pageNumber: number,
   kind: "header" | "footer",
-  bandY: number,
+  metrics: PageMetrics,
   pdfCtx: BandContext,
 ): void {
   const shown = resolved.shownPageNumber(pageNumber);
@@ -65,8 +65,7 @@ function renderBand(
 
   const slot = resolved.slots[slotKey];
   if (!slot) return;
-  // A footer's gap is on the body's side of it, above its content.
-  const contentY = kind === "footer" ? bandY + slot.gap : bandY;
+  const contentY = bandContentOf(metrics, slot, kind).top;
 
   // Same arrangement the canvas paints this page with — the band is measured
   // once for the whole document, so the page number's box is sized per width.

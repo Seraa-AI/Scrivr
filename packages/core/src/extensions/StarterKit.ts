@@ -152,8 +152,10 @@ export const StarterKit = Extension.create<StarterKitOptions>({
     if (opts.horizontalRule !== false) extensions.push(HorizontalRule);
     if (opts.pageBreak !== false) extensions.push(PageBreak);
     if (opts.sections !== false) extensions.push(Sections);
-    // Unset, the kit holds no opinion on the editor's page, so a host's own
-    // provider or `EditorOptions.pageConfig` decides it.
+    // Always present: Pagination owns the document's page — `pageSettings`, its
+    // commands, its DOCX. Unset, the kit's holds no opinion on the editor's
+    // page, so a host's provider or `EditorOptions.pageConfig` decides it; a
+    // caller's own Pagination is kept in its place.
     if (opts.pagination === undefined) extensions.push(UnconfiguredPagination);
     else if (opts.pagination !== false) extensions.push(Pagination.configure({ ...defaultPageConfig, ...opts.pagination }));
     if (opts.image !== false) extensions.push(Image);

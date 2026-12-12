@@ -17,7 +17,7 @@ import {
   type PageChromePaintContext,
 } from "@scrivr/core";
 import type { Node } from "@scrivr/core/pm";
-import { asPartOf, slotLayoutForPage } from "./resolveChrome";
+import { asPartOf, bandContentOf, slotLayoutForPage } from "./resolveChrome";
 import type { ResolvedHeaderFooter, SlotLayout } from "./resolveChrome";
 import { HeaderFooterSurfaceCache } from "./surfaces";
 import { resolveSlotKey } from "./resolveSlot";
@@ -65,9 +65,7 @@ function drawBandIfPresent(
   const slot = resolved.slots[slotKey];
   if (!slot) return;
 
-  const bandY = kind === "header"
-    ? paintCtx.metrics.headerTop
-    : paintCtx.metrics.footerTop + slot.gap;
+  const bandY = bandContentOf(paintCtx.metrics, slot, kind).top;
 
   const isLive = activeSurface !== null
     && HeaderFooterSurfaceCache.slotKeyFromId(activeSurface.id) === slotKey;

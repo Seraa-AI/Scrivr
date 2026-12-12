@@ -39,7 +39,7 @@ vi.mock("@scrivr/core", async (importOriginal) => {
   };
 });
 
-import { resolveChrome } from "../resolveChrome";
+import { bandContentOf, resolveChrome, type SlotLayout } from "../resolveChrome";
 import type { HeaderFooterPolicy } from "../types";
 import { realSchema } from "../../test-utils";
 
@@ -276,5 +276,18 @@ describe("resolveChrome", () => {
     };
     expect(resolved.policy).toBe(policy);
     expect(resolved.slots.defaultHeader).toBeDefined();
+  });
+});
+
+describe("where a band's content sits", () => {
+  const metrics = {
+    pageNumber: 2, contentTop: 140, contentBottom: 900, contentHeight: 760, contentWidth: 624,
+    headerTop: 48, headerHeight: 50, footerTop: 960, footerHeight: 48,
+  };
+  const withGap = (gap: number): Pick<SlotLayout, "gap"> => ({ gap });
+
+  it("keeps the gap on the body's side: below a header's content, above a footer's", () => {
+    expect(bandContentOf(metrics, withGap(10), "header")).toEqual({ top: 48, bottom: 88 });
+    expect(bandContentOf(metrics, withGap(10), "footer")).toEqual({ top: 970, bottom: 1008 });
   });
 });

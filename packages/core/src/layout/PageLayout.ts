@@ -584,7 +584,7 @@ export interface PageLayoutOptions {
   inlineRegistry?: InlineRegistry;
 }
 
-/** A4 at 96dpi with 1-inch margins */
+/** A4 at 96dpi with ¾" (72px) margins */
 export const defaultPageConfig: PageConfig = {
   pageWidth: 794,
   pageHeight: 1123,

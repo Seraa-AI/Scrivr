@@ -60,11 +60,10 @@ export function pageSettingsOf(doc: Node): PageSettings | null {
  * The page a page config describes, as a document stores one. A pageless page
  * has no height; the page its document prints on takes the default's.
  */
-export function pageSettingsFrom(page: PageSettings | PageConfig): PageSettings {
+export function pageSettingsFrom(page: PageConfig): PageSettings {
   const { pageWidth, margins } = page;
-  const pageHeight = "pageless" in page && page.pageless ? defaultPageConfig.pageHeight : page.pageHeight;
-  const pageNumberStart = "pageNumberStart" in page ? page.pageNumberStart : undefined;
-  return { pageWidth, pageHeight, margins: { ...margins }, ...(pageNumberStart === undefined ? {} : { pageNumberStart }) };
+  const pageHeight = page.pageless ? defaultPageConfig.pageHeight : page.pageHeight;
+  return { pageWidth, pageHeight, margins: { ...margins } };
 }
 
 /** `base` with `patch` applied, each margin on its own. */
@@ -75,8 +74,7 @@ export function applyPageSettingsPatch(base: PageSettings, patch: PageSettingsPa
 
 /**
  * The page an editor lays out on: the configured page, with a document's own
- * size and margins over it. A pageless editor keeps its own height, which it
- * has none of: the document's width and margins apply, its height does not.
+ * size and margins over it. A pageless editor ignores the document's height.
  */
 export function resolvePageConfig(configured: PageConfig, settings: PageSettings | null): PageConfig {
   if (!settings) return configured;

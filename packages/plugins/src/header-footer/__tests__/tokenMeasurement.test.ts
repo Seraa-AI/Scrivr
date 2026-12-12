@@ -455,6 +455,42 @@ describe("a document numbered from its own start", () => {
     expect([1, 2, 13].map(resolved.shownPageNumber)).toEqual([0, 1, 12]);
   });
 
+  it("paints a footer on screen with the number its page shows, its gap above it", () => {
+    const footer: HeaderFooterPolicy = {
+      enabled: true, differentFirstPage: false, differentOddEven: false,
+      defaultFooter: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageNumber" }] }] } },
+    };
+    const contribution = resolveChrome(
+      footer,
+      { doc: numberedFrom(0), pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
+      ctxWithPages(13),
+      10,
+    );
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
+    const resolved = contribution.payload;
+    const slot = resolved.slots.defaultFooter!;
+    const translated: number[] = [];
+    const blockRegistry = new BlockRegistry().register("paragraph", { render: () => 0 });
+    // The stored band is painted by shifting the canvas to the band's place.
+    const canvas = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_target, key) => (key === "translate" ? (_x: number, y: number) => translated.push(y) : () => {}),
+    });
+    drawPageChrome({
+      ctx: {
+        ctx: canvas,
+        pageNumber: 2, totalPages: 13, pageConfig, payload: resolved,
+        measurer, inlineRegistry: registry, blockRegistry, theme: defaultEditorTheme,
+        metrics: {
+          pageNumber: 2, contentTop: 96, contentBottom: 900, contentHeight: 804, contentWidth: 624,
+          headerTop: 96, headerHeight: 0, footerTop: 900, footerHeight: slot.reservedHeight,
+        },
+      },
+      resolved, activeSurface: null, activePage: 1,
+    });
+    expect(getCurrentPageNumber()).toBe(1);
+    expect(translated).toEqual([900 + 10 - slot.layout.pageConfig.margins.top]);
+  });
+
   it("sizes the box for the numbers the pages show, not how many pages there are", () => {
     // From 0, ten pages end on 9 and a hundred on 99: a digit short of their count.
     expect(tokenWidth(resolvedFor(0, 10).slots.defaultHeader!.layout)).toBe(DIGIT_W);

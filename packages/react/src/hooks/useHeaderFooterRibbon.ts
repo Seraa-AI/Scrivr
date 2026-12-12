@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@scrivr/core";
 import {
+  bandContentOnPage,
   createHeaderFooterController,
   DEFAULT_ACTIVE_EDITING_GAP,
   isHeaderFooterOptions,
@@ -93,11 +94,8 @@ export function useHeaderFooterRibbon(
   const visible = !!editor && !!state?.isSurfaceActive && !!state.activeBand;
   const isHeader = state?.activeBand === "header";
   const differentFirstPage = state?.policy?.differentFirstPage ?? false;
-  // Read the extension's configured gap so the ribbon paints at the
-  // exact size of the space the layout reserved. Single source of
-  // truth — change `HeaderFooter.configure({ activeEditingGap })` and
-  // both the layout's reservation and the ribbon's height move together.
-  // The gap is page units; on screen it is that at the view's zoom.
+  // The gap a band without a margin of its own reserves, so there the
+  // ribbon fills it exactly. In page units; on screen, at the view's zoom.
   const zoom = useZoom(editor);
   const ribbonHeight = readActiveEditingGap(editor) * zoom;
   const ribbons: HeaderFooterRibbonItem[] = [];
@@ -109,16 +107,14 @@ export function useHeaderFooterRibbon(
 
     for (let i = 0; i < pageCount; i += 1) {
       const pageNum = i + 1;
-      const metrics = layout.metrics?.[i];
-      if (!metrics) continue;
 
       const isFirstPage = pageNum === 1 && differentFirstPage;
       const label = isHeader
         ? (isFirstPage ? "First Page Header" : "Header")
         : (isFirstPage ? "First Page Footer" : "Footer");
 
-      const bandHeight = isHeader ? metrics.headerHeight : metrics.footerHeight;
-      if (bandHeight <= 0) continue;
+      const content = bandContentOnPage(layout, pageNum, isHeader ? "header" : "footer");
+      if (!content) continue;
 
       const pageScreen = overlayRect ? editor.getPageScreenPosition(pageNum) : null;
       const pageOffsetY = i * (pageConfig.pageHeight + gap) * zoom;
@@ -126,12 +122,11 @@ export function useHeaderFooterRibbon(
       const pageTop = pageScreen && overlayRect
         ? pageScreen.screenTop - overlayRect.top
         : pageOffsetY;
-      // In the gap between band and body: its bottom edge on the body's
-      // contentTop for a header, its top edge on footerTop, where a footer's
-      // gap starts, for a footer.
+      // On the body's side of the band's content, never over it: a band
+      // with less gap than the ribbon has it over the body, as Word's tab.
       const top = isHeader
-        ? pageTop + metrics.contentTop * zoom - ribbonHeight
-        : pageTop + metrics.footerTop * zoom;
+        ? pageTop + content.bottom * zoom
+        : pageTop + content.top * zoom - ribbonHeight;
 
       ribbons.push({
         pageNum,
