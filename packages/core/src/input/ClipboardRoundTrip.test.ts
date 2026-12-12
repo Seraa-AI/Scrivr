@@ -363,7 +363,7 @@ describe("pasted image placement attrs", () => {
     const img = firstImage(
       pasteImage(`<img src="${SRC}" data-margin="-40" data-z-index="abc">`),
     );
-    expect(img!.attrs["margin"]).toBe(12);
+    expect(img!.attrs["margin"]).toEqual({ top: 0, right: 12, bottom: 0, left: 12 });
     expect(img!.attrs["zIndex"]).toBe(0);
   });
 
@@ -372,7 +372,7 @@ describe("pasted image placement attrs", () => {
     expect(perSide!.attrs["margin"]).toEqual({ top: 1, right: 2, bottom: 3, left: 4 });
     // A negative side is refused, and the image keeps its default distance.
     const negative = firstImage(pasteImage(`<img src="${SRC}" data-wrap-mode="square" data-margin="1 2 -3 4">`));
-    expect(negative!.attrs["margin"]).toBe(12);
+    expect(negative!.attrs["margin"]).toEqual({ top: 0, right: 12, bottom: 0, left: 12 });
   });
 
   it("writes a distance for each side the way it reads one", () => {

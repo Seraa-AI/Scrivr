@@ -3,7 +3,7 @@
 "@scrivr/docx": patch
 ---
 
-A floating image keeps a wrap distance on each side, as Word does. An image's `margin` may now be one number for every side, as before, or `{ top, right, bottom, left }`. Documents and anchored objects that set one number lay out exactly as they did.
+A floating image keeps a wrap distance on each side, as Word does. An image's `margin` may now be one number for every side, as before, or `{ top, right, bottom, left }`. Documents and anchored objects that set one number lay out exactly as they did. A new image now takes Word's default, none above or below and 0.125" (12px) beside, so text sits closer above and below it than the old 12px on every side.
 
 `AnchoredPlacement.margin`, `RegionFloat.margin` and the image node's `margin` attribute are now `number | WrapDistance`. Code that reads one as a number should call `wrapDistanceOf(...)`, new in `@scrivr/core`, and use the side it needs.
 

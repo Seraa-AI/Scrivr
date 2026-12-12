@@ -1,9 +1,7 @@
 import type { Node } from "prosemirror-model";
 import type { LayoutLine } from "./LineBreaker";
 
-// The default wrap distance, in px, when an object sets one number for every
-// side: Word's 0.125" beside a Square image. Word keeps none above or below,
-// which an object sets with a distance for each side.
+// Word's wrap distance beside a Square image, 0.125", in px.
 export const ANCHORED_OBJECT_MARGIN = 12;
 
 /**
@@ -78,6 +76,9 @@ export interface WrapDistance {
   bottom: number;
   left: number;
 }
+
+/** Word's wrap distance for a new floating image: none above or below, 0.125" beside. */
+export const DEFAULT_WRAP_DISTANCE: WrapDistance = { top: 0, right: ANCHORED_OBJECT_MARGIN, bottom: 0, left: ANCHORED_OBJECT_MARGIN };
 
 /** Whether `value` is a distance for each side, none of them negative. */
 export function isWrapDistance(value: unknown): value is WrapDistance {

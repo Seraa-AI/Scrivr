@@ -10,7 +10,7 @@ import type { Node as PmNode } from "prosemirror-model";
 import type { ResolvedTheme } from "../../model/theme";
 import { safeImageUrl } from "../../model/safeUrl";
 import { getNodeAttrs } from "../../model/getNodeAttrs";
-import { isWrapDistance, wrapDistanceOf, type WrapDistance } from "../../layout/AnchoredObjects";
+import { DEFAULT_WRAP_DISTANCE, isWrapDistance, wrapDistanceOf, type WrapDistance } from "../../layout/AnchoredObjects";
 import {
   xml,
   pxToEmu,
@@ -707,7 +707,7 @@ export const Image = Extension.create({
           /** Paint/hit-test stacking order among anchored objects. */
           zIndex: { default: 0 },
           /** Room text keeps from the image, in px: one number, or { top, right, bottom, left }. */
-          margin: { default: 12 },
+          margin: { default: DEFAULT_WRAP_DISTANCE },
           // ── Legacy attrs (read-side compat — see imagePlacementOf) ────
           /** @deprecated — replaced by `wrapMode` + `xAlign`. Mapped on read. */
           wrappingMode: { default: "inline" },

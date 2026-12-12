@@ -18,7 +18,7 @@
  * debug = "what does my placement look like, and why?"
  */
 import type { Editor } from "../Editor";
-import { ANCHORED_OBJECT_MARGIN, anchoredOf, wrapDistanceOf, type WrapDistance } from "../layout/AnchoredObjects";
+import { DEFAULT_WRAP_DISTANCE, anchoredOf, wrapDistanceOf, type WrapDistance } from "../layout/AnchoredObjects";
 import type { Node } from "prosemirror-model";
 
 const WRAP_ZONE_FILL    = "rgba(59, 130, 246, 0.10)";  // blue-500 wash
@@ -120,5 +120,5 @@ export function installAnchoredObjectDebugOverlay(editor: Editor): () => void {
 
 /** The wrap distance a placement's node declares on each side, or the default. */
 function readDistance(node: Node): WrapDistance {
-  return wrapDistanceOf(anchoredOf(node) ?? { margin: ANCHORED_OBJECT_MARGIN });
+  return wrapDistanceOf(anchoredOf(node) ?? { margin: DEFAULT_WRAP_DISTANCE });
 }
