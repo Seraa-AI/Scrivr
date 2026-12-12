@@ -1,5 +1,13 @@
 # @scrivr/export-semantic
 
+## 1.0.29
+
+### Patch Changes
+
+- Updated dependencies [5c08230]
+- Updated dependencies [840f526]
+  - @scrivr/core@1.0.29
+
 ## 1.0.28
 
 ### Patch Changes
