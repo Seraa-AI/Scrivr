@@ -11,11 +11,12 @@ export const isRowAddedOrRemoved = (change: TrackedChange) =>
   (change.dataTracked.operation === CHANGE_OPERATION.insert || change.dataTracked.operation === CHANGE_OPERATION.delete);
 
 /**
- * Does `a` sit inside `b`? The narrower range is inside. Records on one range
- * were stacked by a sync, so the later one is on top, and the greater id
- * settles the rest: the answer never depends on the order records are given in.
+ * Is `a` the inner of the two? An order on every record, not a containment
+ * test: the narrower range is inner. Records on one range were stacked by a
+ * sync, so the later one is inner, and the greater id settles the rest: the
+ * answer never depends on the order records are given in.
  */
-function isInside(a: TrackedChange, b: TrackedChange): boolean {
+function isInnerThan(a: TrackedChange, b: TrackedChange): boolean {
   const width = (a.to - a.from) - (b.to - b.from);
   if (width !== 0) return width < 0;
   if (a.dataTracked.createdAt !== b.dataTracked.createdAt) return a.dataTracked.createdAt > b.dataTracked.createdAt;
@@ -44,19 +45,19 @@ export function changeCovering(
   let innermost: TrackedChange | undefined;
   for (const record of records) {
     if (record.from > from || record.to < to || isHeld(record)) continue;
-    if (!innermost || isInside(record, innermost)) innermost = record;
+    if (!innermost || isInnerThan(record, innermost)) innermost = record;
   }
   if (!innermost) return undefined;
   return primaries(records, view).get(innermost) ?? innermost;
 }
 
-/** An insertion record and the change its letters are coloured by, or null where a row's box shows them. */
+/** An insertion record and the change its letters are coloured by. */
 export interface Tint {
   record: TrackedChange;
-  change: TrackedChange | null;
+  change: TrackedChange;
 }
 
-/** Text an insertion put there: not a move, which is drawn as one, nor an object, which is framed. */
+/** Inserted text: not moved content (`moveId`, `moveNodeId`), drawn as a move, nor an object, which is framed. */
 const isInsertedText = (record: TrackedChange) =>
   (record.dataTracked.operation === CHANGE_OPERATION.insert || record.dataTracked.operation === CHANGE_OPERATION.move) &&
   record.type !== "mark-change" &&
@@ -65,22 +66,26 @@ const isInsertedText = (record: TrackedChange) =>
 
 /**
  * Every pending insertion's tint, innermost first, so the first that covers a
- * letter is the one it is coloured by — the change `changeCovering` names for
- * that letter among insertions. The painter fills each letter from the first
- * entry and the next can't paint over it.
+ * letter is the one it is coloured by: the change `changeCovering` names for
+ * that letter among insertions. A removal over an added letter is struck
+ * apart from its underline, so it has no say here. The painter fills each
+ * letter from the first entry and the next can't paint over it.
  */
 export function insertionTints(pending: readonly TrackedChange[], view: ReplacementView = "paired"): Tint[] {
   const shownBy = primaries(pending, view);
   return pending
     .filter(isInsertedText)
-    .sort((a, b) => (isInside(a, b) ? -1 : isInside(b, a) ? 1 : 0))
-    .map((record) => {
-      const change = shownBy.get(record) ?? record;
-      return { record, change: isRowAddedOrRemoved(change) ? null : change };
-    });
+    .sort((a, b) => (isInnerThan(a, b) ? -1 : isInnerThan(b, a) ? 1 : 0))
+    .map((record) => ({ record, change: shownBy.get(record) ?? record }));
 }
 
-/** The change the letter at `pos` is coloured by, or null where no insertion colours it. */
+/**
+ * The change the letter at `pos` is coloured by: null where no insertion
+ * covers it, or where it is part of a row added or removed, whose box shows
+ * it. The painter's rule, read without a canvas; the canvas test holds the
+ * painter to it.
+ */
 export function tintAt(pending: readonly TrackedChange[], pos: number, view: ReplacementView = "paired"): TrackedChange | null {
-  return insertionTints(pending, view).find(({ record }) => record.from <= pos && record.to >= pos + 1)?.change ?? null;
+  const change = insertionTints(pending, view).find(({ record }) => record.from <= pos && record.to >= pos + 1)?.change;
+  return change && !isRowAddedOrRemoved(change) ? change : null;
 }

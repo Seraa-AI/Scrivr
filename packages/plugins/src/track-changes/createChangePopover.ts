@@ -155,7 +155,7 @@ export function conflictAt(
   return { group, parties: changeActs(group, view).map((act) => act.primary) };
 }
 
-/** The change a popover offers at the caret: the one covering it, by the rule the text is coloured by. */
+/** The change a popover offers at the caret: the one `changeCovering` names there. */
 export function changeAtCaret(
   pending: readonly TrackedChange[],
   head: number,

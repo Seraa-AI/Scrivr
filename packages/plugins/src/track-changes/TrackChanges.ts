@@ -76,10 +76,11 @@ declare module "@scrivr/core" {
 
 
 /**
- * Insert palette, one slot per author. Each is ΔE 20 from the others, so
- * authors tell apart; ΔE 15 from a move, which is also told by its two lines;
- * and ΔE 40 from the reds and amber, so an addition never reads as a removal or
- * a formatting change. Exported for the palette test only.
+ * Insert palette, one slot per author: at least ΔE 20 (CIE76) apart, so
+ * authors tell apart; at least 15 from a move, which is also told by its two
+ * lines; and at least 40 from the reds and amber, so an addition never reads
+ * as a removal or a formatting change. The palette constants are exported
+ * for the palette test only, and stay out of the package's index.
  */
 export const INSERT_COLORS = ["#16a34a", "#2563eb", "#9333ea", "#0891b2", "#c026d3", "#65a30d"];
 
@@ -141,7 +142,11 @@ function recordsInsideRowChanges(changeSet: ChangeSet): ReadonlySet<string> {
 
 const tintsCache = new WeakMap<ChangeSet, readonly Tint[]>();
 
-/** The change set's insertion tints, worked out once for every page of a paint. */
+/**
+ * The change set's insertion tints, worked out once per change set. In the
+ * paired view whatever view the popover is in: a letter is coloured by its
+ * act's author, and a replacement's two halves always share one.
+ */
 function tintsOf(changeSet: ChangeSet): readonly Tint[] {
   const cached = tintsCache.get(changeSet);
   if (cached) return cached;
@@ -181,7 +186,7 @@ const BLOCK_CHANGES: ReadonlySet<CHANGE_OPERATION> = new Set([
 
 /**
  * Stable first-seen assignment: each new authorID gets the next available
- * palette slot. Authors 1–6 each get a distinct shade; beyond 6 the slot
+ * palette slot. Authors 1–6 each get a distinct colour; beyond 6 the slot
  * wraps. This avoids hash collisions that could give two different authors
  * the same color within the palette size.
  */
@@ -202,6 +207,195 @@ function insertColor(authorID: string): string {
 
 function deleteColor(authorID: string): string {
   return DELETE_COLORS[authorIndex(authorID)]!;
+}
+
+/** What the painter reads of the editor: the state, and where each page's blocks and objects are drawn. */
+export interface TrackedChangesCanvas {
+  getState(): EditorState;
+  layout: {
+    pages: ReadonlyArray<{ pageNumber: number; blocks: ReadonlyArray<Box & { nodePos: number }> }>;
+    anchoredObjects?: ReadonlyArray<Box & { docPos: number; page: number }>;
+  };
+}
+
+/** Paints every pending change on a page: exported for the canvas test, which has no editor view. */
+export function trackedChangesOverlay(editor: TrackedChangesCanvas): OverlayRenderHandler {
+  return (ctx, pageNumber, _pageConfig, charMap) => {
+    const state = editor.getState();
+    const pluginState = trackChangesPluginKey.getState(state);
+    if (!pluginState) return;
+
+    const { changeSet } = pluginState;
+
+    // Several changes can cover one glyph; filling each would stack and darken
+    // it, so each glyph and line is filled once. A deletion keeps the first
+    // record's colour. An inserted letter takes the colour of the innermost
+    // insertion's change over it, or none where a row's box shows it.
+    const insertGlyphs = new Map<number, { glyph: GlyphEntry; color: string | null }>();
+    const deleteGlyphs = new Map<number, { glyph: GlyphEntry; color: string }>();
+    const insertLines = new Map<number, { line: LineEntry; color: string | null }>();
+    const deleteLines = new Map<number, { line: LineEntry; color: string }>();
+    const movedTo = { glyphs: new Map<number, GlyphEntry>(), lines: new Map<number, LineEntry>() };
+    const movedFrom = { glyphs: new Map<number, GlyphEntry>(), lines: new Map<number, LineEntry>() };
+    const rows: Array<{ box: Box; color: string; removed: boolean }> = [];
+    const boxedRows = new Set<string>();
+    const pageBlocks = editor.layout.pages.find(page => page.pageNumber === pageNumber)?.blocks ?? [];
+    // Conflict glyphs/lines are also deduplicated by position — without this,
+    // N overlapping conflict changes push the same glyphs N times, causing
+    // renderTrackedConflict to layer N semi-transparent amber fills at the
+    // same pixels and produce a solid opaque orange block.
+    const conflictGlyphsMap = new Map<number, GlyphEntry>();
+    const conflictLinesMap = new Map<number, LineEntry>();
+    // Block changes: keyed by lineIndex to avoid duplicate bars.
+    const blockChangeLines = new Map<number, LineEntry>();
+
+    const objects: Array<{ box: Box; color: string; removed: boolean }> = [];
+    // Formatting changes how text looks, not whether it is there: washed and
+    // barred in the margin as Word marks it, never struck or underlined.
+    const formattedGlyphs = new Map<number, GlyphEntry>();
+    const placements = (editor.layout.anchoredObjects ?? []).filter(placement => placement.page === pageNumber);
+
+    const partOfRow = recordsInsideRowChanges(changeSet);
+
+    for (const change of changeSet.changes) {
+      if (partOfRow.has(change.id)) continue;
+      const { operation, authorID } = change.dataTracked;
+      const author = authorID ?? "unknown";
+      const isConflict = !!change.dataTracked.isConflict;
+
+      const glyphs = charMap.glyphsInRange(change.from, change.to)
+        .filter(g => g.page === pageNumber);
+      const lines = charMap.linesInRange(change.from, change.to)
+        .filter(l => l.page === pageNumber);
+
+      // An object has no text to underline or strike, so it is framed where it
+      // is drawn: added or moved in, removed or moved out, or only changed.
+      const framed = objectColor(operation, author);
+      const node = change.type === "node-change" || change.type === "node-attr-change" ? change.node : null;
+      const box = framed && node?.isLeaf ? objectBox(change.from, node, placements, charMap, pageNumber, lines) : null;
+      if (framed && box) {
+        objects.push({ box, color: framed, removed: operation === CHANGE_OPERATION.delete });
+        continue;
+      }
+      if (change.type === "mark-change") {
+        for (const g of glyphs) formattedGlyphs.set(g.docPos, g);
+        for (const l of lines) if (!blockChangeLines.has(l.lineIndex)) blockChangeLines.set(l.lineIndex, l);
+        continue;
+      }
+
+      // Moved content is marked as a move wherever it is, not as an insertion
+      // or deletion; edits made inside a moved block draw over it.
+      const moved = !!(change.dataTracked.moveNodeId || change.dataTracked.moveId);
+      if (moved && (operation === CHANGE_OPERATION.move || operation === CHANGE_OPERATION.insert ||
+        operation === CHANGE_OPERATION.delete)) {
+        const into = operation === CHANGE_OPERATION.delete ? movedFrom : movedTo;
+        for (const g of glyphs) into.glyphs.set(g.docPos, g);
+        for (const l of lines) into.lines.set(l.lineIndex, l);
+        continue;
+      }
+
+      if (isRowAddedOrRemoved(change)) {
+        const row = pageBlocks.find(block => block.nodePos === change.from);
+        if (row) {
+          const removed = operation === CHANGE_OPERATION.delete;
+          rows.push({ box: { x: row.x, y: row.y, width: row.width, height: row.height }, color: removed ? deleteColor(author) : insertColor(author), removed });
+          boxedRows.add(change.id);
+          continue;
+        }
+      }
+
+      if (operation === CHANGE_OPERATION.delete) {
+        const color = deleteColor(author);
+        for (const g of glyphs) {
+          if (!deleteGlyphs.has(g.docPos)) deleteGlyphs.set(g.docPos, { glyph: g, color });
+        }
+        for (const l of lines) {
+          if (!deleteLines.has(l.lineIndex)) deleteLines.set(l.lineIndex, { line: l, color });
+        }
+      } else if (BLOCK_CHANGES.has(operation)) {
+        // Draw a left-margin bar for every line of the changed block.
+        for (const l of lines) {
+          if (!blockChangeLines.has(l.lineIndex)) blockChangeLines.set(l.lineIndex, l);
+        }
+      }
+
+      if (isConflict) {
+        for (const g of glyphs) {
+          if (!conflictGlyphsMap.has(g.docPos)) conflictGlyphsMap.set(g.docPos, g);
+        }
+        for (const l of lines) {
+          if (!conflictLinesMap.has(l.lineIndex)) conflictLinesMap.set(l.lineIndex, l);
+        }
+      }
+    }
+
+    // Innermost first: the first tint to reach a glyph or line keeps it. A
+    // row's words are left to its box where one is drawn here; a row with no
+    // box on this page, such as one in a nested table, is marked by its words.
+    for (const { record, change } of tintsOf(changeSet)) {
+      const color = isRowAddedOrRemoved(change) && boxedRows.has(change.id) ? null : insertColor(change.dataTracked.authorID ?? "unknown");
+      for (const g of charMap.glyphsInRange(record.from, record.to)) {
+        if (g.page === pageNumber && !insertGlyphs.has(g.docPos)) insertGlyphs.set(g.docPos, { glyph: g, color });
+      }
+      for (const l of charMap.linesInRange(record.from, record.to)) {
+        if (l.page === pageNumber && !insertLines.has(l.lineIndex)) insertLines.set(l.lineIndex, { line: l, color });
+      }
+    }
+
+    for (const { box, color, removed } of rows) renderTrackedRow(ctx, box, color, removed);
+    renderTrackedMove(ctx, [...movedTo.glyphs.values()], [...movedTo.lines.values()], MOVE_COLOR, false);
+    renderTrackedMove(ctx, [...movedFrom.glyphs.values()], [...movedFrom.lines.values()], MOVE_COLOR, true);
+
+    // Render inserts — each glyph rendered exactly once
+    if (insertGlyphs.size > 0 || insertLines.size > 0) {
+      // Group by color so we minimise ctx state changes
+      const byColor = new Map<string, { glyphs: GlyphEntry[]; lines: LineEntry[] }>();
+      for (const { glyph, color } of insertGlyphs.values()) {
+        if (!color) continue;
+        if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
+        byColor.get(color)!.glyphs.push(glyph);
+      }
+      for (const { line, color } of insertLines.values()) {
+        if (!color) continue;
+        if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
+        byColor.get(color)!.lines.push(line);
+      }
+      for (const [color, { glyphs, lines }] of byColor) {
+        renderTrackedInsert(ctx, glyphs, lines, color);
+      }
+    }
+
+    // Render deletes — each glyph rendered exactly once
+    if (deleteGlyphs.size > 0 || deleteLines.size > 0) {
+      const byColor = new Map<string, { glyphs: GlyphEntry[]; lines: LineEntry[] }>();
+      for (const { glyph, color } of deleteGlyphs.values()) {
+        if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
+        byColor.get(color)!.glyphs.push(glyph);
+      }
+      for (const { line, color } of deleteLines.values()) {
+        if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
+        byColor.get(color)!.lines.push(line);
+      }
+      for (const [color, { glyphs, lines }] of byColor) {
+        renderTrackedDelete(ctx, glyphs, lines, color);
+      }
+    }
+
+    // Conflict overlay — rendered on top of insert/delete colours
+    const conflictGlyphs = [...conflictGlyphsMap.values()];
+    const conflictLines = [...conflictLinesMap.values()];
+    if (conflictGlyphs.length > 0 || conflictLines.length > 0) {
+      renderTrackedConflict(ctx, conflictGlyphs, conflictLines);
+    }
+
+    for (const { box, color, removed } of objects) renderTrackedObject(ctx, box, color, removed);
+    if (formattedGlyphs.size > 0) renderTrackedFormatting(ctx, [...formattedGlyphs.values()], ATTR_CHANGE_COLOR);
+
+    // Block-change bars — rendered last so they're always visible
+    if (blockChangeLines.size > 0) {
+      renderTrackedAttrChange(ctx, [...blockChangeLines.values()], ATTR_CHANGE_COLOR);
+    }
+  };
 }
 
 /**
@@ -387,179 +581,6 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
     // Paint-only — tracked-changes data lives in plugin state regardless
     // of view. Headless editors never reach this hook.
     if (this.options.renderMode === "none") return;
-    const handler: OverlayRenderHandler = (ctx, pageNumber, _pageConfig, charMap) => {
-      const state = editor.getState();
-      const pluginState = trackChangesPluginKey.getState(state);
-      if (!pluginState) return;
-
-      const { changeSet } = pluginState;
-
-      // Several changes can cover one glyph; filling each would stack and darken
-      // it, so each glyph and line is filled once. A deletion keeps the first
-      // record's colour. An inserted letter takes the colour of the change the
-      // popover names there, or none where a row's box shows it.
-      const insertGlyphs = new Map<number, { glyph: GlyphEntry; color: string | null }>();
-      const deleteGlyphs = new Map<number, { glyph: GlyphEntry; color: string }>();
-      const insertLines = new Map<number, { line: LineEntry; color: string | null }>();
-      const deleteLines = new Map<number, { line: LineEntry; color: string }>();
-      const movedTo = { glyphs: new Map<number, GlyphEntry>(), lines: new Map<number, LineEntry>() };
-      const movedFrom = { glyphs: new Map<number, GlyphEntry>(), lines: new Map<number, LineEntry>() };
-      const rows: Array<{ box: Box; color: string; removed: boolean }> = [];
-      const pageBlocks = editor.layout.pages.find(page => page.pageNumber === pageNumber)?.blocks ?? [];
-      // Conflict glyphs/lines are also deduplicated by position — without this,
-      // N overlapping conflict changes push the same glyphs N times, causing
-      // renderTrackedConflict to layer N semi-transparent amber fills at the
-      // same pixels and produce a solid opaque orange block.
-      const conflictGlyphsMap = new Map<number, GlyphEntry>();
-      const conflictLinesMap = new Map<number, LineEntry>();
-      // Block changes: keyed by lineIndex to avoid duplicate bars.
-      const blockChangeLines = new Map<number, LineEntry>();
-
-      const objects: Array<{ box: Box; color: string; removed: boolean }> = [];
-      // Formatting changes how text looks, not whether it is there: washed and
-      // barred in the margin as Word marks it, never struck or underlined.
-      const formattedGlyphs = new Map<number, GlyphEntry>();
-      const placements = (editor.layout.anchoredObjects ?? []).filter(placement => placement.page === pageNumber);
-
-      const partOfRow = recordsInsideRowChanges(changeSet);
-
-      for (const change of changeSet.changes) {
-        if (partOfRow.has(change.id)) continue;
-        const { operation, authorID } = change.dataTracked;
-        const author = authorID ?? "unknown";
-        const isConflict = !!change.dataTracked.isConflict;
-
-        const glyphs = charMap.glyphsInRange(change.from, change.to)
-          .filter(g => g.page === pageNumber);
-        const lines = charMap.linesInRange(change.from, change.to)
-          .filter(l => l.page === pageNumber);
-
-        // An object has no text to underline or strike, so it is framed where it
-        // is drawn: added or moved in, removed or moved out, or only changed.
-        const framed = objectColor(operation, author);
-        const node = change.type === "node-change" || change.type === "node-attr-change" ? change.node : null;
-        const box = framed && node?.isLeaf ? objectBox(change.from, node, placements, charMap, pageNumber, lines) : null;
-        if (framed && box) {
-          objects.push({ box, color: framed, removed: operation === CHANGE_OPERATION.delete });
-          continue;
-        }
-        if (change.type === "mark-change") {
-          for (const g of glyphs) formattedGlyphs.set(g.docPos, g);
-          for (const l of lines) if (!blockChangeLines.has(l.lineIndex)) blockChangeLines.set(l.lineIndex, l);
-          continue;
-        }
-
-        // Moved content is marked as a move wherever it is, not as an insertion
-        // or deletion; edits made inside a moved block draw over it.
-        const moved = !!(change.dataTracked.moveNodeId || change.dataTracked.moveId);
-        if (moved && (operation === CHANGE_OPERATION.move || operation === CHANGE_OPERATION.insert ||
-          operation === CHANGE_OPERATION.delete)) {
-          const into = operation === CHANGE_OPERATION.delete ? movedFrom : movedTo;
-          for (const g of glyphs) into.glyphs.set(g.docPos, g);
-          for (const l of lines) into.lines.set(l.lineIndex, l);
-          continue;
-        }
-
-        if (isRowAddedOrRemoved(change)) {
-          const row = pageBlocks.find(block => block.nodePos === change.from);
-          if (row) {
-            const removed = operation === CHANGE_OPERATION.delete;
-            rows.push({ box: { x: row.x, y: row.y, width: row.width, height: row.height }, color: removed ? deleteColor(author) : insertColor(author), removed });
-            continue;
-          }
-        }
-
-        if (operation === CHANGE_OPERATION.delete) {
-          const color = deleteColor(author);
-          for (const g of glyphs) {
-            if (!deleteGlyphs.has(g.docPos)) deleteGlyphs.set(g.docPos, { glyph: g, color });
-          }
-          for (const l of lines) {
-            if (!deleteLines.has(l.lineIndex)) deleteLines.set(l.lineIndex, { line: l, color });
-          }
-        } else if (BLOCK_CHANGES.has(operation)) {
-          // Draw a left-margin bar for every line of the changed block.
-          for (const l of lines) {
-            if (!blockChangeLines.has(l.lineIndex)) blockChangeLines.set(l.lineIndex, l);
-          }
-        }
-
-        if (isConflict) {
-          for (const g of glyphs) {
-            if (!conflictGlyphsMap.has(g.docPos)) conflictGlyphsMap.set(g.docPos, g);
-          }
-          for (const l of lines) {
-            if (!conflictLinesMap.has(l.lineIndex)) conflictLinesMap.set(l.lineIndex, l);
-          }
-        }
-      }
-
-      // Innermost first: the first tint to reach a glyph or line keeps it.
-      for (const { record, change } of tintsOf(changeSet)) {
-        const color = change && insertColor(change.dataTracked.authorID ?? "unknown");
-        for (const g of charMap.glyphsInRange(record.from, record.to)) {
-          if (g.page === pageNumber && !insertGlyphs.has(g.docPos)) insertGlyphs.set(g.docPos, { glyph: g, color });
-        }
-        for (const l of charMap.linesInRange(record.from, record.to)) {
-          if (l.page === pageNumber && !insertLines.has(l.lineIndex)) insertLines.set(l.lineIndex, { line: l, color });
-        }
-      }
-
-      for (const { box, color, removed } of rows) renderTrackedRow(ctx, box, color, removed);
-      renderTrackedMove(ctx, [...movedTo.glyphs.values()], [...movedTo.lines.values()], MOVE_COLOR, false);
-      renderTrackedMove(ctx, [...movedFrom.glyphs.values()], [...movedFrom.lines.values()], MOVE_COLOR, true);
-
-      // Render inserts — each glyph rendered exactly once
-      if (insertGlyphs.size > 0 || insertLines.size > 0) {
-        // Group by color so we minimise ctx state changes
-        const byColor = new Map<string, { glyphs: GlyphEntry[]; lines: LineEntry[] }>();
-        for (const { glyph, color } of insertGlyphs.values()) {
-          if (!color) continue;
-          if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
-          byColor.get(color)!.glyphs.push(glyph);
-        }
-        for (const { line, color } of insertLines.values()) {
-          if (!color) continue;
-          if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
-          byColor.get(color)!.lines.push(line);
-        }
-        for (const [color, { glyphs, lines }] of byColor) {
-          renderTrackedInsert(ctx, glyphs, lines, color);
-        }
-      }
-
-      // Render deletes — each glyph rendered exactly once
-      if (deleteGlyphs.size > 0 || deleteLines.size > 0) {
-        const byColor = new Map<string, { glyphs: GlyphEntry[]; lines: LineEntry[] }>();
-        for (const { glyph, color } of deleteGlyphs.values()) {
-          if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
-          byColor.get(color)!.glyphs.push(glyph);
-        }
-        for (const { line, color } of deleteLines.values()) {
-          if (!byColor.has(color)) byColor.set(color, { glyphs: [], lines: [] });
-          byColor.get(color)!.lines.push(line);
-        }
-        for (const [color, { glyphs, lines }] of byColor) {
-          renderTrackedDelete(ctx, glyphs, lines, color);
-        }
-      }
-
-      // Conflict overlay — rendered on top of insert/delete colours
-      const conflictGlyphs = [...conflictGlyphsMap.values()];
-      const conflictLines = [...conflictLinesMap.values()];
-      if (conflictGlyphs.length > 0 || conflictLines.length > 0) {
-        renderTrackedConflict(ctx, conflictGlyphs, conflictLines);
-      }
-
-      for (const { box, color, removed } of objects) renderTrackedObject(ctx, box, color, removed);
-      if (formattedGlyphs.size > 0) renderTrackedFormatting(ctx, [...formattedGlyphs.values()], ATTR_CHANGE_COLOR);
-
-      // Block-change bars — rendered last so they're always visible
-      if (blockChangeLines.size > 0) {
-        renderTrackedAttrChange(ctx, [...blockChangeLines.values()], ATTR_CHANGE_COLOR);
-      }
-    };
-
-    return editor.addOverlayRenderHandler(handler);
+    return editor.addOverlayRenderHandler(trackedChangesOverlay(editor));
   },
 });

@@ -6,11 +6,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table } from "@scrivr/core";
-import type { IEditor, OverlayRenderHandler } from "@scrivr/core";
 import { findChanges, TrackChanges, TrackChangesStatus } from "../index";
 import { changeAtCaret } from "../createChangePopover";
 import { changeCovering, tintAt } from "../changeCovering";
-import { ATTR_CHANGE_COLOR, DELETE_COLORS, INSERT_COLORS, MOVE_COLOR } from "../TrackChanges";
+import { ATTR_CHANGE_COLOR, DELETE_COLORS, INSERT_COLORS, MOVE_COLOR, trackedChangesOverlay } from "../TrackChanges";
 import type { TrackedChange } from "../types";
 
 type DocNode = Record<string, unknown>;
@@ -128,7 +127,9 @@ describe("the canvas", () => {
   /** A stand-in 2D context that records the fill each glyph's box is painted in. */
   function recordingContext(fills: Map<number, string>): CanvasRenderingContext2D {
     const state: Record<string, unknown> = {};
-    const isContext = (value: unknown): value is CanvasRenderingContext2D => typeof value === "object" && value !== null;
+    // The painter only fills, strokes and paths: every method the stand-in answers.
+    const isContext = (value: unknown): value is CanvasRenderingContext2D =>
+      typeof value === "object" && value !== null && ["fillRect", "strokeRect", "beginPath", "stroke", "save", "restore"].every((m) => typeof Reflect.get(value, m) === "function");
     const context: unknown = new Proxy(state, {
       get(target, key) {
         if (typeof key !== "string") return undefined;
@@ -146,27 +147,24 @@ describe("the canvas", () => {
     return context;
   }
 
-  /** Paints page 1 through the plugin's own overlay, one 10px glyph per text position. */
-  function paint(editor: ServerEditor): Map<number, string> {
+  /**
+   * Paints page 1 through the plugin's own overlay, one 10px glyph per text
+   * position. Rows are laid out as blocks unless `rowBoxes` is false, as for a
+   * table nested in a cell, whose rows aren't the page's blocks.
+   */
+  function paint(editor: ServerEditor, rowBoxes = true): Map<number, string> {
     const charMap = new CharacterMap();
     const doc = editor.getState().doc;
     doc.descendants((node, pos) => {
       if (node.isText) for (let i = 0; i < node.nodeSize; i++) charMap.registerGlyph({ docPos: pos + i, x: (pos + i) * 10, y: 0, lineY: 0, width: 10, height: 10, page: 1, lineIndex: 0 });
     });
     charMap.registerLine({ page: 1, lineIndex: 0, y: 0, height: 10, x: 0, contentWidth: 10 * doc.content.size, startDocPos: 0, endDocPos: doc.content.size });
-    let handler: OverlayRenderHandler | undefined;
-    // The painter reads only the state, the page's blocks and the handler hook.
-    const view: unknown = Object.assign(editor, {
-      layout: { pages: [{ pageNumber: 1, blocks: [] }], anchoredObjects: [] },
-      addOverlayRenderHandler: (h: OverlayRenderHandler) => {
-        handler = h;
-        return () => {};
-      },
+    const blocks: Array<{ nodePos: number; x: number; y: number; width: number; height: number }> = [];
+    if (rowBoxes) doc.descendants((node, pos) => {
+      // Boxes sit left of every glyph, so they record no letter's fill.
+      if (node.type.name === "tableRow") blocks.push({ nodePos: pos, x: -100, y: 0, width: 10, height: 10 });
     });
-    const isView = (value: unknown): value is IEditor => value === editor;
-    if (!isView(view)) throw new Error("no view");
-    TrackChanges.configure({ userID: "demo-user" }).resolve(editor.schema).viewReadyCallback?.(view);
-    if (!handler) throw new Error("no overlay handler");
+    const handler = trackedChangesOverlay({ getState: () => editor.getState(), layout: { pages: [{ pageNumber: 1, blocks }], anchoredObjects: [] } });
     const fills = new Map<number, string>();
     handler(recordingContext(fills), 1, defaultPageConfig, charMap, defaultEditorTheme);
     return fills;
@@ -198,6 +196,17 @@ describe("the canvas", () => {
     for (const a of letters) {
       for (const b of letters) if (a.author && b.author) expect(a.fill === b.fill).toBe(a.author === b.author);
     }
+  });
+
+  it("marks the words of an added row with no box on the page, as in a nested table, in the row author's colour", () => {
+    const editor = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(editor, addRow(editor), "new");
+    typeKeys(editor, textAt(editor, "Alice para") + "Alice para".length, " details");
+    const fills = paint(editor, false);
+    const at = (text: string) => [...text].map((_, i) => fills.get(textAt(editor, text) + i));
+
+    expect(at("new")).toEqual(at(" details").slice(0, 3));
+    expect(at("new")[0]).toBeDefined();
   });
 });
 
@@ -235,14 +244,17 @@ describe("one rule for the colour and the card", () => {
     expect(authorOf(changeAtCaret([...records].reverse(), 2))).toBe("alice");
   });
 
-  it("guards that a position names the same change as the popover", () => {
+  it("colours each letter by the change the popover names for it, where only insertions cover it", () => {
     const editor = editorFor(aliceSuggestions(), "demo-user");
     typeKeys(editor, textAt(editor, "Alice para") + "Alice para".length, " details");
+    typeKeys(editor, textAt(editor, "a1") + 2, "+bob");
     const records = pending(editor);
+    expect(records.every((c) => c.dataTracked.operation === "insert")).toBe(true);
 
-    for (let head = 0; head <= editor.getState().doc.content.size; head++) {
-      expect(changeCovering(records, head, head)).toBe(changeAtCaret(records, head));
-    }
+    editor.getState().doc.descendants((node, pos) => {
+      if (!node.isText) return;
+      for (let at = pos; at < pos + node.nodeSize; at++) expect(tintAt(records, at)).toBe(changeCovering(records, at, at + 1) ?? null);
+    });
   });
 });
 
