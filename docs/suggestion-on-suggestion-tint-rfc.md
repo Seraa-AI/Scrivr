@@ -81,15 +81,18 @@ its own transaction.
 
 ## Decisions
 
-1. **Each letter is coloured by the change the popover shows there.**
-   `changeAtCaret` (`createChangePopover.ts:166`) already picks the innermost
-   pending record at a position, leaving out held suggestions, and returns
-   the primary of the change it belongs to. It moves into one helper,
-   `changeCovering` in `changeCovering.ts`, so the colour and the card
-   always name the same author. The overlay applies it among insertions
-   (`tintAt`), since an underline only marks added text: a removal over an
-   added letter strikes it in red and leaves its underline alone. Its tie-break becomes total: on equal ranges the
-   later `createdAt` wins, then the greater `id`. Equal ranges are rare: a
+1. **Each added letter is coloured by the change the popover names for it
+   among insertions.** `changeAtCaret` (`createChangePopover.ts:166`)
+   already picks the innermost pending record at a position, leaving out
+   held suggestions, and returns the primary of the change it belongs to.
+   That rule moves into one helper, `changeCovering` in `changeCovering.ts`,
+   which the popover calls. The overlay applies the same rule among
+   insertions (`insertionTints`, read in tests through `tintAt`), since an
+   underline only marks added text: a removal over an added letter strikes
+   it in red and leaves its underline alone. Where only insertions cover a
+   letter, its colour and its card name the same change. The rule's
+   tie-break becomes total: on equal ranges the later `createdAt` wins, then
+   the greater `id`. Equal ranges are rare: a
    node record's range is always wider than the text inside it, so a tie
    needs two records on the same text or the same node.
 2. **What that gives, case by case.**
@@ -99,7 +102,9 @@ its own transaction.
    - Text inside a row someone added or removed: its change is the row, so
      it gets no underline or strike of its own; the row's box, in the row's
      author's colour, shows it. This holds for demo-user's row in Alice's
-     table, and for a row of Alice's that demo-user removes.
+     table, and for a row of Alice's that demo-user removes. A row the
+     painter finds no box for on the page, such as one in a table nested in
+     a cell, keeps the underline in its author's colour, as before.
    - An edit someone else made inside that row is its own change and shows
      as itself, as the popover already shows it.
    - Alice's rows keep their boxes. Fills are still drawn once per letter.
@@ -185,16 +190,20 @@ reverted; a guard is named as one.
 - "colours what someone else typed inside that row as their own"
 - guard: "text in a row of Alice's that demo-user removed is left to the
   row's box": today's painter already leaves it, as both records are rows'
-- "fills each letter by tintAt", after typing in Alice's paragraph and cell
-  and after adding a row
+- "fills each letter by tintAt after %s", run after typing in Alice's
+  paragraph and cell and after adding a row
+- "marks the words of an added row with no box on the page, as in a nested
+  table, in the row author's colour": a row the painter can't box keeps
+  the underline the old painter gave it
+- "colours each letter by the change the popover names for it, where only
+  insertions cover it"
 - "breaks a tie on equal ranges by the later createdAt, whatever order the
   records come in", "then by the greater id, whatever order the records
   come in"
 - "keeps any two authors ΔE 20 apart", "keeps every author ΔE 15 from a
-  move"
-- guards: a position names the same change as the popover; nothing outside
-  an insertion is coloured; every author stays ΔE 40 from a deletion or
-  formatting colour, which the old greens already met
+  move, which is drawn with two lines rather than one"
+- guards: nothing outside an insertion is coloured; every author stays ΔE
+  40 from a deletion or formatting colour, which the old greens already met
 - guards: Ctrl+Z takes back demo-user's own addition, newest first, and a
   row demo-user added with its text, and keeps Alice's records
 
@@ -202,8 +211,10 @@ A fill drawn twice on one letter can't be told from once in a recording
 context, so that stays a property of the painter's per-position map rather
 than a test.
 
-The palette test reads `INSERT_COLORS`, which is exported from
-`TrackChanges.ts` for the test only, as `objectColor` is, and stays out of
+The palette test reads `INSERT_COLORS`, `DELETE_COLORS`, `ATTR_CHANGE_COLOR`
+and `MOVE_COLOR`, and the canvas test calls `trackedChangesOverlay` with
+only the state and the page's blocks. All are exported from
+`TrackChanges.ts` for the tests only, as `objectColor` is, and stay out of
 `track-changes/index.ts`.
 
 ## Phases
@@ -225,7 +236,7 @@ inside another author's suggestion is drawn in its own author's colour.
 |---|---|
 | `packages/plugins/src/track-changes/changeCovering.ts` | New: `changeCovering`, the innermost-change rule with the full tie-break, and `insertionTints` / `tintAt`, the same rule among insertions |
 | `packages/plugins/src/track-changes/createChangePopover.ts` | `changeAtCaret` calls `changeCovering` |
-| `packages/plugins/src/track-changes/TrackChanges.ts` | The overlay colours each letter by that helper; the palette; the comments above `INSERT_COLORS` (`:78`) and at the glyph dedupe (`:389`), which describe the old rules |
+| `packages/plugins/src/track-changes/TrackChanges.ts` | The overlay, lifted into `trackedChangesOverlay`, colours each added letter from `insertionTints`, and still marks a row's words where it draws no box; the palette; the comments above `INSERT_COLORS` and at the glyph dedupe, which described the old rules |
 | `packages/plugins/src/track-changes/__tests__/suggestionOnSuggestion.test.ts` | New: the tests |
 | `.changeset/suggestion-on-suggestion-tint.md` | Phase 2 |
 
