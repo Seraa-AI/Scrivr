@@ -1,4 +1,4 @@
-import { Fragment, Slice, type Node as PMNode } from "@scrivr/core/pm";
+import { Fragment, Mark, Slice, type Node as PMNode } from "@scrivr/core/pm";
 import { EditorState, Mapping, Transaction } from "@scrivr/core/pm";
 import { ReplaceStep } from "@scrivr/core/pm";
 import { blockIdOf, planDuplicateIdAssignments } from "@scrivr/core";
@@ -55,9 +55,11 @@ export function trackReplaceStep(
   );
   // Later work inside this insertion is already in the replay, records and
   // all: a later step's, or a later transaction's in the round. Writing back
-  // the step's own slice would erase it.
+  // the step's own slice would erase it. A block id given in the round is not
+  // such work: `UniqueId` re-keys a pasted block whose cut copy still holds its
+  // id, and the step's own id is what makes the paste the cut's move.
   const landed = newTr.doc.slice(newStep.from, newStep.to);
-  const slice = trContext.composition.composed.has(step) || !landed.content.eq(step.slice.content)
+  const slice = trContext.composition.composed.has(step) || !sameButForBlockIds(landed.content, step.slice.content)
     ? landed
     : step.slice;
   // A later transaction of the round took out everything this step wrote, so
@@ -218,6 +220,23 @@ function removesOnlyTextOfThisRound(step: ReplaceStep, i: number, tr: Transactio
   const to = own.map(step.to, -1);
   if (from >= to) return false;
   return roundStart.map(from, 1) >= roundStart.map(to, -1);
+}
+
+/** `a` and `b` hold the same nodes, marks and attrs, whatever block ids they carry. */
+function sameButForBlockIds(a: Fragment, b: Fragment): boolean {
+  if (a.childCount !== b.childCount) return false;
+  for (let i = 0; i < a.childCount; i++) {
+    const [x, y] = [a.child(i), b.child(i)];
+    if (x.isText || y.isText) {
+      if (!x.eq(y)) return false;
+      continue;
+    }
+    const { nodeId: _x, ...xAttrs } = x.attrs;
+    const { nodeId: _y, ...yAttrs } = y.attrs;
+    if (x.type !== y.type || !Mark.sameSet(x.marks, y.marks) || JSON.stringify(xAttrs) !== JSON.stringify(yAttrs)) return false;
+    if (!sameButForBlockIds(x.content, y.content)) return false;
+  }
+  return true;
 }
 
 function sameThingBackSpaced(
