@@ -3,8 +3,6 @@ import type { Editor } from "@scrivr/core";
 import {
   bandContentOnPage,
   createHeaderFooterController,
-  DEFAULT_ACTIVE_EDITING_GAP,
-  isHeaderFooterOptions,
   type HeaderFooterController,
   type HeaderFooterState,
 } from "@scrivr/plugins";
@@ -12,21 +10,8 @@ import { useScrivrState as useEditorState } from "./useScrivrState";
 import { useZoom } from "./useZoom";
 import type { AttachableRef } from "../utils/attachableRef";
 
-/**
- * Read the configured ribbon height from the editor's `HeaderFooter`
- * extension. Falls back to the extension's own default
- * (`DEFAULT_ACTIVE_EDITING_GAP`) when the editor has no `HeaderFooter`
- * registered — defensive only; the ribbon is invisible in that case
- * because the controller never reports an active surface.
- */
-function readActiveEditingGap(editor: Editor | null): number {
-  if (!editor) return DEFAULT_ACTIVE_EDITING_GAP;
-  const ext = editor.findExtension("headerFooter");
-  if (!ext || !isHeaderFooterOptions(ext.options)) {
-    return DEFAULT_ACTIVE_EDITING_GAP;
-  }
-  return ext.options.activeEditingGap;
-}
+/** The ribbon's height, in page units. */
+const RIBBON_HEIGHT = 28;
 
 export interface HeaderFooterRibbonItem {
   pageNum: number;
@@ -94,10 +79,8 @@ export function useHeaderFooterRibbon(
   const visible = !!editor && !!state?.isSurfaceActive && !!state.activeBand;
   const isHeader = state?.activeBand === "header";
   const differentFirstPage = state?.policy?.differentFirstPage ?? false;
-  // The gap a band without a margin of its own reserves, so there the
-  // ribbon fills it exactly. In page units; on screen, at the view's zoom.
   const zoom = useZoom(editor);
-  const ribbonHeight = readActiveEditingGap(editor) * zoom;
+  const ribbonHeight = RIBBON_HEIGHT * zoom;
   const ribbons: HeaderFooterRibbonItem[] = [];
 
   if (editor && visible) {
@@ -122,8 +105,8 @@ export function useHeaderFooterRibbon(
       const pageTop = pageScreen && overlayRect
         ? pageScreen.screenTop - overlayRect.top
         : pageOffsetY;
-      // On the body's side of the band's content, never over it: a band
-      // with less gap than the ribbon has it over the body, as Word's tab.
+      // On the body's side of the band's content, over the body as Word's
+      // tab is: layout leaves it no room, so the page does not move.
       const top = isHeader
         ? pageTop + content.bottom * zoom
         : pageTop + content.top * zoom - ribbonHeight;
@@ -146,11 +129,7 @@ export function useHeaderFooterRibbon(
     isHeader,
     differentFirstPage,
     ribbons,
-    /**
-     * Pixel height of each ribbon, read from
-     * `HeaderFooter.options.activeEditingGap`. Falls back to 28 (the
-     * extension default) when no `HeaderFooter` extension is registered.
-     */
+    /** Each ribbon's height on screen, at the view's zoom. */
     ribbonHeight,
     optionsOpen,
     setOptionsOpen,

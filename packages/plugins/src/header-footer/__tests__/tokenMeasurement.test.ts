@@ -110,7 +110,6 @@ function headerSpans(policy: HeaderFooterPolicy, ctx: LayoutIterationContext) {
     policy,
     { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
     ctx,
-    0,
   );
   if (!isResolvedHeaderFooter(contribution.payload)) {
     throw new Error("resolveChrome returned a payload it does not own");
@@ -178,7 +177,6 @@ describe("what the header reports about its own stability", () => {
       headerOf({ type: "pageNumber" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(null),
-      0,
     );
 
     expect(contribution.stable).toBe(false);
@@ -187,7 +185,7 @@ describe("what the header reports about its own stability", () => {
   it("is stable once this run's flow has produced one", () => {
     const input = { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry };
 
-    expect(resolveChrome(headerOf({ type: "pageNumber" }), input, ctxWithPages(9), 0).stable).toBe(true);
+    expect(resolveChrome(headerOf({ type: "pageNumber" }), input, ctxWithPages(9)).stable).toBe(true);
   });
 
   it("does not settle for a count remembered from the previous run", () => {
@@ -197,7 +195,7 @@ describe("what the header reports about its own stability", () => {
     const input = { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry };
 
     const contribution = resolveChrome(
-      headerOf({ type: "pageNumber" }), input, ctxWithPages(7, "previousRun"), 0,
+      headerOf({ type: "pageNumber" }), input, ctxWithPages(7, "previousRun"),
     );
 
     expect(contribution.stable).toBe(false);
@@ -215,7 +213,7 @@ describe("what the header reports about its own stability", () => {
     const input = { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry };
     const dated = headerOf({ type: "date" }, { type: "text", text: " draft" });
 
-    expect(resolveChrome(dated, input, ctxWithPages(null), 0).stable).toBe(true);
+    expect(resolveChrome(dated, input, ctxWithPages(null)).stable).toBe(true);
   });
 });
 
@@ -235,7 +233,7 @@ describe("page-count feedback through pagination", () => {
     inlineRegistry: registry,
     pageChromeContributions: [{
       name: "headerFooter",
-      measure: (input, ctx) => resolveChrome(policy, input, ctx, 0),
+      measure: (input, ctx) => resolveChrome(policy, input, ctx),
       render: () => {},
     }],
   };
@@ -302,7 +300,7 @@ describe("a band that enters live editing", () => {
     const contribution = resolveChrome(policy, {
       doc, pageConfig, measurer, fontConfig: defaultFontConfig,
       inlineRegistry: registry, fontModifiers,
-    }, ctxWithPages(1), 0);
+    }, ctxWithPages(1));
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("Missing header layout");
     const resolved = contribution.payload;
     const slot = resolved.slots.defaultHeader!;
@@ -386,7 +384,6 @@ describe("the box a page number gets on the page it is painted on", () => {
       headerOf({ type: "pageNumber" }, { type: "text", text: " of " }, { type: "totalPages" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(pages),
-      0,
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
     return contribution.payload.slots.defaultHeader!;
@@ -442,7 +439,6 @@ describe("a document numbered from its own start", () => {
       headerOf({ type: "pageNumber" }),
       { doc: numberedFrom(start), pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(pages),
-      0,
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
     return contribution.payload;
@@ -458,13 +454,12 @@ describe("a document numbered from its own start", () => {
   it("paints a footer on screen with the number its page shows, its gap above it", () => {
     const footer: HeaderFooterPolicy = {
       enabled: true, differentFirstPage: false, differentOddEven: false,
-      defaultFooter: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageNumber" }] }] } },
+      defaultFooter: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageNumber" }] }] }, margin: 10 },
     };
     const contribution = resolveChrome(
       footer,
       { doc: numberedFrom(0), pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(13),
-      10,
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
     const resolved = contribution.payload;
@@ -554,7 +549,6 @@ describe("a band that names only the total", () => {
       headerOf({ type: "text", text: "of " }, { type: "totalPages" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(1040),
-      0,
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
 
@@ -577,7 +571,7 @@ describe("band measurement owns its page-count inputs", () => {
     const contribution = resolveChrome(
       headerOf({ type: "pageNumber" }, { type: "text", text: " of " }, { type: "totalPages" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
-      ctxWithPages(1040), 0,
+      ctxWithPages(1040),
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("Missing header");
     const slot = contribution.payload.slots.defaultHeader!;
@@ -621,7 +615,7 @@ describe("a band's reservation covers every arrangement", () => {
     const config = { ...pageConfig, pageWidth: 60, margins: { top: 10, bottom: 10, left: 10, right: 10 } };
     const contribution = resolveChrome(policy, {
       doc, pageConfig: config, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry,
-    }, ctxWithPages(10), 0);
+    }, ctxWithPages(10));
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("Missing bands");
     const slot = contribution.payload.slots[kind === "header" ? "defaultHeader" : "defaultFooter"]!;
     expect(slot.layout.totalContentHeight).toBe(56);

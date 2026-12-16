@@ -147,76 +147,17 @@ function updateHeaderFooterPolicy(
 
 export interface HeaderFooterOptions {
   /**
-   * For a slot without its own `margin`: pixels reserved between its
-   * content and the body for an editing affordance (e.g. the React
-   * `HeaderFooterRibbon`).
-   *
-   * **Applied once at layout time, not at render time.** The value
-   * flows through `resolveChrome.measureSlot` and is baked into
-   * `slot.reservedHeight` + `metrics.contentTop` when the layout is
-   * built. Every downstream consumer — canvas paint, PDF chrome
-   * render, anything reading `editor.layout` — sees the same baked
-   * value. There is no per-render override: to change the gap you
-   * change this option and re-layout (which happens automatically
-   * when an extension is reconfigured at editor construction).
-   *
-   * The gap of a slot that sets no `margin` of its own. A slot that
-   * does keeps it as set: an imported Word header or footer sets 0,
-   * so the body lands where Word puts it. The ribbon always sits on
-   * the body's side of the band's content, so with less gap than its
-   * height it shows over the body, as Word's tab does.
-   *
-   * Pick the value at editor construction:
-   *
-   *   React, default `HeaderFooterRibbon`   → 28 (default)
-   *   React, custom ribbon                  → ribbon height
-   *   Headless `ServerEditor` for PDF /     → 0 (no UI to reserve for,
-   *     non-React render                      no whitespace in print)
-   *
-   * **Dual-use editor caveat.** A single browser `Editor` used for
-   * both interactive editing *and* PDF export can only carry one
-   * value — the same layout drives both. Configure for the editing
-   * case (so the ribbon doesn't push content) and accept the same
-   * gap in the exported PDF. Consumers that need a ribbon-friendly
-   * editor *and* a tight printed PDF should run PDF export against a
-   * separate `ServerEditor` constructed with `activeEditingGap: 0`,
-   * sharing the same doc JSON.
-   *
-   * **Single source of truth.** The `HeaderFooterRibbon` from `@scrivr/react/header-footer`
-   * sizes itself from this value (via `useHeaderFooterRibbon`, which
-   * calls `editor.findExtension("headerFooter")` and reads
-   * `options.activeEditingGap`). Change the option and the ribbon's
-   * `height` and the gap of every slot without its own `margin` move
-   * together. A custom React ribbon consumer that wants a different
-   * height passes it here; the React hook propagates it.
+   * @deprecated Ignored. Layout reserves no room for the editing ribbon: as
+   * in Word, the body follows a band's content, and the ribbon is drawn over
+   * the page beside it. A slot that wants a gap sets its own `margin`.
    */
   activeEditingGap: number;
 }
 
-/**
- * Default value for `HeaderFooterOptions.activeEditingGap` — matches
- * the React `HeaderFooterRibbon`'s natural height. Exported so the
- * React adapter can use the same value as its fallback when the
- * `HeaderFooter` extension is not registered on a given editor.
- */
+/** @deprecated `HeaderFooterOptions.activeEditingGap` is ignored. */
 export const DEFAULT_ACTIVE_EDITING_GAP = 28;
 
-/**
- * Runtime predicate for `HeaderFooterOptions`. Use to narrow the
- * un-parameterised `Extension.options` returned by
- * `editor.findExtension("headerFooter")` without an `as` cast at the
- * call site:
- *
- * @example
- *   const ext = editor.findExtension("headerFooter");
- *   if (ext && isHeaderFooterOptions(ext.options)) {
- *     useGap(ext.options.activeEditingGap); // narrowed
- *   }
- *
- * Checks the one field the consumer cares about (`activeEditingGap:
- * number`) — sufficient for a "are these the options I configured?"
- * check without claiming exhaustive structural equality.
- */
+/** @deprecated It checks only `activeEditingGap`, which is ignored. */
 export function isHeaderFooterOptions(
   value: unknown,
 ): value is HeaderFooterOptions {
@@ -346,9 +287,6 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
   },
 
   addPageChrome() {
-    // Capture in the closure — `measure` is a sub-method whose `this`
-    // is the returned chrome object, not the extension context.
-    const { activeEditingGap } = this.options;
     return {
       name: "headerFooter",
 
@@ -362,7 +300,7 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
         }
         // If a surface is active, build a policy with the live content so
         // the reserved height grows as the user types.
-        return resolveChrome(policyWithLiveSurface(policy, input.doc), input, ctx, activeEditingGap);
+        return resolveChrome(policyWithLiveSurface(policy, input.doc), input, ctx);
       },
 
       render(ctx) {

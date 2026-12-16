@@ -30,7 +30,7 @@ export interface HeaderFooterDefinition {
    * the footer when it reaches further. Default: pageConfig.margins.bottom.
    */
   marginBottom?: number;
-  /** Space between the band's content and the body (px), below a header and above a footer. Default: the extension's `activeEditingGap`. */
+  /** Space between the band's content and the body (px), below a header and above a footer. Default: 0, as in Word. */
   margin?: number;
 }
 

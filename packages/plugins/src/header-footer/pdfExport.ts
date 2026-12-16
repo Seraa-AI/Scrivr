@@ -7,16 +7,6 @@
  * so each is drawn by the extension that owns it. Block positions are offset
  * from the stored `margins.top` to the actual band Y on the page; no
  * re-measure, and nothing painted here.
- *
- * The editing-gap reservation (`HeaderFooter.configure({
- * activeEditingGap })`) is applied once at layout time inside
- * `measureSlot` and lives in `slot.reservedHeight` + the layout's
- * `metrics.contentTop`. This file reads those values verbatim — it
- * has no knob of its own to change the gap. To change it for PDF
- * output you change the extension option at editor construction and
- * re-layout (e.g. by running the PDF export against a separate
- * `ServerEditor` configured with the desired gap, sharing the same
- * doc JSON).
  */
 
 import type { LayoutBlock, PageMetrics, PdfNodeContext, Rgb } from "@scrivr/core";

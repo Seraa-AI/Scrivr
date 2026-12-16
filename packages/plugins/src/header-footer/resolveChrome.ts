@@ -154,7 +154,6 @@ function measureSlot(
   fontConfig: FontConfig,
   def: HeaderFooterDefinition | undefined,
   input: PageChromeMeasureInput,
-  activeEditingGap: number,
   totalPages: number,
 ): SlotLayout | undefined {
   if (!def) return undefined;
@@ -196,11 +195,9 @@ function measureSlot(
     }
   }
 
-  // A slot that states its gap — an imported Word band states 0 — keeps it, so
-  // the body lands where its author put it. One that does not leaves room for
-  // the editing ribbon. Decided once per layout, in `reservedHeight`: canvas
-  // and PDF read the same metrics.
-  const gap = def.margin ?? activeEditingGap;
+  // As in Word, the body follows a band's content unless the slot asks for a
+  // gap; the editing ribbon is drawn over the page, not given room.
+  const gap = def.margin ?? 0;
   const reservedHeight = Math.max(natural + gap, def.minHeight ?? 0);
   return { doc: miniDoc, layout, ...(byDigits ? { byDigits } : {}), reservedHeight, gap };
 }
@@ -209,26 +206,11 @@ function measureSlot(
  * Resolve all header/footer slots and return a ChromeContribution.
  * Heights vary by page — first, odd and even — via the `topForPage` /
  * `bottomForPage` closures.
- *
- * `activeEditingGap` — the gap of a slot that sets no `margin` of its
- * own, which the React `HeaderFooterRibbon` fills while a band is being
- * edited; the default React wiring passes 28, its height. Headless
- * callers (PDF-only `ServerEditor`, non-React renders) pass 0, reserving
- * no whitespace for a UI that isn't drawn.
- *
- * The value is plumbed in from `HeaderFooter.configure({
- * activeEditingGap })` via `addPageChrome().measure`, applied in
- * `measureSlot`, and baked into `slot.reservedHeight`. The layout
- * aggregator folds that into `metrics.contentTop`; both canvas paint
- * and PDF chrome render read those metrics unchanged. Decided once
- * per layout run, no later override — see the `HeaderFooterOptions`
- * docstring for the dual-use editor caveat.
  */
 export function resolveChrome(
   policy: HeaderFooterPolicy,
   input: PageChromeMeasureInput,
   ctx: LayoutIterationContext,
-  activeEditingGap: number,
 ): ChromeContribution {
   // How many pages the document has decides how wide a page-number token can
   // get, and measureSlot arranges the band once per width from it. Read it from
@@ -254,19 +236,19 @@ export function resolveChrome(
     defaultMarginTop: input.pageConfig.margins.top,
     defaultMarginBottom: input.pageConfig.margins.bottom,
     slots: {
-      defaultHeader: measureSlot(fontConfig, policy.defaultHeader, input, activeEditingGap, assumedPageCount),
-      defaultFooter: measureSlot(fontConfig, policy.defaultFooter, input, activeEditingGap, assumedPageCount),
+      defaultHeader: measureSlot(fontConfig, policy.defaultHeader, input, assumedPageCount),
+      defaultFooter: measureSlot(fontConfig, policy.defaultFooter, input, assumedPageCount),
       firstPageHeader: policy.differentFirstPage
-        ? measureSlot(fontConfig, policy.firstPageHeader, input, activeEditingGap, assumedPageCount)
+        ? measureSlot(fontConfig, policy.firstPageHeader, input, assumedPageCount)
         : undefined,
       firstPageFooter: policy.differentFirstPage
-        ? measureSlot(fontConfig, policy.firstPageFooter, input, activeEditingGap, assumedPageCount)
+        ? measureSlot(fontConfig, policy.firstPageFooter, input, assumedPageCount)
         : undefined,
       evenPageHeader: policy.differentOddEven
-        ? measureSlot(fontConfig, policy.evenPageHeader, input, activeEditingGap, assumedPageCount)
+        ? measureSlot(fontConfig, policy.evenPageHeader, input, assumedPageCount)
         : undefined,
       evenPageFooter: policy.differentOddEven
-        ? measureSlot(fontConfig, policy.evenPageFooter, input, activeEditingGap, assumedPageCount)
+        ? measureSlot(fontConfig, policy.evenPageFooter, input, assumedPageCount)
         : undefined,
     },
   };

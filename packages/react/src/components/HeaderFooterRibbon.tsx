@@ -1,6 +1,6 @@
 /**
- * HeaderFooterRibbon — Google Docs-style ribbon bar that appears on EVERY
- * page between the header/footer band and body content when editing is active.
+ * HeaderFooterRibbon — a ribbon bar that appears on EVERY page beside the
+ * header/footer band being edited, drawn over the body as Word's tab is.
  *
  * Renders one ribbon per page, positioned absolutely inside the Scrivr container.
  * Shows: "Header"/"Footer" label, "Different first page" checkbox, "Options" menu.
@@ -91,8 +91,6 @@ export function HeaderFooterRibbon({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              // `HeaderFooter.options.activeEditingGap`, via the hook: the
-              // gap a band without a `margin` of its own reserves.
               height: ribbon.ribbonHeight,
               userSelect: "none",
               zIndex: "var(--scrivr-react-ribbon-z, 10)",
