@@ -506,11 +506,12 @@ describe("ExtensionManager", () => {
       const HeaderFooter = makeDocAttrContributor("headerFooter", "headerFooter", null);
       const manager = new ExtensionManager([StarterKit, HeaderFooter]);
       // StarterKit itself contributes `finalSection` (Sections), `defaultTabStop` (Document) and `defaultParagraphSpacing` (Paragraph).
-      expect(manager.getDocAttrNames().sort()).toEqual(["defaultParagraphSpacing", "defaultTabStop", "finalSection", "headerFooter"]);
+      expect(manager.getDocAttrNames().sort()).toEqual(["defaultParagraphSpacing", "defaultTabStop", "finalSection", "headerFooter", "pageSettings"]);
       expect(manager.getDocAttrOwners()).toEqual({
         defaultParagraphSpacing: "paragraph",
         defaultTabStop: "document",
         finalSection: "sections",
+        pageSettings: "pagination",
         headerFooter: "headerFooter",
       });
     });
@@ -522,12 +523,13 @@ describe("ExtensionManager", () => {
       const manager = new ExtensionManager([StarterKit, HeaderFooter, Footnotes, TrackChanges]);
 
       expect(manager.getDocAttrNames().sort()).toEqual(
-        ["defaultParagraphSpacing", "defaultTabStop", "finalSection", "footnotes", "headerFooter", "trackChanges"].sort(),
+        ["defaultParagraphSpacing", "defaultTabStop", "finalSection", "footnotes", "headerFooter", "pageSettings", "trackChanges"].sort(),
       );
       expect(manager.getDocAttrOwners()).toEqual({
         defaultParagraphSpacing: "paragraph",
         defaultTabStop: "document",
         finalSection: "sections",
+        pageSettings: "pagination",
         headerFooter: "headerFooter",
         footnotes: "footnotes",
         trackChanges: "trackChanges",
@@ -543,6 +545,7 @@ describe("ExtensionManager", () => {
         defaultParagraphSpacing: "paragraph",
         defaultTabStop: "document",
         finalSection: "sections",
+        pageSettings: "pagination",
         headerFooter: "myHeaderPlugin",
       });
     });
@@ -573,7 +576,7 @@ describe("ExtensionManager", () => {
     it("ServerEditor.getDocAttrNames() returns names declared by extensions", () => {
       const HeaderFooter = makeDocAttrContributor("headerFooter", "headerFooter", null);
       const editor = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
-      expect(editor.getDocAttrNames().sort()).toEqual(["defaultParagraphSpacing", "defaultTabStop", "finalSection", "headerFooter"]);
+      expect(editor.getDocAttrNames().sort()).toEqual(["defaultParagraphSpacing", "defaultTabStop", "finalSection", "headerFooter", "pageSettings"]);
     });
 
     it("ServerEditor.getDocAttrNames() is empty when no extension contributes", () => {

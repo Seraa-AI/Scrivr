@@ -20,12 +20,14 @@ import {
   WORD_PART_NAMESPACES,
   xml,
   prepareDocxImages,
+  pxToTwips,
   type DocxContext,
   type DocxHandlers,
   type XmlNode,
 } from "@scrivr/core";
 import type { Node } from "@scrivr/core/pm";
 import { getHeaderFooterPolicy } from "./getPolicy";
+import { WORD_BAND_DISTANCE } from "./resolveChrome";
 import type { HeaderFooterDefinition, HeaderFooterPolicy } from "./types";
 
 /** A `<w:fldSimple>` field with a fallback run (what Word shows until it recalcs). */
@@ -124,11 +126,41 @@ function childEl(node: XmlNode, name: string): XmlNode | undefined {
   );
 }
 
-/** Inject the header/footer references (and titlePg) into the body `<w:sectPr>`. */
-function injectSectPr(ctx: DocxContext, refs: SlotRef[], differentFirstPage: boolean): void {
+/**
+ * Wire the header/footer references into the body section's `<w:sectPr>`,
+ * and the bands' distances from the edge into its `<w:pgMar>`. Word keeps one
+ * distance a section, so the first written band speaks for it — the default's,
+ * else the first page's, else the even pages' — and a band at another
+ * distance is reported. A band that sets none sits at Word's 0.5in, as layout
+ * puts it.
+ */
+function injectSectPr(ctx: DocxContext, refs: SlotRef[], specs: SlotSpec[], differentFirstPage: boolean): void {
   const body = childEl(ctx.document, "w:body");
   const sectPr = body ? childEl(body, "w:sectPr") : undefined;
   if (!sectPr) return;
+
+  const written = specs.filter((spec) => refs.some((ref) => ref.kind === spec.kind && ref.type === spec.type));
+  const distancesOf = (kind: SlotSpec["kind"]): number[] =>
+    written
+      .filter((spec) => spec.kind === kind)
+      .map(({ def }) => (kind === "header" ? def.marginTop : def.marginBottom) ?? WORD_BAND_DISTANCE);
+  const headers = distancesOf("header");
+  const footers = distancesOf("footer");
+  const reportMixed = (kind: SlotSpec["kind"], distances: number[]): void => {
+    if (new Set(distances).size > 1) ctx.report.changed("w:pgMar", `${kind}s at different distances from the edge written at one`);
+  };
+  reportMixed("header", headers);
+  reportMixed("footer", footers);
+  const [header] = headers;
+  const [footer] = footers;
+  const pgMar = childEl(sectPr, "w:pgMar");
+  if (pgMar) {
+    pgMar.attributes = {
+      ...pgMar.attributes,
+      ...(header === undefined ? {} : { "w:header": String(pxToTwips(header)) }),
+      ...(footer === undefined ? {} : { "w:footer": String(pxToTwips(footer)) }),
+    };
+  }
 
   const refNodes = refs.map((r) =>
     xml(r.kind === "header" ? "w:headerReference" : "w:footerReference", {
@@ -145,12 +177,13 @@ function buildHeaderFooterParts(ctx: DocxContext): void {
   const policy: HeaderFooterPolicy | null = getHeaderFooterPolicy(ctx.editor.getState().doc);
   if (!policy || !policy.enabled) return;
 
+  const specs = activeSlotSpecs(policy);
   const refs: SlotRef[] = [];
-  for (const spec of activeSlotSpecs(policy)) addSlot(ctx, spec, refs);
+  for (const spec of specs) addSlot(ctx, spec, refs);
   if (policy.differentOddEven) ctx.settings.enableEvenAndOddHeaders();
   if (refs.length === 0) return;
 
-  injectSectPr(ctx, refs, policy.differentFirstPage);
+  injectSectPr(ctx, refs, specs, policy.differentFirstPage);
 }
 
 /**

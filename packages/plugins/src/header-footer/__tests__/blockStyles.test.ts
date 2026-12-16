@@ -69,7 +69,7 @@ describe("a heading in a header", () => {
   const manager = new ExtensionManager([StarterKit, HeaderFooter]);
   const fontConfig = manager.buildBlockStyles();
   const { doc } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
-  const contribution = resolveChrome(policy, { doc, pageConfig, measurer, fontConfig }, iteration, 0);
+  const contribution = resolveChrome(policy, { doc, pageConfig, measurer, fontConfig }, iteration);
   if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
   const resolved = contribution.payload;
   const slot = resolved.slots.defaultHeader;

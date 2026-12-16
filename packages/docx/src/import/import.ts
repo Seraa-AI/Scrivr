@@ -36,6 +36,7 @@ import type {
   IBaseEditor,
   DocxDiagnostic,
   DocxReport,
+  DocxReporter,
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
@@ -43,7 +44,9 @@ import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xm
 import {
   parseDocumentBody,
   parseBlockContainer,
+  parseSectionPage,
   parseSectionReferences,
+  type SectionPageLosses,
   isOoxmlOn,
 } from "./parser";
 import { readNumberingMap } from "./numbering";
@@ -177,7 +180,9 @@ export async function importDocx(
     // through the same handlers as the body. The inverse of the export seam.
     const sectionRefs = parseSectionReferences(root);
     const settings = readSettings(pkg.readText("word/settings.xml"), tracker);
-    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd };
+    const { page, losses } = parseSectionPage(root);
+    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd, page };
+    reportSectionPageLosses(ctx.report, losses);
     ctx.settings = { defaultTabStop: settings.defaultTabStop };
     // Installed with the handler set, before the lifecycle hooks below, so a
     // contribution can walk blocks from `onBeforeImport` as it can `walkPart`.
@@ -548,4 +553,16 @@ function describeFace(face: FontKey): string {
   const weight = face.weight >= 600 ? " Bold" : face.weight <= 300 ? " Light" : "";
   const style = face.style === "italic" ? " Italic" : "";
   return `${face.family}${weight}${style}`;
+}
+
+/** What the document's one page leaves out of the file's sections. */
+function reportSectionPageLosses(report: DocxReporter, losses: SectionPageLosses): void {
+  if (losses.gutter) report.changed("w:sectPr", "gutter ignored");
+  if (losses.fixedTop) report.changed("w:sectPr", "fixed top margin taken as a minimum");
+  if (losses.fixedBottom) report.changed("w:sectPr", "fixed bottom margin taken as a minimum");
+  for (const reason of losses.unreadable) report.changed("w:sectPr", reason);
+  if (losses.numberFormat) report.changed("w:pgNumType", `"${losses.numberFormat}" page numbers shown as plain numbers`);
+  for (let i = 0; i < losses.earlierSections; i++) {
+    report.changed("w:sectPr", "an earlier section's page ignored: the document takes its last section's");
+  }
 }

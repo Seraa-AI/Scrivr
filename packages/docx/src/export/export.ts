@@ -130,7 +130,7 @@ export async function exportDocx(
 
     // Publish the assembled document tree so onBuildTreeComplete + onFinalize
     // hooks can read or mutate it (bookmarks, cross-refs, custom packagers).
-    ctx.document = buildDocumentRoot(body);
+    ctx.document = buildDocumentRoot(body, state.page);
 
     for (const { owner, hook } of lifecycleHooks.onBuildTreeComplete) {
       await recorder.fileUnderAsync(owner, () => hook(ctx));

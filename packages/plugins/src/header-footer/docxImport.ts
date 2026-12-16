@@ -87,11 +87,18 @@ function importHeaderFooter(doc: PmNode, ctx: DocxImportContext): PmNode {
   ];
   if (refs.length === 0) return doc;
 
+  // Word sets a band at the section's distance from the edge and leaves no gap
+  // of its own between band and body: the margin keeps the body clear.
+  const page = ctx.section.page;
+  const placement = (kind: "header" | "footer"): Partial<HeaderFooterDefinition> => {
+    if (!page) return {};
+    return kind === "header" ? { marginTop: page.header, margin: 0 } : { marginBottom: page.footer, margin: 0 };
+  };
   const slots: Partial<Record<SlotKey, HeaderFooterDefinition>> = {};
   for (const ref of refs) {
     const part = ctx.walkPart(ref.relId);
     if (!part) continue;
-    slots[slotKey(ref.kind, ref.type)] = { content: partToContent(part) };
+    slots[slotKey(ref.kind, ref.type)] = { content: partToContent(part), ...placement(ref.kind) };
   }
 
   if (Object.keys(slots).length === 0) return doc;

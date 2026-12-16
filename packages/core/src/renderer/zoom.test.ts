@@ -86,6 +86,15 @@ describe("an editor's zoom", () => {
     editor.destroy();
   });
 
+  it("fits again when the document changes its page", () => {
+    const editor = createTestEditor({ zoom: "fit-width" });
+    editor.setViewportSizeLookup(() => ({ width: 800, height: 800 }));
+    editor.refitZoom();
+    editor.commands.setPageSettings({ pageWidth: 400 });
+    expect(editor.zoom).toBe(2);
+    editor.destroy();
+  });
+
   it("tells its listeners when what was asked changes, even to a request showing the same factor", () => {
     const editor = createTestEditor({ zoom: 1 });
     editor.setViewportSizeLookup(() => ({ width: editor.pageConfig.pageWidth, height: 800 }));
