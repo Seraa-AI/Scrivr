@@ -5,7 +5,7 @@ import { StarterKit } from "../extensions/StarterKit";
 import { createMeasurer } from "../test-utils";
 import { runPipeline, collapseMargins, defaultPageConfig } from "./PageLayout";
 import type { DocumentLayout } from "./PageLayout";
-import { doc as oracleDoc, image, must, p, partsOf, SHORT_PAGE, SHORT_PAGE_BOTTOM, text, whole, words } from "../test/layoutOracle";
+import { FLOATING, must, partsOf, SHORT_PAGE, SHORT_PAGE_BOTTOM, whole } from "../test/layoutOracle";
 
 /**
  * Flow stamping must land and end each block where pagination paints it, or
@@ -85,24 +85,22 @@ describe("flow landing", () => {
   });
 });
 
-describe("a paragraph that goes on to a page whose top a float holds", () => {
-  it("starts its text there below the float", () => {
-    const layout = whole(
-      oracleDoc(p(`Subject ${words(300)}`), p([text("Next"), image({ wrapMode: "top-bottom", width: 100, height: 150, yOffset: -2000 })])),
-      SHORT_PAGE,
-    );
-    const float = must(layout.anchoredObjects?.[0], "float");
+describe.each([
+  "a paragraph going on to a page a float opens",
+  "a word stepping below floats on two pages",
+])("%s", (name) => {
+  const layout = whole(must(FLOATING[name], name), SHORT_PAGE);
+
+  it("starts its text on the next page below the float there", () => {
+    const float = must(layout.anchoredObjects?.at(-1), "the float opening the next page");
     const continuation = must(partsOf(layout, "Subject").find((part) => part.page === float.page), "the part on the float's page").block;
     const firstText = continuation.lines.findIndex((line) => line.spans.length > 0);
+    expect(firstText).toBeGreaterThanOrEqual(0);
     const textTop = continuation.y + continuation.lines.slice(0, firstText).reduce((sum, line) => sum + line.lineHeight, 0);
-    expect(textTop).toBeGreaterThanOrEqual(float.y + float.height);
+    expect(textTop).toBeGreaterThanOrEqual(float.y + float.height - 1e-6);
   });
 
   it("leaves no part longer than its page", () => {
-    const layout = whole(
-      oracleDoc(p(`Subject ${words(300)}`), p([text("Next"), image({ wrapMode: "top-bottom", width: 100, height: 150, yOffset: -2000 })])),
-      SHORT_PAGE,
-    );
     for (const part of partsOf(layout, "Subject")) expect(part.block.y + part.block.height).toBeLessThanOrEqual(SHORT_PAGE_BOTTOM + 1e-6);
   });
 });

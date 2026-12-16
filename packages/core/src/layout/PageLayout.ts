@@ -584,6 +584,7 @@ export const defaultPagelessConfig: PageConfig = {
  *   Stage 2  assignGlobalY                  — where each flow lands
  *   Stage 3  resolveAnchoredObjects          — anchored-object placement/pushes
  *   Stage 4  paginateFlow                   — put the landed parts on pages
+ *   Stage 5  buildFragments                 — fragment index
  *
  * Returns a fully positioned DocumentLayout. Does NOT touch the CharacterMap.
  * This function is the single source of truth for orchestration; both

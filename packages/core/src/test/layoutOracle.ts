@@ -78,6 +78,10 @@ export const FLOATING: Record<string, Node> = {
   "a float in a cell": doc(table(row(cell(p([image({ wrapMode: "square", xAlign: "left", width: 60, height: 80 }), text(words(20))])), cell(p("beside"))))),
   "a float before a table": doc(p([text("anchor"), image({ wrapMode: "square", xAlign: "right", width: 300, height: 140 })]), table(row(cell(p("a")), cell(p("b"))), row(cell(p("c")), cell(p("d")))), p("after")),
   "a paragraph going on to a page a float opens": doc(p(`Subject ${words(300)}`), p([text("Next"), image({ wrapMode: "top-bottom", width: 100, height: 150, yOffset: -2000 })])),
+  "a word stepping below floats on two pages": doc(
+    p([image({ wrapMode: "square", xAlign: "right", width: 480, height: 300, yOffset: 2000 }), text(`Subject ${words(80)} ${"x".repeat(30)} ${words(20)}`)]),
+    p([text("Next"), image({ wrapMode: "square", xAlign: "right", width: 480, height: 150, yOffset: -2000 })]),
+  ),
   "floats on every page": doc(...some(14, (i) => p([text(`${i} ${words(50)}`), ...(i % 3 === 0 ? [image({ wrapMode: "square", xAlign: i % 2 ? "left" : "right", width: 160, height: 90 })] : [])]))),
 };
 

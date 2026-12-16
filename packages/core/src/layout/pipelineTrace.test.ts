@@ -234,7 +234,7 @@ function trace(blocks: number): Row {
  * Pressure test for the pagination layer.
  *
  * `paginateFlow` takes `metricsFor` as a parameter, so counting its calls
- * against a known page count says directly whether Stage 2 is linear in the
+ * against a known page count says directly whether it is linear in the
  * document or quadratic in it.
  */
 function pressurePagination(blocks: number): {
@@ -299,7 +299,7 @@ function pressurePagination(blocks: number): {
   }, 3);
   metricsForCalls = Math.round(metricsForCalls / 3);
 
-  // Stage 2a — the step paginateFlow's numbers do not cover.
+  // assignGlobalY — the step paginateFlow's numbers do not cover.
   const paginateCalls = metricsForCalls;
   metricsForCalls = 0;
   // Counted and timed separately — a counting wrapper on a seven-figure call
@@ -425,7 +425,7 @@ describe.skipIf(!process.env["SCRIVR_TRACE"])("pipeline trace (issue #161)", () 
       const rows = [40, 80, 160, 320, 640, 1280, 2560].map(pressurePagination);
 
       console.log(
-        "\n  ── Stage 2 breakdown: metricsFor calls + time per stage ──────────────────────────────",
+        "\n  ── Breakdown: metricsFor calls + time per stage ──────────────────────────────",
       );
       console.log(
         " blocks  pages | paginate calls  paginate ms | assignGlobalY calls  calls/block  globalY ms | fragments ms",
@@ -453,7 +453,7 @@ describe.skipIf(!process.env["SCRIVR_TRACE"])("pipeline trace (issue #161)", () 
       console.log(
         `  paginate calls      ${exp(a.metricsForCalls, b.metricsForCalls).toFixed(2)}\n` +
           `  paginate time       ${exp(a.paginateMs, b.paginateMs).toFixed(2)}\n` +
-          `  assignGlobalY calls ${exp(a.globalYCalls, b.globalYCalls).toFixed(2)}   <-- metricsFor calls in Stage 2a\n` +
+          `  assignGlobalY calls ${exp(a.globalYCalls, b.globalYCalls).toFixed(2)}   <-- metricsFor calls in assignGlobalY\n` +
           `  assignGlobalY time  ${exp(a.globalYMs, b.globalYMs).toFixed(2)}\n` +
           `  buildFragments time ${exp(a.fragmentsMs, b.fragmentsMs).toFixed(2)}`,
       );

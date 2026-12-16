@@ -333,6 +333,7 @@ export function resolveAnchoredObjects(
     const nextPageIfTooTall = (top: number): number | undefined =>
       top + height > geometry.regionAt(top).bottom ? nextRegionHolding(top) : undefined;
 
+    /** The next region's top, when this float reserves space and that region can hold it. */
     const nextRegionHolding = (y: number): number | undefined => {
       if (!wraps || pageConfig.pageless) return undefined;
       const next = geometry.regionAfter(geometry.regionAt(y));

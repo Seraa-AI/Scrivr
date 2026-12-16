@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import {
-  differences, differencesFromWhole, doc, edit, EDITS, FLOATING, FLOWING, inTurn, p, recordLayout, SETUPS, streamed, whole, type Setup,
+  differences, differencesFromWhole, doc, edit, EDITS, FLOATING, FLOWING, inTurn, p, recordLayout, SETUPS, SHORT_PAGE, streamed, whole, type Setup,
 } from "../test/layoutOracle";
 import { runMiniPipeline } from "./runMiniPipeline";
 import { createMeasurer } from "../test-utils";
@@ -72,7 +72,7 @@ describe("a streamed document after an edit", () => {
 });
 
 describe("the solver's line space", () => {
-  it.each(cases(ALL))("puts every line on the page it lands on: %s, %s", (_name, _setup, node, setup) => {
+  it.each([...cases(ALL), ...Object.entries(ALL).map(([name, node]): [string, string, Node, Setup] => [name, "short pages, fixed widths", node, SHORT_PAGE])])("puts every line on the page it lands on: %s, %s", (_name, _setup, node, setup) => {
     predictionMisses.count = 0;
     whole(node, setup);
     for (const apply of Object.values(EDITS)) inTurn([node, edit(node, apply)], setup, 2);

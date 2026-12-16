@@ -1320,7 +1320,7 @@ describe("runPipeline — float image wrapping", () => {
     });
 
     // The page break forces the anchor paragraph onto page 2; the float must
-    // travel with its anchor, not stay behind on page 1. Stage 2 now advances
+    // travel with its anchor, not stay behind on page 1. Stage 2 advances
     // globalY past the break so Stage 3 derives the anchor's real page.
     expect(layout.pages.length).toBe(2);
     const float = layout.anchoredObjects![0]!;
@@ -2476,9 +2476,9 @@ describe("runPipeline — anchor-only image paragraphs", () => {
 
 // ── Fragment identity fields ───────────────────────────────────────────────────
 //
-// ── buildFragments — Stage 4 ─────────────────────────────────────────────────
+// ── buildFragments — Stage 5 ─────────────────────────────────────────────────
 
-describe("buildFragments — Stage 4", () => {
+describe("buildFragments — Stage 5", () => {
   const LH = DEFAULT_PARAGRAPH_LINE_HEIGHT;
 
   const splitPage = {

@@ -38,9 +38,9 @@ export function lineFits(region: FlowRegion, y: number, height: number, firstOfF
 
 /**
  * Whether `line` goes in `region` at `y`. Space that starts in the region
- * stays there, however far it reaches: no line in this region follows it.
- * Space that starts past it, as clearance below a float that opens the next
- * region does, goes on like a line.
+ * stays there: the line breaker ends it where the region does. Space that
+ * starts past it, as clearance below a float that opens the next region
+ * does, goes on like a line.
  */
 function fitsIn(region: FlowRegion, y: number, line: LayoutLine, firstOfFlow: boolean): boolean {
   return isSpacerLine(line) ? y < region.bottom : lineFits(region, y, line.lineHeight, firstOfFlow);
@@ -85,9 +85,9 @@ export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig,
 }
 
 /**
- * Lines painted on another page than the one whose floats they were laid
- * around. The solver's line space breaks a wrapped paragraph before landing
- * places it, so it predicts landing; a test asserts this stays zero.
+ * Lines landed at another y than the solver's line space laid them at. It
+ * breaks a wrapped paragraph before landing places it, so it predicts
+ * landing; layoutOracle.test.ts asserts this stays zero.
  */
 export const predictionMisses = { count: 0 };
 
@@ -99,10 +99,10 @@ export const predictionMisses = { count: 0 };
 export function countPredictionMisses(flow: FlowBlock, pageConfig: PageConfig, geometry: PageGeometry): void {
   if (flow.wrapLaidAtY === undefined || flow.globalY === undefined) return;
   const laidFrom = flow.wrapLaidAtY;
-  let laidAt = 0;
+  let laidHeight = 0;
   const laidY = flow.lines.map((line) => {
-    const y = laidFrom + laidAt;
-    laidAt += line.lineHeight;
+    const y = laidFrom + laidHeight;
+    laidHeight += line.lineHeight;
     return y;
   });
   for (const part of landFrom(flow, flow.globalY, pageConfig, geometry).parts) {
