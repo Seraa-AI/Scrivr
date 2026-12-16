@@ -170,3 +170,27 @@ describe("a streamed document whose float goes on to a later page with its parag
     expect(differencesFromWhole(streamed(node, PAGE, 2), node, PAGE)).toEqual([]);
   });
 });
+
+describe.each([
+  {
+    name: "a paragraph whose first float pushes it on to the next page",
+    node: () => doc(...fillers(12), p([text(`Subject ${words(37)}`), float("square", "left", 470, 316, 28), float("square", "left", 248, 138, -184)]), p(words(30))),
+  },
+  {
+    name: "a paragraph whose two floats together leave it no line",
+    node: () => doc(...fillers(4), p([text(`Subject ${words(5)}`), float("square", "left", 250, 150, 134), float("square", "right", 368, 328, 78)]), p(words(30))),
+  },
+])("$name", ({ node }) => {
+  const layout = whole(node(), PAGE);
+
+  it("keeps every float on the page of its text", () => {
+    const subject = must(partsOf(layout, "Subject").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text");
+    const end = subject.block.nodePos + subject.block.node.nodeSize;
+    const own = (layout.anchoredObjects ?? []).filter((placed) => placed.docPos > subject.block.nodePos && placed.docPos < end);
+    expect(own.map((placed) => placed.page)).toEqual(own.map(() => subject.page));
+  });
+
+  it("lays the paragraph after it out once", () => {
+    expect(partsOf(layout, "word0").flatMap((part) => textLines(part.block)).join("").replace(/\s+/g, " ").trim()).toBe(words(30));
+  });
+});

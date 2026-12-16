@@ -109,6 +109,28 @@ describe("a streamed document whose floats reach back over one another", () => {
   });
 });
 
+describe("a paragraph whose floats each move it to the page the other leaves", () => {
+  /**
+   * Stacked below the first float, the second has no room and sends the
+   * paragraph on; the first float follows it, which makes the room, and the
+   * paragraph comes back. Each settle stops wherever that loop is.
+   */
+  it.fails("keeps every float on the page of its text", () => {
+    const layout = whole(
+      doc(
+        ...Array.from({ length: 16 }, (_, i) => p(`F${i}`)),
+        p([text(`Subject ${words(45)}`), float("square", "left", 280, 186, -74), float("square", "left", 376, 246, 170), float("square", "right", 240, 240, 106)]),
+        p(words(30)),
+      ),
+      PAGE,
+    );
+    const subject = must(partsOf(layout, "Subject")[0], "the paragraph");
+    const end = subject.block.nodePos + subject.block.node.nodeSize;
+    const own = (layout.anchoredObjects ?? []).filter((placed) => placed.docPos > subject.block.nodePos && placed.docPos < end);
+    expect(own.map((placed) => placed.page)).toEqual(own.map(() => subject.page));
+  });
+});
+
 describe("a document without pages", () => {
   const pageless = { ...PAGE, pageConfig: defaultPagelessConfig };
 
