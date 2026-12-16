@@ -1,7 +1,7 @@
 /**
- * Where flows land: the one place that decides which region each of a flow's
- * lines goes in. The solver asks it where a flow ends, and pagination emits
- * what it decides.
+ * Where flows land. A flow the solver filled around floats lands as its fill
+ * decided; any other is split here, line by line. The solver asks it where a
+ * flow ends, and pagination emits what it decides.
  */
 import type { FlowRegion, PageGeometry } from "./PageMetrics";
 import type { FlowBlock, PageConfig } from "./PageLayout";
@@ -49,19 +49,18 @@ export function lineFits(region: FlowRegion, y: number, height: number, firstOfF
 }
 
 /**
- * Whether `line` goes in `region` at `y`. Space that starts in the region
- * stays there: the line breaker ends it where the region does. Space that
- * starts past it, as clearance below a float that opens the next region
- * does, goes on like a line.
+ * Whether `line` goes in `region` at `y`, for lines no fill decided. Space
+ * that starts in the region stays there; space that starts past it, as
+ * clearance below a float that opens the next region does, goes on like a line.
  */
 function fitsIn(region: FlowRegion, y: number, line: LayoutLine, firstOfFlow: boolean): boolean {
   return isSpacerLine(line) ? y < region.bottom : lineFits(region, y, line.lineHeight, firstOfFlow);
 }
 
 /**
- * Where a flow placed from `start` lands. A line that does not fit starts the
- * next region. A block that cannot split moves whole, unless it starts its
- * region already.
+ * Where a flow placed from `start` lands. A flow filled from `start` lands as
+ * its fill decided. Otherwise a line that does not fit starts the next region,
+ * and a block that cannot split moves whole, unless it starts its region already.
  */
 export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig, geometry: PageGeometry): FlowLanding {
   const startRegion = geometry.regionAt(start);

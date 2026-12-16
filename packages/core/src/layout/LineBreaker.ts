@@ -305,6 +305,17 @@ export type LineSpaceProvider = (
 ) => LineSpace;
 
 /**
+ * A paragraph's source, tokenised from the whole paragraph at the width it is
+ * laid out at, never from what remains, which would decide emptiness, fonts
+ * and word splits anew. A break that resumes reads it from a token on.
+ */
+interface PreparedText {
+  readonly tokens: readonly Token[];
+  /** The doc position just past its source. */
+  readonly end: number;
+}
+
+/**
  * LineBreaker — greedy word-wrap algorithm.
  *
  * Converts a paragraph's InputSpans into LayoutLines that fit within maxWidth.
@@ -317,23 +328,11 @@ export type LineSpaceProvider = (
  * after the line-break decision is already made. The worst case is the longest
  * word in the document, not the longest paragraph.
  */
-/**
- * A paragraph's source, tokenised once at the width it is laid out at. A
- * break that resumes reads it from a token on; nothing is prepared again from
- * what remains, which would decide emptiness, fonts and word splits anew.
- */
-export interface PreparedText {
-  readonly tokens: readonly Token[];
-  readonly width: number;
-  /** The doc position just past its source. */
-  readonly end: number;
-}
-
 export class LineBreaker {
   constructor(private measurer: TextMeasurerLike) {}
 
   /** Tokenise `spans` for lines `maxWidth` wide; a word wider than that is split at grapheme boundaries. */
-  prepare(spans: InputSpan[], maxWidth: number): PreparedText {
+  private prepare(spans: InputSpan[], maxWidth: number): PreparedText {
     const tokens: Token[] = [];
     for (const word of tokenise(spans)) {
       if (word.kind === "text" && this.measurer.measureWidth(word.text, word.font) > maxWidth) {
@@ -344,7 +343,7 @@ export class LineBreaker {
     }
     const last = tokens.at(-1);
     const end = last === undefined ? 0 : last.docPos + (last.kind === "text" ? last.text.length : 1);
-    return { tokens, width: maxWidth, end };
+    return { tokens, end };
   }
 
   /**
@@ -356,7 +355,7 @@ export class LineBreaker {
    *                  and optional map, pageContext, lineSpaceProvider, startY
    */
   breakIntoLines(
-    source: InputSpan[] | PreparedText,
+    spans: InputSpan[],
     maxWidth: number,
     options: {
       /** Font family for phantom ZWS lines emitted on line break tokens, e.g. "Georgia". */
@@ -382,17 +381,18 @@ export class LineBreaker {
        */
       firstLineIndent?: (lineStart: number) => number;
       /**
-       * The doc position of the first source not laid yet, to resume from.
-       * The first line indent and marker belong to a paragraph's start alone.
+       * The doc position of the first source not laid yet, to resume from:
+       * where a word, an object or a break starts, or the source's end. Any
+       * other place throws. The first line indent and marker belong to a
+       * paragraph's start alone.
        */
-      from?: number;
+      resumeAt?: number;
     },
   ): LayoutLine[] {
-    const prepared = Array.isArray(source) ? this.prepare(source, maxWidth) : source;
+    const prepared = this.prepare(spans, maxWidth);
     if (!prepared.tokens.length) return [];
-    if (prepared.width !== maxWidth) throw new Error(`text prepared ${prepared.width}px wide broken at ${maxWidth}px`);
-    const first = resumeIndex(prepared, options.from);
-    const resumed = first > 0;
+    const first = resumeIndex(prepared, options.resumeAt);
+    const resumed = options.resumeAt !== undefined;
     const laidBefore = prepared.tokens.slice(0, first);
 
     const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, lineSpacing } = options;
@@ -876,14 +876,18 @@ interface BreakToken {
   docPos: number;
 }
 
-export type Token = TextToken | ObjectToken | BreakToken;
+type Token = TextToken | ObjectToken | BreakToken;
 
-/** Where breaking resumes: the token at `from`, or past the last when `from` is the source's end. */
-function resumeIndex(prepared: PreparedText, from: number | undefined): number {
-  if (from === undefined) return 0;
-  if (from === prepared.end) return prepared.tokens.length;
-  const index = prepared.tokens.findIndex((token) => token.docPos === from);
-  if (index < 0) throw new Error(`no source starts at ${from}`);
+/**
+ * Where breaking resumes: the token at `resumeAt`, or past the last at the
+ * source's end. A place names one token: text advances it by its length, an
+ * object or a break by one.
+ */
+function resumeIndex(prepared: PreparedText, resumeAt: number | undefined): number {
+  if (resumeAt === undefined) return 0;
+  if (resumeAt === prepared.end) return prepared.tokens.length;
+  const index = prepared.tokens.findIndex((token) => token.docPos === resumeAt);
+  if (index < 0) throw new Error(`no source starts at ${resumeAt}`);
   return index;
 }
 

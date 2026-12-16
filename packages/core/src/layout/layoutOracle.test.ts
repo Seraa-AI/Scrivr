@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import {
-  differences, differencesFromWhole, doc, edit, EDITS, FLOATING, FLOWING, inTurn, p, recordLayout, SETUPS, SHORT_PAGE, streamed, whole, type Setup,
+  differences, differencesFromWhole, doc, edit, EDITS, FLOATING, FLOWING, inTurn, p, recordLayout, SETUPS, streamed, whole, type Setup,
 } from "../test/layoutOracle";
 import { runMiniPipeline } from "./runMiniPipeline";
 import { createMeasurer } from "../test-utils";

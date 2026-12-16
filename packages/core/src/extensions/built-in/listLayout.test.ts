@@ -611,6 +611,7 @@ describe("a first word that does not fit after its number (Word leaves the numbe
     const image = (height: number): Json => ({ type: "paragraph", content: [
       { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 420, height, wrapMode: "top-bottom", xAlign: "center", yOffset: BELOW_ITS_LINE } },
     ] });
+    let startedAPage = false;
     for (const height of [100, 200, 300]) {
       for (let fillers = 20; fillers <= 32; fillers++) {
         const text = "item text after the image";
@@ -618,8 +619,10 @@ describe("a first word that does not fit after its number (Word leaves the numbe
         const parts = laidOut(content).filter((block) => block.node.textContent === text);
         expect(parts).toHaveLength(1);
         expect(parts.map((part) => markerAnchorOf(part)).filter((marker) => marker !== null)).toHaveLength(1);
+        if (parts[0]?.y === defaultPageConfig.margins.top) startedAPage = true;
       }
     }
+    expect(startedAPage).toBe(true);
   });
 
   it("leaves a wide number alone on its line below a full-width image that opens the item in a narrow cell", () => {

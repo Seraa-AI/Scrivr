@@ -652,35 +652,27 @@ describe("a paragraph broken again from where one of its lines starts", () => {
     const breaker = new LineBreaker(makeMeasurer());
     const options = { defaultFontFamily: "Arial", defaultFontSize: 14 };
     for (let seed = 1; seed <= 300; seed++) {
-      const prepared = breaker.prepare(paragraph(seed), WIDTH);
-      const whole = breaker.breakIntoLines(prepared, WIDTH, options);
+      const spans = paragraph(seed);
+      const whole = breaker.breakIntoLines(spans, WIDTH, options);
       whole.forEach((line, index) => {
         const from = line.spans[0]?.docPos;
         if (index === 0 || from === undefined) return;
-        expect(shape(breaker.breakIntoLines(prepared, WIDTH, { ...options, from })), `seed ${seed}, line ${index}`).toEqual(shape(whole.slice(index)));
+        expect(shape(breaker.breakIntoLines(spans, WIDTH, { ...options, resumeAt: from })), `seed ${seed}, line ${index}`).toEqual(shape(whole.slice(index)));
       });
-    }
-  });
-
-  it("starts each of its tokens at a place of its own, so a place names one boundary", () => {
-    const breaker = new LineBreaker(makeMeasurer());
-    for (let seed = 1; seed <= 300; seed++) {
-      const starts = breaker.prepare(paragraph(seed), WIDTH).tokens.map((token) => token.docPos);
-      expect(starts.every((start, index) => index === 0 || start > starts[index - 1]!), `seed ${seed}`).toBe(true);
     }
   });
 
   it("owes only the empty line after a final hard break once all of it is laid", () => {
     const breaker = new LineBreaker(makeMeasurer());
-    const prepared = breaker.prepare([{ kind: "text", text: "one", font: FONTS[0]!, docPos: 1 }, { kind: "break", docPos: 4 }], WIDTH);
-    const rest = breaker.breakIntoLines(prepared, WIDTH, { defaultFontFamily: "Arial", defaultFontSize: 14, from: 5 });
+    const spans: InputSpan[] = [{ kind: "text", text: "one", font: FONTS[0]!, docPos: 1 }, { kind: "break", docPos: 4 }];
+    const rest = breaker.breakIntoLines(spans, WIDTH, { defaultFontFamily: "Arial", defaultFontSize: 14, resumeAt: 5 });
     expect(rest).toHaveLength(1);
     expect(rest[0]?.spans.map((span) => span.docPos)).toEqual([5]);
   });
 
   it("refuses a place that is no boundary of its source", () => {
     const breaker = new LineBreaker(makeMeasurer());
-    const prepared = breaker.prepare([{ kind: "text", text: "one two", font: FONTS[0]!, docPos: 1 }], WIDTH);
-    expect(() => breaker.breakIntoLines(prepared, WIDTH, { defaultFontFamily: "Arial", defaultFontSize: 14, from: 3 })).toThrow();
+    const spans: InputSpan[] = [{ kind: "text", text: "one two", font: FONTS[0]!, docPos: 1 }];
+    expect(() => breaker.breakIntoLines(spans, WIDTH, { defaultFontFamily: "Arial", defaultFontSize: 14, resumeAt: 3 })).toThrow();
   });
 });

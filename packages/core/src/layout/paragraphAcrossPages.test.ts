@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  differencesFromWhole, doc, edit, fixedWidths, FLOATING, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, sized, text, textLines, whole, words,
+  differencesFromWhole, doc, edit, fixedWidths, FLOATING, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_BOTTOM, sized, text, textLines, whole, words,
 } from "../test/layoutOracle";
 import { expectSamePosition } from "../test-utils";
 import { isSpacerLine } from "./LineBreaker";
@@ -90,8 +90,26 @@ describe.each([
 
   it("settles with the float placed from where its paragraph lands", () => {
     const placed = must(layout.anchoredObjects?.[0], "float");
-    const subject = must(partsOf(layout, "Subject")[0], "the paragraph");
+    const subject = must(partsOf(layout, "Subject").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text");
     expect(subject.page).toBe(placed.page);
     expectSamePosition(placed.y, subject.block.y);
+  });
+});
+
+describe("a paragraph whose own float's wrap reaches past the page's foot", () => {
+  it("starts its line at the foot, as Word sets it", () => {
+    const layout = whole(must(FLOATING["a paragraph whose own float fills the page"], "document"), PAGE);
+    const subject = must(partsOf(layout, "Subject").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text").block;
+    const firstText = subject.lines.findIndex((line) => !isSpacerLine(line));
+    expect(firstText).toBeGreaterThanOrEqual(0);
+    expectSamePosition(subject.y + subject.lines.slice(0, firstText).reduce((sum, line) => sum + line.lineHeight, 0), SHORT_PAGE_BOTTOM);
+  });
+});
+
+describe("a hidden paragraph beside a float", () => {
+  it("keeps its line, where the caret rests", () => {
+    const layout = whole(doc(p([text(words(3)), float("square", "right", 300, 200)]), p([], { hiddenMark: true }), p(words(30))), PAGE);
+    const hidden = must(blocksOf(layout).find(({ block }) => block.node.childCount === 0), "the hidden paragraph").block;
+    expect(hidden.lines).toHaveLength(1);
   });
 });
