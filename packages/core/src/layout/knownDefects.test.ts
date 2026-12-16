@@ -20,7 +20,7 @@ describe("a paragraph that wraps a float across two pages", () => {
   const crossing = (after: Node[]): Node =>
     doc(...Array.from({ length: 12 }, (_, i) => p(`F${i}`)), p([text(`Subject ${words(30)} `), sized("large words here", 40), text(` ${words(40)}`)]), ...after);
 
-  it.fails("breaks its lines on page 1 as it would without the float on page 2", () => {
+  it("breaks its lines on page 1 as it would without the float on page 2", () => {
     const plain = partsOf(whole(crossing([]), PAGE), "Subject");
     const wrapped = partsOf(whole(crossing([p([text("anchor"), float("square", "right", 300, 100, -60)])]), PAGE), "Subject");
     expect(plain.map((part) => part.page)).toEqual([1, 2]);
@@ -39,7 +39,7 @@ describe("a wrapped paragraph that goes on to the next page", () => {
     expect(isSpacerLine(must(continuation.lines[0], "line"))).toBe(false);
   });
 
-  it.fails("keeps no space at the foot of the page it leaves", () => {
+  it("keeps no space at the foot of the page it leaves", () => {
     const layout = whole(
       doc(p([text(words(41)), float("square", "left", 340, 120, -130)]), p([text(words(51)), float("top-bottom", "right", 240, 190, -30)]), p(words(57)), p(`Subject ${words(18)}`)),
       PAGE,
@@ -54,7 +54,7 @@ describe("a paragraph whose own float leaves it no line on the page", () => {
   const layout = (): DocumentLayout =>
     whole(doc(...Array.from({ length: 9 }, (_, i) => p(`F${i}`)), p([text("Subject"), float("top-bottom", "left", 100, 140)]), p("next")), PAGE);
 
-  it.fails("leaves no part of it that holds only space", () => {
+  it("leaves no part of it that holds only space", () => {
     const parts = partsOf(layout(), "Subject").map((part) => textLines(part.block).join(""));
     expect(parts).toEqual(["Subject"]);
   });
@@ -82,7 +82,7 @@ describe("a paragraph whose own float fills the page", () => {
 });
 
 describe("a wrapped paragraph whose tall line goes on to the next page", () => {
-  it.fails("leaves no space at the foot of the page", () => {
+  it("leaves no space at the foot of the page", () => {
     const layout = whole(
       doc(
         ...Array.from({ length: 12 }, (_, i) => p(`F${i}`)),

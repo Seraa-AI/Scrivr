@@ -6,8 +6,8 @@
  * moves.
  */
 import type { Node } from "prosemirror-model";
-import { layoutBlock } from "./BlockLayout";
-import type { LineSpaceProvider } from "./LineBreaker";
+import { layoutBlock, type LayoutBlock } from "./BlockLayout";
+import { isSpacerLine, type LayoutLine, type LineSpaceProvider } from "./LineBreaker";
 import { ExclusionManager, type ExclusionRect } from "./ExclusionManager";
 import {
   ANCHORED_OBJECT_MARGIN,
@@ -19,7 +19,8 @@ import {
   type AnchorRef,
 } from "./AnchoredObjects";
 import type { PageGeometry } from "./PageMetrics";
-import { countPredictionMisses, flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY } from "./FlowPlacement";
+import { flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY, type FilledFlow, type FlowPart } from "./FlowPlacement";
+import type { FlowRegion } from "./PageMetrics";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
 
 /** Where flow `index` starts when only its predecessor decides. */
@@ -134,7 +135,7 @@ interface FloatSet {
 }
 
 /** A page's exclusions, read-only: only carving a float adds to them. */
-type ExclusionsReader = Pick<ExclusionManager, "getAvailableSegments" | "getNextFreeY" | "hasExclusionsOnPage">;
+type ExclusionsReader = Pick<ExclusionManager, "getAvailableSegments" | "getNextFreeY" | "hasExclusionsOnPage" | "revision">;
 
 export function resolveAnchoredObjects(
   inputFlows: FlowBlock[],
@@ -223,7 +224,7 @@ export function resolveAnchoredObjects(
       for (let i = moved.from; i < moved.to; i++) {
         const flow = flows[i];
         const page = geometry.pageAt(flow?.globalY ?? 0);
-        const wraps = flow?.wrapLaidAtY !== undefined || exclusionsOn(page).hasExclusionsOnPage(page);
+        const wraps = flow?.filled !== undefined || exclusionsOn(page).hasExclusionsOnPage(page);
         if (page > scanned && wraps && !dirty.has(page)) {
           dirty.set(page, undefined);
         }
@@ -304,7 +305,6 @@ export function resolveAnchoredObjects(
     }
   }
 
-  for (const flow of flows) countPredictionMisses(flow, pageConfig, geometry);
   return { flows, placements: placed.map((float) => float.placement) };
 
   function createPlacedFloat(
@@ -508,34 +508,30 @@ function reflowFlowsAgainstExclusions(
     const flowY = flow.globalY ?? 0;
     if (flowY >= pageBottom) break;
     // Leaf flows (image, rule, page break) cannot be re-broken around a wrap zone.
-    if (flow.kind === "leaf" || flowY + flow.height <= pageTop) continue;
+    if (flow.kind === "leaf") continue;
     // A composite cannot be re-broken either, so it moves below the float instead.
     // It is on the page it starts on alone, however far past the bottom it hangs.
     if (flow.kind === "composite") {
-      if (pageConfig.pageless || geometry.pageAt(flowY) !== page) continue;
+      if (flowY + flow.height <= pageTop || pageConfig.pageless || geometry.pageAt(flowY) !== page) continue;
       const composite = moveCompositeClearOfFloats(flows, idx, zone, floats, pageConfig, geometry);
       noteMoved(composite.moved);
       idx = composite.lastUnitIndex;
       continue;
     }
 
+    // As far as it lands: past a page foot it left empty, further than its height.
+    const reach = landFrom(flow, flowY, pageConfig, geometry).end;
+    if (reach <= pageTop) continue;
     const blockContentX = zone.contentX + flow.indentLeft;
-    const inBand = zone.band !== undefined && flowY < zone.band.bottom && flowY + flow.height > zone.band.top;
-    const laidBefore = flow.wrapLaidAtY !== undefined;
-    const laidHere = flow.wrapLaidAtY === flowY;
-    const touches = exclusions.getNextFreeY(page, flowY, flow.height, blockContentX, flow.availableWidth) !== flowY;
-    if (!inBand && laidHere) continue;
-    if (!inBand && !laidBefore && !touches) continue;
+    const filledHere = flow.filled !== undefined && flow.filled.start === flowY
+      && [...flow.filled.revisions].every(([on, revision]) => exclusionsOn(on).revision === revision);
+    const touches = exclusions.getNextFreeY(page, flowY, reach - flowY, blockContentX, flow.availableWidth) !== flowY;
+    if (filledHere) continue;
+    if (flow.filled === undefined && !touches) continue;
 
-    // Lines are laid out where landing will put them, by its fit: a line that
-    // does not fit starts the next region, and each line asks the page it
-    // falls on. So the wrap holds on every page the block reaches.
-    const lineSpaceProvider: LineSpaceProvider = (absoluteLineY: number, lineHeight = 1) => {
-      const region = geometry.regionAt(absoluteLineY);
-      if (!lineFits(region, absoluteLineY, lineHeight, absoluteLineY === flowY)) {
-        return { segments: [], skipToY: geometry.regionAfter(region).top };
-      }
-      const linePage = pageConfig.pageless ? page : region.page;
+    // The line space of one page: its floats, and nothing past its bottom,
+    // which is the fill's to decide.
+    const spaceOn = (linePage: number): LineSpaceProvider => (absoluteLineY: number, lineHeight = 1) => {
       const lineExclusions = exclusionsOn(linePage);
       const space = lineExclusions.getAvailableSegments(linePage, absoluteLineY, lineHeight, blockContentX, flow.availableWidth);
       // ExclusionManager returns segments in the same coordinate space as
@@ -554,30 +550,55 @@ function reflowFlowsAgainstExclusions(
       return space.skipToY !== undefined ? { segments, skipToY: space.skipToY } : { segments };
     };
 
-    const reflowed = layoutBlock(flow.node, {
-      nodePos: flow.nodePos,
-      x: blockContentX,
-      y: flowY,
-      availableWidth: flow.availableWidth,
-      page,
-      measurer,
-      fontConfig,
-      ...(fontModifiers ? { fontModifiers } : {}),
-      lineSpaceProvider,
-      ...(inlineRegistry ? { inlineRegistry } : {}),
-      ...(fonts ? { fonts } : {}),
-      ...(flow.markerLine ? { marker: flow.markerLine } : {}),
-    });
+    // Filled region by region: each region's lines are broken against its
+    // own floats, from where the region before left off.
+    const lines: LayoutLine[] = [];
+    const parts: FlowPart[] = [];
+    const revisions = new Map<number, number>();
+    let region = geometry.regionAt(flowY);
+    let top = flowY;
+    let from: number | undefined;
+    let laid: LayoutBlock;
+    for (;;) {
+      const regionPage = pageConfig.pageless ? page : region.page;
+      revisions.set(regionPage, exclusionsOn(regionPage).revision);
+      laid = layoutBlock(flow.node, {
+        nodePos: flow.nodePos,
+        x: blockContentX,
+        y: top,
+        availableWidth: flow.availableWidth,
+        page: regionPage,
+        measurer,
+        fontConfig,
+        ...(fontModifiers ? { fontModifiers } : {}),
+        lineSpaceProvider: spaceOn(regionPage),
+        ...(inlineRegistry ? { inlineRegistry } : {}),
+        ...(fonts ? { fonts } : {}),
+        ...(flow.markerLine ? { marker: flow.markerLine } : {}),
+        ...(from !== undefined ? { from } : {}),
+      });
+      const kept = keptIn(laid.lines, region, top, from === undefined && parts.length === 0);
+      if (kept.count > 0) {
+        parts.push({ region, top, from: lines.length, to: lines.length + kept.count, height: kept.height });
+        lines.push(...laid.lines.slice(0, kept.count));
+      }
+      const rest = kept.rest === undefined ? undefined : laid.lines[kept.rest];
+      if (!rest) break;
+      if (kept.count > 0) from = rest.spans[0]?.docPos;
+      region = geometry.regionAfter(region);
+      top = region.top;
+    }
+    const filled: FilledFlow = { start: flowY, parts, revisions };
 
     const nextFlow: FlowBlock = {
       ...flow,
-      wrapLaidAtY: flowY,
+      filled,
       measuredLines: flow.measuredLines ?? flow.lines,
-      lines: reflowed.lines,
-      height: reflowed.height,
-      blockType: reflowed.blockType,
-      align: reflowed.align,
-      availableWidth: reflowed.availableWidth,
+      lines,
+      height: lines.reduce((sum, line) => sum + line.lineHeight, 0),
+      blockType: laid.blockType,
+      align: laid.align,
+      availableWidth: laid.availableWidth,
     };
     flows[idx] = nextFlow;
 
@@ -591,6 +612,26 @@ function reflowFlowsAgainstExclusions(
   }
 
   return moved;
+}
+
+/**
+ * How many of `lines`, laid from `top`, go in `region`: each line that fits,
+ * with the space before it. Space no line in the region follows is not kept,
+ * and `rest` is the line the next region starts with.
+ */
+function keptIn(lines: readonly LayoutLine[], region: FlowRegion, top: number, startsFlow: boolean): { count: number; height: number; rest?: number } {
+  let laid = 0;
+  let count = 0;
+  let height = 0;
+  for (const [index, line] of lines.entries()) {
+    if (!isSpacerLine(line)) {
+      if (!lineFits(region, top + laid, line.lineHeight, startsFlow && index === 0)) return { count, height, rest: index };
+      count = index + 1;
+      height = laid + line.lineHeight;
+    }
+    laid += line.lineHeight;
+  }
+  return { count, height };
 }
 
 /** A unit whose composite goes on after it, so the next flow is that composite's next unit. */

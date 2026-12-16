@@ -607,22 +607,19 @@ describe("a first word that does not fit after its number (Word leaves the numbe
     }
   });
 
-  it("draws the number of an item split just below a full-width image, on the part with its text", () => {
+  it("draws the number of an item just below a full-width image on the part with its text, leaving no part of only space", () => {
     const image = (height: number): Json => ({ type: "paragraph", content: [
       { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 420, height, wrapMode: "top-bottom", xAlign: "center", yOffset: BELOW_ITS_LINE } },
     ] });
-    let splitSeen = false;
     for (const height of [100, 200, 300]) {
       for (let fillers = 20; fillers <= 32; fillers++) {
         const text = "item text after the image";
         const content = [...Array.from({ length: fillers }, (_, i) => p(`Filler ${i}`)), image(height), olFrom(7, item(text))];
         const parts = laidOut(content).filter((block) => block.node.textContent === text);
-        if (parts.length > 1) splitSeen = true;
-        const drawn = parts.map((part) => markerAnchorOf(part)).filter((marker) => marker !== null);
-        expect(drawn).toHaveLength(1);
+        expect(parts).toHaveLength(1);
+        expect(parts.map((part) => markerAnchorOf(part)).filter((marker) => marker !== null)).toHaveLength(1);
       }
     }
-    expect(splitSeen).toBe(true);
   });
 
   it("leaves a wide number alone on its line below a full-width image that opens the item in a narrow cell", () => {

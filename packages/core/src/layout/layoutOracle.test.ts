@@ -12,7 +12,6 @@ import {
 import { runMiniPipeline } from "./runMiniPipeline";
 import { createMeasurer } from "../test-utils";
 import { defaultPageConfig, runPipeline } from "./PageLayout";
-import { predictionMisses } from "./FlowPlacement";
 
 const CHUNKS = [1, 2, 5];
 const ALL = { ...FLOWING, ...FLOATING };
@@ -68,15 +67,6 @@ describe("a streamed document after an edit", () => {
       const edited = edit(node, apply);
       expect({ change, differences: differencesFromWhole(inTurn([node, edited], setup, 2), edited, setup) }).toEqual({ change, differences: [] });
     }
-  });
-});
-
-describe("the solver's line space", () => {
-  it.each([...cases(ALL), ...Object.entries(ALL).map(([name, node]): [string, string, Node, Setup] => [name, "short pages, fixed widths", node, SHORT_PAGE])])("puts every line on the page it lands on: %s, %s", (_name, _setup, node, setup) => {
-    predictionMisses.count = 0;
-    whole(node, setup);
-    for (const apply of Object.values(EDITS)) inTurn([node, edit(node, apply)], setup, 2);
-    expect(predictionMisses.count).toBe(0);
   });
 });
 

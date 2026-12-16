@@ -56,6 +56,7 @@ import {
   flowCursorAfter,
   landFrom,
   pageLocalYForGlobalY,
+  type FilledFlow,
   type FlowCursor,
   type FlowPart,
   type SpaceAbove,
@@ -351,8 +352,8 @@ export interface FlowBlock {
   originalGlobalY?: number;
   /** True when Stage 3 intentionally moved this flow's globalY. */
   solverPushedThisFlow?: boolean;
-  /** Global y Stage 3 last laid this flow's lines out at, around the floats there. Absent when it did not. */
-  wrapLaidAtY?: number;
+  /** How Stage 3 last filled this flow around floats, region by region. Absent when it did not. */
+  filled?: FilledFlow;
   /** The lines this flow was measured with, kept once Stage 3 lays it out around floats. */
   measuredLines?: LayoutLine[];
 }
@@ -1031,7 +1032,7 @@ export function paginateFlow(
     // This block ends where it did last run, and everything after it is
     // unchanged, so the rest of the last layout holds.
     const last = currentPage.blocks.at(-1)!;
-    const canUsePreviousLayoutTail = !flow.solverPushedThisFlow && flow.wrapLaidAtY === undefined;
+    const canUsePreviousLayoutTail = !flow.solverPushedThisFlow && flow.filled === undefined;
     if (!tail || !canUsePreviousLayoutTail || index <= lastMiss || flow.nodePos < tail.fromPos) continue;
     const prevPages = tail.layout.pages;
     const curPageIdx = currentPage.pageNumber - 1;
