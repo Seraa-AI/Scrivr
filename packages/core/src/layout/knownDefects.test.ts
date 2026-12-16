@@ -1,7 +1,7 @@
 /**
- * What layout gets wrong today, each as the behaviour it should have. A test
- * here is expected to fail, and fails the suite when it starts to pass: take
- * its `.fails` off in the change that fixes it.
+ * What layout got wrong, each as the behaviour it should have. A test marked
+ * `.fails` is still wrong today, and fails the suite when it starts to pass:
+ * take its `.fails` off in the change that fixes it, and the test stays.
  */
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
@@ -29,7 +29,7 @@ describe("a paragraph that wraps a float across two pages", () => {
 });
 
 describe("a wrapped paragraph that goes on to the next page", () => {
-  it.fails("starts that page at its top", () => {
+  it("starts that page at its top", () => {
     const layout = whole(
       doc(...Array.from({ length: 24 }, (_, i) => p(`F${i}`)), h(1, "Heading"), p(`Subject ${words(90)}`), p([text("anchor"), float("square", "right", 300, 40, -60)])),
       PAGE,

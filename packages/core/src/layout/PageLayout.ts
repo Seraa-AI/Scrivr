@@ -10,9 +10,11 @@ import {
   BlockStyle,
   applyDocumentSpacing,
   applyPageFont,
+  blockStyleOf,
+  sameBlockStyle,
 } from "./FontConfig";
 import { layoutBlock, LayoutBlock, type LayoutBlockKind, type LaidRegion } from "./BlockLayout";
-import type { InlineRegistry, UnitItem } from "./BlockRegistry";
+import type { InlineRegistry } from "./BlockRegistry";
 import { isSpacerLine, type LayoutLine } from "./LineBreaker";
 import type { MarkerLine } from "./BlockLayout";
 import type { LaidMarker, MarkerFace } from "./markers";
@@ -45,19 +47,17 @@ import {
   type LayoutItem,
   type MarkerPlacement,
   type PageStart,
+  type ResolvedItem,
 } from "./layoutItems";
-import { fitLinesInCapacity } from "./splitLines";
 import {
   assignGlobalY,
   PAGE_TOP,
   OVERFLOW_TOP,
-  gapAbove,
-  lineFitsAt,
   flowCursorAfter,
+  landFrom,
   pageLocalYForGlobalY,
-  spaceAboveAfter,
-  targetPageNumber,
   type FlowCursor,
+  type FlowPart,
   type SpaceAbove,
 } from "./FlowPlacement";
 export { collapseMargins } from "./FlowPlacement";
@@ -202,7 +202,7 @@ export interface DocumentLayout {
    */
   pageStarts?: number[];
 
-  /** Monotonic per-run identity for cache invalidation. Currently aliased to `version`. */
+  /** Which run laid it out. Currently aliased to `version`. */
   runId?: number;
   /** Whether the chrome aggregator converged. Always "stable" until iterative contributors exist. */
   convergence?: "stable" | "exhausted";
@@ -241,12 +241,8 @@ export interface LayoutResumption {
   completedPages: LayoutPage[];
   /** The page currently being built (may have partial blocks). */
   currentPage: LayoutPage;
-  /** Continuous-flow cursor, kept separately from the paginated page cursor. */
+  /** Where the next block goes on from. Absent until a block is laid out. */
   flowCursor?: FlowCursor;
-  /** Y cursor position on currentPage. */
-  currentY: number;
-  /** What the next block's space before collapses against. */
-  above: SpaceAbove;
   /** The floats placed so far, those in composite regions aside. */
   floats: readonly AnchoredObjectPlacement[];
   /** Version of the pages so far. */
@@ -260,8 +256,8 @@ export interface LayoutResumption {
  * transactions, so pointer equality is a perfect cache key.
  *
  * All fields are position-independent: LayoutLine x-coordinates are relative
- * to the line origin, not the page. The cached entry is valid as long as
- * availableWidth matches (invalidated if margins change).
+ * to the line origin, not the page. The entry holds while the block's width,
+ * style and marker do (`isCacheHitFor`).
  */
 export interface MeasureCacheEntry {
   /** Content width the block was measured at — invalidates entry if margins change */
@@ -289,23 +285,13 @@ export interface MeasureCacheEntry {
   markerLine?: MarkerLine;
   /** The face its marker was measured in. */
   markerFace?: MarkerFace;
-  /**
-   * Where this block was last placed: page-local y before overflow, and page.
-   * A run that puts it there again may reuse the previous layout's tail, if the
-   * items after it are the same too. Undefined until a layout has placed it.
-   */
-  placedTargetY?: number;
-  placedPage?: number;
-
-  /** Run that last placed this block — guards early-termination across chrome changes. */
-  placedRunId?: number;
-  /** contentTop of the page this block was placed on — detects stale cache from chrome changes. */
-  placedContentTop?: number;
+  /** The style it was measured in. Composite units are never cached, so have none. */
+  style?: BlockStyle;
 }
 
 /**
  * Geometry-only config for buildBlockFlow — no page height since this stage
- * performs measurement only; pagination lives in layoutDocument's loop.
+ * performs measurement only; landing decides where blocks go.
  */
 export interface FlowConfig {
   margins: PageConfig["margins"];
@@ -314,8 +300,7 @@ export interface FlowConfig {
 
 /**
  * Measurement result for a single block in document flow order.
- * Position-independent — no page assignments. The pagination loop in
- * layoutDocument consumes FlowBlock[] and decides page placement.
+ * Position-independent — no page assignments: landing decides where it goes.
  */
 export interface FlowBlock {
   /** Original ProseMirror node. */
@@ -324,7 +309,7 @@ export interface FlowBlock {
   markerLine?: MarkerLine;
   nodePos: number;
   /**
-   * Mirrors `LayoutBlock.kind` so the pagination loop and exclusion reflow can
+   * Mirrors `LayoutBlock.kind` so landing and the exclusion reflow can
    * route on the discriminator instead of probing `lines.length`. Page-break
    * markers are tagged `"leaf"` (no inline content of their own).
    */
@@ -370,13 +355,6 @@ export interface FlowBlock {
   wrapLaidAtY?: number;
   /** The lines this flow was measured with, kept once Stage 3 lays it out around floats. */
   measuredLines?: LayoutLine[];
-  // Where the last run placed this block, read before this run's measurement.
-  preCachedTargetY?: number;
-  preCachedPage?: number;
-  /** Cached placedRunId snapshot for early-termination guard. */
-  preCachedRunId?: number;
-  /** Cached placedContentTop snapshot for early-termination guard. */
-  preCachedContentTop?: number;
 }
 
 
@@ -603,9 +581,10 @@ export const defaultPagelessConfig: PageConfig = {
  *
  * Drives the layout pipeline in order:
  *   Stage 1  buildBlockFlow                 — position-independent measurement
- *   Stage 2  assignGlobalY                  — continuous flow coordinates
+ *   Stage 2  assignGlobalY                  — where each flow lands
  *   Stage 3  resolveAnchoredObjects          — anchored-object placement/pushes
- *   Stage 4  paginateFlow                   — assign blocks to pages
+ *   Stage 4  paginateFlow                   — put the landed parts on pages
+ *   Stage 5  buildFragments                 — fragment index
  *
  * Returns a fully positioned DocumentLayout. Does NOT touch the CharacterMap.
  * This function is the single source of truth for orchestration; both
@@ -670,22 +649,12 @@ interface FlowStart {
   /** Pages finished before it. */
   pages: LayoutPage[];
   page: LayoutPage;
-  /** The paginated cursor `paginateFlow` goes on from. */
-  y: number;
-  above: SpaceAbove;
-  /** The flow cursor. */
   flowCursor: FlowCursor;
 }
 
 function startOfPage(pageNumber: number, itemIndex: number, pages: LayoutPage[], geometry: PageGeometry, above: SpaceAbove): FlowStart {
-  return {
-    itemIndex,
-    pages,
-    page: newPage(pageNumber),
-    y: geometry.metricsFor(pageNumber).contentTop,
-    above,
-    flowCursor: { y: geometry.startOf(pageNumber), page: pageNumber, above },
-  };
+  const region = geometry.regionAt(geometry.startOf(pageNumber));
+  return { itemIndex, pages, page: newPage(pageNumber), flowCursor: { y: region.top, region, above } };
 }
 
 /** Where the snapshot stopped. */
@@ -694,8 +663,6 @@ function afterSnapshot(snapshot: LayoutResumption, flowCursor: FlowCursor): Flow
     itemIndex: snapshot.nextItemIndex,
     pages: [...snapshot.completedPages],
     page: { ...snapshot.currentPage, blocks: [...snapshot.currentPage.blocks] },
-    y: snapshot.currentY,
-    above: snapshot.above,
     flowCursor,
   };
 }
@@ -743,7 +710,7 @@ function spaceAfterBefore(items: readonly LayoutItem[], index: number, config: F
       return 0;
     }
     const resolved = resolveItem(item, { x: config.margins.left, width: config.contentWidth }, ctx.fontConfig);
-    const entry = resolveBlockEntry(item.node, item.nodePos, resolved.x, 0, resolved.width, 1, ctx, item.unit, resolved.marker);
+    const entry = resolveBlockEntry(item, resolved, ctx);
     return itemSpacing(resolved, entry).spaceAfter;
   }
   return 0;
@@ -771,7 +738,7 @@ function blockBudget(start: FlowStart, snapshot: LayoutResumption | undefined, m
 }
 
 /**
- * Stage 1 + Stage 2 of the pipeline (measure + paginate). Extracted so the
+ * Stages 1-4 of the pipeline (measure, land, place floats, paginate). Extracted so the
  * chrome aggregator can call it N times per layout run while floats + fragments
  * only run once on the final, converged pages.
  */
@@ -794,7 +761,7 @@ export function runFlowPipeline(
   const metricsFor = geometry.metricsFor;
 
   // Resumption. The snapshot's items, version and progress are always usable.
-  // Its cursors are usable only while the geometry that placed them still holds.
+  // Its cursor is usable only while the geometry that placed it still holds.
   const snapshot = options.resumption;
   const items = snapshot ? snapshot.items : collectLayoutItems(doc);
   const resumed = snapshot?.flowCursor !== undefined
@@ -811,10 +778,7 @@ export function runFlowPipeline(
     ...(options.inlineRegistry ? { inlineRegistry: options.inlineRegistry } : {}),
     ...(options.fonts ? { fonts: options.fonts } : {}),
   };
-  // Stages 1-3: measure the blocks, give them continuous flow coordinates, and
-  // place the anchored objects. The flow cursor and the paginated cursor are distinct: pagination may
-  // suppress margins at page boundaries. Reconstructing one from the other
-  // makes a chunk boundary change subsequent positions.
+  // Stages 1-3: measure the blocks, land them, and place the anchored objects.
   const layFrom = (from: FlowStart) => {
     const measured = buildBlockFlow(items, from.itemIndex, flowConfig, measureCtx, blockBudget(from, snapshot, options.maxBlocks));
     const placed = assignGlobalY(measured.flows, from.flowCursor, pageConfig, geometry);
@@ -858,15 +822,14 @@ export function runFlowPipeline(
     previousLayout.metrics?.every((metrics) => samePageMetrics(metrics, metricsFor(metrics.pageNumber))) &&
     pageRectsDigest(previousBodyPlacements) === pageRectsDigest(mergedPlacements);
 
-  const pr = paginateFlow(
-    anchoredFlow.flows, pageConfig, resolved, geometry, runId,
-    {
-      tail: canReuseTail ? findReusableTail(items, previousLayout) : undefined,
-      measureCache,
-      pageless: pageConfig.pageless,
-      init: { pages: start.pages, page: start.page, y: start.y, above: start.above },
+  const pr = paginateFlow(anchoredFlow.flows, pageConfig, geometry, {
+    tail: canReuseTail ? findReusableTail(items, previousLayout) : undefined,
+    init: {
+      pages: start.pages,
+      page: start.page,
+      y: pageLocalYForGlobalY(geometry, start.page.pageNumber, start.flowCursor.y),
     },
-  );
+  });
 
   const isPartial = flowResult.reachedCutoff;
   const context = {
@@ -889,8 +852,6 @@ export function runFlowPipeline(
       nextItemIndex: flowResult.cutoffIndex,
       completedPages: pr.pages,
       currentPage: { ...pr.currentPage, blocks: [...pr.currentPage.blocks] },
-      currentY: pr.y,
-      above: pr.above,
       floats: mergedPlacements,
       version: chunkVersion,
     };
@@ -964,7 +925,7 @@ function runPipelineBody(
   const prevRunPayloads = previousLayout?.chromePayloads ?? {};
   const prevRunFlowLayout = previousLayout ?? null;
 
-  // Stages 1 + 2 — measure + paginate, wrapped in the chrome aggregator loop.
+  // Stages 1-4, wrapped in the chrome aggregator loop.
   // Zero contributors short-circuits after iteration 1 with identical output
   // to the pre-aggregator single-pass path.
   const chromeResult = runChromeLoop(
@@ -987,7 +948,7 @@ function runPipelineBody(
 
   if (fp.isPartial) return layoutWithChrome;
 
-  // Stage 4: fragment index + totalContentHeight.
+  // Stage 5: fragment index + totalContentHeight.
   const { fragments, fragmentsByPage } = buildFragments(layoutWithChrome.pages);
   const totalContentHeight = pageConfig.pageless
     ? fp.y + margins.bottom
@@ -995,18 +956,15 @@ function runPipelineBody(
   return { ...layoutWithChrome, fragments, fragmentsByPage, totalContentHeight };
 }
 
-/** Options bag for paginateFlow — cross-cutting context + resumption cursor. */
+/** Options bag for paginateFlow: the tail it may reuse, and where it goes on from. */
 export interface PaginateFlowOptions {
   /** Absent: no tail is reused. */
   tail?: ReusableTail | undefined;
-  measureCache?: WeakMap<Node, MeasureCacheEntry> | undefined;
-  pageless?: boolean | undefined;
-  /** Where pagination goes on from: an empty page 1 for a fresh run. */
+  /** An empty page 1 for a fresh run, and the page-local y it goes on from. */
   init: {
     pages: LayoutPage[];
     page: LayoutPage;
     y: number;
-    above: SpaceAbove;
   };
 }
 
@@ -1016,10 +974,8 @@ export interface PaginateFlowResult {
   pages: LayoutPage[];
   /** The page currently being built — only valid when earlyTerminated === false. */
   currentPage: LayoutPage;
-  /** Y cursor at the end: the bottom of the last block placed or copied. */
+  /** The page-local y the next block goes on from, or the bottom of the last block copied. */
   y: number;
-  /** Spacing state at end — only valid when earlyTerminated === false. */
-  above: SpaceAbove;
   /** True when the rest of the pages were copied from the previous layout's tail. */
   earlyTerminated: boolean;
   /**
@@ -1029,364 +985,132 @@ export interface PaginateFlowResult {
   metrics: PageMetrics[];
 }
 
-/** Stage 2: assign measured FlowBlocks to pages. All positions read through `geometry`. */
+/**
+ * Stage 4: put each landed flow's parts on their pages. Where every line goes
+ * is landing's; this decides nothing.
+ */
 export function paginateFlow(
   flows: FlowBlock[],
   pageConfig: PageConfig,
-  resolved: ResolvedChrome,
   geometry: PageGeometry,
-  runId: number,
   opts: PaginateFlowOptions,
 ): PaginateFlowResult {
-  // `resolved` is what `geometry` was built from; reserved for future cache
-  // checks keyed off resolved.metricsVersion. Read access today is a no-op.
-  void resolved;
-
-  const metricsFor = geometry.metricsFor;
-
-  const { tail, measureCache, pageless, init } = opts;
-  const { margins } = pageConfig;
+  const { metricsFor } = geometry;
+  const { tail, init } = opts;
   const pages = init.pages;
   let currentPage = init.page;
   let y = init.y;
-  let above = init.above;
-
-  // Metrics aligned with [...pages, currentPage]. When early-term pushes
-  // currentPage into pages, this invariant still holds because the trailing
-  // entry is re-used as the corresponding pages entry.
-  const metrics: PageMetrics[] = [];
-  for (const p of pages) metrics.push(metricsFor(p.pageNumber));
-  metrics.push(metricsFor(currentPage.pageNumber));
-
-  // A run that measured nothing anew runs for some other reason, and places
-  // everything again.
-  let seenCacheMiss = false;
-  // An item whose marker or width changed is the same item but a miss, so the
-  // tail is not reused before the last miss.
-  let remainingCacheMisses = flows.reduce(
-    (count, flow) => count + (flow.wasCacheHit ? 0 : 1),
-    0,
-  );
+  // Aligned with [...pages, currentPage]; a reused tail pushes currentPage
+  // into pages, where its entry already is.
+  const metrics = [...pages, currentPage].map((page) => metricsFor(page.pageNumber));
+  const reachPage = (pageNumber: number): void => {
+    while (currentPage.pageNumber < pageNumber) {
+      pages.push(currentPage);
+      currentPage = newPage(currentPage.pageNumber + 1);
+      metrics.push(metricsFor(currentPage.pageNumber));
+    }
+  };
+  // The tail is reused only past every block measured anew: a block that
+  // missed the cache, a changed marker or width included, is not the block the
+  // previous layout placed.
+  const lastMiss = flows.findLastIndex((flow) => !flow.wasCacheHit);
   let earlyTerminated = false;
 
-  for (const flow of flows) {
-    // Once per flow, before any branch can continue past it, on the predicate
-    // the total was counted by.
-    if (!flow.wasCacheHit) remainingCacheMisses -= 1;
-
-    // ── Hard page break (skipped in pageless mode) ───────────────────────────
-    if (flow.pageStart && !pageless) {
-      const target = targetPageNumber(currentPage.pageNumber, flow.pageStart);
-      while (currentPage.pageNumber < target) {
-        pages.push(currentPage);
-        currentPage = newPage(pages.length + 1);
-        metrics.push(metricsFor(currentPage.pageNumber));
-      }
-      y = metricsFor(currentPage.pageNumber).contentTop;
-      above = spaceAboveAfter(flow, pageless);
-      continue;
+  for (const [index, flow] of flows.entries()) {
+    if (flow.globalY === undefined) throw new Error("[paginateFlow] a flow that was never landed");
+    const landing = landFrom(flow, flow.globalY, pageConfig, geometry);
+    for (const [k, part] of landing.parts.entries()) {
+      reachPage(part.region.page);
+      currentPage.blocks.push(blockOf(flow, landing.parts, k));
     }
+    // A break's landing is the page it starts, with nothing on it yet.
+    reachPage(landing.endRegion.page);
+    y = pageLocalYForGlobalY(geometry, landing.endRegion.page, landing.end);
+    if (landing.parts.length === 0) continue;
 
-    const { node, nodePos } = flow;
-
-    if (!flow.wasCacheHit) seenCacheMiss = true;
-
-    if (!pageless && flow.globalY !== undefined) {
-      while (
-        flow.globalY >=
-        geometry.bottomOf(currentPage.pageNumber)
-      ) {
-        pages.push(currentPage);
-        currentPage = newPage(pages.length + 1);
-        y = metricsFor(currentPage.pageNumber).contentTop;
-        metrics.push(metricsFor(currentPage.pageNumber));
-        above = OVERFLOW_TOP;
-      }
-    }
-
-    // ── Margin collapsing ────────────────────────────────────────────────────
-    const isFirstOnPage = currentPage.blocks.length === 0;
-    const gap = gapAbove(above, flow);
-
-    const naturalY = y + gap;
-    const pageLocalGlobalY =
-      !pageless && flow.globalY !== undefined
-        ? pageLocalYForGlobalY(geometry, currentPage.pageNumber, flow.globalY)
-        : naturalY;
-    const firstOnPageNatural = isFirstOnPage && !flow.solverPushedThisFlow;
-    const targetY = firstOnPageNatural ? naturalY : Math.max(naturalY, pageLocalGlobalY);
-    const blockX = margins.left + flow.indentLeft;
-    const blockWidth = flow.availableWidth;
-
-    // Build a positioned LayoutBlock from the FlowBlock measurements. A
-    // composite unit carries its regions (y relative to the unit's top, x
-    // absolute), so "kind === composite → regions present" holds.
-    const buildBlock = (x: number, bY: number): LayoutBlock => ({
-      kind: flow.kind,
-      node,
-      nodePos,
-      x,
-      y: bY,
-      width: blockWidth,
-      height: flow.height,
-      lines: flow.lines,
-      spaceBefore: flow.spaceBefore,
-      spaceAfter: flow.spaceAfter,
-      blockType: flow.blockType,
-      align: flow.align,
-      availableWidth: blockWidth,
-      ...(flow.kind === "composite" ? { regions: flow.regions ?? [], unitData: flow.unitData } : {}),
-      ...(flow.lastUnit ? { lastUnit: true } : {}),
-    });
-
-    const block = buildBlock(blockX, targetY);
-
-    Object.assign(block, markerFields(flow));
-
-    // ── Per-page geometry snapshot ───────────────────────────────────────────
-    // Computed once per outer-loop iteration. `currentMetrics` is stable for
-    // the duration of this block's placement — it only changes when we advance
-    // to a new page (leaf reflow or split-loop advance), at which point we
-    // re-fetch with the new page number.
-    const currentMetrics = metricsFor(currentPage.pageNumber);
-
-    // ── Page overflow check (disabled in pageless mode) ───────────────────────
-    const blockBottom = targetY + block.height;
-    const pageBottom = currentMetrics.contentBottom;
-    // Text blocks can always be split. A leaf or composite already at the page
-    // top stays, however tall: moving it would only leave an empty page.
-    const isAtomicBlock = flow.kind === "leaf" || flow.kind === "composite";
-    const isAtPageTop = targetY === currentMetrics.contentTop;
-    const overflows = !pageless && blockBottom > pageBottom && (!isAtomicBlock || !isAtPageTop);
-
-    // ── Layout debug log ──────────────────────────────────────────────────────
-    if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-      console.log(
-        `[layout] block="${node.type.name}" nodePos=${nodePos}` +
-        ` page=${currentPage.pageNumber} isFirstOnPage=${isFirstOnPage}` +
-        ` gap=${gap.toFixed(1)} y=${y.toFixed(1)} targetY=${targetY.toFixed(1)}` +
-        ` height=${flow.height.toFixed(1)} blockBottom=${blockBottom.toFixed(1)}` +
-        ` pageBottom=${pageBottom.toFixed(1)} overflows=${overflows}` +
-        ` lines=${flow.lines.length}`
-      );
-    }
-
-    if (!overflows) {
-      // ── Normal placement ───────────────────────────────────────────────────
-      if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-        console.log(`  → NORMAL PLACEMENT (page ${currentPage.pageNumber})`);
-      }
-      currentPage.blocks.push(block);
-      y = targetY + block.height;
-      above = spaceAboveAfter(flow, pageless);
-    } else if (isAtomicBlock) {
-      // ── Leaf or composite: move the whole block to the next page ───────────
-      if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-        console.log(`  → ATOMIC moved to page ${pages.length + 2}`);
-      }
-      pages.push(currentPage);
-      currentPage = newPage(pages.length + 1);
-      // Fetch the NEW page's metrics — differentFirstPage or footnote bands
-      // can make this differ from the page we just left.
-      const newPageContentTop = metricsFor(currentPage.pageNumber).contentTop;
-      metrics.push(metricsFor(currentPage.pageNumber));
-      y = newPageContentTop;
-      above = OVERFLOW_TOP;
-
-      const reflow = buildBlock(blockX, newPageContentTop);
-      Object.assign(reflow, markerFields(flow));
-
-      currentPage.blocks.push(reflow);
-      y = newPageContentTop + reflow.height;
-      above = spaceAboveAfter(flow, pageless);
-    } else {
-      // ── Text block: split lines across page boundaries ─────────────────────
-      if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-        console.log(`  → SPLIT PATH entered (${flow.lines.length} lines total)`);
-      }
-      let remainingLines = flow.lines;
-      let hasPlacedAnyPart = false;
-      let markerPlaced = false;
-      let currentPartStartY = targetY;
-      let fragmentIdx = 0;
-      while (remainingLines.length > 0) {
-        const partStartY = currentPartStartY;
-        // Per-page metrics snapshot for THIS iteration of the split loop.
-        // Re-fetched on every pass because the page may have advanced via
-        // the "advance to next" branch below.
-        const splitMetrics = metricsFor(currentPage.pageNumber);
-        const pageAvailable = splitMetrics.contentBottom - partStartY;
-
-        const fitResult = fitLinesInCapacity(remainingLines, pageAvailable);
-        let linesFit = fitResult.fitted.length;
-
-        if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-          console.log(
-            `    split iter: page=${currentPage.pageNumber} partStartY=${partStartY.toFixed(1)}` +
-            ` pageAvailable=${pageAvailable.toFixed(1)} linesFit=${linesFit}` +
-            ` remaining=${remainingLines.length} hasPlacedAnyPart=${hasPlacedAnyPart}` +
-            ` firstLineH=${remainingLines[0]!.lineHeight.toFixed(1)}`
-          );
-        }
-
-        if (linesFit === 0) {
-          if (
-            hasPlacedAnyPart ||
-            partStartY === splitMetrics.contentTop ||
-            lineFitsAt(splitMetrics.contentBottom, partStartY, remainingLines[0]?.lineHeight ?? 0)
-          ) {
-            // Force one line: top-of-page guard or sub-pixel shortfall.
-            if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-              console.log(`    → linesFit=0 FORCE 1 line (top-of-page / sub-pixel guard)`);
-            }
-            linesFit = 1;
-          } else {
-            // The gap is kept, as Word keeps it: no room after it means the next page.
-            if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-              console.log(`    → linesFit=0 ADVANCE to page ${pages.length + 2}`);
-            }
-            pages.push(currentPage);
-            currentPage = newPage(pages.length + 1);
-            metrics.push(metricsFor(currentPage.pageNumber));
-            above = OVERFLOW_TOP;
-            currentPartStartY = metricsFor(currentPage.pageNumber).contentTop;
-            continue;
-          }
-        }
-
-        const isLastPart = linesFit >= remainingLines.length;
-        const isCont = hasPlacedAnyPart;
-        const partLines = remainingLines.slice(0, linesFit);
-        const partHeight = partLines.reduce((sum, line) => sum + line.lineHeight, 0);
-
-        const partBlock: LayoutBlock = {
-          // Split path only runs for flows with rendered lines, so every part
-          // is a text-kind continuation of its source block.
-          kind: "text",
-          node,
-          nodePos,
-          x: blockX,
-          y: partStartY,
-          width: blockWidth,
-          height: partHeight,
-          lines: partLines,
-          spaceBefore: isCont ? 0 : flow.spaceBefore,
-          spaceAfter: isLastPart ? flow.spaceAfter : 0,
-          blockType: flow.blockType,
-          align: flow.align,
-          availableWidth: blockWidth,
-          ...(isCont ? { isContinuation: true as const } : {}),
-          ...(!isLastPart ? { continuesOnNextPage: true as const } : {}),
-          // Only stamp fragment identity on actual split parts (not unsplit blocks).
-          ...(isCont || !isLastPart ? { fragmentIndex: fragmentIdx, sourceNodePos: nodePos } : {}),
-        };
-
-        // The marker goes on the first part with a line it can stand on: a
-        // part holding only a full-width image's gap passes it on.
-        if (!markerPlaced && partLines.some((line) => !isSpacerLine(line))) {
-          Object.assign(partBlock, markerFields(flow));
-          markerPlaced = true;
-        }
-
-        if ((globalThis as Record<string,unknown>).__LAYOUT_DEBUG__) {
-          console.log(
-            `    → PLACED ${linesFit} lines on page ${currentPage.pageNumber}` +
-            ` at y=${partStartY.toFixed(1)} isCont=${isCont} isLastPart=${isLastPart}`
-          );
-        }
-        currentPage.blocks.push(partBlock);
-        hasPlacedAnyPart = true;
-        fragmentIdx++;
-
-        if (!isLastPart) {
-          pages.push(currentPage);
-          currentPage = newPage(pages.length + 1);
-          metrics.push(metricsFor(currentPage.pageNumber));
-          above = OVERFLOW_TOP;
-          currentPartStartY = metricsFor(currentPage.pageNumber).contentTop;
-          remainingLines = remainingLines.slice(linesFit);
-        } else {
-          y = partStartY + partHeight;
-          above = spaceAboveAfter(flow, pageless);
-          break;
-        }
-      }
-    }
-
-    // ── Update placement tracking in cache ────────────────────────────────────
-    const cachedEntry = measureCache?.get(node);
-    if (cachedEntry) {
-      cachedEntry.placedTargetY = targetY;
-      cachedEntry.placedPage = currentPage.pageNumber;
-      cachedEntry.placedRunId = runId;
-      cachedEntry.placedContentTop = metricsFor(currentPage.pageNumber).contentTop;
-    }
-
-    // This block landed where it did last run and everything after it is
+    // This block ends where it did last run, and everything after it is
     // unchanged, so the rest of the last layout holds.
+    const last = currentPage.blocks.at(-1)!;
     const canUsePreviousLayoutTail = !flow.solverPushedThisFlow && flow.wrapLaidAtY === undefined;
-    if (
-      tail &&
-      canUsePreviousLayoutTail &&
-      seenCacheMiss &&
-      remainingCacheMisses === 0 &&
-      nodePos >= tail.fromPos &&
-      flow.wasCacheHit &&
-      flow.preCachedTargetY !== undefined &&
-      flow.preCachedPage !== undefined &&
-      flow.preCachedRunId !== undefined &&
-      flow.preCachedContentTop !== undefined &&
-      targetY === flow.preCachedTargetY &&
-      currentPage.pageNumber === flow.preCachedPage &&
-      tail.layout.runId !== undefined &&
-      flow.preCachedRunId === tail.layout.runId &&
-      flow.preCachedContentTop === currentMetrics.contentTop
-    ) {
-      const prevPages = tail.layout.pages;
-      const curPageIdx = currentPage.pageNumber - 1;
+    if (!tail || !canUsePreviousLayoutTail || index <= lastMiss || flow.nodePos < tail.fromPos) continue;
+    const prevPages = tail.layout.pages;
+    const curPageIdx = currentPage.pageNumber - 1;
+    if (curPageIdx >= prevPages.length) continue;
+    const prevCurPage = prevPages[curPageIdx]!;
+    // The block itself has to match: a node the document holds twice has two places.
+    const triggerIdx = prevCurPage.blocks.findIndex(
+      (b) => b.nodePos === flow.nodePos - tail.shift && b.y === last.y && b.height === last.height,
+    );
+    if (triggerIdx < 0) continue;
 
-      if (curPageIdx < prevPages.length) {
-        const prevCurPage = prevPages[curPageIdx]!;
-        // The cache keeps one placement per node, so a node the document holds
-        // twice can answer for its other place: the block itself has to match.
-        const triggerIdx = prevCurPage.blocks.findIndex(
-          (b) => b.nodePos === nodePos - tail.shift && b.y === currentPage.blocks.at(-1)?.y,
-        );
-
-        if (triggerIdx >= 0) {
-          for (let bi = triggerIdx + 1; bi < prevCurPage.blocks.length; bi++) {
-            currentPage.blocks.push(shiftBlock(prevCurPage.blocks[bi]!, tail.shift));
-          }
-          // currentPage pushed into pages — its metrics entry is already the
-          // trailing one, now aligned 1:1 with pages.
-          pages.push(currentPage);
-
-          for (let pi = curPageIdx + 1; pi < prevPages.length; pi++) {
-            const prevPage = prevPages[pi]!;
-            pages.push({
-              pageNumber: prevPage.pageNumber,
-              blocks: prevPage.blocks.map((b) => shiftBlock(b, tail.shift)),
-            });
-            metrics.push(metricsFor(prevPage.pageNumber));
-          }
-
-          const last = pages.at(-1)?.blocks.at(-1);
-          if (last) y = last.y + last.height;
-          earlyTerminated = true;
-          break;
-        }
-      }
+    for (let bi = triggerIdx + 1; bi < prevCurPage.blocks.length; bi++) {
+      currentPage.blocks.push(shiftBlock(prevCurPage.blocks[bi]!, tail.shift));
     }
+    pages.push(currentPage);
+    for (let pi = curPageIdx + 1; pi < prevPages.length; pi++) {
+      const prevPage = prevPages[pi]!;
+      pages.push({ pageNumber: prevPage.pageNumber, blocks: prevPage.blocks.map((b) => shiftBlock(b, tail.shift)) });
+      metrics.push(metricsFor(prevPage.pageNumber));
+    }
+    const lastCopied = pages.at(-1)?.blocks.at(-1);
+    if (lastCopied) y = lastCopied.y + lastCopied.height;
+    earlyTerminated = true;
+    break;
   }
 
-  return { pages, currentPage, y, above, earlyTerminated, metrics };
+  return { pages, currentPage, y, earlyTerminated, metrics };
+
+  /** Part `k` of a landed flow as a block. A flow in one part is the block it was measured as. */
+  function blockOf(flow: FlowBlock, parts: readonly FlowPart[], k: number): LayoutBlock {
+    const part = parts[k]!;
+    const placed = {
+      node: flow.node,
+      nodePos: flow.nodePos,
+      x: pageConfig.margins.left + flow.indentLeft,
+      y: pageLocalYForGlobalY(geometry, part.region.page, part.top),
+      width: flow.availableWidth,
+      blockType: flow.blockType,
+      align: flow.align,
+      availableWidth: flow.availableWidth,
+    };
+    if (parts.length === 1) {
+      return {
+        ...placed,
+        kind: flow.kind,
+        height: flow.height,
+        lines: flow.lines,
+        spaceBefore: flow.spaceBefore,
+        spaceAfter: flow.spaceAfter,
+        ...(flow.kind === "composite" ? { regions: flow.regions ?? [], unitData: flow.unitData } : {}),
+        ...(flow.lastUnit ? { lastUnit: true } : {}),
+        ...markerFields(flow),
+      };
+    }
+    const isCont = k > 0;
+    const isLastPart = k === parts.length - 1;
+    // The marker goes on the first part with a line it can stand on.
+    const markerPart = parts.findIndex((p) => flow.lines.slice(p.from, p.to).some((line) => !isSpacerLine(line)));
+    return {
+      ...placed,
+      kind: "text",
+      height: part.height,
+      lines: flow.lines.slice(part.from, part.to),
+      spaceBefore: isCont ? 0 : flow.spaceBefore,
+      spaceAfter: isLastPart ? flow.spaceAfter : 0,
+      ...(isCont ? { isContinuation: true as const } : {}),
+      ...(!isLastPart ? { continuesOnNextPage: true as const } : {}),
+      fragmentIndex: k,
+      sourceNodePos: flow.nodePos,
+      ...(k === markerPart ? markerFields(flow) : {}),
+    };
+  }
 }
 
 /**
  * Stage 1 of the layout pipeline: measure every block in document order and
  * return a flat array of position-independent FlowBlocks.
  *
- * No page boundaries are applied here — that is paginateFlow's job.
+ * No page boundaries are applied here — landing (`landFrom`) decides them.
  * This function is pure measurement: same inputs always produce the same output.
  *
  * @param items      Flat item list from collectLayoutItems() or resumption cache.
@@ -1419,14 +1143,16 @@ function blockHasAnchoredObject(lines: LayoutLine[]): boolean {
 
 
 /**
- * Whether a cached measurement still describes a block: the same width, and
- * the same marker at the same indent and tab stops — a marker draws on its
- * block and can move its first line. A changed marker is a miss, so a layout
- * that reuses the tail of the previous one never shows an old one.
+ * Whether a cached measurement still describes a block: the same width and
+ * style — a document's spacing changes every paragraph's — and the same marker
+ * at the same indent and tab stops, since a marker draws on its block and can
+ * move its first line. A miss is never part of a reused tail, so a layout that
+ * reuses the tail of the previous one never shows an old style or marker.
  */
-function isCacheHitFor(entry: MeasureCacheEntry, blockWidth: number, marker: MarkerPlacement | undefined): boolean {
+function isCacheHitFor(entry: MeasureCacheEntry, { width, marker }: ResolvedItem, style: BlockStyle): boolean {
   const cached = entry.marker;
-  return entry.availableWidth === blockWidth
+  return entry.availableWidth === width
+    && entry.style !== undefined && sameBlockStyle(entry.style, style)
     && cached?.marker.painter === marker?.marker.painter
     && cached?.marker.data === marker?.marker.data
     && cached?.hanging === marker?.hanging
@@ -1485,12 +1211,9 @@ export function buildBlockFlow(
 
     // Read before resolveBlockEntry may update it.
     const preCached = measureCache?.get(node);
-    const isHit = preCached !== undefined && isCacheHitFor(preCached, blockWidth, marker);
+    const isHit = preCached !== undefined && isCacheHitFor(preCached, resolved, blockStyleOf(node, fontConfig));
 
-    // Measure — position-independent (targetY=0, page=1 are not stored in entry).
-    const entry = resolveBlockEntry(
-      node, nodePos, blockX, 0, blockWidth, 1, ctx, item.unit, marker,
-    );
+    const entry = resolveBlockEntry(item, resolved, ctx);
     const spacing = itemSpacing(resolved, entry);
 
     flows.push({
@@ -1512,10 +1235,6 @@ export function buildBlockFlow(
       hasAnchoredObject: blockHasAnchoredObject(entry.lines),
       inputHash: computeInputHash(nodePos, node, blockWidth),
       wasCacheHit: isHit,
-      ...(preCached?.placedTargetY    !== undefined ? { preCachedTargetY:    preCached.placedTargetY    } : {}),
-      ...(preCached?.placedPage        !== undefined ? { preCachedPage:       preCached.placedPage       } : {}),
-      ...(preCached?.placedRunId       !== undefined ? { preCachedRunId:      preCached.placedRunId      } : {}),
-      ...(preCached?.placedContentTop  !== undefined ? { preCachedContentTop: preCached.placedContentTop } : {}),
     });
 
     processedBlocks++;
@@ -1574,18 +1293,13 @@ function markerFields(flow: FlowBlock): Pick<LayoutBlock, "marker"> {
  * stale. We fix this by storing the nodePos at measure-time and moving the lines'
  * positions by the delta on every cache hit.
  */
-function resolveBlockEntry(
-  node: Node,
-  nodePos: number,
-  blockX: number,
-  targetY: number,
-  blockWidth: number,
-  pageNumber: number,
-  ctx: MeasureContext,
-  unit?: UnitItem,
-  marker?: MarkerPlacement,
-): MeasureCacheEntry {
+function resolveBlockEntry(item: LayoutItem, resolved: ResolvedItem, ctx: MeasureContext): MeasureCacheEntry {
   const { measurer, fontConfig, fontModifiers, measureCache, inlineRegistry, fonts } = ctx;
+  const { node, nodePos, unit } = item;
+  const { x: blockX, width: blockWidth, marker } = resolved;
+  // Measurement is position-independent: none of the entry depends on where it was laid.
+  const targetY = 0;
+  const pageNumber = 1;
   // Composite units bypass the measure cache: their regions carry child-block
   // span docPos values that the cache-hit delta-adjustment path does not
   // rewrite, so re-measuring fresh each run keeps region hit-testing correct.
@@ -1617,8 +1331,9 @@ function resolveBlockEntry(
     };
   }
 
+  const style = blockStyleOf(node, fontConfig);
   const cached = measureCache?.get(node);
-  if (cached && isCacheHitFor(cached, blockWidth, marker)) {
+  if (cached && isCacheHitFor(cached, resolved, style)) {
     const delta = nodePos - cached.nodePos;
     if (!delta) return cached;
 
@@ -1656,6 +1371,7 @@ function resolveBlockEntry(
     ...(marker ? { marker } : {}),
     ...(markerLine ? { markerLine } : {}),
     ...(measured.marker?.face ? { markerFace: measured.marker.face } : {}),
+    style,
   };
   measureCache?.set(node, entry);
   return entry;
@@ -1663,7 +1379,7 @@ function resolveBlockEntry(
 
 
 /**
- * Stage 4 of the layout pipeline: build the LayoutFragment index.
+ * Stage 5 of the layout pipeline: build the LayoutFragment index.
  *
  * Iterates pages in order and emits one LayoutFragment per LayoutBlock.
  * Split blocks (fragmentCount > 1) produce multiple fragments — one per

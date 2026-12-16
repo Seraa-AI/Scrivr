@@ -19,7 +19,7 @@ import {
   type AnchorRef,
 } from "./AnchoredObjects";
 import type { PageGeometry } from "./PageMetrics";
-import { advanceFlowGlobalY, flowCursorAfter, gapAbove, landingAfter, pageLocalYForGlobalY } from "./FlowPlacement";
+import { countPredictionMisses, flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY } from "./FlowPlacement";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
 
 /** Where flow `index` starts when only its predecessor decides. */
@@ -71,7 +71,6 @@ function restampGlobalYFrom(
 interface PageBarrierProvider {
   pageForGlobalY(globalY: number): number;
   pageStartGlobal(pageNumber: number): number;
-  contentBottomLocal(pageNumber: number): number;
   contentHeight(pageNumber: number): number;
   localYForGlobalY(pageNumber: number, globalY: number): number;
 }
@@ -80,7 +79,6 @@ function createPageBarrierProvider(geometry: PageGeometry): PageBarrierProvider 
   return {
     pageForGlobalY: (globalY) => geometry.pageAt(globalY),
     pageStartGlobal: (pageNumber) => geometry.startOf(pageNumber),
-    contentBottomLocal: (pageNumber) => geometry.metricsFor(pageNumber).contentBottom,
     contentHeight: (pageNumber) => geometry.metricsFor(pageNumber).contentHeight,
     localYForGlobalY: (pageNumber, globalY) =>
       pageLocalYForGlobalY(geometry, pageNumber, globalY),
@@ -306,6 +304,7 @@ export function resolveAnchoredObjects(
     }
   }
 
+  for (const flow of flows) countPredictionMisses(flow, pageConfig, geometry);
   return { flows, placements: placed.map((float) => float.placement) };
 
   function createPlacedFloat(
@@ -331,14 +330,14 @@ export function resolveAnchoredObjects(
     // page can hold it). yOffset is not factored in — the anchor's own fit
     // decides the page; yOffset only shifts within it, clamped. `behind` and
     // `front` reserve no space, so they never push.
-    const nextPageIfTooTall = (top: number): number | undefined => {
+    const nextPageIfTooTall = (top: number): number | undefined =>
+      top + height > geometry.regionAt(top).bottom ? nextRegionHolding(top) : undefined;
+
+    /** The next region's top, when this float reserves space and that region can hold it. */
+    const nextRegionHolding = (y: number): number | undefined => {
       if (!wraps || pageConfig.pageless) return undefined;
-      const page = barriers.pageForGlobalY(top);
-      const local = barriers.localYForGlobalY(page, top);
-      return local + height > barriers.contentBottomLocal(page) &&
-        height <= barriers.contentHeight(page + 1)
-        ? barriers.pageStartGlobal(page + 1)
-        : undefined;
+      const next = geometry.regionAfter(geometry.regionAt(y));
+      return height <= next.bottom - next.top ? next.top : undefined;
     };
 
     // The clamp keeps the image on its anchor's page.
@@ -373,9 +372,7 @@ export function resolveAnchoredObjects(
       // Stacking can push the image off its page; then the anchor moves on,
       // when the next page can hold the image.
       if (spot.globalY !== atOffset && clampToPage(spot.globalY, page) !== spot.globalY) {
-        const pushed = wraps && !pageConfig.pageless && height <= barriers.contentHeight(page + 1)
-          ? barriers.pageStartGlobal(page + 1)
-          : undefined;
+        const pushed = nextRegionHolding(anchorStart);
         if (pushed !== undefined) {
           anchorStart = pushed;
           page = barriers.pageForGlobalY(anchorStart);
@@ -530,18 +527,15 @@ function reflowFlowsAgainstExclusions(
     if (!inBand && laidHere) continue;
     if (!inBand && !laidBefore && !touches) continue;
 
-    // Lines are laid out where pagination will put them: a line that does
-    // not fit above the page bottom starts the next page, and each line asks
-    // the page it falls on. So the wrap holds on every page the block reaches.
+    // Lines are laid out where landing will put them, by its fit: a line that
+    // does not fit starts the next region, and each line asks the page it
+    // falls on. So the wrap holds on every page the block reaches.
     const lineSpaceProvider: LineSpaceProvider = (absoluteLineY: number, lineHeight = 1) => {
-      const linePage = pageConfig.pageless ? page : geometry.pageAt(absoluteLineY);
-      if (
-        !pageConfig.pageless &&
-        absoluteLineY > geometry.startOf(linePage) &&
-        absoluteLineY + lineHeight > geometry.bottomOf(linePage)
-      ) {
-        return { segments: [], skipToY: geometry.startOf(linePage + 1) };
+      const region = geometry.regionAt(absoluteLineY);
+      if (!lineFits(region, absoluteLineY, lineHeight, absoluteLineY === flowY)) {
+        return { segments: [], skipToY: geometry.regionAfter(region).top };
       }
+      const linePage = pageConfig.pageless ? page : region.page;
       const lineExclusions = exclusionsOn(linePage);
       const space = lineExclusions.getAvailableSegments(linePage, absoluteLineY, lineHeight, blockContentX, flow.availableWidth);
       // ExclusionManager returns segments in the same coordinate space as
@@ -589,8 +583,8 @@ function reflowFlowsAgainstExclusions(
 
     // Restamping re-derives later flows from their predecessors; only do it
     // when this block's end actually moved.
-    const endBefore = advanceFlowGlobalY(flow, flowY, pageConfig, geometry).endGlobalY;
-    const endAfter = advanceFlowGlobalY(nextFlow, flowY, pageConfig, geometry).endGlobalY;
+    const endBefore = landFrom(flow, flowY, pageConfig, geometry).end;
+    const endAfter = landFrom(nextFlow, flowY, pageConfig, geometry).end;
     if (endAfter !== endBefore) {
       noteMoved(restampGlobalYFrom(flows, idx + 1, pageConfig, geometry, floats.startOf));
     }
@@ -670,7 +664,7 @@ function moveCompositeClearOfFloats(
   }
   const clearOf = (exclusions: ExclusionManager): number => {
     const clearY = exclusions.getNextFreeY(clearPage, natural, compositeHeight, zone.contentX, zone.contentWidth);
-    return clearY === natural ? natural : advanceFlowGlobalY(first, clearY, pageConfig, geometry).startGlobalY;
+    return clearY === natural ? natural : landFrom(first, clearY, pageConfig, geometry).top;
   };
   const startingAt = (target: number): { flows: FlowBlock[]; to: number } => {
     const tentative = [...flows];

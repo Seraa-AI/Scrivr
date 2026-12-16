@@ -77,6 +77,11 @@ export const FLOATING: Record<string, Node> = {
   "a float beside a list": doc(bullets(...some(6, (i) => item(i === 0 ? p([text(words(20)), image({ wrapMode: "square", xAlign: "right", width: 220, height: 160 })]) : p(words(20)))))),
   "a float in a cell": doc(table(row(cell(p([image({ wrapMode: "square", xAlign: "left", width: 60, height: 80 }), text(words(20))])), cell(p("beside"))))),
   "a float before a table": doc(p([text("anchor"), image({ wrapMode: "square", xAlign: "right", width: 300, height: 140 })]), table(row(cell(p("a")), cell(p("b"))), row(cell(p("c")), cell(p("d")))), p("after")),
+  "a paragraph going on to a page a float opens": doc(p(`Subject ${words(300)}`), p([text("Next"), image({ wrapMode: "top-bottom", width: 100, height: 150, yOffset: -2000 })])),
+  "a word stepping below floats on two pages": doc(
+    p([image({ wrapMode: "square", xAlign: "right", width: 480, height: 300, yOffset: 2000 }), text(`Subject ${words(80)} ${"x".repeat(30)} ${words(20)}`)]),
+    p([text("Next"), image({ wrapMode: "square", xAlign: "right", width: 480, height: 150, yOffset: -2000 })]),
+  ),
   "floats on every page": doc(...some(14, (i) => p([text(`${i} ${words(50)}`), ...(i % 3 === 0 ? [image({ wrapMode: "square", xAlign: i % 2 ? "left" : "right", width: 160, height: 90 })] : [])]))),
 };
 
@@ -203,6 +208,8 @@ export const EDITS: Record<string, (tr: Transaction) => void> = {
   "the first block deleted": (tr) => remove(tr, 0),
   "a block in the middle deleted": (tr) => remove(tr, Math.floor(tr.doc.childCount / 2)),
   "the last block deleted": (tr) => remove(tr, -1),
+  "the paragraph spacing changed": (tr) =>
+    tr.setDocAttribute("defaultParagraphSpacing", { before: 0, after: 24, line: { rule: "auto", value: 1.15 } }),
   "the last block moved to the start": (tr) => {
     const last = childAt(tr.doc, -1);
     if (!last || tr.doc.childCount < 2) return;

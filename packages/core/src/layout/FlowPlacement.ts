@@ -1,98 +1,122 @@
 /**
- * Where flows sit in continuous global-Y: the page geometry that both
- * pagination and the anchored-object solver build on.
+ * Where flows land: the one place that decides which region each of a flow's
+ * lines goes in. The solver asks it where a flow ends, and pagination emits
+ * what it decides.
  */
-import type { PageGeometry } from "./PageMetrics";
-import { fitLinesInCapacity } from "./splitLines";
+import type { FlowRegion, PageGeometry } from "./PageMetrics";
 import type { FlowBlock, PageConfig } from "./PageLayout";
-import type { PageStart } from "./layoutItems";
+import { isSpacerLine, type LayoutLine } from "./LineBreaker";
 import { paragraphSpacing } from "../model/paragraphSpacing";
 
-export function targetPageNumber(
-  currentPage: number,
-  breakType: PageStart | undefined,
-): number {
-  let target = currentPage + 1;
-  if (breakType === "evenPage" && target % 2 !== 0) target++;
-  if (breakType === "oddPage" && target % 2 === 0) target++;
-  return target;
+/** One region's share of a flow: its lines `[from, to)`, placed from `top`. */
+export interface FlowPart {
+  region: FlowRegion;
+  top: number;
+  from: number;
+  to: number;
+  /** What it paints. A line or block taller than its region hangs past the bottom. */
+  height: number;
+}
+
+/** Where a flow lands: its parts in region order, and where the flow after it goes on from. */
+export interface FlowLanding {
+  /** Its first part's top, or where a break lands. */
+  top: number;
+  parts: FlowPart[];
+  /** Never past the bottom of the region it ends in: what overflows still ends that region. */
+  end: number;
+  endRegion: FlowRegion;
 }
 
 /**
- * Advance a flow's continuous start through to its true end `globalY`, modelling
- * the gaps `paginateFlow` introduces at page bottoms so Stage 2's coordinates
- * match Stage 4's. A line is atomic: one that would cross the page bottom moves
- * whole to the next page, leaving an unused gap that a naive `start + height`
- * ignores. Without this, an anchored object whose anchor sits after a paragraph
- * that splits across a page boundary is placed on an earlier page than the
- * paragraph's tail — and overlaps it.
- *
- * Uses the same `fitLinesInCapacity` primitive as `paginateFlow` so the
- * line-fit decision can't diverge. Returns the (possibly page-advanced) start
- * and the gap-aware end.
+ * Whether a line `height` tall starting at `y` fits in `region`: always at the
+ * region's top, and a flow's first line within half a pixel.
  */
-export function advanceFlowGlobalY(
-  flow: FlowBlock,
-  naturalStart: number,
-  pageConfig: PageConfig,
-  geometry: PageGeometry,
-): { startGlobalY: number; endGlobalY: number } {
-  // A break was landed on the page it starts.
-  if (flow.pageStart || pageConfig.pageless) {
-    return { startGlobalY: naturalStart, endGlobalY: naturalStart + flow.height };
-  }
-
-  const pageOf = (g: number): number => geometry.pageAt(g);
-  const pageStart = (p: number): number => geometry.startOf(p);
-  const pageBottom = (p: number): number => geometry.bottomOf(p);
-
-  // Atomic blocks (image / hr / a composite unit) never split: if the block overflows
-  // its page it moves whole to a fresh one (the gap), and overflows from there
-  // when it is taller than a page. `paginateFlow` does the same.
-  const isAtomic = flow.kind === "leaf" || flow.kind === "composite";
-  if (isAtomic || flow.lines.length === 0) {
-    let start = naturalStart;
-    const page = pageOf(start);
-    const atTop = start === pageStart(page);
-    if (!atTop && start + flow.height > pageBottom(page)) {
-      start = pageStart(page + 1);
-    }
-    // However far a block hangs past its page, the page ends at its bottom, and
-    // what follows starts the next one.
-    return { startGlobalY: start, endGlobalY: Math.min(start + flow.height, pageBottom(pageOf(start))) };
-  }
-
-  // Text blocks: place lines page by page; the remainder jumps to the next page
-  // top whenever a line would cross the bottom.
-  let remaining = flow.lines;
-  let cursor = naturalStart;
-  while (remaining.length > 0) {
-    const page = pageOf(cursor);
-    const top = pageStart(page);
-    const available = pageBottom(page) - cursor;
-    let { fitted, rest, fittedHeight } = fitLinesInCapacity(remaining, available);
-    if (fitted.length === 0) {
-      const [first] = remaining;
-      // paginateFlow forces one line at a page top (a line taller than the
-      // page) and a first line within its sub-pixel tolerance of fitting.
-      const forced = first && (cursor === top || lineFitsAt(pageBottom(page), cursor, first.lineHeight));
-      if (forced) {
-        fitted = [first];
-        rest = remaining.slice(1);
-        // A line taller than the page, or within tolerance of fitting, hangs past
-        // the bottom; its page still ends there, so what follows starts the next.
-        fittedHeight = Math.min(first.lineHeight, pageBottom(page) - cursor);
-      } else {
-        cursor = pageStart(page + 1);
-        continue;
-      }
-    }
-    cursor += fittedHeight;
-    remaining = rest;
-    if (remaining.length > 0) cursor = pageStart(page + 1);
-  }
-  return { startGlobalY: naturalStart, endGlobalY: cursor };
+export function lineFits(region: FlowRegion, y: number, height: number, firstOfFlow: boolean): boolean {
+  return y === region.top || y + height <= region.bottom || (firstOfFlow && region.bottom - y >= height - 0.5);
 }
+
+/**
+ * Whether `line` goes in `region` at `y`. Space that starts in the region
+ * stays there: the line breaker ends it where the region does. Space that
+ * starts past it, as clearance below a float that opens the next region
+ * does, goes on like a line.
+ */
+function fitsIn(region: FlowRegion, y: number, line: LayoutLine, firstOfFlow: boolean): boolean {
+  return isSpacerLine(line) ? y < region.bottom : lineFits(region, y, line.lineHeight, firstOfFlow);
+}
+
+/**
+ * Where a flow placed from `start` lands. A line that does not fit starts the
+ * next region. A block that cannot split moves whole, unless it starts its
+ * region already.
+ */
+export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig, geometry: PageGeometry): FlowLanding {
+  const startRegion = geometry.regionAt(start);
+  // A break was landed on the page it starts.
+  if (flow.pageStart && !pageConfig.pageless) return { top: start, parts: [], end: start, endRegion: startRegion };
+
+  const splits = flow.kind === "text" && flow.lines.length > 0;
+  if (!splits) {
+    const moves = start !== startRegion.top && start + flow.height > startRegion.bottom;
+    const region = moves ? geometry.regionAfter(startRegion) : startRegion;
+    const top = moves ? region.top : start;
+    const part = { region, top, from: 0, to: flow.lines.length, height: flow.height };
+    return { top, parts: [part], end: Math.min(top + flow.height, region.bottom), endRegion: region };
+  }
+
+  const parts: FlowPart[] = [];
+  let region = startRegion;
+  let top = start;
+  let from = 0;
+  let height = 0;
+  flow.lines.forEach((line, index) => {
+    if (!fitsIn(region, top + height, line, index === 0)) {
+      if (index > from) parts.push({ region, top, from, to: index, height });
+      region = geometry.regionAfter(region);
+      top = region.top;
+      from = index;
+      height = 0;
+    }
+    height += line.lineHeight;
+  });
+  parts.push({ region, top, from, to: flow.lines.length, height });
+  return { top: parts[0]!.top, parts, end: Math.min(top + height, region.bottom), endRegion: region };
+}
+
+/**
+ * Lines landed at another y than the solver's line space laid them at. It
+ * breaks a wrapped paragraph before landing places it, so it predicts
+ * landing; layoutOracle.test.ts asserts this stays zero.
+ */
+export const predictionMisses = { count: 0 };
+
+/**
+ * Count `flow`'s prediction misses: lines landed at another y than the one
+ * they were laid at. A line laid at `y` was laid against the floats of the
+ * region holding `y`, whatever height it then took.
+ */
+export function countPredictionMisses(flow: FlowBlock, pageConfig: PageConfig, geometry: PageGeometry): void {
+  if (flow.wrapLaidAtY === undefined || flow.globalY === undefined) return;
+  const laidFrom = flow.wrapLaidAtY;
+  let laidHeight = 0;
+  const laidY = flow.lines.map((line) => {
+    const y = laidFrom + laidHeight;
+    laidHeight += line.lineHeight;
+    return y;
+  });
+  for (const part of landFrom(flow, flow.globalY, pageConfig, geometry).parts) {
+    let landedAt = part.top;
+    for (let index = part.from; index < part.to; index++) {
+      const line = flow.lines[index]!;
+      if (!isSpacerLine(line) && Math.abs(landedAt - laidY[index]!) > SAME_POSITION) predictionMisses.count++;
+      landedAt += line.lineHeight;
+    }
+  }
+}
+
+/** Two sums of the same measured numbers agree to a millionth of a pixel, not to the last bit. */
+const SAME_POSITION = 1e-6;
 
 /**
  * What the next block's space before collapses against: the block above it,
@@ -150,8 +174,8 @@ export function gapAbove(above: SpaceAbove, flow: Pick<FlowBlock, "node" | "spac
 export interface FlowCursor {
   y: number;
   above: SpaceAbove;
-  /** The page it ended on. A `y` at a page's top does not say whether it filled the page above. */
-  page: number;
+  /** The region it ended in. A `y` at a region's top does not say whether it filled the region above. */
+  region: FlowRegion;
 }
 
 /**
@@ -164,47 +188,34 @@ export function flowCursorAfter(
   pageConfig: PageConfig,
   geometry: PageGeometry,
 ): FlowCursor {
-  const { endGlobalY } = advanceFlowGlobalY(flow, startGlobalY, pageConfig, geometry);
-  const page = geometry.pageAt(endGlobalY);
-  const filledThePageAbove = endGlobalY > startGlobalY && geometry.startOf(page) === endGlobalY;
-  return {
-    y: endGlobalY,
-    above: spaceAboveAfter(flow, pageConfig.pageless),
-    page: filledThePageAbove ? page - 1 : page,
-  };
-}
-
-/** Whether a line `lineHeight` tall starting at `y` fits, within half a pixel. */
-export function lineFitsAt(pageBottom: number, y: number, lineHeight: number): boolean {
-  return pageBottom - y >= lineHeight - 0.5;
+  const { end, endRegion } = landFrom(flow, startGlobalY, pageConfig, geometry);
+  return { y: end, above: spaceAboveAfter(flow, pageConfig.pageless), region: endRegion };
 }
 
 /**
  * Where a flow starts when its predecessor left `prev` and the collapsed gap
- * before it is `gap` — where `paginateFlow` paints it. As in Word, the gap
- * is never given up to fit a line: a first line that does not fit after it
- * starts the next page, where the gap is dropped.
- * It is landed by its measured first line, never one laid out around a float.
+ * before it is `gap`. As in Word, the gap is never given up to fit a line: a
+ * first line that does not fit after it starts the next region, where the gap
+ * is dropped. It is landed by its measured first line, never one laid out
+ * around a float.
  */
 export function landingAfter(
   flow: FlowBlock,
-  prev: Pick<FlowCursor, "y" | "page">,
+  prev: Pick<FlowCursor, "y" | "region">,
   gap: number,
   pageConfig: PageConfig,
   geometry: PageGeometry,
 ): number {
   const start = prev.y + gap;
   if (pageConfig.pageless) return start;
-  const { page } = prev;
-  if (flow.pageStart) return geometry.startOf(targetPageNumber(page, flow.pageStart));
-  const bottom = geometry.bottomOf(page);
-  if (start >= bottom) return geometry.startOf(page + 1);
+  const { region } = prev;
+  if (flow.pageStart) return geometry.regionAfter(region, flow.pageStart).top;
+  if (start >= region.bottom) return geometry.regionAfter(region).top;
 
   // The measured line: one laid out around a float holds only where it was laid.
   const firstLine = flow.kind === "text" ? (flow.measuredLines ?? flow.lines)[0] : undefined;
-  if (!firstLine) return advanceFlowGlobalY(flow, start, pageConfig, geometry).startGlobalY;
-  if (start === geometry.startOf(page) || lineFitsAt(bottom, start, firstLine.lineHeight)) return start;
-  return geometry.startOf(page + 1);
+  if (!firstLine) return landFrom(flow, start, pageConfig, geometry).top;
+  return lineFits(region, start, firstLine.lineHeight, true) ? start : geometry.regionAfter(region).top;
 }
 
 /**
