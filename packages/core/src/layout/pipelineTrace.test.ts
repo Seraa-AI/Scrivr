@@ -115,7 +115,7 @@ function trace(blocks: number): Row {
   let head = 5;
 
   const lc = new LayoutCoordinator({
-    pageConfig: defaultPageConfig,
+    pageConfigFor: () => defaultPageConfig,
     fontConfig,
     measurer,
     fontModifiers: new Map(),

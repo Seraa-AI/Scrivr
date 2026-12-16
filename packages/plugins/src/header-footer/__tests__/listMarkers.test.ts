@@ -78,7 +78,7 @@ function recordingContext(drawn: string[]): CanvasRenderingContext2D {
 describe("a list in a header", () => {
   it("is drawn with its number and its bullet", () => {
     const { doc } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
-    const contribution = resolveChrome(policy, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration, 0);
+    const contribution = resolveChrome(policy, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration);
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
     const resolved = contribution.payload;
     const slot = resolved.slots.defaultHeader;
@@ -115,7 +115,7 @@ describe("a numbered list in a header, past its text", () => {
     };
     const { doc: body } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
     const doc = body.type.create({ ...body.attrs, defaultTabStop: tabStop }, body.content);
-    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration, 0);
+    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration);
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
     const block = contribution.payload.slots.defaultHeader?.layout.pages[0]?.blocks[0];
     if (!block) throw new Error("no header block");
@@ -136,7 +136,7 @@ describe("a numbered list in a header, past its text", () => {
     };
     const { doc: body } = new ServerEditor({ extensions: [StarterKit, HeaderFooter] }).getState();
     const doc = body.type.create({ ...body.attrs, defaultTabStop: 100 }, body.content);
-    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration, 0);
+    const contribution = resolveChrome(header, { doc, pageConfig, measurer, fontConfig: defaultFontConfig }, iteration);
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("no header layout");
     const resolved = contribution.payload;
     const slot = resolved.slots.defaultHeader;
