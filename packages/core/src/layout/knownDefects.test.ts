@@ -29,7 +29,7 @@ describe("a paragraph that wraps a float across two pages", () => {
 });
 
 describe("a wrapped paragraph that goes on to the next page", () => {
-  it.fails("starts that page at its top", () => {
+  it("starts that page at its top", () => {
     const layout = whole(
       doc(...Array.from({ length: 24 }, (_, i) => p(`F${i}`)), h(1, "Heading"), p(`Subject ${words(90)}`), p([text("anchor"), float("square", "right", 300, 40, -60)])),
       PAGE,

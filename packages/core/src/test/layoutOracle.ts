@@ -203,6 +203,8 @@ export const EDITS: Record<string, (tr: Transaction) => void> = {
   "the first block deleted": (tr) => remove(tr, 0),
   "a block in the middle deleted": (tr) => remove(tr, Math.floor(tr.doc.childCount / 2)),
   "the last block deleted": (tr) => remove(tr, -1),
+  "the paragraph spacing changed": (tr) =>
+    tr.setDocAttribute("defaultParagraphSpacing", { before: 0, after: 24, line: { rule: "auto", value: 1.15 } }),
   "the last block moved to the start": (tr) => {
     const last = childAt(tr.doc, -1);
     if (!last || tr.doc.childCount < 2) return;

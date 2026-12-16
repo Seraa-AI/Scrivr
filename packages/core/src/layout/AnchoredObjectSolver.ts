@@ -19,7 +19,7 @@ import {
   type AnchorRef,
 } from "./AnchoredObjects";
 import type { PageGeometry } from "./PageMetrics";
-import { advanceFlowGlobalY, flowCursorAfter, gapAbove, landingAfter, pageLocalYForGlobalY } from "./FlowPlacement";
+import { countPredictionMisses, flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY } from "./FlowPlacement";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
 
 /** Where flow `index` starts when only its predecessor decides. */
@@ -306,6 +306,7 @@ export function resolveAnchoredObjects(
     }
   }
 
+  for (const flow of flows) countPredictionMisses(flow, pageConfig, geometry);
   return { flows, placements: placed.map((float) => float.placement) };
 
   function createPlacedFloat(
@@ -335,10 +336,13 @@ export function resolveAnchoredObjects(
       if (!wraps || pageConfig.pageless) return undefined;
       const page = barriers.pageForGlobalY(top);
       const local = barriers.localYForGlobalY(page, top);
-      return local + height > barriers.contentBottomLocal(page) &&
-        height <= barriers.contentHeight(page + 1)
-        ? barriers.pageStartGlobal(page + 1)
-        : undefined;
+      return local + height > barriers.contentBottomLocal(page) ? nextRegionHolding(top) : undefined;
+    };
+
+    // The top of the region after the one holding `y`, when it can hold the image.
+    const nextRegionHolding = (y: number): number | undefined => {
+      const next = geometry.regionAfter(geometry.regionAt(y));
+      return height <= next.bottom - next.top ? next.top : undefined;
     };
 
     // The clamp keeps the image on its anchor's page.
@@ -373,9 +377,7 @@ export function resolveAnchoredObjects(
       // Stacking can push the image off its page; then the anchor moves on,
       // when the next page can hold the image.
       if (spot.globalY !== atOffset && clampToPage(spot.globalY, page) !== spot.globalY) {
-        const pushed = wraps && !pageConfig.pageless && height <= barriers.contentHeight(page + 1)
-          ? barriers.pageStartGlobal(page + 1)
-          : undefined;
+        const pushed = wraps && !pageConfig.pageless ? nextRegionHolding(anchorStart) : undefined;
         if (pushed !== undefined) {
           anchorStart = pushed;
           page = barriers.pageForGlobalY(anchorStart);
@@ -530,18 +532,15 @@ function reflowFlowsAgainstExclusions(
     if (!inBand && laidHere) continue;
     if (!inBand && !laidBefore && !touches) continue;
 
-    // Lines are laid out where pagination will put them: a line that does
-    // not fit above the page bottom starts the next page, and each line asks
-    // the page it falls on. So the wrap holds on every page the block reaches.
+    // Lines are laid out where landing will put them, by its fit: a line that
+    // does not fit starts the next region, and each line asks the page it
+    // falls on. So the wrap holds on every page the block reaches.
     const lineSpaceProvider: LineSpaceProvider = (absoluteLineY: number, lineHeight = 1) => {
-      const linePage = pageConfig.pageless ? page : geometry.pageAt(absoluteLineY);
-      if (
-        !pageConfig.pageless &&
-        absoluteLineY > geometry.startOf(linePage) &&
-        absoluteLineY + lineHeight > geometry.bottomOf(linePage)
-      ) {
-        return { segments: [], skipToY: geometry.startOf(linePage + 1) };
+      const region = geometry.regionAt(absoluteLineY);
+      if (!lineFits(region, absoluteLineY, lineHeight, absoluteLineY === flowY)) {
+        return { segments: [], skipToY: geometry.regionAfter(region).top };
       }
+      const linePage = pageConfig.pageless ? page : region.page;
       const lineExclusions = exclusionsOn(linePage);
       const space = lineExclusions.getAvailableSegments(linePage, absoluteLineY, lineHeight, blockContentX, flow.availableWidth);
       // ExclusionManager returns segments in the same coordinate space as
@@ -589,8 +588,8 @@ function reflowFlowsAgainstExclusions(
 
     // Restamping re-derives later flows from their predecessors; only do it
     // when this block's end actually moved.
-    const endBefore = advanceFlowGlobalY(flow, flowY, pageConfig, geometry).endGlobalY;
-    const endAfter = advanceFlowGlobalY(nextFlow, flowY, pageConfig, geometry).endGlobalY;
+    const endBefore = landFrom(flow, flowY, pageConfig, geometry).end;
+    const endAfter = landFrom(nextFlow, flowY, pageConfig, geometry).end;
     if (endAfter !== endBefore) {
       noteMoved(restampGlobalYFrom(flows, idx + 1, pageConfig, geometry, floats.startOf));
     }
@@ -670,7 +669,7 @@ function moveCompositeClearOfFloats(
   }
   const clearOf = (exclusions: ExclusionManager): number => {
     const clearY = exclusions.getNextFreeY(clearPage, natural, compositeHeight, zone.contentX, zone.contentWidth);
-    return clearY === natural ? natural : advanceFlowGlobalY(first, clearY, pageConfig, geometry).startGlobalY;
+    return clearY === natural ? natural : landFrom(first, clearY, pageConfig, geometry).parts[0]?.top ?? clearY;
   };
   const startingAt = (target: number): { flows: FlowBlock[]; to: number } => {
     const tentative = [...flows];

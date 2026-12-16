@@ -13,6 +13,7 @@ import type { TextMeasurerLike } from "./TextMeasurer";
 import type { MarkDecorator } from "../extensions/types";
 import type { BlockRegistry, InlineRegistry } from "./BlockRegistry";
 import type { ResolvedTheme } from "../model/theme";
+import type { PageStart } from "./layoutItems";
 
 /** Geometry for a single page, derived from PageConfig + chrome reservations. */
 export interface PageMetrics {
@@ -109,6 +110,25 @@ export interface PageGeometry {
   bottomOf(pageNumber: number): number;
   /** The page whose content range contains `globalY`. */
   pageAt(globalY: number): number;
+  /** The region holding `globalY`. */
+  regionAt(globalY: number): FlowRegion;
+  /** The region after `region`, the only way layout moves on to more space. A break names the page it starts. */
+  regionAfter(region: FlowRegion, pageStart?: PageStart): FlowRegion;
+}
+
+/** The space a flow fills, in flow coordinates: a page's content area. */
+export interface FlowRegion {
+  readonly page: number;
+  readonly top: number;
+  /** Infinity when nothing bounds it. */
+  readonly bottom: number;
+}
+
+function pageAfter(page: number, pageStart: PageStart | undefined): number {
+  let target = page + 1;
+  if (pageStart === "evenPage" && target % 2 !== 0) target++;
+  if (pageStart === "oddPage" && target % 2 === 0) target++;
+  return target;
 }
 
 export function createPageGeometry(
@@ -148,30 +168,38 @@ export function createPageGeometry(
     return starts[pageNumber]!;
   };
 
+  const bottomOf = (pageNumber: number): number => startOf(pageNumber) + metricsFor(pageNumber).contentHeight;
+  const regionOf = (page: number): FlowRegion =>
+    ({ page, top: startOf(page), bottom: pageConfig.pageless ? Infinity : bottomOf(page) });
+
+  const pageAt = (globalY: number): number => {
+    if (pageConfig.pageless) return 1;
+    // Materialize far enough that globalY falls inside the known range,
+    // doubling so an unbounded Y costs O(log) growth steps rather than O(n).
+    growTo(1);
+    let bound = Math.max(highest, 1);
+    while (globalY >= starts[bound]! + metricsFor(bound).contentHeight) {
+      bound *= 2;
+      growTo(bound);
+    }
+    // Greatest page whose start is <= globalY.
+    let lo = 1;
+    let hi = bound;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid]! <= globalY) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+
   return {
     metricsFor,
     startOf,
-    bottomOf: (pageNumber) => startOf(pageNumber) + metricsFor(pageNumber).contentHeight,
-    pageAt: (globalY) => {
-      if (pageConfig.pageless) return 1;
-      // Materialize far enough that globalY falls inside the known range,
-      // doubling so an unbounded Y costs O(log) growth steps rather than O(n).
-      growTo(1);
-      let bound = Math.max(highest, 1);
-      while (globalY >= starts[bound]! + metricsFor(bound).contentHeight) {
-        bound *= 2;
-        growTo(bound);
-      }
-      // Greatest page whose start is <= globalY.
-      let lo = 1;
-      let hi = bound;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (starts[mid]! <= globalY) lo = mid;
-        else hi = mid - 1;
-      }
-      return lo;
-    },
+    bottomOf,
+    pageAt,
+    regionAt: (globalY) => regionOf(pageAt(globalY)),
+    regionAfter: (region, pageStart) => pageConfig.pageless ? region : regionOf(pageAfter(region.page, pageStart)),
   };
 }
 

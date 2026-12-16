@@ -277,56 +277,41 @@ function pressurePagination(blocks: number): {
     startOf: (p) => count(() => inner.startOf(p)),
     bottomOf: (p) => count(() => inner.bottomOf(p)),
     pageAt: (y) => count(() => inner.pageAt(y)),
+    regionAt: (y) => count(() => inner.regionAt(y)),
+    regionAfter: (region, pageStart) => count(() => inner.regionAfter(region, pageStart)),
   };
 
+  const seedY = inner.metricsFor(1).contentTop;
+  const seed = { y: seedY, region: inner.regionAt(seedY), above: OVERFLOW_TOP };
+  const laidOut = assignGlobalY(flows, seed, defaultPageConfig, inner);
   const freshInit = () => ({
     pages: [],
     page: { pageNumber: 1, blocks: [] },
-    y: geometry.metricsFor(1).contentTop,
-    above: OVERFLOW_TOP,
+    y: seedY,
   });
 
-  const result = paginateFlow(
-    flows,
-    defaultPageConfig,
-    EMPTY_RESOLVED_CHROME,
-    geometry,
-    1,
-    { measureCache: cache, init: freshInit() },
-  );
+  const result = paginateFlow(laidOut, defaultPageConfig, geometry, { init: freshInit() });
   const pages = result.pages.length + 1;
 
   metricsForCalls = 0;
   const paginateMs = median(() => {
-    void paginateFlow(flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1, {
-      measureCache: cache,
-      init: freshInit(),
-    });
+    void paginateFlow(laidOut, defaultPageConfig, geometry, { init: freshInit() });
   }, 3);
   metricsForCalls = Math.round(metricsForCalls / 3);
 
   // Stage 2a — the step paginateFlow's numbers do not cover.
   const paginateCalls = metricsForCalls;
-  const seedY = geometry.metricsFor(1).contentTop;
   metricsForCalls = 0;
   // Counted and timed separately — a counting wrapper on a seven-figure call
   // count would dominate the timed run.
-  assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
+  assignGlobalY(flows, seed, defaultPageConfig, geometry);
   const globalYCalls = metricsForCalls;
   const globalYMs = median(
-    () => void assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, inner),
+    () => void assignGlobalY(flows, seed, defaultPageConfig, inner),
     3,
   );
 
-  const laidOut = assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, inner);
-  const paged = paginateFlow(
-    laidOut,
-    defaultPageConfig,
-    EMPTY_RESOLVED_CHROME,
-    inner,
-    1,
-    { measureCache: cache, init: freshInit() },
-  );
+  const paged = paginateFlow(laidOut, defaultPageConfig, inner, { init: freshInit() });
   const allPages = [...paged.pages, paged.currentPage];
   const fragmentsMs = median(() => void buildFragments(allPages), 3);
 

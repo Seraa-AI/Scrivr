@@ -27,6 +27,16 @@ export interface BlockStyle {
   lineSpacing?: LineSpacing;
 }
 
+/** Whether two styles lay a block out the same. */
+export function sameBlockStyle(a: BlockStyle, b: BlockStyle): boolean {
+  return a.font === b.font
+    && a.spaceBefore === b.spaceBefore
+    && a.spaceAfter === b.spaceAfter
+    && a.align === b.align
+    && a.lineSpacing?.rule === b.lineSpacing?.rule
+    && a.lineSpacing?.value === b.lineSpacing?.value;
+}
+
 /** Flat map from node type key to BlockStyle. */
 export type FontConfig = Record<string, BlockStyle>;
 
