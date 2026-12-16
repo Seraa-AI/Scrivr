@@ -404,6 +404,11 @@ export class TileManager {
 
     /** ── Container sizing ────────────────────────────────────────────────── */
     this.sizeContainer(layout);
+    // A document can change its page: shown tiles move to the new slots.
+    if (this.placedTileHeight !== this.tileHeight) {
+      this.placedTileHeight = this.tileHeight;
+      for (const tile of this.activeTiles.values()) this.placeTile(tile);
+    }
 
     // Sized and observed above, but nothing painted while the editor has
     // nothing honest to show. Only ever the first paint: once something has
@@ -518,6 +523,9 @@ export class TileManager {
       parent.scrollTop
     );
   }
+
+  /** The page height shown tiles were last placed for. */
+  private placedTileHeight = 0;
 
   /** Puts the tile's wrapper over its slot, at the zoom. */
   private placeTile(tile: TileEntry): void {

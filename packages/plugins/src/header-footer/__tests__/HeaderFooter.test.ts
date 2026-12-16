@@ -98,10 +98,7 @@ describe("HeaderFooter extension", () => {
 
   describe("DEFAULT_ACTIVE_EDITING_GAP", () => {
     it("matches the value HeaderFooter applies when no explicit option is set", () => {
-      // Layout consumers (React ribbon, future affordances) use this
-      // constant as their fallback — it must match what the extension
-      // actually defaults to, otherwise a fallback render produces a
-      // different visual than a normally-configured one.
+      // Deprecated and ignored; pinned until removed, so code still reading it sees what it did.
       const editor = createEditor();
       const ext = editor.findExtension("headerFooter");
       expect(ext).not.toBeNull();

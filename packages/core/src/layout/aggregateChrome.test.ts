@@ -366,7 +366,7 @@ describe("runChromeLoop — an iteration that changes no reservation", () => {
     );
 
     // The taller band is the one the final layout was built against. It adds
-    // to the margin rather than replacing it — replacesTopMargin is unset.
+    // to the margin rather than replacing it — inTopMargin is unset.
     expect(result.flow.layout.metrics![0]!.contentTop)
       .toBe(defaultPageConfig.margins.top + 300);
   });
@@ -379,8 +379,8 @@ it("publishes changed band geometry even when body reservations stay fixed", () 
     measure: (_input, ctx) => ({
       topForPage: () => 120,
       bottomForPage: () => 100,
-      replacesTopMargin: true,
-      replacesBottomMargin: true,
+      inTopMargin: true,
+      inBottomMargin: true,
       topBandStart: () => ctx.iteration === 1 ? 20 : 40,
       bottomBandStart: () => ctx.iteration === 1 ? 10 : 30,
       stable: ctx.iteration > 1,

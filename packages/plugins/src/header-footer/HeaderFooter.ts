@@ -10,10 +10,11 @@
  * Feature flag is extension presence — when absent, zero overhead.
  */
 
-import { Extension, renderCursor } from "@scrivr/core";
+import { Extension, renderCursor, shownPageNumber } from "@scrivr/core";
 import type { IEditor, EditorSurface } from "@scrivr/core";
-import { TextSelection } from "@scrivr/core/pm";
-import type { HeaderFooterPolicy, HeaderFooterDefinition } from "./types";
+import { TextSelection, type Node } from "@scrivr/core/pm";
+import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./types";
+import { slotKeyFor } from "./resolveSlot";
 import { getHeaderFooterPolicy } from "./getPolicy";
 import { resolveChrome, isResolvedHeaderFooter } from "./resolveChrome";
 import type { ResolvedHeaderFooter } from "./resolveChrome";
@@ -70,10 +71,6 @@ function liveSurfaceForDoc(doc: unknown): LiveSurface | null {
  * If a header/footer surface is active, replace its slot's content in the
  * policy with the live surface doc. This makes measure() compute the correct
  * height as the user types — the band grows instead of clipping.
- *
- * Ribbon-height gap reservation lives in `resolveChrome.measureSlot` so the
- * body sits at the same position whether or not a surface is active —
- * activating the band no longer pushes content down.
  */
 function policyWithLiveSurface(policy: HeaderFooterPolicy, doc: unknown): HeaderFooterPolicy {
   const liveSurface = liveSurfaceForDoc(doc);
@@ -95,17 +92,9 @@ function slotBand(slotKey: SlotKey): "header" | "footer" {
   return slotKey.includes("Header") ? "header" : "footer";
 }
 
-function slotForPage(
-  policy: HeaderFooterPolicy,
-  page: number,
-  band: "header" | "footer",
-): SlotKey {
-  const useFirstPage = page === 1 && policy.differentFirstPage;
-  const useEvenPage = page % 2 === 0 && policy.differentOddEven;
-  if (band === "header") {
-    return useFirstPage ? "firstPageHeader" : useEvenPage ? "evenPageHeader" : "defaultHeader";
-  }
-  return useFirstPage ? "firstPageFooter" : useEvenPage ? "evenPageFooter" : "defaultFooter";
+/** Physical page `page` of `doc`, with the number it shows. */
+function slotContextOf(doc: Node, page: number): SlotContext {
+  return { pageNumber: page, shownPageNumber: shownPageNumber(doc, page) };
 }
 
 function sameContent(a: unknown, b: unknown): boolean {
@@ -152,92 +141,19 @@ function updateHeaderFooterPolicy(
   return true;
 }
 
-/**
- * Placeholder policy used to reserve a clickable strip at the top + bottom
- * of every page when the extension is loaded but no real policy has been
- * written to the doc yet. Mirrors Word/Docs: the band is visibly empty but
- * present, so the user can see where to double-click. The first margin
- * double-click upgrades this ghost into a real policy via ensurePolicy().
- */
-const GHOST_POLICY: HeaderFooterPolicy = {
-  enabled: true,
-  differentFirstPage: false,
-  differentOddEven: false,
-  defaultHeader: { content: { type: "doc", content: [{ type: "paragraph" }] } },
-  defaultFooter: { content: { type: "doc", content: [{ type: "paragraph" }] } },
-};
-
 export interface HeaderFooterOptions {
   /**
-   * Pixels reserved between header/footer content and body for an
-   * editing affordance (e.g. the React `HeaderFooterRibbon`).
-   *
-   * **Applied once at layout time, not at render time.** The value
-   * flows through `resolveChrome.measureSlot` and is baked into
-   * `slot.reservedHeight` + `metrics.contentTop` when the layout is
-   * built. Every downstream consumer — canvas paint, PDF chrome
-   * render, anything reading `editor.layout` — sees the same baked
-   * value. There is no per-render override: to change the gap you
-   * change this option and re-layout (which happens automatically
-   * when an extension is reconfigured at editor construction).
-   *
-   * Acts as a floor on `slot.margin`. Slot margins smaller than this
-   * are clamped up at measure time so activating a surface does not
-   * push body content down. Margins larger than the gap are honored
-   * as-is.
-   *
-   * Pick the value at editor construction:
-   *
-   *   React, default `HeaderFooterRibbon`   → 28 (default)
-   *   React, custom ribbon                  → ribbon height
-   *   Headless `ServerEditor` for PDF /     → 0 (no UI to reserve for,
-   *     non-React render                      no whitespace in print)
-   *
-   * **Dual-use editor caveat.** A single browser `Editor` used for
-   * both interactive editing *and* PDF export can only carry one
-   * value — the same layout drives both. Configure for the editing
-   * case (so the ribbon doesn't push content) and accept the same
-   * gap in the exported PDF. Consumers that need a ribbon-friendly
-   * editor *and* a tight printed PDF should run PDF export against a
-   * separate `ServerEditor` constructed with `activeEditingGap: 0`,
-   * sharing the same doc JSON.
-   *
-   * **Single source of truth.** The `HeaderFooterRibbon` from `@scrivr/react/header-footer`
-   * sizes itself from this value (via `useHeaderFooterRibbon`, which
-   * calls `editor.findExtension("headerFooter")` and reads
-   * `options.activeEditingGap`). Change the option and the ribbon's
-   * `height` + the body's reserved gap move together — no separate
-   * hardcoded constant to keep in sync. A custom React ribbon
-   * consumer that wants a different height passes it here; the React
-   * hook propagates it.
+   * @deprecated Ignored. Layout reserves no room for the editing ribbon: as
+   * in Word, the body follows a band's content, and the ribbon is drawn over
+   * the page beside it. A slot that wants a gap sets its own `margin`.
    */
   activeEditingGap: number;
 }
 
-/**
- * Default value for `HeaderFooterOptions.activeEditingGap` — matches
- * the React `HeaderFooterRibbon`'s natural height. Exported so the
- * React adapter can use the same value as its fallback when the
- * `HeaderFooter` extension is not registered on a given editor.
- */
+/** @deprecated `HeaderFooterOptions.activeEditingGap` is ignored. */
 export const DEFAULT_ACTIVE_EDITING_GAP = 28;
 
-/**
- * Runtime predicate for `HeaderFooterOptions`. Use to narrow the
- * un-parameterised `Extension.options` returned by
- * `editor.findExtension("headerFooter")` without an `as` cast at the
- * call site:
- *
- * @example
- *   const ext = editor.findExtension("headerFooter");
- *   if (ext && isHeaderFooterOptions(ext.options)) {
- *     useGap(ext.options.activeEditingGap); // narrowed
- *   }
- *
- * Checks the one field the consumer cares about (`activeEditingGap:
- * number`) — sufficient for a "are these the options I configured?"
- * check without claiming exhaustive structural equality.
- */
+/** @deprecated It checks only `activeEditingGap`, which is ignored. */
 export function isHeaderFooterOptions(
   value: unknown,
 ): value is HeaderFooterOptions {
@@ -367,27 +283,20 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
   },
 
   addPageChrome() {
-    // Capture in the closure — `measure` is a sub-method whose `this`
-    // is the returned chrome object, not the extension context.
-    const { activeEditingGap } = this.options;
     return {
       name: "headerFooter",
 
       measure(input, ctx) {
-        if (input.pageConfig.pageless) {
+        const policy = getHeaderFooterPolicy(input.doc);
+        // Pageless has no pages to repeat a band on. A document without an
+        // enabled policy keeps its margins, as in Word; a double-click there
+        // still opens a band, through ensurePolicy().
+        if (input.pageConfig.pageless || !policy?.enabled) {
           return { topForPage: () => 0, bottomForPage: () => 0, stable: true };
         }
-        const policy = getHeaderFooterPolicy(input.doc);
-        if (policy?.enabled) {
-          // If a surface is active, build a policy with the live content so
-          // the reserved height grows as the user types.
-          const livePolicy = policyWithLiveSurface(policy, input.doc);
-          return resolveChrome(livePolicy, input, ctx, activeEditingGap);
-        }
-        // No real policy yet — reserve a default empty-slot band so the
-        // affordance is visible and clickable. The first margin double-click
-        // upgrades this ghost into a real policy via ensurePolicy().
-        return resolveChrome(GHOST_POLICY, input, ctx, activeEditingGap);
+        // If a surface is active, build a policy with the live content so
+        // the reserved height grows as the user types.
+        return resolveChrome(policyWithLiveSurface(policy, input.doc), input, ctx);
       },
 
       render(ctx) {
@@ -516,7 +425,7 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
       const policy = getHeaderFooterPolicy(editor.getState().doc);
       if (!entry || !activeSlot || !policy?.enabled) return;
 
-      const desiredSlot = slotForPage(policy, entry.activePage, slotBand(activeSlot));
+      const desiredSlot = slotKeyFor(policy, slotContextOf(editor.getState().doc, entry.activePage), slotBand(activeSlot));
       if (desiredSlot === activeSlot) return;
 
       reconcilingSurface = true;
@@ -574,9 +483,9 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
       // we don't want to spawn a band on accidental single clicks.
       if (clickCount !== 2) return;
 
-      // Bootstrap a policy on first margin double-click (Word/Docs UX). When
-      // the doc has no policy yet, TileManager widens the hit test to fall
-      // back to the page's layout margins so this event still fires.
+      // Bootstrap a policy on first margin double-click (Word/Docs UX). With
+      // no policy, the margin strip is the header/footer region
+      // (`pageRegionAt`), so this event still fires.
       const existing = getHeaderFooterPolicy(editor.getState().doc);
       let policy: HeaderFooterPolicy;
       if (existing?.enabled) {
@@ -594,7 +503,7 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
         }
       }
 
-      const slotKey = slotForPage(policy, page, band);
+      const slotKey = slotKeyFor(policy, slotContextOf(editor.getState().doc, page), band);
 
       let def = policy[slotKey];
       if (!def) {

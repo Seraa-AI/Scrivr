@@ -66,6 +66,9 @@ function blockOf(blocks: LayoutBlock[], text: string): LayoutBlock {
   return found;
 }
 
+/** A float's offset that puts its wrap band just past its own paragraph's line. */
+const BELOW_ITS_LINE = (laidOut([{ type: "paragraph" }])[0]?.height ?? 0) + ANCHORED_OBJECT_MARGIN;
+
 const markers = (blocks: LayoutBlock[]) => blocks.map((block) => block.marker?.data ?? null);
 /** The bullet or number a block carries, as text; "" for none. */
 const markerText = (block: LayoutBlock): string => (typeof block.marker?.data === "string" ? block.marker.data : "");
@@ -503,10 +506,10 @@ describe("a first word that does not fit after its number (Word leaves the numbe
 
   it("draws the number on the item's first text line when a full-width image covers its top", () => {
     const text = "item text after the image";
-    // An image alone in the paragraph before the list takes no line, so its
-    // band starts where the item does.
+    // The image hangs below its own paragraph's line, so its band starts
+    // where the item does.
     const image: Json = { type: "paragraph", content: [
-      { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 420, height: 100, wrapMode: "top-bottom", xAlign: "center", yOffset: 10 } },
+      { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 420, height: 100, wrapMode: "top-bottom", xAlign: "center", yOffset: BELOW_ITS_LINE } },
     ] };
     const block = blockOf(laidOut([p("before"), image, olFrom(100, item(text))]), text);
     const textLineIndex = block.lines.findIndex((line) => line.spans.some((span) => span.kind === "text"));
@@ -606,7 +609,7 @@ describe("a first word that does not fit after its number (Word leaves the numbe
 
   it("draws the number of an item split just below a full-width image, on the part with its text", () => {
     const image = (height: number): Json => ({ type: "paragraph", content: [
-      { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 420, height, wrapMode: "top-bottom", xAlign: "center" } },
+      { type: "image", attrs: { src: "data:image/png;base64,AA==", width: 420, height, wrapMode: "top-bottom", xAlign: "center", yOffset: BELOW_ITS_LINE } },
     ] });
     let splitSeen = false;
     for (const height of [100, 200, 300]) {
@@ -1165,9 +1168,7 @@ describe("how far a block can be indented", () => {
 
 /**
  * Word numbers the paragraph that opens an item, even when all it holds is a
- * floating image's anchor: the number sits on that paragraph's line. Such a
- * paragraph keeps one line inside a list item so the number has a line to sit
- * on; anywhere else it takes no space.
+ * floating image's anchor: the number sits on that paragraph's line.
  */
 describe("an item that opens with a floating image", () => {
   const anchorOf = (blocks: LayoutBlock[]) => {
@@ -1210,8 +1211,8 @@ describe("an item that opens with a floating image", () => {
     expect(blockOf(blocks, "child").marker?.data).toBe("a.");
   });
 
-  it("takes no space outside a list", () => {
-    expect(anchorOf(laidOut([floating, p("after")])).height).toBe(0);
+  it("keeps its line outside a list too", () => {
+    expect(anchorOf(laidOut([floating, p("after")])).height).toBeGreaterThan(0);
   });
 });
 

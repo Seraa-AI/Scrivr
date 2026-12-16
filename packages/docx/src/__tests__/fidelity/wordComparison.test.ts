@@ -1,8 +1,7 @@
 import { it, expect } from "vitest";
-import { defaultPageConfig, type PageConfig } from "@scrivr/core";
 import { FIXTURES, editorWith, importFixture } from "./fixtures";
 import { layOut, pageTexts, pinnedFaceMeasurer } from "./layoutLog";
-import { nonBlankCount, pageStartKey, readWordReference, type WordPageSetup } from "./wordReference";
+import { nonBlankCount, pageStartKey, readWordReference } from "./wordReference";
 import { formatScore, gate, publishSummary, type Fraction, type ScoreTable } from "./scores";
 
 /**
@@ -10,8 +9,7 @@ import { formatScore, gate, publishSummary, type Fraction, type ScoreTable } fro
  *
  * Real glyph metrics, unlike the layout baseline, in one pinned face so the
  * scores are the same on every machine. Each fixture is laid out on the page
- * Word set — import does not carry it yet — so page starts measure where
- * layout breaks pages, not the page size. They are scored, not required: they
+ * its file sets, which import carries. They are scored, not required: they
  * are where Word broke the pages when the file was last saved, in faces CI
  * does not have. Scores are stored in `scores/wordComparison.json`; a drop
  * fails.
@@ -25,7 +23,7 @@ it("lays the fixtures out no further from Word than recorded", { timeout: 60_000
   for (const fixture of FIXTURES) {
     const word = readWordReference(fixture.bytes);
     const { doc } = await importFixture(fixture);
-    const layout = layOut(editorWith(doc), pinnedFaceMeasurer(), word.page ? onWordPage(word.page) : defaultPageConfig);
+    const layout = layOut(editorWith(doc), pinnedFaceMeasurer());
     const texts = pageTexts(layout);
 
     const scrivrStarts = new Set(texts.slice(1).map(pageStartKey));
@@ -71,8 +69,3 @@ it("lays the fixtures out no further from Word than recorded", { timeout: 60_000
 
   expect(gate("wordComparison", measured)).toEqual([]);
 });
-
-/** The page Word set, as the layout takes one. */
-function onWordPage(word: WordPageSetup): PageConfig {
-  return { ...defaultPageConfig, pageWidth: word.width, pageHeight: word.height, margins: word.margins };
-}

@@ -210,6 +210,51 @@ describe("computePageMetrics — with contributors (forward-compat validation)",
   });
 });
 
+describe("computePageMetrics — a band in the margin, as Word places one", () => {
+  // Letter, 1" margins; header and footer 0.5" from the edge, as in Word's default.
+  const letter: PageConfig = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } };
+  const bands = (height: number): ResolvedChrome => ({
+    metricsVersion: 1,
+    contributions: {
+      headerFooter: {
+        topForPage: () => 48 + height,
+        bottomForPage: () => 48 + height,
+        inTopMargin: true,
+        inBottomMargin: true,
+        topBandStart: () => 48,
+        bottomBandStart: () => 48,
+        stable: true,
+      },
+    },
+  });
+
+  it("keeps the body inside the margins while the bands fit in them", () => {
+    const m = computePageMetrics(letter, bands(20), 1);
+    expect(m.contentTop).toBe(96);
+    expect(m.contentBottom).toBe(1056 - 96);
+    expect(m.headerTop).toBe(48);
+    expect(m.footerTop).toBe(1056 - 48 - 20);
+  });
+
+  it("keeps the margin on a page the band leaves out", () => {
+    const coverless: ResolvedChrome = {
+      metricsVersion: 1,
+      contributions: { headerFooter: { ...bands(20).contributions["headerFooter"]!, bottomForPage: (page) => (page === 1 ? 0 : 68) } },
+    };
+    const cover = computePageMetrics(letter, coverless, 1);
+    expect(cover.contentBottom).toBe(1056 - 96);
+    expect(cover.footerHeight).toBe(0);
+    expect(computePageMetrics(letter, coverless, 2).contentBottom).toBe(1056 - 96);
+  });
+
+  it("pushes the body past a band that reaches beyond the margin", () => {
+    const m = computePageMetrics(letter, bands(80), 1);
+    expect(m.contentTop).toBe(48 + 80);
+    expect(m.contentBottom).toBe(1056 - 48 - 80);
+    expect(m.footerTop).toBe(1056 - 48 - 80);
+  });
+});
+
 describe("EMPTY_RESOLVED_CHROME", () => {
   it("has zero contributors and metricsVersion 0", () => {
     expect(EMPTY_RESOLVED_CHROME.contributions).toEqual({});

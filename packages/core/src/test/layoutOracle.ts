@@ -5,6 +5,7 @@ import { ExtensionManager } from "../extensions/ExtensionManager";
 import { StarterKit } from "../extensions/StarterKit";
 import { populateCharMap, registeredLineCount, type LayoutBlock } from "../layout/BlockLayout";
 import { CharacterMap } from "../layout/CharacterMap";
+import { ANCHORED_OBJECT_MARGIN } from "../layout/AnchoredObjects";
 import {
   defaultPageConfig,
   defaultPagelessConfig,
@@ -34,7 +35,8 @@ export const p = (content: string | Node[] = [], attrs: Record<string, unknown> 
   schema.node("paragraph", attrs, typeof content === "string" ? [text(content)] : content);
 export const h = (level: number, value: string): Node => schema.node("heading", { level }, [text(value)]);
 const br = (): Node => schema.node("hardBreak");
-export const image = (attrs: Record<string, unknown>): Node => schema.node("image", { src: "", ...attrs });
+// The oracle's floats keep a 12px band on every side, as its recorded layouts were built with.
+export const image = (attrs: Record<string, unknown>): Node => schema.node("image", { src: "", margin: ANCHORED_OBJECT_MARGIN, ...attrs });
 export const pageBreak = (): Node => schema.node("pageBreak");
 export const sectionBreak = (breakType: string): Node =>
   schema.node("sectionBreak", { settings: { breakType, columns: { count: 1, gap: 24, equalWidth: true } } });

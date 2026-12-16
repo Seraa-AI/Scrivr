@@ -80,7 +80,7 @@ export function createDocxImportContext(
     // Defaults — `importDocx` assigns the real section refs, part walker and
     // block walker once the OPC package and handlers are available (same
     // pattern as resolveImage).
-    section: { headers: [], footers: [], titlePg: false, evenAndOdd: false },
+    section: { headers: [], footers: [], titlePg: false, evenAndOdd: false, page: null },
     settings: { defaultTabStop: null },
     walkPart: () => null,
     // Reading nested blocks needs the handler set, which a context built on its

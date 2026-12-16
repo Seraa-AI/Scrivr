@@ -59,7 +59,7 @@ import { resolvePointOwner, type PointOwner } from "./layout/pointOwnership";
 import { regionAtCoords } from "./layout/regionHitTest";
 import { nodeFragmentRects } from "./layout/nodeRects";
 import { TextMeasurer, type TextMeasurerLike } from "./layout/TextMeasurer";
-import { defaultPageConfig } from "./layout/PageLayout";
+import { isPageSettings, pageSettingsFrom } from "./model/pageSettings";
 import type { RecloneOptions } from "./model/assignBlockIds";
 import type { PageConfig, DocumentLayout } from "./layout/PageLayout";
 import type { FontConfig } from "./layout/FontConfig";
@@ -108,27 +108,6 @@ export interface SelectionSnapshot extends ToolbarState {
 	empty: boolean;
 }
 
-function moveDeleteRange(
-	doc: PmNode,
-	docPos: number,
-	node: PmNode,
-): { from: number; to: number } {
-	if (!node.isInline) return { from: docPos, to: docPos + node.nodeSize };
-
-	const $pos = doc.resolve(docPos);
-	const parent = $pos.parent;
-	if (
-		!parent.isTextblock ||
-		parent.childCount !== 1 ||
-		parent.firstChild !== node
-	) {
-		return { from: docPos, to: docPos + node.nodeSize };
-	}
-
-	const parentFrom = $pos.before($pos.depth);
-	return { from: parentFrom, to: parentFrom + parent.nodeSize };
-}
-
 export interface EditorOptions {
 	/**
 	 * Extensions that define the schema, keymap, and commands.
@@ -150,8 +129,10 @@ export interface EditorOptions {
 	 */
 	clone?: boolean | RecloneOptions;
 	/**
-	 * Page dimensions and margins. Defaults to A4 with 1-inch margins.
-	 * The editor owns layout — it needs page geometry to run layoutDocument.
+	 * The page this editor is configured with: size and margins, and whether it
+	 * is pageless. Goes over a Pagination extension's page; with neither, A4
+	 * with ¾" (72px) margins. A document's own page settings go over its size
+	 * and margins.
 	 */
 	pageConfig?: PageConfig;
 	/**
@@ -410,9 +391,6 @@ export class Editor extends BaseEditor implements IEditor {
 	/** rAF id for the coalesced theme refresh — tracked so destroy/unmount can cancel it. */
 	private themeRefreshRafId: number | null = null;
 
-	/** Page dimensions and margins — passed to LayoutCoordinator and read by renderers. */
-	readonly pageConfig: PageConfig;
-
 	/** The text measurer — created once; its internal caches are reused across layouts. */
 	readonly measurer: TextMeasurerLike;
 
@@ -571,6 +549,7 @@ export class Editor extends BaseEditor implements IEditor {
 		super({
 			extensions,
 			clone,
+			...(pageConfig ? { pageConfig } : {}),
 			...(content !== undefined ? { content } : {}),
 			...(fonts ? { fonts } : {}),
 		});
@@ -589,13 +568,16 @@ export class Editor extends BaseEditor implements IEditor {
 		this.onChangeHandler = onChange;
 		this.onFocusChangeHandler = onFocusChange;
 
-		const builtConfig = this.manager.buildPageConfig();
-		// User-supplied pageConfig overrides extension-built config so that
-		// top-level options like fontFamily are always respected.
-		this.pageConfig =
-			builtConfig && pageConfig
-				? { ...builtConfig, ...pageConfig }
-				: (builtConfig ?? pageConfig ?? defaultPageConfig);
+		// A new document takes its editor's page, so its page travels with it; a
+		// loaded one keeps what it has. Not an undo step: nobody made it. A
+		// pageless editor has no page to give.
+		const newPage = pageSettingsFrom(this.configuredPage);
+		if (content === undefined && !this.configuredPage.pageless && isPageSettings(newPage)
+			&& this.manager.getDocAttrNames().includes("pageSettings")) {
+			this.editorState = this.editorState.apply(
+				this.editorState.tr.setDocAttribute("pageSettings", newPage).setMeta("addToHistory", false),
+			);
+		}
 		this.zoomAsked = this.zoomAskable(zoom);
 		// A fit has no view to fit until TileManager mounts one: 100% until then.
 		this.zoomShown = resolveZoom(this.zoomAsked, null, this.pageConfig) ?? 1;
@@ -681,7 +663,7 @@ export class Editor extends BaseEditor implements IEditor {
 		};
 
 		this.lc = new LayoutCoordinator({
-			pageConfig: this.pageConfig,
+			pageConfigFor: (doc) => this.pageConfigFor(doc),
 			fontConfig: this.fontConfig,
 			measurer: this.measurer,
 			fontModifiers: this.fontModifiers,
@@ -854,6 +836,11 @@ export class Editor extends BaseEditor implements IEditor {
 		);
 	}
 
+	/**
+	 * Moves the node at `docPos` to `targetPos` and selects it; false when the
+	 * target is on or inside it, or the schema refuses the move. The block it
+	 * leaves stays, even empty, as a drag in Word leaves the paragraph behind.
+	 */
 	moveNode(docPos: number, targetPos: number): boolean {
 		const state = this.getActiveState();
 		const node = state.doc.nodeAt(docPos);
@@ -862,12 +849,9 @@ export class Editor extends BaseEditor implements IEditor {
 		const from = docPos;
 		const to = docPos + node.nodeSize;
 		if (targetPos >= from && targetPos <= to) return false;
-		const deleteRange = moveDeleteRange(state.doc, docPos, node);
-		if (targetPos >= deleteRange.from && targetPos <= deleteRange.to)
-			return false;
 
 		try {
-			let tr = state.tr.delete(deleteRange.from, deleteRange.to);
+			let tr = state.tr.delete(from, to);
 			const finalInsertPos = Math.max(
 				0,
 				Math.min(tr.mapping.map(targetPos, -1), tr.doc.content.size),
@@ -906,11 +890,6 @@ export class Editor extends BaseEditor implements IEditor {
 			this.setNodeAttrs(docPos, attrs);
 			return true;
 		}
-		const deleteRange = moveDeleteRange(state.doc, docPos, node);
-		if (targetPos >= deleteRange.from && targetPos <= deleteRange.to) {
-			this.setNodeAttrs(docPos, attrs);
-			return true;
-		}
 
 		try {
 			const updated = node.type.create(
@@ -918,7 +897,7 @@ export class Editor extends BaseEditor implements IEditor {
 				node.content,
 				node.marks,
 			);
-			let tr = state.tr.delete(deleteRange.from, deleteRange.to);
+			let tr = state.tr.delete(from, to);
 			const finalInsertPos = Math.max(
 				0,
 				Math.min(tr.mapping.map(targetPos, -1), tr.doc.content.size),
@@ -1928,7 +1907,10 @@ export class Editor extends BaseEditor implements IEditor {
 		// matches the stale layout it came from, so the geometry looks coherent
 		// while describing text that has already moved.
 		this.lc.invalidate();
+		const pageBefore = this.pageConfig;
 		if (!this.applyState(tr)) return false;
+		// A fit zoom fits the page: a document that changed its page refits.
+		if (this.pageConfig !== pageBefore) this.applyZoom(false);
 		// resetSilent: reset blink state WITHOUT calling onTick (which fires notifyListeners).
 		// Calling reset() here was the root cause of O(N²) repaints during Y.js initial sync.
 		this.cursorManager.resetSilent();
