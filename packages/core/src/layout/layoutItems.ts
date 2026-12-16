@@ -234,10 +234,9 @@ export function resolveItem(item: LayoutItem, box: { x: number; width: number },
 }
 
 /**
- * Whether a measured block takes no space: a text block with no height whose
- * every line is hidden, holding only floating images' anchors or nothing at
- * all (a paragraph whose mark Word hides). Leaf blocks never qualify, even
- * when their height happens to be zero.
+ * Whether a measured block takes no space: a paragraph whose mark Word hides,
+ * laid as one zero-height line carrying at most its floats' anchors. Leaf
+ * blocks never qualify, even when their height happens to be zero.
  */
 export function takesNoSpace(block: Pick<LayoutBlock, "kind" | "height" | "lines">): boolean {
   if (block.kind !== "text" || block.height !== 0) return false;
@@ -281,10 +280,9 @@ function markerFirstLineOffset(
 /**
  * Lays a block out with its marker. The marker is sized by the first line's
  * font, which only measuring tells, so a marker too wide for its hanging
- * re-breaks the lines past it. The block keeps a line for its marker even when
- * it holds only a floating image's anchor, as Word draws a number there. The
- * returned `markerLine` is what every re-layout of the block (around a float,
- * on another page) reuses, so its first line keeps clear of the marker.
+ * re-breaks the lines past it. The returned `markerLine` is what every
+ * re-layout of the block (around a float, on another page) reuses, so its
+ * first line keeps clear of the marker.
  */
 export function measureWithMarker(
   node: Node,
@@ -341,8 +339,7 @@ export function layoutItem(
   return {
     ...block,
     ...spacing,
-    // What an item keeps above is only known once it is measured: none, for one
-    // that holds only anchors.
+    // An item that takes no space keeps none above, so it is placed again once measured.
     y: startAfter(spacing.spaceBefore),
     ...(item.lastUnit ? { lastUnit: true } : {}),
   };

@@ -38,13 +38,16 @@ import type {
   DocxInline,
   DocxMark,
   DocxParagraphAttrs,
+  DocxSectionPage,
   DocxSectionRef,
   DocxSdtListItem,
   DocxTableCell,
   DocxTableRow,
+  WrapDistance,
 } from "@scrivr/core";
 import { emuToPx, fieldArguments, twipsToPx } from "@scrivr/core";
 import { NO_PARSER } from "../report";
+import { HEADER_FOOTER_DISTANCE_TWIPS, PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "../wordPage";
 
 /** Matches the bound the paste path applies in `@scrivr/core`. */
 const MAX_GRID_SPAN = 64;
@@ -123,8 +126,8 @@ export function parseBlockContainer(
     } else if (child.name === "w:sdt") {
       blocks.push(parseSdt(child, diagnostics));
     } else if (child.name === "w:sectPr") {
-      // Section properties — page size, margins, etc. Not modeled yet.
-      // Header/footer references are read separately via parseSectionReferences.
+      // The body's own section: read separately, by parseSectionPage and
+      // parseSectionReferences.
       continue;
     } else if (isIgnored("w:body", child.name)) {
       continue;
@@ -176,6 +179,104 @@ export function parseSectionReferences(documentRoot: OoxmlElement): {
     if (relId) bucket.push({ type, relId });
   }
   return { headers, footers, titlePg };
+}
+
+
+/** What a section's page loses on import: a document has one page for all its sections. */
+export interface SectionPageLosses {
+  gutter: boolean;
+  fixedTop: boolean;
+  fixedBottom: boolean;
+  /** Sections before the body's own, each ended by a paragraph's `<w:sectPr>`. */
+  earlierSections: number;
+  /** `w:pgNumType w:fmt` other than plain numbers: roman, letters. Page numbers show as plain numbers. */
+  numberFormat: string | null;
+  /** Attributes that hold no length, or a negative one where Word allows none, each with what was used instead. */
+  unreadable: string[];
+}
+
+/** Twips per unit of an ECMA-376 universal measure, as `2.5cm` or `72pt`. */
+const TWIPS_PER_UNIT: Readonly<Record<string, number>> = { in: 1440, cm: 1440 / 2.54, mm: 144 / 2.54, pt: 20, pc: 240, pi: 240 };
+
+/** A twips measure: whole twips, or a number with a unit. Undefined for anything else. */
+function twipsMeasure(raw: string): number | undefined {
+  if (/^-?\d+$/.test(raw)) return Number(raw);
+  const [, value, unit] = /^(-?\d+(?:\.\d+)?)(mm|cm|in|pt|pc|pi)$/.exec(raw) ?? [];
+  const perUnit = unit === undefined ? undefined : TWIPS_PER_UNIT[unit];
+  return value === undefined || perUnit === undefined ? undefined : Number(value) * perUnit;
+}
+
+/** The paragraphs directly in a block container, through the content controls that wrap them. */
+function containedParagraphs(container: OoxmlElement): OoxmlElement[] {
+  return container.children.flatMap((child) => {
+    if (typeof child === "string") return [];
+    if (child.name === "w:p") return [child];
+    const content = child.name === "w:sdt" ? findChild(child, "w:sdtContent") : undefined;
+    return content ? containedParagraphs(content) : [];
+  });
+}
+
+/**
+ * The body section's page: `<w:pgSz>`, `<w:pgMar>` and `<w:pgNumType>` of the
+ * body's `<w:sectPr>`, the last section's, in px. A width or height is taken
+ * as given, landscape included: `w:orient` only tells a printer which way to
+ * feed. A negative top or bottom margin is Word's "exactly" — the body starts
+ * there even under a taller header; the document keeps it as a minimum.
+ */
+export function parseSectionPage(documentRoot: OoxmlElement): { page: DocxSectionPage; losses: SectionPageLosses } {
+  const body = findChild(documentRoot, "w:body");
+  const sectPr = body ? findChild(body, "w:sectPr") : undefined;
+  const pgSz = sectPr ? findChild(sectPr, "w:pgSz") : undefined;
+  const pgMar = sectPr ? findChild(sectPr, "w:pgMar") : undefined;
+  const pgNumType = sectPr ? findChild(sectPr, "w:pgNumType") : undefined;
+  const unreadable: string[] = [];
+  const twips = (el: OoxmlElement | undefined, name: string, fallback: number, { allowNegative = false } = {}): number => {
+    const raw = el ? attr(el, name) : undefined;
+    if (el === undefined || raw === undefined) return fallback;
+    const value = twipsMeasure(raw);
+    if (value !== undefined && (allowNegative || value >= 0)) return value;
+    unreadable.push(`${el.name} ${name}="${raw}" unreadable: Word's default used`);
+    return fallback;
+  };
+  // Read in ECMA-376's attribute order, so the report lists unreadable lengths in that order.
+  const pageWidth = twipsToPx(twips(pgSz, "w:w", PAGE_WIDTH_TWIPS));
+  const pageHeight = twipsToPx(twips(pgSz, "w:h", PAGE_HEIGHT_TWIPS));
+  const top = twips(pgMar, "w:top", PAGE_MARGIN_TWIPS, { allowNegative: true });
+  const right = twipsToPx(twips(pgMar, "w:right", PAGE_MARGIN_TWIPS));
+  const bottom = twips(pgMar, "w:bottom", PAGE_MARGIN_TWIPS, { allowNegative: true });
+  const left = twipsToPx(twips(pgMar, "w:left", PAGE_MARGIN_TWIPS));
+  const header = twipsToPx(twips(pgMar, "w:header", HEADER_FOOTER_DISTANCE_TWIPS));
+  const footer = twipsToPx(twips(pgMar, "w:footer", HEADER_FOOTER_DISTANCE_TWIPS));
+  const gutter = twips(pgMar, "w:gutter", 0);
+  const rawStart = pgNumType ? attr(pgNumType, "w:start") : undefined;
+  const start = rawStart !== undefined && /^\d+$/.test(rawStart) ? Number(rawStart) : undefined;
+  if (rawStart !== undefined && start === undefined) unreadable.push(`w:pgNumType w:start="${rawStart}" unreadable: numbered from 1`);
+  const format = pgNumType ? attr(pgNumType, "w:fmt") : undefined;
+  const page: DocxSectionPage = {
+    pageWidth,
+    pageHeight,
+    margins: { top: twipsToPx(Math.abs(top)), right, bottom: twipsToPx(Math.abs(bottom)), left },
+    header,
+    footer,
+    ...(start === undefined ? {} : { pageNumberStart: start }),
+  };
+  const earlierSections = body
+    ? containedParagraphs(body).filter((p) => {
+      const pPr = findChild(p, "w:pPr");
+      return pPr !== undefined && findChild(pPr, "w:sectPr") !== undefined;
+    }).length
+    : 0;
+  return {
+    page,
+    losses: {
+      gutter: gutter !== 0,
+      fixedTop: top < 0,
+      fixedBottom: bottom < 0,
+      earlierSections,
+      numberFormat: format && format !== "decimal" ? format : null,
+      unreadable,
+    },
+  };
 }
 
 /** OOXML on/off toggle: absent val = on; `"false"`/`"0"`/`"off"` = off. */
@@ -731,7 +832,27 @@ function parseDrawing(
   if (horizontal.relativeFrom) image.xRelativeFrom = horizontal.relativeFrom;
   if (vertical.yOffset !== undefined) image.yOffset = vertical.yOffset;
   if (vertical.relativeFrom) image.yRelativeFrom = vertical.relativeFrom;
+  image.margin = parseWrapDistance(wrapper);
   return image;
+}
+
+/** Word's wrap distance for a side an anchor leaves out, in EMU: none above or below, 0.125" beside. */
+const WORD_DEFAULT_DIST = { distT: 0, distR: 114300, distB: 0, distL: 114300 } as const;
+
+/**
+ * An anchor's wrap distance in px, one number when every side is the same. A
+ * side it leaves out takes Word's default; one Word wrote negative, or as an
+ * unsigned overflow of a negative, is 0.
+ */
+function parseWrapDistance(anchor: OoxmlElement): number | WrapDistance {
+  const side = (name: keyof typeof WORD_DEFAULT_DIST): number => {
+    const raw = attr(anchor, name);
+    const emu = raw === undefined ? WORD_DEFAULT_DIST[name] : Number(raw);
+    return Number.isFinite(emu) && emu > 0 && emu <= 2147483647 ? emuToPx(emu) : 0;
+  };
+  const distance = { top: side("distT"), right: side("distR"), bottom: side("distB"), left: side("distL") };
+  const { top, right, bottom, left } = distance;
+  return top === right && right === bottom && bottom === left ? top : distance;
 }
 
 interface ParsedPositionH {

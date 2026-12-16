@@ -199,14 +199,10 @@ function paste(e: Editor, copied: Slice, pos: number) {
   });
 }
 
-/** What a drag commits: Editor.moveNode, or moveAndUpdateNode when placement changes too. */
+/** What a drag commits, as Editor.moveNode and moveAndUpdateNode do: the node goes, whatever held it stays. */
 const dragNode = (e: Editor, docPos: number, target: number, attrs?: Record<string, unknown>) => tr(e, (t, s) => {
   const node = s.doc.nodeAt(docPos)!;
-  const $pos = s.doc.resolve(docPos);
-  const alone = node.isInline && $pos.parent.isTextblock && $pos.parent.childCount === 1;
-  const from = alone ? $pos.before() : docPos;
-  const to = alone ? from + $pos.parent.nodeSize : docPos + node.nodeSize;
-  t.delete(from, to);
+  t.delete(docPos, docPos + node.nodeSize);
   const insertAt = Math.max(0, Math.min(t.mapping.map(target, -1), t.doc.content.size));
   t.insert(insertAt, attrs ? node.type.create({ ...node.attrs, ...attrs }, node.content, node.marks) : node);
   return t.setSelection(NodeSelection.create(t.doc, insertAt));
