@@ -17,10 +17,9 @@ import {
   type PageChromePaintContext,
 } from "@scrivr/core";
 import type { Node } from "@scrivr/core/pm";
-import { asPartOf, bandContentOf, slotLayoutForPage } from "./resolveChrome";
+import { asPartOf, bandContentOf, slotKeyOnPage, slotLayoutForPage } from "./resolveChrome";
 import type { ResolvedHeaderFooter, SlotLayout } from "./resolveChrome";
 import { HeaderFooterSurfaceCache } from "./surfaces";
-import { resolveSlotKey } from "./resolveSlot";
 import { setTokenContext, arrangedForPage } from "./tokenStrategies";
 
 /** Reusable throwaway CharacterMap for non-cursor pages. Avoids allocating on every paint. */
@@ -59,7 +58,7 @@ function drawBandIfPresent(
   if (bandHeight <= 0) return;
 
   const shown = resolved.shownPageNumber(paintCtx.pageNumber);
-  const slotKey = resolveSlotKey(resolved.policy, { pageNumber: paintCtx.pageNumber, shownPageNumber: shown }, kind);
+  const slotKey = slotKeyOnPage(resolved, paintCtx.pageNumber, kind);
   if (!slotKey) return;
 
   const slot = resolved.slots[slotKey];

@@ -130,8 +130,9 @@ export interface EditorOptions {
 	clone?: boolean | RecloneOptions;
 	/**
 	 * The page this editor is configured with: size and margins, and whether it
-	 * is pageless. Defaults to A4 with ¾" (72px) margins. A document's own page
-	 * settings go over its size and margins.
+	 * is pageless. Goes over a Pagination extension's page; with neither, A4
+	 * with ¾" (72px) margins. A document's own page settings go over its size
+	 * and margins.
 	 */
 	pageConfig?: PageConfig;
 	/**

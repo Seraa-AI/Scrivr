@@ -7,9 +7,10 @@ import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./
 import type { SlotKey } from "./surfaces";
 
 /**
- * Which slot a page takes, whether or not the policy has filled it: the first
- * page's on page 1, the even pages' on a page whose number is even, the
- * default otherwise. Odd and even follow the number the page shows, as Word's.
+ * Which slot a page takes, whether or not the policy has filled it. With
+ * `differentFirstPage`, page 1 takes the first page's; with `differentOddEven`,
+ * a page showing an even number takes the even pages'; any other takes the
+ * default. Odd and even follow the number the page shows, as Word's.
  */
 export function slotKeyFor(policy: HeaderFooterPolicy, ctx: SlotContext, kind: "header" | "footer"): SlotKey {
   const isFirst = ctx.pageNumber === 1 && policy.differentFirstPage;
@@ -31,8 +32,8 @@ export function resolveSlot(
   return policy[slotKeyFor(policy, ctx, kind)] ?? null;
 }
 
-/** The slot a page paints, or null when it paints none. Shared by canvas rendering and PDF export. */
-export function resolveSlotKey(
+/** The slot a page takes when the policy has filled it, else null. */
+export function filledSlotKey(
   policy: HeaderFooterPolicy,
   ctx: SlotContext,
   kind: "header" | "footer",

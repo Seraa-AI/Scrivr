@@ -145,25 +145,11 @@ function updateHeaderFooterPolicy(
   return true;
 }
 
-/**
- * Placeholder policy used to reserve a clickable strip at the top + bottom
- * of every page when the extension is loaded but no real policy has been
- * written to the doc yet. Mirrors Word/Docs: the band is visibly empty but
- * present, so the user can see where to double-click. The first margin
- * double-click upgrades this ghost into a real policy via ensurePolicy().
- */
-const GHOST_POLICY: HeaderFooterPolicy = {
-  enabled: true,
-  differentFirstPage: false,
-  differentOddEven: false,
-  defaultHeader: { content: { type: "doc", content: [{ type: "paragraph" }] } },
-  defaultFooter: { content: { type: "doc", content: [{ type: "paragraph" }] } },
-};
-
 export interface HeaderFooterOptions {
   /**
-   * Pixels reserved between header/footer content and body for an
-   * editing affordance (e.g. the React `HeaderFooterRibbon`).
+   * For a slot without its own `margin`: pixels reserved between its
+   * content and the body for an editing affordance (e.g. the React
+   * `HeaderFooterRibbon`).
    *
    * **Applied once at layout time, not at render time.** The value
    * flows through `resolveChrome.measureSlot` and is baked into
@@ -367,20 +353,16 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
       name: "headerFooter",
 
       measure(input, ctx) {
-        if (input.pageConfig.pageless) {
+        const policy = getHeaderFooterPolicy(input.doc);
+        // A pageless page has no margins to hold a band. A page without a
+        // policy keeps its margins, as in Word; a double-click in one still
+        // opens a band, through ensurePolicy().
+        if (input.pageConfig.pageless || !policy?.enabled) {
           return { topForPage: () => 0, bottomForPage: () => 0, stable: true };
         }
-        const policy = getHeaderFooterPolicy(input.doc);
-        if (policy?.enabled) {
-          // If a surface is active, build a policy with the live content so
-          // the reserved height grows as the user types.
-          const livePolicy = policyWithLiveSurface(policy, input.doc);
-          return resolveChrome(livePolicy, input, ctx, activeEditingGap);
-        }
-        // No real policy yet — reserve a default empty-slot band so the
-        // affordance is visible and clickable. The first margin double-click
-        // upgrades this ghost into a real policy via ensurePolicy().
-        return resolveChrome(GHOST_POLICY, input, ctx, activeEditingGap);
+        // If a surface is active, build a policy with the live content so
+        // the reserved height grows as the user types.
+        return resolveChrome(policyWithLiveSurface(policy, input.doc), input, ctx, activeEditingGap);
       },
 
       render(ctx) {

@@ -126,24 +126,29 @@ function childEl(node: XmlNode, name: string): XmlNode | undefined {
 }
 
 /**
- * Inject the header/footer references (and titlePg) into the body `<w:sectPr>`,
+ * Wire the header/footer references into the body section's `<w:sectPr>`,
  * and the bands' distances from the edge into its `<w:pgMar>`. Word keeps one
- * distance a section, so the default band's speaks for it, else the first
- * page's, else the even pages'. A band that sets none sits at the page's
- * margin, as layout puts it.
+ * distance a section, so the first active band speaks for it — the default's,
+ * else the first page's, else the even pages' — and a band at another
+ * distance is reported. A band that sets none sits at the page's margin, as
+ * layout puts it.
  */
-function injectSectPr(ctx: DocxContext, refs: SlotRef[], policy: HeaderFooterPolicy): void {
+function injectSectPr(ctx: DocxContext, refs: SlotRef[], specs: SlotSpec[], differentFirstPage: boolean): void {
   const body = childEl(ctx.document, "w:body");
   const sectPr = body ? childEl(body, "w:sectPr") : undefined;
   if (!sectPr) return;
-  const { differentFirstPage } = policy;
 
+  const { margins } = ctx.section.page;
+  const distanceOf = (kind: SlotSpec["kind"]): number | undefined => {
+    const distances = specs
+      .filter((spec) => spec.kind === kind)
+      .map(({ def }) => (kind === "header" ? def.marginTop ?? margins.top : def.marginBottom ?? margins.bottom));
+    if (new Set(distances).size > 1) ctx.report.changed("w:pgMar", `${kind}s at different distances from the edge written at one`);
+    return distances[0];
+  };
+  const header = distanceOf("header");
+  const footer = distanceOf("footer");
   const pgMar = childEl(sectPr, "w:pgMar");
-  const margins = ctx.section.page?.margins;
-  const headerBand = policy.defaultHeader ?? policy.firstPageHeader ?? policy.evenPageHeader;
-  const footerBand = policy.defaultFooter ?? policy.firstPageFooter ?? policy.evenPageFooter;
-  const header = headerBand?.marginTop ?? margins?.top;
-  const footer = footerBand?.marginBottom ?? margins?.bottom;
   if (pgMar) {
     pgMar.attributes = {
       ...pgMar.attributes,
@@ -167,12 +172,13 @@ function buildHeaderFooterParts(ctx: DocxContext): void {
   const policy: HeaderFooterPolicy | null = getHeaderFooterPolicy(ctx.editor.getState().doc);
   if (!policy || !policy.enabled) return;
 
+  const specs = activeSlotSpecs(policy);
   const refs: SlotRef[] = [];
-  for (const spec of activeSlotSpecs(policy)) addSlot(ctx, spec, refs);
+  for (const spec of specs) addSlot(ctx, spec, refs);
   if (policy.differentOddEven) ctx.settings.enableEvenAndOddHeaders();
   if (refs.length === 0) return;
 
-  injectSectPr(ctx, refs, policy);
+  injectSectPr(ctx, refs, specs, policy.differentFirstPage);
 }
 
 /**

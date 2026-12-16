@@ -377,7 +377,29 @@ describe("header/footer DOCX import — where the bands sit", () => {
         content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
       },
     });
-    const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
-    expect(xml).toContain(`w:header="1080"`);
+    const { bytes, report } = await exportDocx(exporter);
+    expect(strFromU8(unzipSync(bytes)["word/document.xml"]!)).toContain(`w:header="1080"`);
+    // Word keeps one distance a section: the cover's 24px is lost, and says so.
+    expect(report.entries.filter((e) => e.outcome === "changed" && e.kind === "w:pgMar").map((e) => e.reason))
+      .toEqual(["headers at different distances from the edge written at one"]);
+  });
+
+  it("reports nothing for bands at one distance, or one the policy does not use", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            firstPageHeader: { content: para("Cover"), marginTop: 24 },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const { report } = await exportDocx(exporter);
+    expect(report.entries.filter((e) => e.kind === "w:pgMar")).toEqual([]);
   });
 });

@@ -10,7 +10,7 @@ import { DOCX_DEFAULT_PARAGRAPH_STYLE, pxToTwips, type DocumentParagraphSpacing,
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { xml, serializeXml } from "./xml";
 import { walkDocument, type WalkerHandlers } from "./walker";
-import { TEXT_WIDTH_TWIPS } from "./section";
+import { WORD_DEFAULT_PAGE } from "../wordPage";
 import type {
   DocxContext,
   DocxFidelity,
@@ -94,8 +94,8 @@ export interface DocxBuildState {
   evenAndOddHeaders: boolean;
   /** `<w:defaultTabStop>` in twips, or null to leave Word's own. */
   defaultTabStop: number | null;
-  /** The body section's page, or null for US Letter at 1". */
-  page: PageSettings | null;
+  /** The body section's page: Word's default until a handler sets one. */
+  page: PageSettings;
   /** `<w:pPrDefault>`'s spacing, or null for Scrivr's own. */
   paragraphDefaults: DocumentParagraphSpacing | null;
   diagnostics: DocxDiagnostic[];
@@ -122,7 +122,7 @@ export function createDocxContext(
     parts: [],
     evenAndOddHeaders: false,
     defaultTabStop: null,
-    page: null,
+    page: WORD_DEFAULT_PAGE,
     paragraphDefaults: null,
     diagnostics: [],
   };
@@ -157,8 +157,8 @@ export function createDocxContext(
     editor: opts.editor,
     options,
     get textWidthTwips() {
-      const page = state.page;
-      return page ? pxToTwips(page.pageWidth - page.margins.left - page.margins.right) : TEXT_WIDTH_TWIPS;
+      const { pageWidth, margins } = state.page;
+      return pxToTwips(pageWidth - margins.left - margins.right);
     },
     section: {
       setPage(page) {

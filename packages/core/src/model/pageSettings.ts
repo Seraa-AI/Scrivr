@@ -23,7 +23,8 @@ export interface PageSettingsPatch {
   pageWidth?: number;
   pageHeight?: number;
   margins?: Partial<PageSettings["margins"]>;
-  pageNumberStart?: number;
+  /** `null` counts from 1 again, as a section that sets no start. */
+  pageNumberStart?: number | null;
 }
 
 /** Word's largest page side, 22in. */
@@ -68,8 +69,14 @@ export function pageSettingsFrom(page: PageConfig): PageSettings {
 
 /** `base` with `patch` applied, each margin on its own. */
 export function applyPageSettingsPatch(base: PageSettings, patch: PageSettingsPatch): PageSettings {
-  const { margins, ...rest } = patch;
-  return { ...base, ...rest, margins: { ...base.margins, ...margins } };
+  const { margins, pageNumberStart = base.pageNumberStart, ...size } = patch;
+  const { pageNumberStart: _start, ...kept } = base;
+  return {
+    ...kept,
+    ...size,
+    margins: { ...base.margins, ...margins },
+    ...(pageNumberStart === undefined || pageNumberStart === null ? {} : { pageNumberStart }),
+  };
 }
 
 /**

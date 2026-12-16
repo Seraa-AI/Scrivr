@@ -338,10 +338,10 @@ export interface DocxContext {
   readonly textWidthTwips: number;
 
   section: {
-    /** The page the body section is set on: `<w:pgSz>`, `<w:pgMar>`, `<w:pgNumType>`. Without one, US Letter at 1". */
+    /** The page the body section is set on: `<w:pgSz>`, `<w:pgMar>`, `<w:pgNumType>`. */
     setPage(page: PageSettings): void;
-    /** The page set so far, or null while none is. */
-    readonly page: PageSettings | null;
+    /** The page set so far: Word's default, US Letter at 1", until one is. */
+    readonly page: PageSettings;
   };
 
   styles: {
@@ -923,17 +923,12 @@ export interface DocxImportContext {
   };
 }
 
-/** A section's page as Word sets it, in px; what the section leaves out is Word's default. */
-export interface DocxSectionPage {
-  pageWidth: number;
-  pageHeight: number;
-  margins: { top: number; right: number; bottom: number; left: number };
+/** A section's page as Word sets it, in px, with its bands' distances; what the section leaves out is Word's default. */
+export interface DocxSectionPage extends PageSettings {
   /** `w:header`: from the top edge to the header. */
   header: number;
   /** `w:footer`: from the bottom edge to the footer. */
   footer: number;
-  /** `w:pgNumType w:start`, when the section sets one. */
-  pageNumberStart?: number;
 }
 
 /** A header/footer reference from `<w:sectPr>`. */

@@ -48,6 +48,12 @@ describe("page settings on the document", () => {
     expect(editor.layout.pages[0]!.blocks[0]!.x).toBe(96);
   });
 
+  it("counts from 1 again when a change clears the start, keeping the rest of the page", () => {
+    const editor = letterEditor(doc({ pageSettings: { ...NARROW, pageNumberStart: 0 } }));
+    editor.commands.setPageSettings({ pageNumberStart: null });
+    expect(editor.getState().doc.attrs["pageSettings"]).toEqual(NARROW);
+  });
+
   it("returns a document to its editor's page when its page settings are reset", () => {
     const editor = letterEditor(doc({ pageSettings: NARROW }));
     editor.commands.resetPageSettings();

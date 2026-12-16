@@ -37,7 +37,11 @@ import type { PageConfig } from "../layout/PageLayout";
 const UnconfiguredPagination = Pagination.extend({ addPageConfig: () => undefined });
 
 interface StarterKitOptions {
-  /** Page dimensions and margins. Pass false to exclude the Pagination extension entirely. Defaults to A4 with ¾" (72px) margins. */
+  /**
+   * Page dimensions and margins. Defaults to A4 with ¾" (72px) margins. Pass
+   * false to exclude the Pagination extension, and with it `pageSettings`,
+   * `setPageSettings`/`resetPageSettings` and the DOCX page round-trip.
+   */
   pagination?: false | Partial<PageConfig>;
   /** Pass false to exclude this extension entirely */
   document?: false;
@@ -152,10 +156,10 @@ export const StarterKit = Extension.create<StarterKitOptions>({
     if (opts.horizontalRule !== false) extensions.push(HorizontalRule);
     if (opts.pageBreak !== false) extensions.push(PageBreak);
     if (opts.sections !== false) extensions.push(Sections);
-    // Always present: Pagination owns the document's page — `pageSettings`, its
-    // commands, its DOCX. Unset, the kit's holds no opinion on the editor's
-    // page, so a host's provider or `EditorOptions.pageConfig` decides it; a
-    // caller's own Pagination is kept in its place.
+    // Unset, the kit's Pagination still owns the document's page — `pageSettings`,
+    // its commands, its DOCX — but holds no opinion on the editor's page, so a
+    // host's provider or `EditorOptions.pageConfig` decides it; a caller's own
+    // Pagination is kept in its place.
     if (opts.pagination === undefined) extensions.push(UnconfiguredPagination);
     else if (opts.pagination !== false) extensions.push(Pagination.configure({ ...defaultPageConfig, ...opts.pagination }));
     if (opts.image !== false) extensions.push(Image);

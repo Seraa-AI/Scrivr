@@ -17,7 +17,7 @@
 import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, pxToTwips, WORD_PART_NAMESPACES, type DocumentParagraphSpacing, type PageSettings } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
-import { HEADER_FOOTER_DISTANCE_TWIPS, PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
+import { HEADER_FOOTER_DISTANCE_TWIPS } from "../wordPage";
 import type {
   DocxBuildState,
   NumberingEntry,
@@ -138,7 +138,7 @@ function partRelsPath(partPath: string): string {
  * Exported so the pipeline can populate `ctx.document` before
  * `onBuildTreeComplete` fires.
  */
-export function buildDocumentRoot(body: XmlNode[], page: PageSettings | null): XmlNode {
+export function buildDocumentRoot(body: XmlNode[], page: PageSettings): XmlNode {
   // Word rejects `<w:body><w:sectPr/></w:body>` — every body must contain
   // at least one paragraph. Inject an empty `<w:p/>` if the walk produced
   // nothing so the file remains openable.
@@ -155,27 +155,21 @@ export function buildDocumentRoot(body: XmlNode[], page: PageSettings | null): X
   );
 }
 
-/** The body section on `page`, or on US Letter at 1" without one. Header and footer sit 0.5" from the edge until a header/footer extension says otherwise. */
-function sectionProperties(page: PageSettings | null): XmlNode {
+/** The body section on `page`. Header and footer sit 0.5" from the edge until a header/footer extension says otherwise. */
+function sectionProperties(page: PageSettings): XmlNode {
   const twips = (px: number) => String(pxToTwips(px));
-  const margin = String(PAGE_MARGIN_TWIPS);
-  const margins = page
-    ? { top: twips(page.margins.top), right: twips(page.margins.right), bottom: twips(page.margins.bottom), left: twips(page.margins.left) }
-    : { top: margin, right: margin, bottom: margin, left: margin };
   return xml("w:sectPr", undefined, [
-    xml("w:pgSz", page
-      ? { "w:w": twips(page.pageWidth), "w:h": twips(page.pageHeight) }
-      : { "w:w": String(PAGE_WIDTH_TWIPS), "w:h": String(PAGE_HEIGHT_TWIPS) }),
+    xml("w:pgSz", { "w:w": twips(page.pageWidth), "w:h": twips(page.pageHeight) }),
     xml("w:pgMar", {
-      "w:top": margins.top,
-      "w:right": margins.right,
-      "w:bottom": margins.bottom,
-      "w:left": margins.left,
+      "w:top": twips(page.margins.top),
+      "w:right": twips(page.margins.right),
+      "w:bottom": twips(page.margins.bottom),
+      "w:left": twips(page.margins.left),
       "w:header": String(HEADER_FOOTER_DISTANCE_TWIPS),
       "w:footer": String(HEADER_FOOTER_DISTANCE_TWIPS),
       "w:gutter": "0",
     }),
-    ...(page?.pageNumberStart === undefined ? [] : [xml("w:pgNumType", { "w:start": String(page.pageNumberStart) })]),
+    ...(page.pageNumberStart === undefined ? [] : [xml("w:pgNumType", { "w:start": String(page.pageNumberStart) })]),
   ]);
 }
 

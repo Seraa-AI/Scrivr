@@ -21,9 +21,8 @@
 
 import type { LayoutBlock, PageMetrics, PdfNodeContext, Rgb } from "@scrivr/core";
 import { fontSizeOf } from "@scrivr/core";
-import { bandContentOf, isResolvedHeaderFooter, slotLayoutForPage } from "./resolveChrome";
+import { bandContentOf, isResolvedHeaderFooter, slotKeyOnPage, slotLayoutForPage } from "./resolveChrome";
 import type { ResolvedHeaderFooter } from "./resolveChrome";
-import { resolveSlotKey } from "./resolveSlot";
 import { setTokenContext, getCurrentPageNumber, getCurrentTotalPages } from "./tokenStrategies";
 
 /** The band reads the layout and dispatches; it never draws anything itself. */
@@ -60,7 +59,7 @@ function renderBand(
   pdfCtx: BandContext,
 ): void {
   const shown = resolved.shownPageNumber(pageNumber);
-  const slotKey = resolveSlotKey(resolved.policy, { pageNumber, shownPageNumber: shown }, kind);
+  const slotKey = slotKeyOnPage(resolved, pageNumber, kind);
   if (!slotKey) return;
 
   const slot = resolved.slots[slotKey];

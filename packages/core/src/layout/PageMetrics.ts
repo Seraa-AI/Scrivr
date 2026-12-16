@@ -18,9 +18,9 @@ import type { ResolvedTheme } from "../model/theme";
 export interface PageMetrics {
   /** 1-based page number. */
   pageNumber: number;
-  /** Y where flow content starts: below the top margin, or a header band reaching past it. */
+  /** Y where flow content starts: past the top margin and what chrome reserves there (see `ChromeContribution.topForPage`). */
   contentTop: number;
-  /** Y where flow content ends: above the bottom margin, or a footer band reaching past it. */
+  /** Y where flow content ends: short of the bottom margin and what chrome reserves there (see `ChromeContribution.bottomForPage`). */
   contentBottom: number;
   /** contentBottom - contentTop. */
   contentHeight: number;

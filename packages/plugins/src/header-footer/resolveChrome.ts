@@ -18,8 +18,9 @@ import {
   type ChromeContribution,
   type LayoutIterationContext,
 } from "@scrivr/core";
-import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./types";
-import { resolveSlot, resolveSlotKey } from "./resolveSlot";
+import type { HeaderFooterPolicy, HeaderFooterDefinition } from "./types";
+import { filledSlotKey } from "./resolveSlot";
+import type { SlotKey } from "./surfaces";
 import { chromeFontConfigOf } from "./chromeFontConfig";
 import {
   arrangedForPage,
@@ -70,9 +71,14 @@ export function bandContentOnPage(layout: DocumentLayout, pageNumber: number, ki
   const payload = layout.chromePayloads?.["headerFooter"];
   const metrics = layout.metrics?.[pageNumber - 1];
   if (!isResolvedHeaderFooter(payload) || !metrics) return null;
-  const key = resolveSlotKey(payload.policy, { pageNumber, shownPageNumber: payload.shownPageNumber(pageNumber) }, kind);
+  const key = slotKeyOnPage(payload, pageNumber, kind);
   const slot = key ? payload.slots[key] : undefined;
   return slot ? bandContentOf(metrics, slot, kind) : null;
+}
+
+/** The filled slot page `pageNumber` takes, by the number it shows. Canvas, PDF and layout pick with it. */
+export function slotKeyOnPage(resolved: ResolvedHeaderFooter, pageNumber: number, kind: "header" | "footer"): SlotKey | null {
+  return filledSlotKey(resolved.policy, { pageNumber, shownPageNumber: resolved.shownPageNumber(pageNumber) }, kind);
 }
 
 /** The arrangement to paint a page showing `shownPageNumber` with. */
@@ -265,46 +271,31 @@ export function resolveChrome(
     },
   };
 
-  const slotContext = (pageNumber: number): SlotContext => ({ pageNumber, shownPageNumber: resolved.shownPageNumber(pageNumber) });
-
-  const pick = (pageNumber: number, kind: "header" | "footer"): SlotLayout | undefined => {
-    const key = resolveSlotKey(policy, slotContext(pageNumber), kind);
-    return key ? resolved.slots[key] : undefined;
+  // Where a band starts, from its page edge: its own distance, else the margin.
+  const bandStart = (pageNumber: number, kind: "header" | "footer"): number => {
+    const key = slotKeyOnPage(resolved, pageNumber, kind);
+    const def = key ? policy[key] : undefined;
+    return kind === "header"
+      ? def?.marginTop ?? input.pageConfig.margins.top
+      : def?.marginBottom ?? input.pageConfig.margins.bottom;
   };
 
-  // Where each band ends, from its page edge: its distance from the edge, then
-  // its content and gap. The body starts past this or the margin, the further.
-  const headerTopForPage = (pageNumber: number): number => {
-    const slot = pick(pageNumber, "header");
-    if (!slot) return 0;
-    const def = resolveSlot(policy, slotContext(pageNumber), "header");
-    const marginTop = def?.marginTop ?? input.pageConfig.margins.top;
-    return marginTop + slot.reservedHeight;
+  // Where a band ends: its start, then its content and gap. The body starts
+  // past this or the margin, the further; a page without a band reports 0 and
+  // keeps its margin.
+  const bandEnd = (pageNumber: number, kind: "header" | "footer"): number => {
+    const key = slotKeyOnPage(resolved, pageNumber, kind);
+    const slot = key ? resolved.slots[key] : undefined;
+    return slot ? bandStart(pageNumber, kind) + slot.reservedHeight : 0;
   };
 
-  const footerBottomForPage = (pageNumber: number): number => {
-    const slot = pick(pageNumber, "footer");
-    if (!slot) return 0;
-    const def = resolveSlot(policy, slotContext(pageNumber), "footer");
-    const marginBottom = def?.marginBottom ?? input.pageConfig.margins.bottom;
-    return marginBottom + slot.reservedHeight;
-  };
-
-  // Bands sit in the margins, measured from the page edge; a page without
-  // one reports 0 and keeps its margin.
   return {
-    topForPage: headerTopForPage,
-    bottomForPage: footerBottomForPage,
+    topForPage: (pageNumber) => bandEnd(pageNumber, "header"),
+    bottomForPage: (pageNumber) => bandEnd(pageNumber, "footer"),
     inTopMargin: true,
     inBottomMargin: true,
-    topBandStart: (pageNumber: number) => {
-      const def = resolveSlot(policy, slotContext(pageNumber), "header");
-      return def?.marginTop ?? input.pageConfig.margins.top;
-    },
-    bottomBandStart: (pageNumber: number) => {
-      const def = resolveSlot(policy, slotContext(pageNumber), "footer");
-      return def?.marginBottom ?? input.pageConfig.margins.bottom;
-    },
+    topBandStart: (pageNumber) => bandStart(pageNumber, "header"),
+    bottomBandStart: (pageNumber) => bandStart(pageNumber, "footer"),
     payload: resolved,
     // This measurement is valid for the flow we were shown. If a wider token
     // wraps the band and causes new pagination, the aggregator must give us

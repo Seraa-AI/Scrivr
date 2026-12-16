@@ -73,6 +73,37 @@ describe("DOCX import — the page a document is set on", () => {
   });
 });
 
+describe("DOCX import — lengths a section writes", () => {
+  it("reads a length with a unit, as ECMA-376 allows", async () => {
+    const { settings } = await pageOf(
+      `<w:sectPr><w:pgSz w:w="8.5in" w:h="11in"/><w:pgMar w:top="2.54cm" w:right="72pt" w:bottom="25.4mm" w:left="6pc"/></w:sectPr>`,
+    );
+    const inch = expect.closeTo(96, 6);
+    expect(settings).toMatchObject({ pageWidth: 816, pageHeight: 1056, margins: { top: inch, right: inch, bottom: inch, left: inch } });
+  });
+
+  it("takes Word's default for a length it cannot read, and reports it", async () => {
+    const { settings, report } = await pageOf(
+      `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="wide" w:bottom="1440" w:left="-720" w:header="-360"/><w:pgNumType w:start="-1"/></w:sectPr>`,
+    );
+    expect(settings).toEqual({ pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } });
+    expect(changedReasons(report, "w:sectPr")).toEqual([
+      `w:pgMar w:right="wide" unreadable: Word's default used`,
+      `w:pgMar w:left="-720" unreadable: Word's default used`,
+      `w:pgMar w:header="-360" unreadable: Word's default used`,
+      `w:pgNumType w:start="-1" unreadable: numbered from 1`,
+    ]);
+  });
+
+  it("counts a section that ends inside a content control", async () => {
+    const { report } = await pageOf(
+      AGREEMENT,
+      `<w:sdt><w:sdtContent><w:p><w:pPr><w:sectPr><w:pgSz w:w="15840" w:h="12240"/></w:sectPr></w:pPr></w:p></w:sdtContent></w:sdt>`,
+    );
+    expect(changedReasons(report, "w:sectPr")).toEqual(["an earlier section's page ignored: the document takes its last section's"]);
+  });
+});
+
 describe("DOCX export — the page a document is set on", () => {
   it("writes the document's page and page-number start back, as import reads them", async () => {
     const pageSettings = { pageWidth: 559, pageHeight: 794, margins: { top: 60, right: 50, bottom: 70, left: 40 }, pageNumberStart: 3 };

@@ -47,7 +47,7 @@ import type {
 } from "@scrivr/core";
 import { emuToPx, fieldArguments, twipsToPx } from "@scrivr/core";
 import { NO_PARSER } from "../report";
-import { HEADER_FOOTER_DISTANCE_TWIPS, PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "../export/section";
+import { HEADER_FOOTER_DISTANCE_TWIPS, PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "../wordPage";
 
 /** Matches the bound the paste path applies in `@scrivr/core`. */
 const MAX_GRID_SPAN = 64;
@@ -191,6 +191,29 @@ export interface SectionPageLosses {
   earlierSections: number;
   /** `w:pgNumType w:fmt` other than plain numbers: roman, letters. Page numbers show as plain numbers. */
   numberFormat: string | null;
+  /** Attributes that hold no length, or a negative one where Word allows none, each with what was used instead. */
+  unreadable: string[];
+}
+
+/** Twips per unit of an ECMA-376 universal measure, as `2.5cm` or `72pt`. */
+const TWIPS_PER_UNIT: Readonly<Record<string, number>> = { in: 1440, cm: 1440 / 2.54, mm: 144 / 2.54, pt: 20, pc: 240, pi: 240 };
+
+/** A twips measure: whole twips, or a number with a unit. Undefined for anything else. */
+function twipsMeasure(raw: string): number | undefined {
+  if (/^-?\d+$/.test(raw)) return Number(raw);
+  const [, value, unit] = /^(-?\d+(?:\.\d+)?)(mm|cm|in|pt|pc|pi)$/.exec(raw) ?? [];
+  const perUnit = unit === undefined ? undefined : TWIPS_PER_UNIT[unit];
+  return value === undefined || perUnit === undefined ? undefined : Number(value) * perUnit;
+}
+
+/** The paragraphs directly in a block container, through the content controls that wrap them. */
+function containedParagraphs(container: OoxmlElement): OoxmlElement[] {
+  return container.children.flatMap((child) => {
+    if (typeof child === "string") return [];
+    if (child.name === "w:p") return [child];
+    const content = child.name === "w:sdt" ? findChild(child, "w:sdtContent") : undefined;
+    return content ? containedParagraphs(content) : [];
+  });
 }
 
 /**
@@ -206,41 +229,52 @@ export function parseSectionPage(documentRoot: OoxmlElement): { page: DocxSectio
   const pgSz = sectPr ? findChild(sectPr, "w:pgSz") : undefined;
   const pgMar = sectPr ? findChild(sectPr, "w:pgMar") : undefined;
   const pgNumType = sectPr ? findChild(sectPr, "w:pgNumType") : undefined;
-  const twips = (el: OoxmlElement | undefined, name: string, fallback: number): number => {
-    const value = el ? Number.parseInt(attr(el, name) ?? "", 10) : Number.NaN;
-    return Number.isFinite(value) ? value : fallback;
+  const unreadable: string[] = [];
+  const twips = (el: OoxmlElement | undefined, name: string, fallback: number, signed = false): number => {
+    const raw = el ? attr(el, name) : undefined;
+    if (el === undefined || raw === undefined) return fallback;
+    const value = twipsMeasure(raw);
+    if (value !== undefined && (signed || value >= 0)) return value;
+    unreadable.push(`${el.name} ${name}="${raw}" unreadable: Word's default used`);
+    return fallback;
   };
-  const top = twips(pgMar, "w:top", PAGE_MARGIN_TWIPS);
-  const bottom = twips(pgMar, "w:bottom", PAGE_MARGIN_TWIPS);
-  const start = pgNumType ? Number.parseInt(attr(pgNumType, "w:start") ?? "", 10) : Number.NaN;
+  // Read in the file's order, so the report lists what it could not in that order.
+  const pageWidth = twipsToPx(twips(pgSz, "w:w", PAGE_WIDTH_TWIPS));
+  const pageHeight = twipsToPx(twips(pgSz, "w:h", PAGE_HEIGHT_TWIPS));
+  const top = twips(pgMar, "w:top", PAGE_MARGIN_TWIPS, true);
+  const right = twipsToPx(twips(pgMar, "w:right", PAGE_MARGIN_TWIPS));
+  const bottom = twips(pgMar, "w:bottom", PAGE_MARGIN_TWIPS, true);
+  const left = twipsToPx(twips(pgMar, "w:left", PAGE_MARGIN_TWIPS));
+  const header = twipsToPx(twips(pgMar, "w:header", HEADER_FOOTER_DISTANCE_TWIPS));
+  const footer = twipsToPx(twips(pgMar, "w:footer", HEADER_FOOTER_DISTANCE_TWIPS));
+  const gutter = twips(pgMar, "w:gutter", 0);
+  const rawStart = pgNumType ? attr(pgNumType, "w:start") : undefined;
+  const start = rawStart !== undefined && /^\d+$/.test(rawStart) ? Number(rawStart) : undefined;
+  if (rawStart !== undefined && start === undefined) unreadable.push(`w:pgNumType w:start="${rawStart}" unreadable: numbered from 1`);
   const format = pgNumType ? attr(pgNumType, "w:fmt") : undefined;
   const page: DocxSectionPage = {
-    pageWidth: twipsToPx(twips(pgSz, "w:w", PAGE_WIDTH_TWIPS)),
-    pageHeight: twipsToPx(twips(pgSz, "w:h", PAGE_HEIGHT_TWIPS)),
-    margins: {
-      top: twipsToPx(Math.abs(top)),
-      right: twipsToPx(twips(pgMar, "w:right", PAGE_MARGIN_TWIPS)),
-      bottom: twipsToPx(Math.abs(bottom)),
-      left: twipsToPx(twips(pgMar, "w:left", PAGE_MARGIN_TWIPS)),
-    },
-    header: twipsToPx(twips(pgMar, "w:header", HEADER_FOOTER_DISTANCE_TWIPS)),
-    footer: twipsToPx(twips(pgMar, "w:footer", HEADER_FOOTER_DISTANCE_TWIPS)),
-    ...(Number.isInteger(start) && start >= 0 ? { pageNumberStart: start } : {}),
+    pageWidth,
+    pageHeight,
+    margins: { top: twipsToPx(Math.abs(top)), right, bottom: twipsToPx(Math.abs(bottom)), left },
+    header,
+    footer,
+    ...(start === undefined ? {} : { pageNumberStart: start }),
   };
-  let earlierSections = 0;
-  for (const child of body?.children ?? []) {
-    if (typeof child === "string" || child.name !== "w:p") continue;
-    const pPr = findChild(child, "w:pPr");
-    if (pPr && findChild(pPr, "w:sectPr")) earlierSections++;
-  }
+  const earlierSections = body
+    ? containedParagraphs(body).filter((p) => {
+      const pPr = findChild(p, "w:pPr");
+      return pPr !== undefined && findChild(pPr, "w:sectPr") !== undefined;
+    }).length
+    : 0;
   return {
     page,
     losses: {
-      gutter: twips(pgMar, "w:gutter", 0) !== 0,
+      gutter: gutter !== 0,
       fixedTop: top < 0,
       fixedBottom: bottom < 0,
       earlierSections,
       numberFormat: format && format !== "decimal" ? format : null,
+      unreadable,
     },
   };
 }

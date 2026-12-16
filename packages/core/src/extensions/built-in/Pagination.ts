@@ -47,8 +47,7 @@ export const Pagination = Extension.create<PageConfig>({
         onImportComplete: (doc: PmNode, ctx: DocxImportContext) => {
           const page = ctx.section.page;
           if (!page) return doc;
-          const { pageWidth, pageHeight, margins, pageNumberStart } = page;
-          const pageSettings = { pageWidth, pageHeight, margins, ...(pageNumberStart === undefined ? {} : { pageNumberStart }) };
+          const { header: _header, footer: _footer, ...pageSettings } = page;
           if (isPageSettings(pageSettings)) return doc.type.create({ ...doc.attrs, pageSettings }, doc.content, doc.marks);
           ctx.report.changed("w:sectPr", "page ignored: no room for text inside its margins, or larger than Word allows");
           return doc;

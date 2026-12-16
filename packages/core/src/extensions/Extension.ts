@@ -58,11 +58,7 @@ export class Extension<Options extends object = object> {
     return new Extension<Opts>(config, (config.defaultOptions ?? {}) as Opts, origin);
   }
 
-  /**
-   * Whether this and `other` are one extension, configured or extended under
-   * its own name. Listed twice, the later one replaces the earlier:
-   * `[StarterKit, Heading.configure(...)]` uses the caller's Heading.
-   */
+  /** Whether this and `other` are one extension: the same one, configured or extended under its own name. */
   isVersionOf(other: Extension<object>): boolean {
     return this.origin === other.origin;
   }

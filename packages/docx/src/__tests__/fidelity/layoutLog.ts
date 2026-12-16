@@ -49,7 +49,7 @@ const LINE_PREFIX = 16;
 /**
  * Lay the editor's document out the way the editor would — its block styles,
  * font modifiers, inline registry and page — or on `pageConfig`. The body
- * only: a server editor has no header or footer to draw.
+ * only: the fidelity editor registers no HeaderFooter.
  */
 export function layOut(editor: BaseEditor, measurer: TextMeasurerLike, pageConfig: PageConfig = editor.pageConfig): DocumentLayout {
   return runPipeline(editor.getState().doc, {
