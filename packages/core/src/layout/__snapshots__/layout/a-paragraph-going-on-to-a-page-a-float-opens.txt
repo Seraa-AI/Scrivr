@@ -1,0 +1,134 @@
+## A4 pages, 1123 tall
+page 1
+  paragraph x=72 y=72 w=650 h=598.8
+    | 162 @0 ""
+    | 16.8 @0 "Subject word0 word1 word"
+    | 16.8 @0 "word13 word14 word15 wor"
+    | 16.8 @0 "word26 word27 word28 wor"
+    | 16.8 @0 "word39 word40 word41 wor"
+    | 16.8 @0 "word52 word53 word54 wor"
+    | 16.8 @0 "word65 word66 word67 wor"
+    | 16.8 @0 "word78 word79 word80 wor"
+    | 16.8 @0 "word91 word92 word93 wor"
+    | 16.8 @0 "word103 word104 word105 "
+    | 16.8 @0 "word114 word115 word116 "
+    | 16.8 @0 "word125 word126 word127 "
+    | 16.8 @0 "word136 word137 word138 "
+    | 16.8 @0 "word147 word148 word149 "
+    | 16.8 @0 "word158 word159 word160 "
+    | 16.8 @0 "word169 word170 word171 "
+    | 16.8 @0 "word180 word181 word182 "
+    | 16.8 @0 "word191 word192 word193 "
+    | 16.8 @0 "word202 word203 word204 "
+    | 16.8 @0 "word213 word214 word215 "
+    | 16.8 @0 "word224 word225 word226 "
+    | 16.8 @0 "word235 word236 word237 "
+    | 16.8 @0 "word246 word247 word248 "
+    | 16.8 @0 "word257 word258 word259 "
+    | 16.8 @0 "word268 word269 word270 "
+    | 16.8 @0 "word279 word280 word281 "
+    | 16.8 @0 "word290 word291 word292 "
+  paragraph x=72 y=680.8 w=650 h=16.8
+    | 16.8 @0 "Next□"
+float page=1 x=72 y=72 100×150 top-bottom
+## short pages, 1332 tall
+page 1
+  paragraph x=72 y=72 w=650 h=285.6 continues
+    | 16.8 @0 "Subject word0 word1 word"
+    | 16.8 @0 "word13 word14 word15 wor"
+    | 16.8 @0 "word26 word27 word28 wor"
+    | 16.8 @0 "word39 word40 word41 wor"
+    | 16.8 @0 "word52 word53 word54 wor"
+    | 16.8 @0 "word65 word66 word67 wor"
+    | 16.8 @0 "word78 word79 word80 wor"
+    | 16.8 @0 "word91 word92 word93 wor"
+    | 16.8 @0 "word103 word104 word105 "
+    | 16.8 @0 "word114 word115 word116 "
+    | 16.8 @0 "word125 word126 word127 "
+    | 16.8 @0 "word136 word137 word138 "
+    | 16.8 @0 "word147 word148 word149 "
+    | 16.8 @0 "word158 word159 word160 "
+    | 16.8 @0 "word169 word170 word171 "
+    | 16.8 @0 "word180 word181 word182 "
+    | 16.8 @0 "word191 word192 word193 "
+page 2
+  paragraph x=72 y=72 w=650 h=151.2 continued
+    | 16.8 @0 "word202 word203 word204 "
+    | 16.8 @0 "word213 word214 word215 "
+    | 16.8 @0 "word224 word225 word226 "
+    | 16.8 @0 "word235 word236 word237 "
+    | 16.8 @0 "word246 word247 word248 "
+    | 16.8 @0 "word257 word258 word259 "
+    | 16.8 @0 "word268 word269 word270 "
+    | 16.8 @0 "word279 word280 word281 "
+    | 16.8 @0 "word290 word291 word292 "
+page 3
+  paragraph x=72 y=72 w=650 h=178.8
+    | 162 @0 ""
+    | 16.8 @0 "Next□"
+float page=3 x=72 y=72 100×150 top-bottom
+## pages with a header and footer, 1332 tall
+page 1
+  paragraph x=72 y=132 w=650 h=201.6 continues
+    | 16.8 @0 "Subject word0 word1 word"
+    | 16.8 @0 "word13 word14 word15 wor"
+    | 16.8 @0 "word26 word27 word28 wor"
+    | 16.8 @0 "word39 word40 word41 wor"
+    | 16.8 @0 "word52 word53 word54 wor"
+    | 16.8 @0 "word65 word66 word67 wor"
+    | 16.8 @0 "word78 word79 word80 wor"
+    | 16.8 @0 "word91 word92 word93 wor"
+    | 16.8 @0 "word103 word104 word105 "
+    | 16.8 @0 "word114 word115 word116 "
+    | 16.8 @0 "word125 word126 word127 "
+    | 16.8 @0 "word136 word137 word138 "
+page 2
+  paragraph x=72 y=92 w=650 h=235.2 continued
+    | 16.8 @0 "word147 word148 word149 "
+    | 16.8 @0 "word158 word159 word160 "
+    | 16.8 @0 "word169 word170 word171 "
+    | 16.8 @0 "word180 word181 word182 "
+    | 16.8 @0 "word191 word192 word193 "
+    | 16.8 @0 "word202 word203 word204 "
+    | 16.8 @0 "word213 word214 word215 "
+    | 16.8 @0 "word224 word225 word226 "
+    | 16.8 @0 "word235 word236 word237 "
+    | 16.8 @0 "word246 word247 word248 "
+    | 16.8 @0 "word257 word258 word259 "
+    | 16.8 @0 "word268 word269 word270 "
+    | 16.8 @0 "word279 word280 word281 "
+    | 16.8 @0 "word290 word291 word292 "
+page 3
+  paragraph x=72 y=92 w=650 h=178.8
+    | 162 @0 ""
+    | 16.8 @0 "Next□"
+float page=3 x=72 y=92 100×150 top-bottom
+## no pages, 493.2 tall
+page 1
+  paragraph x=73 y=40 w=739 h=386.4
+    | 16.8 @0 "Subject word0 word1 word"
+    | 16.8 @0 "word15 word16 word17 wor"
+    | 16.8 @0 "word30 word31 word32 wor"
+    | 16.8 @0 "word45 word46 word47 wor"
+    | 16.8 @0 "word60 word61 word62 wor"
+    | 16.8 @0 "word75 word76 word77 wor"
+    | 16.8 @0 "word90 word91 word92 wor"
+    | 16.8 @0 "word104 word105 word106 "
+    | 16.8 @0 "word117 word118 word119 "
+    | 16.8 @0 "word130 word131 word132 "
+    | 16.8 @0 "word143 word144 word145 "
+    | 16.8 @0 "word156 word157 word158 "
+    | 16.8 @0 "word169 word170 word171 "
+    | 16.8 @0 "word182 word183 word184 "
+    | 16.8 @0 "word195 word196 word197 "
+    | 16.8 @0 "word208 word209 word210 "
+    | 16.8 @0 "word221 word222 word223 "
+    | 16.8 @0 "word234 word235 word236 "
+    | 16.8 @0 "word247 word248 word249 "
+    | 16.8 @0 "word260 word261 word262 "
+    | 16.8 @0 "word273 word274 word275 "
+    | 16.8 @0 "word286 word287 word288 "
+    | 16.8 @0 "word299"
+  paragraph x=73 y=436.4 w=739 h=16.8
+    | 16.8 @0 "Next□"
+float page=1 x=73 y=-1563.6 100×150 top-bottom

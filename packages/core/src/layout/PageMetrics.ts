@@ -67,7 +67,7 @@ export type PageFlowMetrics = Pick<PageMetrics, "contentTop" | "contentHeight">;
  * rather than re-summing every page before the one they asked about.
  *
  * Distinct from {@link PageGeometry}, which answers the same question *during*
- * a layout run and therefore has to grow on demand — pagination decides the
+ * a layout run and therefore has to grow on demand — layout decides the
  * page count as it goes. This one is built after that count is known.
  */
 export function buildPageStarts(
@@ -97,7 +97,7 @@ export function buildPageStarts(
  * makes `startOf` cost O(pages) and `pageAt` cost O(pages²), which is why a
  * per-block page lookup during layout turned the pass cubic in document size.
  *
- * The prefix array is grown on demand rather than built upfront: pagination
+ * The prefix array is grown on demand rather than built upfront: layout
  * decides the page count as it goes, so the total is not known when the flow
  * stage starts asking.
  */

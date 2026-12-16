@@ -1,7 +1,7 @@
 /**
- * What layout gets wrong today, each as the behaviour it should have. A test
- * here is expected to fail, and fails the suite when it starts to pass: take
- * its `.fails` off in the change that fixes it.
+ * What layout got wrong, each as the behaviour it should have. A test marked
+ * `.fails` is still wrong today, and fails the suite when it starts to pass:
+ * take its `.fails` off in the change that fixes it, and the test stays.
  */
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";

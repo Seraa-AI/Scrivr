@@ -202,7 +202,7 @@ export interface DocumentLayout {
    */
   pageStarts?: number[];
 
-  /** Monotonic per-run identity for cache invalidation. Currently aliased to `version`. */
+  /** Which run laid it out. Currently aliased to `version`. */
   runId?: number;
   /** Whether the chrome aggregator converged. Always "stable" until iterative contributors exist. */
   convergence?: "stable" | "exhausted";
@@ -256,8 +256,8 @@ export interface LayoutResumption {
  * transactions, so pointer equality is a perfect cache key.
  *
  * All fields are position-independent: LayoutLine x-coordinates are relative
- * to the line origin, not the page. The cached entry is valid as long as
- * availableWidth matches (invalidated if margins change).
+ * to the line origin, not the page. The entry holds while the block's width,
+ * style and marker do (`isCacheHitFor`).
  */
 export interface MeasureCacheEntry {
   /** Content width the block was measured at — invalidates entry if margins change */
@@ -291,7 +291,7 @@ export interface MeasureCacheEntry {
 
 /**
  * Geometry-only config for buildBlockFlow — no page height since this stage
- * performs measurement only; pagination lives in layoutDocument's loop.
+ * performs measurement only; landing decides where blocks go.
  */
 export interface FlowConfig {
   margins: PageConfig["margins"];
@@ -300,8 +300,7 @@ export interface FlowConfig {
 
 /**
  * Measurement result for a single block in document flow order.
- * Position-independent — no page assignments. The pagination loop in
- * layoutDocument consumes FlowBlock[] and decides page placement.
+ * Position-independent — no page assignments: landing decides where it goes.
  */
 export interface FlowBlock {
   /** Original ProseMirror node. */
@@ -310,7 +309,7 @@ export interface FlowBlock {
   markerLine?: MarkerLine;
   nodePos: number;
   /**
-   * Mirrors `LayoutBlock.kind` so the pagination loop and exclusion reflow can
+   * Mirrors `LayoutBlock.kind` so landing and the exclusion reflow can
    * route on the discriminator instead of probing `lines.length`. Page-break
    * markers are tagged `"leaf"` (no inline content of their own).
    */
@@ -738,7 +737,7 @@ function blockBudget(start: FlowStart, snapshot: LayoutResumption | undefined, m
 }
 
 /**
- * Stage 1 + Stage 2 of the pipeline (measure + paginate). Extracted so the
+ * Stages 1-4 of the pipeline (measure, land, place floats, paginate). Extracted so the
  * chrome aggregator can call it N times per layout run while floats + fragments
  * only run once on the final, converged pages.
  */
@@ -761,7 +760,7 @@ export function runFlowPipeline(
   const metricsFor = geometry.metricsFor;
 
   // Resumption. The snapshot's items, version and progress are always usable.
-  // Its cursors are usable only while the geometry that placed them still holds.
+  // Its cursor is usable only while the geometry that placed it still holds.
   const snapshot = options.resumption;
   const items = snapshot ? snapshot.items : collectLayoutItems(doc);
   const resumed = snapshot?.flowCursor !== undefined
@@ -925,7 +924,7 @@ function runPipelineBody(
   const prevRunPayloads = previousLayout?.chromePayloads ?? {};
   const prevRunFlowLayout = previousLayout ?? null;
 
-  // Stages 1 + 2 — measure + paginate, wrapped in the chrome aggregator loop.
+  // Stages 1-4, wrapped in the chrome aggregator loop.
   // Zero contributors short-circuits after iteration 1 with identical output
   // to the pre-aggregator single-pass path.
   const chromeResult = runChromeLoop(
@@ -948,7 +947,7 @@ function runPipelineBody(
 
   if (fp.isPartial) return layoutWithChrome;
 
-  // Stage 4: fragment index + totalContentHeight.
+  // Stage 5: fragment index + totalContentHeight.
   const { fragments, fragmentsByPage } = buildFragments(layoutWithChrome.pages);
   const totalContentHeight = pageConfig.pageless
     ? fp.y + margins.bottom
@@ -974,7 +973,7 @@ export interface PaginateFlowResult {
   pages: LayoutPage[];
   /** The page currently being built — only valid when earlyTerminated === false. */
   currentPage: LayoutPage;
-  /** Y cursor at the end: the bottom of the last block placed or copied. */
+  /** The page-local y the next block goes on from, or the bottom of the last block copied. */
   y: number;
   /** True when the rest of the pages were copied from the previous layout's tail. */
   earlyTerminated: boolean;
@@ -1019,10 +1018,9 @@ export function paginateFlow(
   for (const [index, flow] of flows.entries()) {
     if (flow.globalY === undefined) throw new Error("[paginateFlow] a flow that was never landed");
     const landing = landFrom(flow, flow.globalY, pageConfig, geometry);
-    const blocks = landing.parts.length === 1 ? [wholeBlock(flow)] : partBlocks(flow, landing.parts);
     for (const [k, part] of landing.parts.entries()) {
       reachPage(part.region.page);
-      currentPage.blocks.push({ ...blocks[k]!, y: pageLocalYForGlobalY(geometry, part.region.page, part.top) });
+      currentPage.blocks.push(blockOf(flow, landing.parts, k));
     }
     // A break's landing is the page it starts, with nothing on it yet.
     reachPage(landing.endRegion.page);
@@ -1061,54 +1059,49 @@ export function paginateFlow(
 
   return { pages, currentPage, y, earlyTerminated, metrics };
 
-  function wholeBlock(flow: FlowBlock): LayoutBlock {
-    return {
-      kind: flow.kind,
+  /** Part `k` of a landed flow as a block. A flow in one part is the block it was measured as. */
+  function blockOf(flow: FlowBlock, parts: readonly FlowPart[], k: number): LayoutBlock {
+    const part = parts[k]!;
+    const placed = {
       node: flow.node,
       nodePos: flow.nodePos,
       x: pageConfig.margins.left + flow.indentLeft,
-      y: 0,
+      y: pageLocalYForGlobalY(geometry, part.region.page, part.top),
       width: flow.availableWidth,
-      height: flow.height,
-      lines: flow.lines,
-      spaceBefore: flow.spaceBefore,
-      spaceAfter: flow.spaceAfter,
       blockType: flow.blockType,
       align: flow.align,
       availableWidth: flow.availableWidth,
-      ...(flow.kind === "composite" ? { regions: flow.regions ?? [], unitData: flow.unitData } : {}),
-      ...(flow.lastUnit ? { lastUnit: true } : {}),
-      ...markerFields(flow),
     };
-  }
-
-  /** A text flow's parts. The marker goes on the first with a line it can stand on. */
-  function partBlocks(flow: FlowBlock, parts: readonly FlowPart[]): LayoutBlock[] {
-    const markerPart = parts.findIndex((part) => flow.lines.slice(part.from, part.to).some((line) => !isSpacerLine(line)));
-    return parts.map((part, k) => {
-      const isCont = k > 0;
-      const isLastPart = k === parts.length - 1;
+    if (parts.length === 1) {
       return {
-        kind: "text",
-        node: flow.node,
-        nodePos: flow.nodePos,
-        x: pageConfig.margins.left + flow.indentLeft,
-        y: 0,
-        width: flow.availableWidth,
-        height: part.height,
-        lines: flow.lines.slice(part.from, part.to),
-        spaceBefore: isCont ? 0 : flow.spaceBefore,
-        spaceAfter: isLastPart ? flow.spaceAfter : 0,
-        blockType: flow.blockType,
-        align: flow.align,
-        availableWidth: flow.availableWidth,
-        ...(isCont ? { isContinuation: true as const } : {}),
-        ...(!isLastPart ? { continuesOnNextPage: true as const } : {}),
-        fragmentIndex: k,
-        sourceNodePos: flow.nodePos,
-        ...(k === markerPart ? markerFields(flow) : {}),
+        ...placed,
+        kind: flow.kind,
+        height: flow.height,
+        lines: flow.lines,
+        spaceBefore: flow.spaceBefore,
+        spaceAfter: flow.spaceAfter,
+        ...(flow.kind === "composite" ? { regions: flow.regions ?? [], unitData: flow.unitData } : {}),
+        ...(flow.lastUnit ? { lastUnit: true } : {}),
+        ...markerFields(flow),
       };
-    });
+    }
+    const isCont = k > 0;
+    const isLastPart = k === parts.length - 1;
+    // The marker goes on the first part with a line it can stand on.
+    const markerPart = parts.findIndex((p) => flow.lines.slice(p.from, p.to).some((line) => !isSpacerLine(line)));
+    return {
+      ...placed,
+      kind: "text",
+      height: part.height,
+      lines: flow.lines.slice(part.from, part.to),
+      spaceBefore: isCont ? 0 : flow.spaceBefore,
+      spaceAfter: isLastPart ? flow.spaceAfter : 0,
+      ...(isCont ? { isContinuation: true as const } : {}),
+      ...(!isLastPart ? { continuesOnNextPage: true as const } : {}),
+      fragmentIndex: k,
+      sourceNodePos: flow.nodePos,
+      ...(k === markerPart ? markerFields(flow) : {}),
+    };
   }
 }
 
@@ -1116,7 +1109,7 @@ export function paginateFlow(
  * Stage 1 of the layout pipeline: measure every block in document order and
  * return a flat array of position-independent FlowBlocks.
  *
- * No page boundaries are applied here — that is paginateFlow's job.
+ * No page boundaries are applied here — landing (`landFrom`) decides them.
  * This function is pure measurement: same inputs always produce the same output.
  *
  * @param items      Flat item list from collectLayoutItems() or resumption cache.
@@ -1385,7 +1378,7 @@ function resolveBlockEntry(item: LayoutItem, resolved: ResolvedItem, ctx: Measur
 
 
 /**
- * Stage 4 of the layout pipeline: build the LayoutFragment index.
+ * Stage 5 of the layout pipeline: build the LayoutFragment index.
  *
  * Iterates pages in order and emits one LayoutFragment per LayoutBlock.
  * Split blocks (fragmentCount > 1) produce multiple fragments — one per

@@ -2665,7 +2665,7 @@ describe("buildBlockFlow — Stage 1", () => {
   });
 });
 
-describe("paginateFlow — Stage 2", () => {
+describe("paginateFlow — Stage 4", () => {
   // Shared helper: build the per-page metrics lookup the way runPipeline does.
   // With EMPTY_RESOLVED_CHROME, every page produces identical metrics matching
   // the pre-refactor hand-computed formula.

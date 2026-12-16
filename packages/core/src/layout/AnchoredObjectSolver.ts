@@ -71,7 +71,6 @@ function restampGlobalYFrom(
 interface PageBarrierProvider {
   pageForGlobalY(globalY: number): number;
   pageStartGlobal(pageNumber: number): number;
-  contentBottomLocal(pageNumber: number): number;
   contentHeight(pageNumber: number): number;
   localYForGlobalY(pageNumber: number, globalY: number): number;
 }
@@ -80,7 +79,6 @@ function createPageBarrierProvider(geometry: PageGeometry): PageBarrierProvider 
   return {
     pageForGlobalY: (globalY) => geometry.pageAt(globalY),
     pageStartGlobal: (pageNumber) => geometry.startOf(pageNumber),
-    contentBottomLocal: (pageNumber) => geometry.metricsFor(pageNumber).contentBottom,
     contentHeight: (pageNumber) => geometry.metricsFor(pageNumber).contentHeight,
     localYForGlobalY: (pageNumber, globalY) =>
       pageLocalYForGlobalY(geometry, pageNumber, globalY),
@@ -332,15 +330,11 @@ export function resolveAnchoredObjects(
     // page can hold it). yOffset is not factored in — the anchor's own fit
     // decides the page; yOffset only shifts within it, clamped. `behind` and
     // `front` reserve no space, so they never push.
-    const nextPageIfTooTall = (top: number): number | undefined => {
-      if (!wraps || pageConfig.pageless) return undefined;
-      const page = barriers.pageForGlobalY(top);
-      const local = barriers.localYForGlobalY(page, top);
-      return local + height > barriers.contentBottomLocal(page) ? nextRegionHolding(top) : undefined;
-    };
+    const nextPageIfTooTall = (top: number): number | undefined =>
+      top + height > geometry.regionAt(top).bottom ? nextRegionHolding(top) : undefined;
 
-    // The top of the region after the one holding `y`, when it can hold the image.
     const nextRegionHolding = (y: number): number | undefined => {
+      if (!wraps || pageConfig.pageless) return undefined;
       const next = geometry.regionAfter(geometry.regionAt(y));
       return height <= next.bottom - next.top ? next.top : undefined;
     };
@@ -377,7 +371,7 @@ export function resolveAnchoredObjects(
       // Stacking can push the image off its page; then the anchor moves on,
       // when the next page can hold the image.
       if (spot.globalY !== atOffset && clampToPage(spot.globalY, page) !== spot.globalY) {
-        const pushed = wraps && !pageConfig.pageless ? nextRegionHolding(anchorStart) : undefined;
+        const pushed = nextRegionHolding(anchorStart);
         if (pushed !== undefined) {
           anchorStart = pushed;
           page = barriers.pageForGlobalY(anchorStart);
@@ -669,7 +663,7 @@ function moveCompositeClearOfFloats(
   }
   const clearOf = (exclusions: ExclusionManager): number => {
     const clearY = exclusions.getNextFreeY(clearPage, natural, compositeHeight, zone.contentX, zone.contentWidth);
-    return clearY === natural ? natural : landFrom(first, clearY, pageConfig, geometry).parts[0]?.top ?? clearY;
+    return clearY === natural ? natural : landFrom(first, clearY, pageConfig, geometry).top;
   };
   const startingAt = (target: number): { flows: FlowBlock[]; to: number } => {
     const tentative = [...flows];

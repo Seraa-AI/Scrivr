@@ -27,7 +27,7 @@ export interface BlockStyle {
   lineSpacing?: LineSpacing;
 }
 
-/** Whether two styles lay a block out the same. */
+/** Whether two styles lay a block out the same: every field, or a measurement outlives its style. */
 export function sameBlockStyle(a: BlockStyle, b: BlockStyle): boolean {
   return a.font === b.font
     && a.spaceBefore === b.spaceBefore

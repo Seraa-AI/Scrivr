@@ -5,7 +5,7 @@
  */
 import type { FlowRegion, PageGeometry } from "./PageMetrics";
 import type { FlowBlock, PageConfig } from "./PageLayout";
-import { isSpacerLine } from "./LineBreaker";
+import { isSpacerLine, type LayoutLine } from "./LineBreaker";
 import { paragraphSpacing } from "../model/paragraphSpacing";
 
 /** One region's share of a flow: its lines `[from, to)`, placed from `top`. */
@@ -20,6 +20,8 @@ export interface FlowPart {
 
 /** Where a flow lands: its parts in region order, and where the flow after it goes on from. */
 export interface FlowLanding {
+  /** Its first part's top, or where a break lands. */
+  top: number;
   parts: FlowPart[];
   /** Never past the bottom of the region it ends in: what overflows still ends that region. */
   end: number;
@@ -35,21 +37,32 @@ export function lineFits(region: FlowRegion, y: number, height: number, firstOfF
 }
 
 /**
+ * Whether `line` goes in `region` at `y`. Space that starts in the region
+ * stays there, however far it reaches: no line in this region follows it.
+ * Space that starts past it, as clearance below a float that opens the next
+ * region does, goes on like a line.
+ */
+function fitsIn(region: FlowRegion, y: number, line: LayoutLine, firstOfFlow: boolean): boolean {
+  return isSpacerLine(line) ? y < region.bottom : lineFits(region, y, line.lineHeight, firstOfFlow);
+}
+
+/**
  * Where a flow placed from `start` lands. A line that does not fit starts the
- * next region; space never does, since no line in this region follows it. A
- * block that cannot split moves whole, unless it starts its region already.
+ * next region. A block that cannot split moves whole, unless it starts its
+ * region already.
  */
 export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig, geometry: PageGeometry): FlowLanding {
   const startRegion = geometry.regionAt(start);
   // A break was landed on the page it starts.
-  if (flow.pageStart && !pageConfig.pageless) return { parts: [], end: start, endRegion: startRegion };
+  if (flow.pageStart && !pageConfig.pageless) return { top: start, parts: [], end: start, endRegion: startRegion };
 
-  if (flow.kind === "leaf" || flow.kind === "composite" || flow.lines.length === 0) {
+  const splits = flow.kind === "text" && flow.lines.length > 0;
+  if (!splits) {
     const moves = start !== startRegion.top && start + flow.height > startRegion.bottom;
     const region = moves ? geometry.regionAfter(startRegion) : startRegion;
     const top = moves ? region.top : start;
     const part = { region, top, from: 0, to: flow.lines.length, height: flow.height };
-    return { parts: [part], end: Math.min(top + flow.height, region.bottom), endRegion: region };
+    return { top, parts: [part], end: Math.min(top + flow.height, region.bottom), endRegion: region };
   }
 
   const parts: FlowPart[] = [];
@@ -58,7 +71,7 @@ export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig,
   let from = 0;
   let height = 0;
   flow.lines.forEach((line, index) => {
-    if (!isSpacerLine(line) && !lineFits(region, top + height, line.lineHeight, index === 0)) {
+    if (!fitsIn(region, top + height, line, index === 0)) {
       if (index > from) parts.push({ region, top, from, to: index, height });
       region = geometry.regionAfter(region);
       top = region.top;
@@ -68,32 +81,42 @@ export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig,
     height += line.lineHeight;
   });
   parts.push({ region, top, from, to: flow.lines.length, height });
-  return { parts, end: Math.min(top + height, region.bottom), endRegion: region };
+  return { top: parts[0]!.top, parts, end: Math.min(top + height, region.bottom), endRegion: region };
 }
 
-/** Lines the solver's line space laid for one region and landing put in another. */
+/**
+ * Lines painted on another page than the one whose floats they were laid
+ * around. The solver's line space breaks a wrapped paragraph before landing
+ * places it, so it predicts landing; a test asserts this stays zero.
+ */
 export const predictionMisses = { count: 0 };
 
 /**
- * Count the lines of a flow laid around floats where it lands that landing puts
- * in another region than the line space laid them for, as it decided: from
- * where it laid the line, with the fit landing uses.
+ * Count `flow`'s prediction misses: lines landed at another y than the one
+ * they were laid at. A line laid at `y` was laid against the floats of the
+ * region holding `y`, whatever height it then took.
  */
 export function countPredictionMisses(flow: FlowBlock, pageConfig: PageConfig, geometry: PageGeometry): void {
-  if (flow.wrapLaidAtY === undefined || flow.wrapLaidAtY !== flow.globalY) return;
-  const start = flow.wrapLaidAtY;
-  const { parts } = landFrom(flow, start, pageConfig, geometry);
+  if (flow.wrapLaidAtY === undefined || flow.globalY === undefined) return;
+  const laidFrom = flow.wrapLaidAtY;
   let laidAt = 0;
-  flow.lines.forEach((line, index) => {
-    const y = start + laidAt;
+  const laidY = flow.lines.map((line) => {
+    const y = laidFrom + laidAt;
     laidAt += line.lineHeight;
-    if (isSpacerLine(line)) return;
-    const region = geometry.regionAt(y);
-    const laidFor = lineFits(region, y, line.lineHeight, index === 0) ? region : geometry.regionAfter(region);
-    const landedIn = parts.find((part) => index >= part.from && index < part.to)?.region;
-    if (landedIn?.page !== laidFor.page) predictionMisses.count++;
+    return y;
   });
+  for (const part of landFrom(flow, flow.globalY, pageConfig, geometry).parts) {
+    let landedAt = part.top;
+    for (let index = part.from; index < part.to; index++) {
+      const line = flow.lines[index]!;
+      if (!isSpacerLine(line) && Math.abs(landedAt - laidY[index]!) > SAME_POSITION) predictionMisses.count++;
+      landedAt += line.lineHeight;
+    }
+  }
 }
+
+/** Two sums of the same measured numbers agree to a millionth of a pixel, not to the last bit. */
+const SAME_POSITION = 1e-6;
 
 /**
  * What the next block's space before collapses against: the block above it,
@@ -191,7 +214,7 @@ export function landingAfter(
 
   // The measured line: one laid out around a float holds only where it was laid.
   const firstLine = flow.kind === "text" ? (flow.measuredLines ?? flow.lines)[0] : undefined;
-  if (!firstLine) return landFrom(flow, start, pageConfig, geometry).parts[0]?.top ?? start;
+  if (!firstLine) return landFrom(flow, start, pageConfig, geometry).top;
   return lineFits(region, start, firstLine.lineHeight, true) ? start : geometry.regionAfter(region).top;
 }
 
