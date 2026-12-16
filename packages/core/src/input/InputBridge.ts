@@ -5,6 +5,7 @@ import type { CharacterMap } from "../layout/CharacterMap";
 import type { CopyHtmlTransform, InputHandler, EditorNavigator } from "../extensions/types";
 import type { PasteTransformer, PendingImagePaste } from "./PasteTransformer";
 import { insertText, deleteSelection } from "../model/commands";
+import { pastFloats } from "../layout/AnchoredObjects";
 import { serializeSelectionToHtml, serializeSelectionToText } from "./ClipboardSerializer";
 
 /**
@@ -408,6 +409,20 @@ export class InputBridge {
       }
       return;
     }
+    // A deletion key acts where the caret really stands, so every handler on
+    // it sees the caret past the floats beside it, which take no caret stop.
+    // When the key then changes nothing, the caret goes back where it was.
+    const facing = DELETION_DIRECTION[keyEventToString(e)];
+    const cameFrom = facing ? standPastFloats(this.opts.getState(), facing, this.opts.dispatch) : null;
+    const stood = this.opts.getState();
+    this.runKey(e);
+    if (cameFrom && this.opts.getState() === stood) {
+      this.opts.dispatch(caretAt(stood, cameFrom.pos, cameFrom.storedMarks));
+    }
+  };
+
+  /** What a key does: an input handler's action, or else its keymap command. */
+  private runKey(e: KeyboardEvent): void {
     // Input handlers first — editor-level actions (navigation, etc.)
     // declared by extensions via addInputHandlers().
     if (this.tryInputHandler(e)) {
@@ -421,7 +436,7 @@ export class InputBridge {
       e.preventDefault();
       this.clearTextarea();
     }
-  };
+  }
 
   private handleInput = (e: Event): void => {
     if (this.readOnly) return;
@@ -557,6 +572,32 @@ export class InputBridge {
 }
 
 /** Module-level helpers */
+
+/** The way each deletion key faces from the caret. */
+const DELETION_DIRECTION: Partial<Record<string, -1 | 1>> = { Backspace: -1, Delete: 1 };
+
+/**
+ * Moves an empty caret past the floats beside it in `dir`, where the caret
+ * really stands. Returns where it came from and the marks waiting for the
+ * next typed text, or null when it did not move.
+ */
+function standPastFloats(
+  state: EditorState,
+  dir: -1 | 1,
+  dispatch: (tr: Transaction) => void,
+): { pos: number; storedMarks: EditorState["storedMarks"] } | null {
+  const { selection, storedMarks } = state;
+  if (!(selection instanceof TextSelection) || !selection.empty) return null;
+  const at = pastFloats(state.doc, selection.from, dir);
+  if (at === selection.from) return null;
+  dispatch(caretAt(state, at, storedMarks));
+  return { pos: selection.from, storedMarks };
+}
+
+/** A caret at `pos`, keeping the marks waiting for the next typed text. */
+function caretAt(state: EditorState, pos: number, storedMarks: EditorState["storedMarks"]): Transaction {
+  return state.tr.setSelection(TextSelection.create(state.doc, pos)).setStoredMarks(storedMarks);
+}
 
 /**
  * New scrollTop that brings the absolute band [top, bottom] into view, or

@@ -278,8 +278,11 @@ History.configure({
 
 ### `Pagination`
 
-Enables multi-page layout. Required for the canvas layout engine to split content across pages.
-Included in `StarterKit` automatically.
+The page a document is laid out on. Its options are the editor's page; the document's own page
+lives in `doc.attrs.pageSettings`, travels with it, and comes in and out of DOCX. Included in
+`StarterKit` automatically. See [Pagination & Layout Configuration](/guides/page-configuration).
+
+**Commands:** `setPageSettings(patch)`, `resetPageSettings()`
 
 ```ts
 import { Pagination } from '@scrivr/core';

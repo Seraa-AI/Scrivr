@@ -301,9 +301,17 @@ export class YBinding {
    * Called by Collaboration.onEditorReady once the HocusPocus provider fires
    * its onSynced event. Seeds the dedup tables — attrs absent from the Y.Map
    * included — and then enables the PM→Y.js direction, so a late-joining peer
-   * doesn't immediately push its local defaults over the room's policy.
+   * doesn't immediately push its local defaults over the room's policy. An
+   * empty room is a new document instead: its author's attributes seed it.
    */
   markSynced(): void {
+    // A room with nothing in it is a document being created: the attributes
+    // its author's editor gave it — the page it is set on — are the room's
+    // first. A viewer authors nothing, so it takes the room as it is.
+    if (this.attrsMap.size === 0 && this.type.length === 0 && !this.editor.readOnly) {
+      this.seedRoomAttrs();
+      return;
+    }
     // synced is still false here — applyAttrsFromMap() can dispatch
     // transactions safely; targetObserver early-returns on !synced so we
     // won't bounce anything back to the wire. applyAttrsFromMap seeds
@@ -315,6 +323,19 @@ export class YBinding {
     });
     this.prevDoc = this.editor.getState().doc;
     this.synced = true;
+  }
+
+  /** Write this editor's attributes into an empty room; each still at its default stays unwritten. */
+  private seedRoomAttrs(): void {
+    const docSpecAttrs = this.editor.getState().schema.nodes["doc"]?.spec.attrs ?? {};
+    for (const key of this.editor.getDocAttrNames()) {
+      this.lastWrittenValue[key] = docSpecAttrs[key]?.default ?? null;
+    }
+    this.prevDoc = this.editor.getState().doc;
+    this.synced = true;
+    this.targetObserver();
+    // Nobody made it, so nobody undoes it.
+    this.undoManager.clear();
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────

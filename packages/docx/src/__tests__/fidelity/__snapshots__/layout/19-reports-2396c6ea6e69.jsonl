@@ -1,112 +1,112 @@
-{"op":"page","page":1,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":72,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":638,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Suppl. Table 1. ","fibrillation"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":104,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":287.458,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Endpoint"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["HR"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["95% CI"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["p value"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":124,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":287.458,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["All-cause mortal"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":144,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Male gender"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.189"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.923-1.532"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.181"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":164,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Diabetes"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.011"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.747-1.241"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.770"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":184,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Chronic Kidney d"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["2.253"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.902-3.347"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":204,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CPR"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.272"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.048-1.544"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.015"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":224,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CAD"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.827"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.623-1.096"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.186"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":244,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["AMI"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.592"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.452-0.776"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":264,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["ICD"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.166"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.166-0-237"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":284,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["LVEF < 35%"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.914"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.505-2.435"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":304,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Age "]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.028"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.019-1.038"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":324,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":287.458,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Composite endpoi"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":344,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Male gender"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.967"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.701-1.336"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.840"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":364,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Diabetes"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.096"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.789-1.523"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.585"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":384,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Chronic Kidney d"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.542"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.103-2.157"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.011"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":404,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CPR"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.129"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.893-1.429"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.310"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":424,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CAD"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.643"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.453-0.911"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.013"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":444,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["AMI"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.728"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.505-1.050"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.089"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":464,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["ICD"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.133"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.809-1.586"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.468"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":484,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["LVEF < 35%"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.238"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.903-1.696"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.185"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":504,"width":650,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":87.467,"y":4,"width":277.991,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Age "]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":377.458,"y":4,"width":88.407,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.024"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":477.864,"y":4,"width":150.06,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.012-1.037"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":639.924,"y":4,"width":76.076,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":524,"width":650,"height":56,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":4,"width":638,"height":36,"spaceBefore":0,"spaceAfter":0,"lines":["AMI, acute myoca","CPR, cardiopulmo","ejection fractio"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":40,"width":638,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Bold type indica"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":580,"width":650,"height":16.867,"spaceBefore":0,"spaceAfter":13.333,"lines":["​"]}
+{"op":"page","page":1,"width":793.333,"height":1122.667,"margins":{"top":94.467,"right":94.467,"bottom":75.6,"left":94.467}}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":94.467,"width":604.4,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":100.467,"y":4,"width":592.4,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Suppl. Table 1. ","fibrillation"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":126.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":100.467,"y":4,"width":266.45,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Endpoint"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["HR"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["95% CI"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["p value"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":146.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":100.467,"y":4,"width":266.45,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["All-cause mortal"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":166.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Male gender"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.189"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.923-1.532"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.181"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":186.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Diabetes"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.011"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.747-1.241"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.770"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":206.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Chronic Kidney d"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["2.253"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.902-3.347"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":226.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CPR"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.272"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.048-1.544"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.015"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":246.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CAD"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.827"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.623-1.096"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.186"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":266.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["AMI"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.592"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.452-0.776"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":286.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["ICD"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.166"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.166-0-237"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":306.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["LVEF < 35%"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.914"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.505-2.435"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":326.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Age "]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.028"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.019-1.038"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":346.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":100.467,"y":4,"width":266.45,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Composite endpoi"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":366.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Male gender"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.967"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.701-1.336"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.840"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":386.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Diabetes"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.096"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.789-1.523"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.585"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":406.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Chronic Kidney d"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.542"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.103-2.157"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.011"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":426.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CPR"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.129"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.893-1.429"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.310"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":446.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["CAD"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.643"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.453-0.911"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.013"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":466.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["AMI"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.728"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.505-1.050"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.089"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":486.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["ICD"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.133"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.809-1.586"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.468"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":506.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["LVEF < 35%"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.238"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.903-1.696"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.185"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":526.467,"width":604.4,"height":20,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":109.933,"y":4,"width":256.983,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Age "]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":378.917,"y":4,"width":81.363,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.024"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":472.279,"y":4,"width":138.691,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["1.012-1.037"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":622.97,"y":4,"width":69.897,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["0.001"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":94.467,"y":546.467,"width":604.4,"height":56,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":100.467,"y":4,"width":592.4,"height":36,"spaceBefore":0,"spaceAfter":0,"lines":["AMI, acute myoca","hazard ratio; CP","LVEF, left ventr"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":100.467,"y":40,"width":592.4,"height":12,"spaceBefore":0,"spaceAfter":0,"lines":["Bold type indica"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":94.467,"y":602.467,"width":604.4,"height":16.867,"spaceBefore":0,"spaceAfter":13.333,"lines":["​"]}

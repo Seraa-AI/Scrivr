@@ -68,6 +68,8 @@ export type {
   SectionSettingsPatch,
 } from "./sections";
 export { outlineLevelOf, outlineTitleOf } from "./outline";
+export { isPageSettings, pageSettingsOf, shownPageNumber } from "./pageSettings";
+export type { PageSettings, PageSettingsPatch } from "./pageSettings";
 // A text block's own indents in px, the one reader of its indent attrs, and their bound.
 export { textblockIndent, WORD_INDENT_RANGE, type TextblockIndent } from "./textblockIndent";
 export {

@@ -95,9 +95,21 @@
         "kept": 0,
         "dropped": 1,
         "changed": 0
+      },
+      "w:sectPr": {
+        "kept": 0,
+        "dropped": 0,
+        "changed": 1
       }
     },
     "entries": [
+      {
+        "outcome": "changed",
+        "kind": "w:sectPr",
+        "reason": "an earlier section's page ignored: the document takes its last section's",
+        "owner": null,
+        "count": 1
+      },
       {
         "outcome": "changed",
         "kind": "rFonts",
@@ -305,7 +317,7 @@
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:sectPr",
-        "outcome": "unread",
+        "outcome": "examined",
         "count": 1
       },
       {
@@ -412,8 +424,20 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:p/w:pPr",
-        "outcome": "examined",
+        "path": "w:document/w:body/w:p/w:pPr/w:spacing",
+        "outcome": "unread",
+        "count": 2
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:jc",
+        "outcome": "unread",
+        "count": 2
+      },
+      {
+        "part": "word/document.xml",
+        "path": "w:document/w:body/w:p/w:pPr/w:rPr",
+        "outcome": "unread",
         "count": 2
       },
       {
@@ -433,18 +457,6 @@
         "path": "w:document/w:body/w:p/w:r/w:lastRenderedPageBreak",
         "outcome": "ignored",
         "count": 3
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:sectPr/w:pgSz",
-        "outcome": "examined",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:sectPr/w:pgMar",
-        "outcome": "examined",
-        "count": 1
       },
       {
         "part": "word/document.xml",

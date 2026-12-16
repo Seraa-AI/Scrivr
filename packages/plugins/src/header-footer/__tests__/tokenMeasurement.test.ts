@@ -110,7 +110,6 @@ function headerSpans(policy: HeaderFooterPolicy, ctx: LayoutIterationContext) {
     policy,
     { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
     ctx,
-    0,
   );
   if (!isResolvedHeaderFooter(contribution.payload)) {
     throw new Error("resolveChrome returned a payload it does not own");
@@ -178,7 +177,6 @@ describe("what the header reports about its own stability", () => {
       headerOf({ type: "pageNumber" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(null),
-      0,
     );
 
     expect(contribution.stable).toBe(false);
@@ -187,7 +185,7 @@ describe("what the header reports about its own stability", () => {
   it("is stable once this run's flow has produced one", () => {
     const input = { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry };
 
-    expect(resolveChrome(headerOf({ type: "pageNumber" }), input, ctxWithPages(9), 0).stable).toBe(true);
+    expect(resolveChrome(headerOf({ type: "pageNumber" }), input, ctxWithPages(9)).stable).toBe(true);
   });
 
   it("does not settle for a count remembered from the previous run", () => {
@@ -197,7 +195,7 @@ describe("what the header reports about its own stability", () => {
     const input = { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry };
 
     const contribution = resolveChrome(
-      headerOf({ type: "pageNumber" }), input, ctxWithPages(7, "previousRun"), 0,
+      headerOf({ type: "pageNumber" }), input, ctxWithPages(7, "previousRun"),
     );
 
     expect(contribution.stable).toBe(false);
@@ -215,7 +213,7 @@ describe("what the header reports about its own stability", () => {
     const input = { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry };
     const dated = headerOf({ type: "date" }, { type: "text", text: " draft" });
 
-    expect(resolveChrome(dated, input, ctxWithPages(null), 0).stable).toBe(true);
+    expect(resolveChrome(dated, input, ctxWithPages(null)).stable).toBe(true);
   });
 });
 
@@ -223,7 +221,8 @@ describe("what the header reports about its own stability", () => {
 describe("page-count feedback through pagination", () => {
   // 78px of text plus a 10px digit fits 90px. Two digits wrap the token,
   // increasing the band height and reducing how much body fits on each page.
-  const policy = headerOf({ type: "text", text: "abcdefghijklm" }, { type: "pageNumber" });
+  const wrapping = headerOf({ type: "text", text: "abcdefghijklm" }, { type: "pageNumber" });
+  const policy: HeaderFooterPolicy = { ...wrapping, defaultHeader: { ...wrapping.defaultHeader!, marginTop: 10 } };
   const options: PageLayoutOptions = {
     pageConfig: {
       ...pageConfig,
@@ -235,7 +234,7 @@ describe("page-count feedback through pagination", () => {
     inlineRegistry: registry,
     pageChromeContributions: [{
       name: "headerFooter",
-      measure: (input, ctx) => resolveChrome(policy, input, ctx, 0),
+      measure: (input, ctx) => resolveChrome(policy, input, ctx),
       render: () => {},
     }],
   };
@@ -302,7 +301,7 @@ describe("a band that enters live editing", () => {
     const contribution = resolveChrome(policy, {
       doc, pageConfig, measurer, fontConfig: defaultFontConfig,
       inlineRegistry: registry, fontModifiers,
-    }, ctxWithPages(1), 0);
+    }, ctxWithPages(1));
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("Missing header layout");
     const resolved = contribution.payload;
     const slot = resolved.slots.defaultHeader!;
@@ -386,7 +385,6 @@ describe("the box a page number gets on the page it is painted on", () => {
       headerOf({ type: "pageNumber" }, { type: "text", text: " of " }, { type: "totalPages" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(pages),
-      0,
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
     return contribution.payload.slots.defaultHeader!;
@@ -431,6 +429,72 @@ describe("the box a page number gets on the page it is painted on", () => {
     const slot = slotFor(9);
 
     expect(pageNumberWidth(slotLayoutForPage(slot, 4211))).toBe(pageNumberWidth(slot.layout));
+  });
+});
+
+describe("a document numbered from its own start", () => {
+  const numberedFrom = (pageNumberStart: number) =>
+    doc.type.create({ ...doc.attrs, pageSettings: { ...pageConfig, pageNumberStart } }, doc.content);
+  const resolvedFor = (start: number, pages: number) => {
+    const contribution = resolveChrome(
+      headerOf({ type: "pageNumber" }),
+      { doc: numberedFrom(start), pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
+      ctxWithPages(pages),
+    );
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
+    return contribution.payload;
+  };
+  const tokenWidth = (layout: DocumentLayout) =>
+    layout.pages[0]!.blocks.flatMap((b) => b.lines).flatMap((l) => l.spans).filter((sp) => sp.kind === "object")[0]!.width;
+
+  it("shows each page's number counted from the start", () => {
+    const resolved = resolvedFor(0, 13);
+    expect([1, 2, 13].map(resolved.shownPageNumber)).toEqual([0, 1, 12]);
+  });
+
+  it("paints a footer on screen with the number its page shows, its gap above it", () => {
+    const footer: HeaderFooterPolicy = {
+      enabled: true, differentFirstPage: false, differentOddEven: false,
+      defaultFooter: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageNumber" }] }] }, margin: 10 },
+    };
+    const contribution = resolveChrome(
+      footer,
+      { doc: numberedFrom(0), pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
+      ctxWithPages(13),
+    );
+    if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
+    const resolved = contribution.payload;
+    const slot = resolved.slots.defaultFooter!;
+    const translated: number[] = [];
+    const blockRegistry = new BlockRegistry().register("paragraph", { render: () => 0 });
+    // The stored band is painted by shifting the canvas to the band's place.
+    const canvas = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_target, key) => (key === "translate" ? (_x: number, y: number) => translated.push(y) : () => {}),
+    });
+    drawPageChrome({
+      ctx: {
+        ctx: canvas,
+        pageNumber: 2, totalPages: 13, pageConfig, payload: resolved,
+        measurer, inlineRegistry: registry, blockRegistry, theme: defaultEditorTheme,
+        metrics: {
+          pageNumber: 2, contentTop: 96, contentBottom: 900, contentHeight: 804, contentWidth: 624,
+          headerTop: 96, headerHeight: 0, footerTop: 900, footerHeight: slot.reservedHeight,
+        },
+      },
+      resolved, activeSurface: null, activePage: 1,
+    });
+    expect(getCurrentPageNumber()).toBe(1);
+    expect(translated).toEqual([900 + 10 - slot.layout.pageConfig.margins.top]);
+  });
+
+  it("sizes the box for the numbers the pages show, not how many pages there are", () => {
+    // From 0, ten pages end on 9 and a hundred on 99: a digit short of their count.
+    expect(tokenWidth(resolvedFor(0, 10).slots.defaultHeader!.layout)).toBe(DIGIT_W);
+    const hundred = resolvedFor(0, 100).slots.defaultHeader!;
+    expect(tokenWidth(hundred.layout)).toBe(DIGIT_W * 2);
+    expect(tokenWidth(slotLayoutForPage(hundred, 9))).toBe(DIGIT_W);
+    // From 5, page 96 shows 100.
+    expect(tokenWidth(resolvedFor(5, 96).slots.defaultHeader!.layout)).toBe(DIGIT_W * 3);
   });
 });
 
@@ -486,7 +550,6 @@ describe("a band that names only the total", () => {
       headerOf({ type: "text", text: "of " }, { type: "totalPages" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
       ctxWithPages(1040),
-      0,
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("wrong payload");
 
@@ -509,7 +572,7 @@ describe("band measurement owns its page-count inputs", () => {
     const contribution = resolveChrome(
       headerOf({ type: "pageNumber" }, { type: "text", text: " of " }, { type: "totalPages" }),
       { doc, pageConfig, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry },
-      ctxWithPages(1040), 0,
+      ctxWithPages(1040),
     );
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("Missing header");
     const slot = contribution.payload.slots.defaultHeader!;
@@ -548,12 +611,12 @@ describe("a band's reservation covers every arrangement", () => {
     ).defaultHeader!;
     const policy: HeaderFooterPolicy = {
       enabled: true, differentFirstPage: false, differentOddEven: false,
-      [kind === "header" ? "defaultHeader" : "defaultFooter"]: { ...definition, margin: 5 },
+      [kind === "header" ? "defaultHeader" : "defaultFooter"]: { ...definition, margin: 5, marginTop: 10, marginBottom: 10 },
     };
     const config = { ...pageConfig, pageWidth: 60, margins: { top: 10, bottom: 10, left: 10, right: 10 } };
     const contribution = resolveChrome(policy, {
       doc, pageConfig: config, measurer, fontConfig: defaultFontConfig, inlineRegistry: registry,
-    }, ctxWithPages(10), 0);
+    }, ctxWithPages(10));
     if (!isResolvedHeaderFooter(contribution.payload)) throw new Error("Missing bands");
     const slot = contribution.payload.slots[kind === "header" ? "defaultHeader" : "defaultFooter"]!;
     expect(slot.layout.totalContentHeight).toBe(56);

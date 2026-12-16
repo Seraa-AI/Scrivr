@@ -41,13 +41,14 @@ describe("a float after page breaks", () => {
     },
   );
 
-  it("keeps the space above a block that follows only an anchor at the page top", () => {
+  it("follows a paragraph that holds only a float at the page top by one gap", () => {
     const layout = whole(doc(anchorOnly(), h(2, "Heading"), anchored()), PAGE);
     const heading = partsOf(layout, "Heading")[0]?.block;
     const float = layout.anchoredObjects?.at(-1);
     const anchor = partsOf(layout, "anchor")[0]?.block;
-    if (!heading || !float || !anchor) throw new Error("missing a block or the float");
-    expectSamePosition(heading.y, 72 + heading.spaceBefore);
+    const holder = layout.pages[0]?.blocks[0];
+    if (!heading || !float || !anchor || !holder) throw new Error("missing a block or the float");
+    expectSamePosition(heading.y, holder.y + holder.height + Math.max(holder.spaceAfter, heading.spaceBefore));
     expectSamePosition(float.y, anchor.y);
   });
 });
