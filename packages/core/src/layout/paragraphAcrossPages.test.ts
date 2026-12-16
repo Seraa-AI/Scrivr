@@ -113,3 +113,20 @@ describe("a hidden paragraph beside a float", () => {
     expect(hidden.lines).toHaveLength(1);
   });
 });
+
+describe("a paragraph a floating image in front of the text carries back up", () => {
+  it("keeps every float on the page of the paragraph it is anchored in", () => {
+    const layout = whole(
+      doc(
+        p([float("top-bottom", "right", 301, 135, 479), text(words(12))]),
+        p([text(words(37)), float("top-bottom", "center", 274, 159, -227)]),
+        p([float("square", "center", 274, 47, -132), text(words(1)), float("front", "left", 179, 133, 25)]),
+        p(words(47)),
+        p([float("square", "center", 281, 281, -122), text("Last")]),
+      ),
+      PAGE,
+    );
+    const placed = must(layout.anchoredObjects?.find((each) => each.height === 281), "the last paragraph's float");
+    expect(placed.page).toBe(must(partsOf(layout, "Last")[0], "the last paragraph").page);
+  });
+});

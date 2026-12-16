@@ -18,9 +18,8 @@ import {
   type AnchoredObjectPlacement,
   type AnchorRef,
 } from "./AnchoredObjects";
-import type { PageGeometry } from "./PageMetrics";
+import type { FlowRegion, PageGeometry } from "./PageMetrics";
 import { flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY, type FilledFlow, type FlowPart } from "./FlowPlacement";
-import type { FlowRegion } from "./PageMetrics";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
 
 /** Where flow `index` starts when only its predecessor decides. */
@@ -217,7 +216,7 @@ export function resolveAnchoredObjects(
   const settleFrom = (first: PlacedFloat, carried: { from: number; to: number }): void => {
     const dirty = new Set<number>();
     // A page that had flows carried onto it needs a scan when it holds a
-    // float's rect, or when a flow was filled around floats before;
+    // float's rect, or when the carried flow was filled around floats;
     // the page just reflowed already scanned to its bottom.
     const markMoved = (moved: { from: number; to: number }, scanned = 0): void => {
       for (let i = moved.from; i < moved.to; i++) {
@@ -228,8 +227,12 @@ export function resolveAnchoredObjects(
       }
     };
 
-    carve(first);
-    dirty.add(first.placement.page);
+    // Only a float that carves the page reflows its own; any float's push can
+    // carry flows, and those are filled again where they land.
+    if (first.wraps) {
+      carve(first);
+      dirty.add(first.placement.page);
+    }
     markMoved(carried);
 
     const history = new Map<PlacedFloat, AnchoredObjectPlacement[]>();
@@ -297,15 +300,10 @@ export function resolveAnchoredObjects(
       floatsByFlow.set(i, [...(floatsByFlow.get(i) ?? []), float]);
       // Applies the new float's anchor push to its flow and what follows.
       const carried = restampFrom(i);
-      if (float.wraps) settleFrom(float, carried);
+      settleFrom(float, carried);
     }
   }
 
-  // A settle cut short can leave a fill that no longer holds, and landing
-  // reads fills: fill any such flow again before it is landed.
-  for (const flow of flows) {
-    if (flow.filled !== undefined && !holdsFill(flow, flow.globalY ?? 0, exclusionsOn)) reflow(geometry.pageAt(flow.globalY ?? 0));
-  }
   return { flows, placements: placed.map((float) => float.placement) };
 
   function createPlacedFloat(
@@ -536,8 +534,8 @@ function reflowFlowsAgainstExclusions(
 
     const ownFloatsOn = (onPage: number): PlacedFloat[] =>
       floats.placed.filter((float) => float.anchorFlowIndex === idx && float.wraps && float.placement.page === onPage);
-    const { filled, crowding } = fillRegionByRegion(flow, flowY, { page, contentX: zone.contentX, exclusionsOn, ownFloatsOn }, pageConfig, geometry, ctx);
-    flows[idx] = filled;
+    const { refilled, crowding } = fillRegionByRegion(flow, flowY, { page, contentX: zone.contentX, exclusionsOn, ownFloatsOn }, pageConfig, geometry, ctx);
+    flows[idx] = refilled;
     // Its own float left it no line where it starts: the float takes it on,
     // and placing that float again moves the flow.
     for (const float of crowding) float.crowd(geometry.regionAt(flowY).top);
@@ -545,7 +543,7 @@ function reflowFlowsAgainstExclusions(
 
     // Restamping re-derives later flows from their predecessors; only do it
     // when this block's end actually moved.
-    if (landFrom(filled, flowY, pageConfig, geometry).end !== reach) {
+    if (landFrom(refilled, flowY, pageConfig, geometry).end !== reach) {
       noteMoved(restampGlobalYFrom(flows, idx + 1, pageConfig, geometry, floats.startOf));
     }
   }
@@ -571,8 +569,9 @@ interface FillAround {
 
 /**
  * `flow` filled region by region from `start`: each region's lines are broken
- * against its own floats, from where the region before left off. `crowding`
- * holds its own floats that left it no line in the region it starts in.
+ * against that region's floats, from where the region before left off.
+ * `crowding` holds the flow's own floats that left it no line in the region
+ * it starts in.
  */
 function fillRegionByRegion(
   flow: FlowBlock,
@@ -581,7 +580,7 @@ function fillRegionByRegion(
   pageConfig: PageConfig,
   geometry: PageGeometry,
   ctx: MeasureContext,
-): { filled: FlowBlock; crowding: PlacedFloat[] } {
+): { refilled: FlowBlock; crowding: PlacedFloat[] } {
   const { measurer, fontConfig, fontModifiers, inlineRegistry, fonts } = ctx;
   const blockContentX = around.contentX + flow.indentLeft;
   // The line space of one page: its floats, and nothing past its bottom,
@@ -655,7 +654,7 @@ function fillRegionByRegion(
   const crowded = !pageConfig.pageless && parts[0] !== undefined && parts[0].region.top !== startRegion.top;
   const filled: FilledFlow = { start, parts, revisions };
   return {
-    filled: {
+    refilled: {
       ...flow,
       filled,
       measuredLines: flow.measuredLines ?? flow.lines,
@@ -672,18 +671,15 @@ function fillRegionByRegion(
 /**
  * How many of `lines`, laid from `top`, go in `region`: each line that fits,
  * with the space before it. Space no line in the region follows is not kept,
- * and `rest` is the line the next region starts with. A `forced` region keeps
- * its first line whether it fits or not.
+ * unless every line is space, as a hidden paragraph's one empty line is: that
+ * is the flow itself. `rest` is the line the next region starts with. A
+ * `forced` region keeps its first line whether it fits or not.
  */
 function keptIn(lines: readonly LayoutLine[], region: FlowRegion, top: number, startsFlow: boolean, forced: boolean): { count: number; height: number; rest?: number } {
+  if (lines.every(isSpacerLine)) return { count: lines.length, height: lines.reduce((sum, line) => sum + line.lineHeight, 0) };
   let laid = 0;
   let count = 0;
   let height = 0;
-  // Lines all shaped as space, as a hidden paragraph's one empty line is,
-  // are the flow itself, not clearance before it.
-  if (!lines.some((line) => !isSpacerLine(line))) {
-    return { count: lines.length, height: lines.reduce((sum, line) => sum + line.lineHeight, 0) };
-  }
   for (const [index, line] of lines.entries()) {
     if (!isSpacerLine(line)) {
       const fits = lineFits(region, top + laid, line.lineHeight, startsFlow && index === 0) || (forced && count === 0);

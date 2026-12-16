@@ -341,6 +341,8 @@ export class LineBreaker {
         tokens.push(word);
       }
     }
+    // Text advances a place by its length, an object or a break by one, so a
+    // place names one token.
     const last = tokens.at(-1);
     const end = last === undefined ? 0 : last.docPos + (last.kind === "text" ? last.text.length : 1);
     return { tokens, end };
@@ -878,11 +880,7 @@ interface BreakToken {
 
 type Token = TextToken | ObjectToken | BreakToken;
 
-/**
- * Where breaking resumes: the token at `resumeAt`, or past the last at the
- * source's end. A place names one token: text advances it by its length, an
- * object or a break by one.
- */
+/** Where breaking resumes: the token at `resumeAt`, or past the last at the source's end. */
 function resumeIndex(prepared: PreparedText, resumeAt: number | undefined): number {
   if (resumeAt === undefined) return 0;
   if (resumeAt === prepared.end) return prepared.tokens.length;

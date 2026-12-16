@@ -49,7 +49,7 @@ export class ExclusionManager {
   private rects: ExclusionRect[] = [];
   private changes = 0;
 
-  /** How many times its rects changed: text laid out against it holds while this does. */
+  /** Counts every add and remove: text laid out against it holds while this does. */
   get revision(): number {
     return this.changes;
   }

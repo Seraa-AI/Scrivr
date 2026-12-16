@@ -258,8 +258,8 @@ export interface BlockLayoutOptions {
   marker?: MarkerLine;
   /**
    * The doc position of the first source not laid yet, past the block's
-   * start: its lines resume there. A word, an object or a break must start
-   * there; any other place throws.
+   * start: its lines resume there. Where a word, an object or a break
+   * starts, or the source's end; any other place throws.
    */
   resumeAt?: number;
 }
