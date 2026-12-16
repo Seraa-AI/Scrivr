@@ -1,5 +1,5 @@
 /**
- * How editing treats a hidden counter: an empty paragraph whose mark is
+ * How editing treats a hidden counter: a blank paragraph whose mark is
  * hidden, which Word counts and draws nothing for. The caret never rests in
  * one, and neither Backspace nor Delete consumes one: they join past it.
  */
@@ -27,7 +27,10 @@ export function skipHiddenCounters(): Plugin {
       const { selection } = state;
       if (!transactions.some((tr) => tr.selectionSet) || !selection.empty) return null;
       if (!isHiddenParagraph(selection.$from.parent)) return null;
-      const dir = selection.from < old.selection.from ? -1 : 1;
+      // Measured from where the caret was, the old head, not the old
+      // selection's start: a leftward selection's head is its left end, and a
+      // selected node's is its right one.
+      const dir = selection.from < old.selection.head ? -1 : 1;
       const past = pastHidden(selection.$from, dir) ?? pastHidden(selection.$from, dir < 0 ? 1 : -1);
       return past ? state.tr.setSelection(past) : null;
     },

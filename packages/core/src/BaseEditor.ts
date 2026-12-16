@@ -1,6 +1,8 @@
 import { EditorState, Plugin, Transaction } from "prosemirror-state";
 import type { FontProvider } from "./fonts/types";
 import type { FontConfig } from "./layout/FontConfig";
+import { defaultPageConfig, type PageConfig } from "./layout/PageLayout";
+import { pageSettingsOf, resolvePageConfig, samePageConfig } from "./model/pageSettings";
 import type { InlineRegistry } from "./layout/BlockRegistry";
 import type { MarkerPainter } from "./layout/markers";
 import { DocumentMarkdownSerializer } from "./exports/markdown";
@@ -71,6 +73,8 @@ interface PendingAnchor {
 }
 
 export interface BaseEditorOptions {
+  /** The page this editor is configured with, over what its extensions contribute. */
+  pageConfig?: PageConfig;
   /**
    * Extensions that define the schema, plugins, and commands.
    * Defaults to [StarterKit].
@@ -140,6 +144,10 @@ export class BaseEditor implements IBaseEditor {
    * box is layout, the paint is a surface.
    */
   readonly inlineRegistry: InlineRegistry;
+  /** The page this editor is configured with; a document's own page settings go over it. */
+  protected readonly configuredPage: PageConfig;
+  /** The page `pageConfig` last handed out, kept while it is unchanged in value. */
+  private pageHandedOut: PageConfig;
   /**
    * The root editor's state.
    *
@@ -217,9 +225,17 @@ export class BaseEditor implements IBaseEditor {
     content,
     clone = false,
     fonts,
+    pageConfig,
   }: BaseEditorOptions = {}) {
     this.fonts = fonts ?? null;
     this.manager = new ExtensionManager(extensions, () => this);
+    const builtConfig = this.manager.buildPageConfig();
+    // A host's own pageConfig goes over what extensions contribute, so
+    // top-level options like fontFamily are always respected.
+    this.configuredPage = builtConfig && pageConfig
+      ? { ...builtConfig, ...pageConfig }
+      : (builtConfig ?? pageConfig ?? defaultPageConfig);
+    this.pageHandedOut = this.configuredPage;
     this.inlineRegistry = this.manager.buildInlineRegistry();
 
     const rawInitialDoc =
@@ -579,6 +595,22 @@ export class BaseEditor implements IBaseEditor {
 
   getFormatContributions(): FormatContribution[] {
     return this.manager.getFormatContributions();
+  }
+
+  /**
+   * The page the document is laid out on: the configured page, with the
+   * document's own page settings over it. One object while the page is
+   * unchanged in value, so a consumer may compare it by identity.
+   */
+  get pageConfig(): PageConfig {
+    const page = this.pageConfigFor(this.editorState.doc);
+    if (!samePageConfig(page, this.pageHandedOut)) this.pageHandedOut = page;
+    return this.pageHandedOut;
+  }
+
+  /** The page `doc` is laid out on in this editor. */
+  protected pageConfigFor(doc: Node): PageConfig {
+    return resolvePageConfig(this.configuredPage, pageSettingsOf(doc));
   }
 
   getDocAttrNames(): string[] {

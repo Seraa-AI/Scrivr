@@ -156,18 +156,6 @@
       },
       {
         "part": "word/document.xml",
-        "path": "w:document/w:body/w:sectPr/w:pgSz",
-        "outcome": "examined",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:sectPr/w:pgMar",
-        "outcome": "examined",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
         "path": "w:document/w:body/w:sectPr/w:cols",
         "outcome": "examined",
         "count": 1
