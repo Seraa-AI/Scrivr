@@ -65,6 +65,38 @@ describe("a paragraph whose own float leaves it no line on the page", () => {
   });
 });
 
+describe("a paragraph whose own float fills the page", () => {
+  const layout = (): DocumentLayout => whole(doc(p("F0"), p([text("Subject"), float("top-bottom", "left", 100, 395)])), PAGE);
+
+  it.fails("keeps its line on that page, below the float", () => {
+    const placed = must(layout().anchoredObjects?.[0], "float");
+    const parts = partsOf(layout(), "Subject");
+    expect(parts.map((part) => textLines(part.block).join(""))).toEqual(["Subject"]);
+    const subject = must(parts[0], "part");
+    expect(subject.page).toBe(placed.page);
+    const firstText = subject.block.lines.findIndex((line) => !isSpacerLine(line));
+    expect(firstText).toBeGreaterThanOrEqual(0);
+    const textTop = subject.block.y + subject.block.lines.slice(0, firstText).reduce((sum, line) => sum + line.lineHeight, 0);
+    expect(textTop).toBeGreaterThanOrEqual(placed.y + placed.height - 1e-6);
+  });
+});
+
+describe("a wrapped paragraph whose tall line goes on to the next page", () => {
+  it.fails("leaves no space at the foot of the page", () => {
+    const layout = whole(
+      doc(
+        ...Array.from({ length: 12 }, (_, i) => p(`F${i}`)),
+        p([text(`Subject ${words(30)} `), sized("large words here", 40), text(` ${words(40)}`)]),
+        p([text("anchor"), float("square", "right", 300, 100, -60)]),
+      ),
+      PAGE,
+    );
+    const left = must(partsOf(layout, "Subject")[0], "first part").block;
+    expect(left.continuesOnNextPage).toBe(true);
+    expect(isSpacerLine(must(left.lines.at(-1), "line"))).toBe(false);
+  });
+});
+
 describe("a streamed document whose floats reach back over one another", () => {
   it.fails("places them as the whole document does", () => {
     const node = doc(

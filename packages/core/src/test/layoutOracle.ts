@@ -189,6 +189,15 @@ const childAt = (node: Node, index: number): { pos: number; child: Node } | null
   return { pos, child: node.child(wanted) };
 };
 
+const firstFloat = (node: Node): { pos: number; node: Node } | null => {
+  let found: { pos: number; node: Node } | null = null;
+  node.descendants((child, pos) => {
+    if (found === null && child.type.name === "image" && child.attrs["wrapMode"] !== "inline") found = { pos, node: child };
+    return found === null;
+  });
+  return found;
+};
+
 const remove = (tr: Transaction, index: number): void => {
   const at = childAt(tr.doc, index);
   if (at && tr.doc.childCount > 1) tr.delete(at.pos, at.pos + at.child.nodeSize);
@@ -210,6 +219,11 @@ export const EDITS: Record<string, (tr: Transaction) => void> = {
   "the last block deleted": (tr) => remove(tr, -1),
   "the paragraph spacing changed": (tr) =>
     tr.setDocAttribute("defaultParagraphSpacing", { before: 0, after: 24, line: { rule: "auto", value: 1.15 } }),
+  "a float moved down": (tr) => {
+    const float = firstFloat(tr.doc);
+    const yOffset = float?.node.attrs["yOffset"];
+    if (float) tr.setNodeMarkup(float.pos, undefined, { ...float.node.attrs, yOffset: (typeof yOffset === "number" ? yOffset : 0) + 40 });
+  },
   "the last block moved to the start": (tr) => {
     const last = childAt(tr.doc, -1);
     if (!last || tr.doc.childCount < 2) return;

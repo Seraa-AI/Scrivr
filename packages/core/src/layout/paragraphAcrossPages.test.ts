@@ -1,0 +1,81 @@
+/**
+ * A paragraph laid out page by page: what it keeps, whatever decides where
+ * its lines break. Short pages and fixed-width glyphs, so every case is
+ * the same on every machine.
+ */
+import { describe, expect, it } from "vitest";
+import type { Node } from "prosemirror-model";
+import {
+  differencesFromWhole, doc, edit, fixedWidths, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, sized, text, textLines, whole, words,
+} from "../test/layoutOracle";
+import { isSpacerLine } from "./LineBreaker";
+import type { DocumentLayout } from "./PageLayout";
+
+const float = (wrapMode: string, xAlign: string, width: number, height: number, yOffset = 0): Node =>
+  image({ wrapMode, xAlign, width, height, yOffset });
+
+const fillers = (count: number): Node[] => Array.from({ length: count }, (_, i) => p(`F${i}`));
+
+/** Every block on every page, with the page it is on. */
+const blocksOf = (layout: DocumentLayout) => layout.pages.flatMap((page) => page.blocks.map((block) => ({ page: page.pageNumber, block })));
+
+describe("a paragraph after someone else's float that leaves it no line", () => {
+  it("moves whole to the next page", () => {
+    const layout = whole(doc(...fillers(9), p([text("x"), float("top-bottom", "left", 100, 140)]), p(`Subject ${words(5)}`)), PAGE);
+    expect(partsOf(layout, "Subject")).toHaveLength(1);
+  });
+});
+
+describe("a float that moves while its paragraph starts where it did", () => {
+  it("lays the paragraph out again around it", () => {
+    const before = doc(p([float("square", "right", 300, 100, 0), text(words(120))]), p(words(40)));
+    const after = edit(before, (tr) => tr.setNodeMarkup(1, undefined, { ...must(before.firstChild?.firstChild ?? undefined, "float").attrs, yOffset: 60 }));
+    expect(differencesFromWhole(inTurn([before, after], PAGE), after, PAGE)).toEqual([]);
+  });
+});
+
+describe("an empty or anchor-only paragraph at the foot of a page", () => {
+  it("keeps a line of its own", () => {
+    const layout = whole(doc(...fillers(22), p(), p([float("square", "left", 80, 60)]), p(), p("after")), PAGE);
+    const withText = blocksOf(layout).filter(({ block }) => block.lines.some((line) => !isSpacerLine(line)));
+    expect(new Set(withText.map(({ block }) => block.nodePos)).size).toBe(26);
+  });
+});
+
+describe("a line taller than the page, with no float", () => {
+  it("is placed on a page of its own and the document goes on", () => {
+    const layout = whole(doc(p("before"), p([text("Subject "), sized("H", 450)]), p("after")), PAGE);
+    expect(partsOf(layout, "Subject")).toHaveLength(1);
+    expect(partsOf(layout, "after")).toHaveLength(1);
+  });
+});
+
+describe("a line that grows taller than its first word", () => {
+  it("keeps clear of a float its first word's height did not reach", () => {
+    const layout = whole(doc(p([float("square", "right", 300, 100, 20), text(`${words(3)} `), sized("BIG", 40), text(` ${words(40)}`)])), PAGE);
+    const placed = must(layout.anchoredObjects?.[0], "float");
+    for (const { page, block } of blocksOf(layout)) {
+      if (page !== placed.page) continue;
+      let y = block.y;
+      for (const line of block.lines) {
+        const overlaps = y < placed.y + placed.height && y + line.lineHeight > placed.y;
+        for (const span of line.spans) {
+          if (!overlaps || span.kind !== "text" || span.text.trim() === "") continue;
+          expect(block.x + span.x + fixedWidths.measureWidth(span.text.trimEnd(), span.font)).toBeLessThanOrEqual(placed.x + 1e-6);
+        }
+        y += line.lineHeight;
+      }
+    }
+  });
+});
+
+describe("a paragraph split across pages", () => {
+  it("holds its text once, in order", () => {
+    const source = `Subject ${words(30)} large words here ${words(40)}`;
+    const layout = whole(
+      doc(...fillers(12), p([text(`Subject ${words(30)} `), sized("large words here", 40), text(` ${words(40)}`)]), p([text("anchor"), float("square", "right", 300, 100, -60)])),
+      PAGE,
+    );
+    expect(partsOf(layout, "Subject").flatMap((part) => textLines(part.block)).join("").replace(/\s+/g, " ").trim()).toBe(source);
+  });
+});
