@@ -102,8 +102,7 @@ export function defaultFloatingMenuShouldShow(state: EditorState): boolean {
   const isRootTextBlock = $anchor.depth === 1 && $anchor.parent.isTextblock;
   if (!isRootTextBlock) return false;
 
-  // Block must be structurally empty. An anchor-only floating-image paragraph
-  // has no textContent, but it is not an editable empty paragraph and should
-  // not show the block insertion menu.
+  // Block must hold nothing. A paragraph anchoring floats shows a blank line,
+  // but the menu's block actions would carry its floats along or drop them.
   return $anchor.parent.childCount === 0;
 }

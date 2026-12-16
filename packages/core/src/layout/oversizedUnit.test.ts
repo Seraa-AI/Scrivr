@@ -58,11 +58,11 @@ describe("a row taller than a page", () => {
   it.each<[string, Node[]]>([
     ["the document's first page", []],
     ["the page after a break", [p("first"), pageBreak()]],
-  ])("stays at the top of a page that holds only a float's anchor: %s", (_name, before) => {
+  ])("starts a page of its own after a paragraph that holds only a float: %s", (_name, before) => {
     const anchorOnly = p([image({ wrapMode: "behind", width: 100, height: 100 })]);
     const node = doc(...before, anchorOnly, table(row(tallCell())), p("after"), p([text("anchor"), square()]));
     const layout = whole(node, PAGE);
-    expect(at(layout, "0")).toEqual({ page: before.length > 0 ? 2 : 1, y: PAGE_TOP });
+    expect(at(layout, "0")).toEqual({ page: before.length > 0 ? 3 : 2, y: PAGE_TOP });
     expect(layout.anchoredObjects?.at(-1)?.page).toBe(at(layout, "anchor")?.page);
     expect(differencesFromWhole(streamed(node, PAGE, 1), node, PAGE)).toEqual([]);
   });
