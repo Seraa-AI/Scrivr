@@ -79,6 +79,7 @@ export const FLOATING: Record<string, Node> = {
   "a float before a table": doc(p([text("anchor"), image({ wrapMode: "square", xAlign: "right", width: 300, height: 140 })]), table(row(cell(p("a")), cell(p("b"))), row(cell(p("c")), cell(p("d")))), p("after")),
   "a paragraph going on to a page a float opens": doc(p(`Subject ${words(300)}`), p([text("Next"), image({ wrapMode: "top-bottom", width: 100, height: 150, yOffset: -2000 })])),
   "a paragraph whose own float leaves it no line": doc(...some(9, (i) => p(`F${i}`)), p([text("Subject"), image({ wrapMode: "top-bottom", xAlign: "left", width: 100, height: 140 })]), p("next")),
+  "a paragraph whose own square float leaves it no gap": doc(...some(9, (i) => p(`F${i}`)), p([text(`Subject ${words(20)}`), image({ wrapMode: "square", xAlign: "right", width: 620, height: 140 })]), p("next")),
   "a paragraph whose own float fills the page": doc(p("F0"), p([text("Subject"), image({ wrapMode: "top-bottom", xAlign: "left", width: 100, height: 395 })]), p("next")),
   "a word stepping below floats on two pages": doc(
     p([image({ wrapMode: "square", xAlign: "right", width: 480, height: 300, yOffset: 2000 }), text(`Subject ${words(80)} ${"x".repeat(30)} ${words(20)}`)]),

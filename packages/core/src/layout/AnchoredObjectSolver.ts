@@ -115,6 +115,11 @@ interface PlacedFloat {
   /** Set when the float's own wrap kept moving its anchor, so it has no fixed point. */
   locked: boolean;
   /**
+   * Records the top of a region where the float left its paragraph no line:
+   * an anchor that would start there goes on to the next, and the float with it.
+   */
+  crowd(regionTop: number): void;
+  /**
    * Where the float goes, and where its anchor flow must start, given where
    * that flow would start on its own. A locked float stays where it is and
    * holds its anchor on its page; it moves only when its anchor reaches a
@@ -321,21 +326,12 @@ export function resolveAnchoredObjects(
     // page can hold it). yOffset is not factored in — the anchor's own fit
     // decides the page; yOffset only shifts within it, clamped. `behind` and
     // `front` reserve no space, so they never push.
-    const nextPageIfTooTall = (top: number): number | undefined =>
-      top + height > geometry.regionAt(top).bottom || crowdsFirstLine(top) ? nextRegionHolding(top) : undefined;
-
-    // A top-and-bottom float clears the full width, so its paragraph's first
-    // line goes below it: with no room for that line on the page, the float
-    // and the paragraph go on together, as Word moves them. Never from a
-    // page's top, where the line goes below the float, overflowing if it must.
-    const crowdsFirstLine = (top: number): boolean => {
+    // A float that left its paragraph no line where it starts takes the
+    // paragraph on with it, as Word moves them together.
+    let crowdedRegion: number | undefined;
+    const nextPageIfTooTall = (top: number): number | undefined => {
       const region = geometry.regionAt(top);
-      if (wrapMode !== "top-bottom" || pageConfig.pageless || top === region.top) return false;
-      const flow = flows[anchorFlowIndex];
-      const line = (flow?.measuredLines ?? flow?.lines ?? []).find((each) => !isSpacerLine(each))?.lineHeight ?? 0;
-      const painted = clampToPage(top + yOffset, region.page);
-      if (painted - distance.top >= top + line) return false;
-      return painted + height + distance.bottom + line > region.bottom;
+      return top + height > region.bottom || crowdedRegion === region.top ? nextRegionHolding(top) : undefined;
     };
 
     /** The next region's top, when this float reserves space and that region can hold it. */
@@ -451,6 +447,9 @@ export function resolveAnchoredObjects(
       docPos: anchor.docPos,
       wraps,
       locked: false,
+      crowd: (regionTop) => {
+        crowdedRegion = regionTop;
+      },
       placement: placeFresh(anchorFlowStart).placement,
       place,
       zoneOf,
@@ -530,6 +529,7 @@ function reflowFlowsAgainstExclusions(
     // it starts that float can never be cleared: its first line goes there.
     const ownFloatOn = (onPage: number): boolean =>
       floats.placed.some((float) => float.anchorFlowIndex === idx && float.wraps && float.placement.page === onPage);
+    const startRegion = geometry.regionAt(flowY);
     const filledHere = flow.filled !== undefined && flow.filled.start === flowY
       && [...flow.filled.revisions].every(([on, revision]) => exclusionsOn(on).revision === revision);
     const touches = exclusions.getNextFreeY(page, flowY, reach - flowY, blockContentX, flow.availableWidth) !== flowY;
@@ -597,6 +597,12 @@ function reflowFlowsAgainstExclusions(
       top = region.top;
     }
     const filled: FilledFlow = { start: flowY, parts, revisions };
+    // Its own float left it no line where it starts: the float takes it on,
+    // and placing that float again moves the flow.
+    const crowded = parts[0]?.region.top !== startRegion.top && !pageConfig.pageless;
+    const crowding = crowded ? floats.placed.filter((float) => float.anchorFlowIndex === idx && float.wraps && float.placement.page === startRegion.page) : [];
+    for (const float of crowding) float.crowd(startRegion.top);
+    if (crowding.length > 0) noteMoved({ from: idx, to: idx + 1 });
 
     const nextFlow: FlowBlock = {
       ...flow,

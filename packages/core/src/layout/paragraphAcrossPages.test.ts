@@ -83,6 +83,7 @@ describe("a paragraph split across pages", () => {
 
 describe.each([
   "a paragraph whose own float leaves it no line",
+  "a paragraph whose own square float leaves it no gap",
   "a paragraph whose own float fills the page",
 ])("%s", (name) => {
   const layout = whole(must(FLOATING[name], name), PAGE);
