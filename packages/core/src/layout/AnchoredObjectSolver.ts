@@ -14,6 +14,7 @@ import {
   anchorsInLines,
   clearOfEarlier,
   resolveImageX,
+  wrapDistanceOf,
   type AnchoredObjectPlacement,
   type AnchorRef,
 } from "./AnchoredObjects";
@@ -315,7 +316,8 @@ export function resolveAnchoredObjects(
   ): PlacedFloat {
     const attrs = anchor.attrs;
     const width = Math.min(attrs.width, contentWidth);
-    const { height, wrapMode, yOffset, margin } = attrs;
+    const { height, wrapMode, yOffset } = attrs;
+    const distance = wrapDistanceOf(attrs);
     const wraps = wrapMode === "square" || wrapMode === "top-bottom";
     const x = resolveImageX(
       { width, xAlign: attrs.xAlign, x: attrs.x },
@@ -418,9 +420,9 @@ export function resolveAnchoredObjects(
       return { placement, anchorStart: held };
     };
 
-    // The zone may not reach above the anchor on the strength of its margin
-    // alone. Blocks above the anchor are what fix the anchor's own position,
-    // so letting the margin band narrow them makes the anchor depend on a
+    // The zone may not reach above the anchor on the strength of its distance
+    // above alone. Blocks above the anchor are what fix the anchor's own
+    // position, so letting that band narrow them makes the anchor depend on a
     // float that depends on the anchor: the block grows, the anchor drops, the
     // zone follows it off the block, the block shrinks back. That has no fixed
     // point. The image rectangle itself still reflows whatever it covers.
@@ -428,8 +430,8 @@ export function resolveAnchoredObjects(
       const pageStart = barriers.pageStartGlobal(at.page);
       const pageEnd = pageStart + barriers.contentHeight(at.page);
       return {
-        top: Math.max(pageStart, at.globalY - margin, Math.min(at.globalY, at.anchorGlobalY)),
-        bottom: Math.min(pageEnd, at.globalY + height + margin),
+        top: Math.max(pageStart, at.globalY - distance.top, Math.min(at.globalY, at.anchorGlobalY)),
+        bottom: Math.min(pageEnd, at.globalY + height + distance.bottom),
       };
     };
 
@@ -438,7 +440,7 @@ export function resolveAnchoredObjects(
     const exclusionOf = (at: AnchoredObjectPlacement): ExclusionRect => {
       const zone = zoneOf(at);
       return wrapMode === "square"
-        ? { page: at.page, x: at.x - margin, right: at.x + width + margin, y: zone.top, bottom: zone.bottom, side: "left", docPos: anchor.docPos }
+        ? { page: at.page, x: at.x - distance.left, right: at.x + width + distance.right, y: zone.top, bottom: zone.bottom, side: "left", docPos: anchor.docPos }
         : { page: at.page, x: contentX, right: contentRight, y: zone.top, bottom: zone.bottom, side: "full", docPos: anchor.docPos };
     };
 

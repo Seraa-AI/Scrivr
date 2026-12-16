@@ -64,6 +64,19 @@ describe("TileManager at a zoom", () => {
     expect(first?.style.height).toBe(`${pageHeight * 2}px`);
   });
 
+  it("moves the pages it shows when the document changes its page height", () => {
+    setup.editor.setZoom(2);
+    tm = new TileManager(setup.editor, setup.container, { gap: GAP });
+    tm.update();
+    const { pageWidth, margins } = setup.pageConfig;
+    setup.editor.commands.setPageSettings({ pageWidth, pageHeight: 500, margins });
+    tm.update();
+
+    const [first, second] = shown(setup);
+    expect(first?.style.height).toBe(`${500 * 2}px`);
+    expect(second?.style.top).toBe(`${(500 + GAP) * 2}px`);
+  });
+
   it("paints each page at the zoom's resolution, never stretching a smaller one", () => {
     setup.editor.setZoom(1.5);
     tm = new TileManager(setup.editor, setup.container);

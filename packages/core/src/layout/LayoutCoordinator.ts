@@ -1,3 +1,4 @@
+import { samePageConfig } from "../model/pageSettings";
 import type { Node } from "prosemirror-model";
 import { createLayoutFontResolver } from "../fonts/layoutResolver";
 import type { LayoutFontResolver } from "../fonts/layoutResolver";
@@ -29,7 +30,8 @@ interface FragmentIndexEntry {
 }
 
 export interface LayoutCoordinatorOptions {
-  pageConfig: PageConfig;
+  /** The page a document is laid out on — read per layout, since a document can change its own. */
+  pageConfigFor: (doc: Node) => PageConfig;
   fontConfig: FontConfig;
   measurer: TextMeasurerLike;
   fontModifiers: Map<string, FontModifier>;
@@ -243,7 +245,7 @@ export class LayoutCoordinator {
     const fromDocument = collectFontRequests(this.opts.getDoc(), provider.defaultRequest(), {
       maxBlocks: LayoutCoordinator.INITIAL_BLOCKS,
       fontModifiers: this.opts.fontModifiers,
-      fontConfig: applyPageFont(this.opts.fontConfig, this.opts.pageConfig.fontFamily ?? DEFAULT_FONT_FAMILY),
+      fontConfig: applyPageFont(this.opts.fontConfig, this.opts.pageConfigFor(this.opts.getDoc()).fontFamily ?? DEFAULT_FONT_FAMILY),
     });
     const fromLayout = [...(this.fontResolverValue?.table().values() ?? [])].map((r) => r.request);
     // Duplicates are free: `installFaces` keys by resource id.
@@ -375,7 +377,7 @@ export class LayoutCoordinator {
   /** A new, uncached layout for a captured document and an export's measurer. */
   layoutForExport(doc: Node, fonts: LayoutFontResolver, measurer: TextMeasurerLike = this.opts.measurer): DocumentLayout {
     return runPipeline(doc, {
-      pageConfig: this.opts.pageConfig, fontConfig: this.opts.fontConfig,
+      pageConfig: this.opts.pageConfigFor(doc), fontConfig: this.opts.fontConfig,
       measurer, fonts, fontModifiers: this.opts.fontModifiers,
       pageChromeContributions: this.opts.getPageChromeContributions?.() ?? [],
       ...(this.opts.inlineRegistry ? { inlineRegistry: this.opts.inlineRegistry } : {}),
@@ -838,8 +840,12 @@ export class LayoutCoordinator {
   }): DocumentLayout {
     const contribs = this.opts.getPageChromeContributions?.() ?? [];
     queueMicrotask(() => { void this.prepareFonts(); });
-    return runPipeline(this.opts.getDoc(), {
-      pageConfig: this.opts.pageConfig,
+    const doc = this.opts.getDoc();
+    const pageConfig = this.opts.pageConfigFor(doc);
+    // A pass on another page shares no geometry with this one: nothing to resume or reuse.
+    const samePage = !opts.previousLayout || samePageConfig(opts.previousLayout.pageConfig, pageConfig);
+    return runPipeline(doc, {
+      pageConfig,
       fontConfig: this.opts.fontConfig,
       measurer: this.opts.measurer,
       fontModifiers: this.opts.fontModifiers,
@@ -850,8 +856,8 @@ export class LayoutCoordinator {
         ? { previousVersion: opts.previousVersion }
         : {}),
       ...(opts.maxBlocks !== undefined ? { maxBlocks: opts.maxBlocks } : {}),
-      ...(opts.previousLayout ? { previousLayout: opts.previousLayout } : {}),
-      ...(opts.resumption ? { resumption: opts.resumption } : {}),
+      ...(opts.previousLayout && samePage ? { previousLayout: opts.previousLayout } : {}),
+      ...(opts.resumption && samePage ? { resumption: opts.resumption } : {}),
       ...(this.opts.inlineRegistry ? { inlineRegistry: this.opts.inlineRegistry } : {}),
     });
   }

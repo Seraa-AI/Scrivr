@@ -214,12 +214,11 @@ describe("moving a move's shadow", () => {
     const refused: TrackingRefusal[] = [];
     const image = { type: "image", attrs: { nodeId: "img", src: "https://example.com/a.png", width: 20, height: 20, wrapMode: "square" } };
     const editor = editorFor(refused, [paragraph("a", "alpha"), paragraph("b", "beta"), { type: "paragraph", attrs: { nodeId: "p" }, content: [image] }, paragraph("d", "delta")]);
-    // As Editor.moveNode drags an image alone in its paragraph: the paragraph goes, the image lands.
+    // As Editor.moveNode drags an image alone in its paragraph: the image goes, its paragraph stays.
     const dragImageOut = (paragraphIndex: number, target: number) => {
-      const from = startOf(editor, paragraphIndex);
-      const holder = editor.getState().doc.child(paragraphIndex);
-      const tr = editor.getState().tr.delete(from, from + holder.nodeSize);
-      editor.applyTransaction(tr.insert(tr.mapping.map(target, -1), holder.firstChild!));
+      const at = startOf(editor, paragraphIndex) + 1;
+      const tr = editor.getState().tr.delete(at, at + 1);
+      editor.applyTransaction(tr.insert(tr.mapping.map(target, -1), editor.getState().doc.nodeAt(at)!));
     };
     dragImageOut(2, 1);
     const before = editor.getState().doc;
