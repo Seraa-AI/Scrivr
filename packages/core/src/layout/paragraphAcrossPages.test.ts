@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  differencesFromWhole, doc, edit, fixedWidths, FLOATING, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_BOTTOM, sized, text, textLines, whole, words,
+  differencesFromWhole, doc, edit, fixedWidths, FLOATING, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_BOTTOM, sized, streamed, text, textLines, whole, words,
 } from "../test/layoutOracle";
 import { expectSamePosition } from "../test-utils";
 import { isSpacerLine } from "./LineBreaker";
@@ -128,5 +128,45 @@ describe("a paragraph a floating image in front of the text carries back up", ()
     );
     const placed = must(layout.anchoredObjects?.find((each) => each.height === 281), "the last paragraph's float");
     expect(placed.page).toBe(must(partsOf(layout, "Last")[0], "the last paragraph").page);
+  });
+});
+
+describe("a paragraph whose second float pushes it on to the next page", () => {
+  it("takes its first float with it", () => {
+    const layout = whole(
+      doc(
+        p([text(`P0 ${words(33)}`), float("square", "right", 196, 84, -106), float("square", "center", 112, 148, 226)]),
+        p([text(`P1 ${words(27)}`), float("square", "left", 120, 276, 278), float("square", "left", 260, 212, -330)]),
+        p([text(`P2 ${words(29)}`), float("square", "left", 264, 276, -22)]),
+        p([text(`P3 ${words(39)}`), float("square", "left", 132, 276, -30), float("square", "right", 312, 276, -78)]),
+        p(`P4 ${words(1)}`),
+        p(`P5 ${words(29)}`),
+        p(`P6 ${words(17)}`),
+      ),
+      PAGE,
+    );
+    const text3 = must(partsOf(layout, "P3").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text");
+    for (const width of [132, 312]) expect(must(layout.anchoredObjects?.find((each) => each.width === width), `float ${width}`).page).toBe(text3.page);
+  });
+});
+
+describe("a streamed document whose float goes on to a later page with its paragraph", () => {
+  it("keeps every float, placed once", () => {
+    const MODES = ["square", "top-bottom", "front", "behind"];
+    let state = 118;
+    const next = (below: number): number => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return state % below;
+    };
+    const paragraphs: Node[] = [];
+    for (let i = 0; i < 4 + next(6); i++) {
+      const content: Node[] = [text(`P${i} ${words(1 + next(50))}`)];
+      for (let k = next(3); k > 0; k--) {
+        content.push(image({ wrapMode: MODES[next(4)], xAlign: ["left", "right", "center"][next(3)], width: 80 + next(260), height: 20 + next(320), yOffset: next(700) - 350 }));
+      }
+      paragraphs.push(p(content));
+    }
+    const node = doc(...paragraphs);
+    expect(differencesFromWhole(streamed(node, PAGE, 2), node, PAGE)).toEqual([]);
   });
 });

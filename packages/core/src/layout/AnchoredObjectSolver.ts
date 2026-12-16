@@ -238,7 +238,9 @@ export function resolveAnchoredObjects(
     const history = new Map<PlacedFloat, AnchoredObjectPlacement[]>();
 
     for (let pass = 0; ; pass++) {
-      let firstMoved = flows.length;
+      // The push that started this settle may have moved flows already: the
+      // floats anchored in them are placed again from where they now start.
+      let firstMoved = pass === 0 && carried.to > carried.from ? carried.from : flows.length;
       while (dirty.size > 0) {
         const page = Math.min(...dirty);
         dirty.delete(page);
