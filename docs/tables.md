@@ -187,7 +187,7 @@ Separate plugin. Replaces what upstream `tableEditing()` did beyond pure validit
 
 ## Layout
 
-> Since the composite layout RFC (`docs/composite-layout-rfc.md`), a table is
+> Since the [composite layout RFC](https://linear.app/seraa-ai/document/rfc-composite-layout-tables-owned-by-their-extension-f4d64242ead9), a table is
 > laid out as a composite: each row a unit, each cell a region. The engine
 > knows no table names; `table/layout.ts` places the cells and `table/rowPainter.ts`
 > paints the grid. `TableLayoutEngine`, `CellSubBlock` and `kind: "tableRow"`

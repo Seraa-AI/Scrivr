@@ -2,7 +2,7 @@
 
 Status: proposed. Companion to [structural diff](./structural-diff-rfc.md),
 which produces the same revision records from two versions rather than from
-live editing, and to [columns](./columns-rfc.md), whose `ContentRegion` work
+live editing, and to [columns](https://linear.app/seraa-ai/document/rfc-columns-newspaper-snaking-21ed71338a64), whose `ContentRegion` work
 the table half of this depends on.
 
 ## Problem

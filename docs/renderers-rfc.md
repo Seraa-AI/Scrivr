@@ -6,7 +6,7 @@
 > under addRenderers. Companion to
 > [format ownership](./format-lane-ownership-rfc.md),
 > [export extensibility](./export-extensibility.md), and
-> [resumable layout](./resumable-layout-rfc.md).
+> [resumable layout](https://linear.app/seraa-ai/document/rfc-resumable-layout-287c93d0cf80).
 
 > **Renderers paint layout. Serialization reads and writes document content.
 > An extension owns both, with one typed registration hook for each concern.**

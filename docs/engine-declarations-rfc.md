@@ -33,14 +33,14 @@ it in core's model on purpose.
 
 Two approved plans shape where these declarations are read:
 
-- **Resumable layout** (`docs/resumable-layout-rfc.md`, #222): "a region
+- **Resumable layout** ([the resumable layout RFC](https://linear.app/seraa-ai/document/rfc-resumable-layout-287c93d0cf80), #222): "a region
   supplies geometry; a block consumes source content; pagination only decides
   which region the block receives next." A **region cursor** owns page, column
   and section progression; **producers** (paragraph, table) consume regions
   through `layoutNext(prepared, continuation, region)`; a **geometry
   coordinator** owns anchor placement and exclusions. Its Phase 1 is the region
   cursor: one region per page, page/Y/spacing advancement in one place.
-- **Columns and sections** (`docs/columns-rfc.md`, `docs/sections-roadmap.md`):
+- **Columns and sections** ([the columns RFC](https://linear.app/seraa-ai/document/rfc-columns-newspaper-snaking-21ed71338a64), `docs/sections-roadmap.md`):
   regions come from section settings; a section boundary closes one section's
   regions and opens the next.
 
@@ -85,7 +85,7 @@ built-in schema, and `mergesIntoNeighbour` asks the same of the node.
 
 ### 3. Sections: a boundary the sections model owns, not a break
 
-The columns plan (`docs/columns-rfc.md`, `docs/sections-roadmap.md`) settles
+The columns plan ([the columns RFC](https://linear.app/seraa-ai/document/rfc-columns-newspaper-snaking-21ed71338a64), `docs/sections-roadmap.md`) settles
 what a section break is: a **boundary** between sections, whose settings
 (`breakType`, `columns`, later orientation and margins) the sections model
 derives (`deriveSections`). `continuous` changes the regions mid-page; the

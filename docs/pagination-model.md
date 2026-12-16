@@ -5,7 +5,7 @@
 > pipeline resolves placements and wrap constraints before pagination; use
 > `docs/anchored-objects/02-layout-pipeline.md` for float/anchored-object
 > behavior. Line numbers below are from that older code. Columns, continuation
-> and page-break ownership are now in `docs/resumable-layout-rfc.md`.
+> and page-break ownership are now in [the resumable layout RFC](https://linear.app/seraa-ai/document/rfc-resumable-layout-287c93d0cf80).
 
 This document explains how pagination works in Scrivr, evaluates how well the current pipeline accommodates planned features (headers/footers, columns, tables), and calls out the concrete refactor points.
 
@@ -144,7 +144,7 @@ Alternatively, the hack-tier version: bake `headerHeight` / `footerHeight` into 
 
 ### Columns
 
-See the [columns RFC](./columns-rfc.md) and the [resumable layout RFC](./resumable-layout-rfc.md). The sketch that stood here (a `ContentRegion` cursor inside `paginateFlow`) named one of the three places that decide page breaks; the global-Y model in `FlowPlacement` and the solver's line space are the others.
+See the [columns RFC](https://linear.app/seraa-ai/document/rfc-columns-newspaper-snaking-21ed71338a64) and the [resumable layout RFC](https://linear.app/seraa-ai/document/rfc-resumable-layout-287c93d0cf80). The sketch that stood here (a `ContentRegion` cursor inside `paginateFlow`) named one of the three places that decide page breaks; the global-Y model in `FlowPlacement` and the solver's line space are the others.
 
 ### Tables
 
