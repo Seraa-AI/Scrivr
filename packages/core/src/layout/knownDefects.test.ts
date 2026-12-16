@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  differencesFromWhole, doc, h, image, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_TOP, sized, streamed, text, textLines, whole, words,
+  differencesFromWhole, doc, floatsAnchoredIn, h, image, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_TOP, sized, streamed, text, textLines, textPartOf, whole, words,
 } from "../test/layoutOracle";
 import { expectSamePosition } from "../test-utils";
 import { isSpacerLine } from "./LineBreaker";
@@ -124,10 +124,8 @@ describe("a paragraph whose floats each move it to the page the other leaves", (
       ),
       PAGE,
     );
-    const subject = must(partsOf(layout, "Subject")[0], "the paragraph");
-    const end = subject.block.nodePos + subject.block.node.nodeSize;
-    const own = (layout.anchoredObjects ?? []).filter((placed) => placed.docPos > subject.block.nodePos && placed.docPos < end);
-    expect(own.map((placed) => placed.page)).toEqual(own.map(() => subject.page));
+    const subject = textPartOf(layout, "Subject");
+    expect(floatsAnchoredIn(layout, subject.block).map((placed) => placed.page)).toEqual([subject.page, subject.page, subject.page]);
   });
 });
 

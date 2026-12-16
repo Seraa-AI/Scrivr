@@ -19,7 +19,7 @@ import {
   type AnchorRef,
 } from "./AnchoredObjects";
 import type { FlowRegion, PageGeometry } from "./PageMetrics";
-import { flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY, type FilledFlow, type FlowPart } from "./FlowPlacement";
+import { flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY, type FlowPart } from "./FlowPlacement";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
 
 /** Where flow `index` starts when only its predecessor decides. */
@@ -114,8 +114,8 @@ interface PlacedFloat {
   /** Set when the float's own wrap kept moving its anchor, so it has no fixed point. */
   locked: boolean;
   /**
-   * Records the top of a region where the float left its paragraph no line:
-   * an anchor that would start there goes on to the next, and the float with it.
+   * Records the top of a region its paragraph's text left: an anchor that
+   * would start there goes on to the next, and the float with it.
    */
   crowd(regionTop: number): void;
   /**
@@ -207,7 +207,8 @@ export function resolveAnchoredObjects(
   // rather than run in order. Each pass reflows the pages the last pass
   // changed — a moved float's old and new page, and the pages its moves
   // carried flows onto — then places again every float whose anchor flow
-  // moved, or that stacks on a page where a float moved.
+  // moved, or that stacks on a page where a float moved. A float that does
+  // not wrap only carries flows with its push.
   //
   // A float whose own wrap keeps moving its anchor has no layout where text,
   // float and anchor all agree, and is locked as Word does: when one of its
@@ -227,8 +228,8 @@ export function resolveAnchoredObjects(
       }
     };
 
-    // Only a float that carves the page reflows its own; any float's push can
-    // carry flows, and those are filled again where they land.
+    // Only a wrapping float reflows its page, but any float's push can carry
+    // filled flows onto pages they must be filled again on.
     if (first.wraps) {
       carve(first);
       dirty.add(first.placement.page);
@@ -300,6 +301,9 @@ export function resolveAnchoredObjects(
       const float = createPlacedFloat(anchor, i, placed.length, start);
       placed.push(float);
       floatsByFlow.set(i, [...(floatsByFlow.get(i) ?? []), float]);
+      // A float anchored in text that already went on to a later region goes with it.
+      const left = regionItsTextLeft(flows[i] ?? flow, pageConfig, geometry);
+      if (left !== undefined && float.placement.page === left.page) float.crowd(left.top);
       // Applies the new float's anchor push to its flow and what follows.
       const carried = restampFrom(i);
       settleFrom(float, carried);
@@ -332,19 +336,21 @@ export function resolveAnchoredObjects(
     // decides the page; yOffset only shifts within it, clamped. `behind` and
     // `front` reserve no space, so they never push.
     //
-    // A float that left its paragraph no line where it starts takes the
-    // paragraph on with it, as Word moves them together.
+    // A paragraph whose text left the region it starts in, whatever float left
+    // it no line there, takes all its floats on with it, as Word moves them
+    // together.
     let crowdedRegion: number | undefined;
     const nextRegionIfNoRoom = (top: number): number | undefined => {
       const region = geometry.regionAt(top);
-      return top + height > region.bottom || crowdedRegion === region.top ? nextRegionHolding(top) : undefined;
+      if (crowdedRegion === region.top) return nextRegionHolding(top);
+      return wraps && top + height > region.bottom ? nextRegionHolding(top) : undefined;
     };
 
     /** The next region's top, when this float reserves space and that region can hold it. */
     const nextRegionHolding = (y: number): number | undefined => {
-      if (!wraps || pageConfig.pageless) return undefined;
+      if (pageConfig.pageless) return undefined;
       const next = geometry.regionAfter(geometry.regionAt(y));
-      return height <= next.bottom - next.top ? next.top : undefined;
+      return !wraps || height <= next.bottom - next.top ? next.top : undefined;
     };
 
     // The clamp keeps the image on its anchor's page.
@@ -536,12 +542,15 @@ function reflowFlowsAgainstExclusions(
 
     const ownFloatsOn = (onPage: number): PlacedFloat[] =>
       floats.placed.filter((float) => float.anchorFlowIndex === idx && float.wraps && float.placement.page === onPage);
-    const { refilled, crowding } = fillRegionByRegion(flow, flowY, { page, contentX: zone.contentX, exclusionsOn, ownFloatsOn }, pageConfig, geometry, ctx);
+    const refilled = fillRegionByRegion(flow, flowY, { page, contentX: zone.contentX, exclusionsOn, ownFloatsOn }, pageConfig, geometry, ctx);
     flows[idx] = refilled;
-    // Its own float left it no line where it starts: the float takes it on,
-    // and placing that float again moves the flow.
-    for (const float of crowding) float.crowd(geometry.regionAt(flowY).top);
-    if (crowding.length > 0) noteMoved({ from: idx, to: idx + 1 });
+    // Its floats go on with its text, and placing them again moves the flow.
+    const left = regionItsTextLeft(refilled, pageConfig, geometry);
+    if (left !== undefined) {
+      const crowding = floats.placed.filter((float) => float.anchorFlowIndex === idx && float.placement.page === left.page);
+      for (const float of crowding) float.crowd(left.top);
+      if (crowding.length > 0) noteMoved({ from: idx, to: idx + 1 });
+    }
 
     // Restamping re-derives later flows from their predecessors; only do it
     // when this block's end actually moved.
@@ -565,15 +574,13 @@ interface FillAround {
   page: number;
   contentX: number;
   exclusionsOn: (page: number) => ExclusionsReader;
-  /** The flow's own floats that carve the page. */
+  /** The flow's own floats that carve the page: a region they are on keeps its first line. */
   ownFloatsOn: (page: number) => PlacedFloat[];
 }
 
 /**
  * `flow` filled region by region from `start`: each region's lines are broken
  * against that region's floats, from where the region before left off.
- * `crowding` holds the flow's own floats that left it no line in the region
- * it starts in.
  */
 function fillRegionByRegion(
   flow: FlowBlock,
@@ -582,7 +589,7 @@ function fillRegionByRegion(
   pageConfig: PageConfig,
   geometry: PageGeometry,
   ctx: MeasureContext,
-): { refilled: FlowBlock; crowding: PlacedFloat[] } {
+): FlowBlock {
   const { measurer, fontConfig, fontModifiers, inlineRegistry, fonts } = ctx;
   const blockContentX = around.contentX + flow.indentLeft;
   // The line space of one page: its floats, and nothing past its bottom,
@@ -609,8 +616,7 @@ function fillRegionByRegion(
   const lines: LayoutLine[] = [];
   const parts: FlowPart[] = [];
   const revisions = new Map<number, number>();
-  const startRegion = geometry.regionAt(start);
-  let region = startRegion;
+  let region = geometry.regionAt(start);
   let top = start;
   let resumeAt: number | undefined;
   let laid: LayoutBlock;
@@ -653,21 +659,24 @@ function fillRegionByRegion(
     top = region.top;
   }
 
-  const crowded = !pageConfig.pageless && parts[0] !== undefined && parts[0].region.top !== startRegion.top;
-  const filled: FilledFlow = { start, parts, revisions };
   return {
-    refilled: {
-      ...flow,
-      filled,
-      measuredLines: flow.measuredLines ?? flow.lines,
-      lines,
-      height: lines.reduce((sum, line) => sum + line.lineHeight, 0),
-      blockType: laid.blockType,
-      align: laid.align,
-      availableWidth: laid.availableWidth,
-    },
-    crowding: crowded ? around.ownFloatsOn(startRegion.page) : [],
+    ...flow,
+    filled: { start, parts, revisions },
+    measuredLines: flow.measuredLines ?? flow.lines,
+    lines,
+    height: lines.reduce((sum, line) => sum + line.lineHeight, 0),
+    blockType: laid.blockType,
+    align: laid.align,
+    availableWidth: laid.availableWidth,
   };
+}
+
+/** The region a flow's fill starts in, when its text starts in a later one. */
+function regionItsTextLeft(flow: FlowBlock, pageConfig: PageConfig, geometry: PageGeometry): FlowRegion | undefined {
+  const first = flow.filled?.parts[0];
+  if (pageConfig.pageless || flow.filled === undefined || first === undefined) return undefined;
+  const start = geometry.regionAt(flow.filled.start);
+  return first.region.top === start.top ? undefined : start;
 }
 
 /**

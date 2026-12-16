@@ -669,19 +669,19 @@ function afterSnapshot(snapshot: LayoutResumption, flowCursor: FlowCursor): Flow
 }
 
 /**
- * The last page the snapshot reached that starts with a block of its own, and
- * holds no float anchored before that block. A float re-lays a paragraph that
- * goes on to its page from that paragraph's start; none before this page goes
- * on past it. Floats on earlier pages are kept as they were, and every float
- * from this page on is placed again with the paragraph it is anchored in.
+ * The last page the snapshot reached that a restart can begin: one that starts
+ * with a block of its own, with no float anchored before that block on it or
+ * after. The restart keeps earlier pages' floats and places only those
+ * anchored from this block on, so such a float would be lost.
  */
-function lastPageStartingABlock(snapshot: LayoutResumption, geometry: PageGeometry, config: FlowConfig, ctx: MeasureContext): FlowStart {
+function lastPageToRestartFrom(snapshot: LayoutResumption, geometry: PageGeometry, config: FlowConfig, ctx: MeasureContext): FlowStart {
   for (const page of [snapshot.currentPage, ...[...snapshot.completedPages].reverse()]) {
     const first = page.blocks[0];
     if (!first || first.isContinuation) continue;
     const itemIndex = snapshot.items.findIndex((item) => item.nodePos === first.nodePos);
     if (itemIndex < 0) continue;
-    if (snapshot.floats.some((float) => float.page >= page.pageNumber && float.docPos < first.nodePos)) continue;
+    const reachesBack = (float: AnchoredObjectPlacement): boolean => float.page >= page.pageNumber && float.docPos < first.nodePos;
+    if (snapshot.floats.some(reachesBack)) continue;
     const pagesBefore = snapshot.completedPages.slice(0, page.pageNumber - 1);
     return startOfPage(page.pageNumber, itemIndex, pagesBefore, geometry, spaceAboveFirstOnPage(snapshot.items, itemIndex, config, ctx));
   }
@@ -795,7 +795,7 @@ export function runFlowPipeline(
   let laid = layFrom(start);
   let restarted = false;
   if (resumed && snapshot && !pageConfig.pageless && floatCrossesCutoff(snapshot, resumed.flowCursor.y, laid.anchoredFlow.placements)) {
-    start = lastPageStartingABlock(snapshot, geometry, flowConfig, measureCtx);
+    start = lastPageToRestartFrom(snapshot, geometry, flowConfig, measureCtx);
     laid = layFrom(start);
     restarted = true;
   }

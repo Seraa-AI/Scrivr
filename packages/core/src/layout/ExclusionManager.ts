@@ -87,6 +87,7 @@ export class ExclusionManager {
       side: "full",
       docPos: rect.docPos,
     });
+    this.changes++;
   }
 
   /**
@@ -170,6 +171,7 @@ export class ExclusionManager {
 
   clear(): void {
     this.rects = [];
+    this.changes++;
   }
 }
 

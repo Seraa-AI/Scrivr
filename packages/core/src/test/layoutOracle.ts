@@ -5,7 +5,7 @@ import { ExtensionManager } from "../extensions/ExtensionManager";
 import { StarterKit } from "../extensions/StarterKit";
 import { populateCharMap, registeredLineCount, type LayoutBlock } from "../layout/BlockLayout";
 import { CharacterMap } from "../layout/CharacterMap";
-import { ANCHORED_OBJECT_MARGIN } from "../layout/AnchoredObjects";
+import { ANCHORED_OBJECT_MARGIN, type AnchoredObjectPlacement } from "../layout/AnchoredObjects";
 import {
   defaultPageConfig,
   defaultPagelessConfig,
@@ -347,3 +347,20 @@ export const partsOf = (layout: DocumentLayout, start: string): { page: number; 
 /** The text of each of a block's lines that holds any. */
 export const textLines = (block: LayoutBlock): string[] =>
   block.lines.filter((line) => line.spans.length > 0).map((line) => line.spans.map((span) => (span.kind === "text" ? span.text : "")).join(""));
+
+/** The first part of the block whose text starts with `start` that holds any of it. */
+export const textPartOf = (layout: DocumentLayout, start: string): { page: number; block: LayoutBlock } =>
+  must(partsOf(layout, start).find((part) => textLines(part.block).join("") !== ""), `text starting "${start}"`);
+
+/** The floats anchored in `block`. */
+export const floatsAnchoredIn = (layout: DocumentLayout, block: LayoutBlock): AnchoredObjectPlacement[] =>
+  (layout.anchoredObjects ?? []).filter((placed) => placed.docPos > block.nodePos && placed.docPos < block.nodePos + block.node.nodeSize);
+
+/** Whole numbers below a bound, the same for the same seed on every machine. */
+export const seeded = (seed: number): ((below: number) => number) => {
+  let state = seed;
+  return (below) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state % below;
+  };
+};

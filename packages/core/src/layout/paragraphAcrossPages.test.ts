@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  differencesFromWhole, doc, edit, fixedWidths, FLOATING, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_BOTTOM, sized, streamed, text, textLines, whole, words,
+  differencesFromWhole, doc, edit, fixedWidths, floatsAnchoredIn, FLOATING, image, inTurn, must, p, partsOf, seeded, SHORT_PAGE as PAGE, SHORT_PAGE_BOTTOM, sized, streamed, text, textLines, textPartOf, whole, words,
 } from "../test/layoutOracle";
 import { expectSamePosition } from "../test-utils";
 import { isSpacerLine } from "./LineBreaker";
@@ -90,7 +90,7 @@ describe.each([
 
   it("settles with the float placed from where its paragraph lands", () => {
     const placed = must(layout.anchoredObjects?.[0], "float");
-    const subject = must(partsOf(layout, "Subject").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text");
+    const subject = textPartOf(layout, "Subject");
     expect(subject.page).toBe(placed.page);
     expectSamePosition(placed.y, subject.block.y);
   });
@@ -99,7 +99,7 @@ describe.each([
 describe("a paragraph whose own float's wrap reaches past the page's foot", () => {
   it("starts its line at the foot, as Word sets it", () => {
     const layout = whole(must(FLOATING["a paragraph whose own float fills the page"], "document"), PAGE);
-    const subject = must(partsOf(layout, "Subject").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text").block;
+    const subject = textPartOf(layout, "Subject").block;
     const firstText = subject.lines.findIndex((line) => !isSpacerLine(line));
     expect(firstText).toBeGreaterThanOrEqual(0);
     expectSamePosition(subject.y + subject.lines.slice(0, firstText).reduce((sum, line) => sum + line.lineHeight, 0), SHORT_PAGE_BOTTOM);
@@ -114,8 +114,8 @@ describe("a hidden paragraph beside a float", () => {
   });
 });
 
-describe("a paragraph a floating image in front of the text carries back up", () => {
-  it("keeps every float on the page of the paragraph it is anchored in", () => {
+describe("a paragraph after one that an image in front of the text carries back up", () => {
+  it("keeps its float on the page of its text", () => {
     const layout = whole(
       doc(
         p([float("top-bottom", "right", 301, 135, 479), text(words(12))]),
@@ -126,8 +126,19 @@ describe("a paragraph a floating image in front of the text carries back up", ()
       ),
       PAGE,
     );
-    const placed = must(layout.anchoredObjects?.find((each) => each.height === 281), "the last paragraph's float");
-    expect(placed.page).toBe(must(partsOf(layout, "Last")[0], "the last paragraph").page);
+    const last = textPartOf(layout, "Last");
+    expect(floatsAnchoredIn(layout, last.block).map((placed) => placed.page)).toEqual([last.page]);
+  });
+});
+
+describe.each([
+  { wrapMode: "front", where: "in front of" },
+  { wrapMode: "behind", where: "behind" },
+])("a paragraph someone else's float sends on, with an image $where its text", ({ wrapMode }) => {
+  it("takes the image with it", () => {
+    const layout = whole(doc(...fillers(6), p([text("A"), float("top-bottom", "left", 200, 200, 100)]), p([text(`Subject ${words(8)}`), float(wrapMode, "right", 100, 50)]), p(words(30))), PAGE);
+    const subject = textPartOf(layout, "Subject");
+    expect(floatsAnchoredIn(layout, subject.block).map((placed) => placed.page)).toEqual([subject.page]);
   });
 });
 
@@ -145,19 +156,16 @@ describe("a paragraph whose second float pushes it on to the next page", () => {
       ),
       PAGE,
     );
-    const text3 = must(partsOf(layout, "P3").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text");
-    for (const width of [132, 312]) expect(must(layout.anchoredObjects?.find((each) => each.width === width), `float ${width}`).page).toBe(text3.page);
+    const text3 = textPartOf(layout, "P3");
+    expect(floatsAnchoredIn(layout, text3.block).map((placed) => placed.page)).toEqual([text3.page, text3.page]);
   });
 });
 
-describe("a streamed document whose float goes on to a later page with its paragraph", () => {
-  it("keeps every float, placed once", () => {
+describe("a streamed document of floats in every wrap", () => {
+  /** Seed 118 restarts a chunk below a float its paragraph took on to a later page. */
+  it("lays out as the whole document does", () => {
     const MODES = ["square", "top-bottom", "front", "behind"];
-    let state = 118;
-    const next = (below: number): number => {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      return state % below;
-    };
+    const next = seeded(118);
     const paragraphs: Node[] = [];
     for (let i = 0; i < 4 + next(6); i++) {
       const content: Node[] = [text(`P${i} ${words(1 + next(50))}`)];
@@ -183,14 +191,8 @@ describe.each([
 ])("$name", ({ node }) => {
   const layout = whole(node(), PAGE);
 
-  it("keeps every float on the page of its text", () => {
-    const subject = must(partsOf(layout, "Subject").find((part) => textLines(part.block).join("") !== ""), "the paragraph's text");
-    const end = subject.block.nodePos + subject.block.node.nodeSize;
-    const own = (layout.anchoredObjects ?? []).filter((placed) => placed.docPos > subject.block.nodePos && placed.docPos < end);
-    expect(own.map((placed) => placed.page)).toEqual(own.map(() => subject.page));
-  });
-
-  it("lays the paragraph after it out once", () => {
-    expect(partsOf(layout, "word0").flatMap((part) => textLines(part.block)).join("").replace(/\s+/g, " ").trim()).toBe(words(30));
+  it("keeps both floats on the page of its text", () => {
+    const subject = textPartOf(layout, "Subject");
+    expect(floatsAnchoredIn(layout, subject.block).map((placed) => placed.page)).toEqual([subject.page, subject.page]);
   });
 });

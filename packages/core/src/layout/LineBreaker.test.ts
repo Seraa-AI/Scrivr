@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { LineBreaker, type InputSpan, type LayoutLine } from "./LineBreaker";
-import { image } from "../test/layoutOracle";
+import { image, seeded } from "../test/layoutOracle";
 import { CharacterMap } from "./CharacterMap";
 import { createMeasurer } from "../test-utils";
 
@@ -613,11 +613,7 @@ describe("a paragraph broken again from where one of its lines starts", () => {
 
   /** A seeded paragraph of runs in several fonts, atoms, anchors, hard breaks, emoji and words too long for a line. */
   const paragraph = (seed: number): InputSpan[] => {
-    let state = seed;
-    const next = (below: number): number => {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      return state % below;
-    };
+    const next = seeded(seed);
     const spans: InputSpan[] = [];
     let docPos = 1;
     for (let run = 0; run < 4 + next(8); run++) {
