@@ -29,6 +29,9 @@ import {
   PER_PAGE_TOKEN,
 } from "./tokenStrategies";
 
+/** A header's or footer's distance from its page edge when it sets none: Word's 0.5in. */
+export const WORD_BAND_DISTANCE = 48;
+
 /** Measured layout + reserved height for one header/footer slot. */
 export interface SlotLayout {
   /** The parsed PM doc node — kept for re-layout at different Y positions during rendering. */
@@ -103,10 +106,6 @@ export interface ResolvedHeaderFooter {
     evenPageFooter?: SlotLayout | undefined;
   };
   policy: HeaderFooterPolicy;
-  /** Fallback marginTop from pageConfig — used when definition.marginTop is not set. */
-  defaultMarginTop: number;
-  /** Fallback marginBottom from pageConfig. */
-  defaultMarginBottom: number;
   /** The band's block styles: the editor's, as every slot was measured with. */
   fontConfig: FontConfig;
   /** The document's default tab stop, which applies in its headers and footers too. */
@@ -233,8 +232,6 @@ export function resolveChrome(
     fontConfig,
     defaultTabStop: input.doc.attrs["defaultTabStop"],
     shownPageNumber: (page) => shownPageNumber(input.doc, page),
-    defaultMarginTop: input.pageConfig.margins.top,
-    defaultMarginBottom: input.pageConfig.margins.bottom,
     slots: {
       defaultHeader: measureSlot(fontConfig, policy.defaultHeader, input, assumedPageCount),
       defaultFooter: measureSlot(fontConfig, policy.defaultFooter, input, assumedPageCount),
@@ -253,13 +250,11 @@ export function resolveChrome(
     },
   };
 
-  // Where a band starts, from its page edge: its own distance, else the margin.
+  // Where a band starts, from its page edge: its own distance, else Word's.
   const bandStart = (pageNumber: number, kind: "header" | "footer"): number => {
     const key = slotKeyOnPage(resolved, pageNumber, kind);
     const def = key ? policy[key] : undefined;
-    return kind === "header"
-      ? def?.marginTop ?? input.pageConfig.margins.top
-      : def?.marginBottom ?? input.pageConfig.margins.bottom;
+    return (kind === "header" ? def?.marginTop : def?.marginBottom) ?? WORD_BAND_DISTANCE;
   };
 
   // Where a band ends: its start, then its content and gap. The body starts

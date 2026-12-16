@@ -71,10 +71,6 @@ function liveSurfaceForDoc(doc: unknown): LiveSurface | null {
  * If a header/footer surface is active, replace its slot's content in the
  * policy with the live surface doc. This makes measure() compute the correct
  * height as the user types — the band grows instead of clipping.
- *
- * Ribbon-height gap reservation lives in `resolveChrome.measureSlot` so the
- * body sits at the same position whether or not a surface is active —
- * activating the band no longer pushes content down.
  */
 function policyWithLiveSurface(policy: HeaderFooterPolicy, doc: unknown): HeaderFooterPolicy {
   const liveSurface = liveSurfaceForDoc(doc);
@@ -292,9 +288,9 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
 
       measure(input, ctx) {
         const policy = getHeaderFooterPolicy(input.doc);
-        // A pageless page has no margins to hold a band. A page without a
-        // policy keeps its margins, as in Word; a double-click in one still
-        // opens a band, through ensurePolicy().
+        // Pageless has no pages to repeat a band on. A document without an
+        // enabled policy keeps its margins, as in Word; a double-click there
+        // still opens a band, through ensurePolicy().
         if (input.pageConfig.pageless || !policy?.enabled) {
           return { topForPage: () => 0, bottomForPage: () => 0, stable: true };
         }
@@ -487,9 +483,9 @@ export const HeaderFooter = Extension.create<HeaderFooterOptions>({
       // we don't want to spawn a band on accidental single clicks.
       if (clickCount !== 2) return;
 
-      // Bootstrap a policy on first margin double-click (Word/Docs UX). When
-      // the doc has no policy yet, TileManager widens the hit test to fall
-      // back to the page's layout margins so this event still fires.
+      // Bootstrap a policy on first margin double-click (Word/Docs UX). With
+      // no policy, the margin strip is the header/footer region
+      // (`pageRegionAt`), so this event still fires.
       const existing = getHeaderFooterPolicy(editor.getState().doc);
       let policy: HeaderFooterPolicy;
       if (existing?.enabled) {

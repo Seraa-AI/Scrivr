@@ -221,7 +221,8 @@ describe("what the header reports about its own stability", () => {
 describe("page-count feedback through pagination", () => {
   // 78px of text plus a 10px digit fits 90px. Two digits wrap the token,
   // increasing the band height and reducing how much body fits on each page.
-  const policy = headerOf({ type: "text", text: "abcdefghijklm" }, { type: "pageNumber" });
+  const wrapping = headerOf({ type: "text", text: "abcdefghijklm" }, { type: "pageNumber" });
+  const policy: HeaderFooterPolicy = { ...wrapping, defaultHeader: { ...wrapping.defaultHeader!, marginTop: 10 } };
   const options: PageLayoutOptions = {
     pageConfig: {
       ...pageConfig,
@@ -610,7 +611,7 @@ describe("a band's reservation covers every arrangement", () => {
     ).defaultHeader!;
     const policy: HeaderFooterPolicy = {
       enabled: true, differentFirstPage: false, differentOddEven: false,
-      [kind === "header" ? "defaultHeader" : "defaultFooter"]: { ...definition, margin: 5 },
+      [kind === "header" ? "defaultHeader" : "defaultFooter"]: { ...definition, margin: 5, marginTop: 10, marginBottom: 10 },
     };
     const config = { ...pageConfig, pageWidth: 60, margins: { top: 10, bottom: 10, left: 10, right: 10 } };
     const contribution = resolveChrome(policy, {

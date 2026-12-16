@@ -39,7 +39,7 @@ vi.mock("@scrivr/core", async (importOriginal) => {
   };
 });
 
-import { bandContentOf, resolveChrome, type SlotLayout } from "../resolveChrome";
+import { bandContentOf, resolveChrome, WORD_BAND_DISTANCE, type SlotLayout } from "../resolveChrome";
 import type { HeaderFooterPolicy } from "../types";
 import { realSchema } from "../../test-utils";
 
@@ -175,7 +175,7 @@ describe("resolveChrome", () => {
   });
 
   it("leaves no gap below a band that sets none: the body follows its content, as in Word", () => {
-    // Mocked runMiniPipeline returns totalContentHeight: 36, marginTop: 96.
+    // Mocked runMiniPipeline returns totalContentHeight: 36.
     const policy: HeaderFooterPolicy = {
       enabled: true,
       differentFirstPage: false,
@@ -184,7 +184,7 @@ describe("resolveChrome", () => {
     };
 
     const contrib = resolveChrome(policy, mockInput, mockCtx);
-    expect(contrib.topForPage(1)).toBe(96 + 36);
+    expect(contrib.topForPage(1)).toBe(WORD_BAND_DISTANCE + 36);
   });
 
   it("keeps a smaller gap the slot sets, as a Word document's band says none", () => {
@@ -196,7 +196,7 @@ describe("resolveChrome", () => {
     };
 
     const contrib = resolveChrome(policy, mockInput, mockCtx);
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 4);
+    expect(contrib.topForPage(1)).toBe(WORD_BAND_DISTANCE + 36 + 4);
   });
 
   it("respects a larger user-set margin (no upper clamp)", () => {
@@ -208,7 +208,7 @@ describe("resolveChrome", () => {
     };
 
     const contrib = resolveChrome(policy, mockInput, mockCtx);
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 60);
+    expect(contrib.topForPage(1)).toBe(WORD_BAND_DISTANCE + 36 + 60);
   });
 
   it("attaches a ResolvedHeaderFooter payload", () => {

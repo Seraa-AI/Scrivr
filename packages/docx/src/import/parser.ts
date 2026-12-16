@@ -230,20 +230,20 @@ export function parseSectionPage(documentRoot: OoxmlElement): { page: DocxSectio
   const pgMar = sectPr ? findChild(sectPr, "w:pgMar") : undefined;
   const pgNumType = sectPr ? findChild(sectPr, "w:pgNumType") : undefined;
   const unreadable: string[] = [];
-  const twips = (el: OoxmlElement | undefined, name: string, fallback: number, signed = false): number => {
+  const twips = (el: OoxmlElement | undefined, name: string, fallback: number, { allowNegative = false } = {}): number => {
     const raw = el ? attr(el, name) : undefined;
     if (el === undefined || raw === undefined) return fallback;
     const value = twipsMeasure(raw);
-    if (value !== undefined && (signed || value >= 0)) return value;
+    if (value !== undefined && (allowNegative || value >= 0)) return value;
     unreadable.push(`${el.name} ${name}="${raw}" unreadable: Word's default used`);
     return fallback;
   };
-  // Read in the file's order, so the report lists what it could not in that order.
+  // Read in ECMA-376's attribute order, so the report lists unreadable lengths in that order.
   const pageWidth = twipsToPx(twips(pgSz, "w:w", PAGE_WIDTH_TWIPS));
   const pageHeight = twipsToPx(twips(pgSz, "w:h", PAGE_HEIGHT_TWIPS));
-  const top = twips(pgMar, "w:top", PAGE_MARGIN_TWIPS, true);
+  const top = twips(pgMar, "w:top", PAGE_MARGIN_TWIPS, { allowNegative: true });
   const right = twipsToPx(twips(pgMar, "w:right", PAGE_MARGIN_TWIPS));
-  const bottom = twips(pgMar, "w:bottom", PAGE_MARGIN_TWIPS, true);
+  const bottom = twips(pgMar, "w:bottom", PAGE_MARGIN_TWIPS, { allowNegative: true });
   const left = twipsToPx(twips(pgMar, "w:left", PAGE_MARGIN_TWIPS));
   const header = twipsToPx(twips(pgMar, "w:header", HEADER_FOOTER_DISTANCE_TWIPS));
   const footer = twipsToPx(twips(pgMar, "w:footer", HEADER_FOOTER_DISTANCE_TWIPS));

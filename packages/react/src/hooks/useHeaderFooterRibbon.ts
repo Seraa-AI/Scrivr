@@ -105,7 +105,7 @@ export function useHeaderFooterRibbon(
       const pageTop = pageScreen && overlayRect
         ? pageScreen.screenTop - overlayRect.top
         : pageOffsetY;
-      // On the body's side of the band's content, over the body as Word's
+      // On the body's side of the band's content, over the page as Word's
       // tab is: layout leaves it no room, so the page does not move.
       const top = isHeader
         ? pageTop + content.bottom * zoom

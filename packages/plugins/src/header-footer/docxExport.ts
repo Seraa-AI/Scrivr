@@ -27,6 +27,7 @@ import {
 } from "@scrivr/core";
 import type { Node } from "@scrivr/core/pm";
 import { getHeaderFooterPolicy } from "./getPolicy";
+import { WORD_BAND_DISTANCE } from "./resolveChrome";
 import type { HeaderFooterDefinition, HeaderFooterPolicy } from "./types";
 
 /** A `<w:fldSimple>` field with a fallback run (what Word shows until it recalcs). */
@@ -128,26 +129,30 @@ function childEl(node: XmlNode, name: string): XmlNode | undefined {
 /**
  * Wire the header/footer references into the body section's `<w:sectPr>`,
  * and the bands' distances from the edge into its `<w:pgMar>`. Word keeps one
- * distance a section, so the first active band speaks for it — the default's,
+ * distance a section, so the first written band speaks for it — the default's,
  * else the first page's, else the even pages' — and a band at another
- * distance is reported. A band that sets none sits at the page's margin, as
- * layout puts it.
+ * distance is reported. A band that sets none sits at Word's 0.5in, as layout
+ * puts it.
  */
 function injectSectPr(ctx: DocxContext, refs: SlotRef[], specs: SlotSpec[], differentFirstPage: boolean): void {
   const body = childEl(ctx.document, "w:body");
   const sectPr = body ? childEl(body, "w:sectPr") : undefined;
   if (!sectPr) return;
 
-  const { margins } = ctx.section.page;
-  const distanceOf = (kind: SlotSpec["kind"]): number | undefined => {
-    const distances = specs
+  const written = specs.filter((spec) => refs.some((ref) => ref.kind === spec.kind && ref.type === spec.type));
+  const distancesOf = (kind: SlotSpec["kind"]): number[] =>
+    written
       .filter((spec) => spec.kind === kind)
-      .map(({ def }) => (kind === "header" ? def.marginTop ?? margins.top : def.marginBottom ?? margins.bottom));
+      .map(({ def }) => (kind === "header" ? def.marginTop : def.marginBottom) ?? WORD_BAND_DISTANCE);
+  const headers = distancesOf("header");
+  const footers = distancesOf("footer");
+  const reportMixed = (kind: SlotSpec["kind"], distances: number[]): void => {
     if (new Set(distances).size > 1) ctx.report.changed("w:pgMar", `${kind}s at different distances from the edge written at one`);
-    return distances[0];
   };
-  const header = distanceOf("header");
-  const footer = distanceOf("footer");
+  reportMixed("header", headers);
+  reportMixed("footer", footers);
+  const [header] = headers;
+  const [footer] = footers;
   const pgMar = childEl(sectPr, "w:pgMar");
   if (pgMar) {
     pgMar.attributes = {

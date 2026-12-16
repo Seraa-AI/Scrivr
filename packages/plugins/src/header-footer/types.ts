@@ -21,13 +21,13 @@ export interface HeaderFooterDefinition {
   /**
    * Distance from the page edge to where header content starts (px), Word's
    * header distance. The body starts below the top margin, or below the
-   * header when it reaches further. Default: pageConfig.margins.top.
+   * header when it reaches further. Default: Word's 0.5in (48px).
    */
   marginTop?: number;
   /**
    * Distance from the page bottom edge to where footer content ends (px),
    * Word's footer distance. The body ends above the bottom margin, or above
-   * the footer when it reaches further. Default: pageConfig.margins.bottom.
+   * the footer when it reaches further. Default: Word's 0.5in (48px).
    */
   marginBottom?: number;
   /** Space between the band's content and the body (px), below a header and above a footer. Default: 0, as in Word. */

@@ -1,6 +1,6 @@
 /**
  * HeaderFooterRibbon — a ribbon bar that appears on EVERY page beside the
- * header/footer band being edited, drawn over the body as Word's tab is.
+ * header/footer band being edited, drawn over the page as Word's tab is.
  *
  * Renders one ribbon per page, positioned absolutely inside the Scrivr container.
  * Shows: "Header"/"Footer" label, "Different first page" checkbox, "Options" menu.

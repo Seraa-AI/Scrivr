@@ -50,6 +50,16 @@ describe("a page without a header or footer", () => {
   });
 });
 
+describe("a header or footer that sets no distance from the edge", () => {
+  const empty: HeaderFooterDefinition = { content: { type: "doc", content: [{ type: "paragraph" }] } };
+  const policy: HeaderFooterPolicy = { enabled: true, differentFirstPage: false, differentOddEven: false, defaultHeader: empty, defaultFooter: empty };
+
+  it("sits 0.5\" from the edge, as Word's, so opening an empty one moves nothing", () => {
+    const layout = layOut(docWith({ headerFooter: policy }));
+    expect(layout.metrics![0]).toMatchObject({ headerTop: 48, contentTop: 96, contentBottom: 1056 - 96 });
+  });
+});
+
 describe("where a page's band content sits", () => {
   const policy: HeaderFooterPolicy = {
     enabled: true,

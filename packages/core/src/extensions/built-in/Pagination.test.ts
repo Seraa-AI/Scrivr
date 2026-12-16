@@ -54,6 +54,13 @@ describe("page settings on the document", () => {
     expect(editor.getState().doc.attrs["pageSettings"]).toEqual(NARROW);
   });
 
+  it("writes nothing for a change that changes nothing", () => {
+    const editor = letterEditor(doc(null));
+    expect(editor.commands.setPageSettings({ pageNumberStart: null })).toBe(true);
+    expect(editor.commands.setPageSettings({ margins: { left: 96 } })).toBe(true);
+    expect(editor.getState().doc.attrs["pageSettings"]).toBeNull();
+  });
+
   it("returns a document to its editor's page when its page settings are reset", () => {
     const editor = letterEditor(doc({ pageSettings: NARROW }));
     editor.commands.resetPageSettings();

@@ -340,7 +340,7 @@ describe("header/footer DOCX import — where the bands sit", () => {
     expect(xml).toContain(`w:footer="540"`);
   });
 
-  it("writes a band that sets no distance at the page's margin, where layout shows it", async () => {
+  it("writes a band that sets no distance at Word's 0.5in, where layout shows it", async () => {
     const exporter = new ServerEditor({
       extensions: [StarterKit, HeaderFooter],
       content: {
@@ -357,8 +357,8 @@ describe("header/footer DOCX import — where the bands sit", () => {
       },
     });
     const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
-    expect(xml).toContain(`w:header="1080"`);
-    expect(xml).toContain(`w:footer="900"`);
+    expect(xml).toContain(`w:header="720"`);
+    expect(xml).toContain(`w:footer="720"`);
   });
 
   it("writes the default band's distance, not another band's, when it sets none", async () => {
@@ -378,7 +378,7 @@ describe("header/footer DOCX import — where the bands sit", () => {
       },
     });
     const { bytes, report } = await exportDocx(exporter);
-    expect(strFromU8(unzipSync(bytes)["word/document.xml"]!)).toContain(`w:header="1080"`);
+    expect(strFromU8(unzipSync(bytes)["word/document.xml"]!)).toContain(`w:header="720"`);
     // Word keeps one distance a section: the cover's 24px is lost, and says so.
     expect(report.entries.filter((e) => e.outcome === "changed" && e.kind === "w:pgMar").map((e) => e.reason))
       .toEqual(["headers at different distances from the edge written at one"]);

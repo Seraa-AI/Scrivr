@@ -10,6 +10,7 @@ import {
   isPageSettings,
   pageSettingsFrom,
   pageSettingsOf,
+  samePageSettings,
   type PageSettings,
   type PageSettingsPatch,
 } from "../../model/pageSettings";
@@ -68,9 +69,11 @@ export const Pagination = Extension.create<PageConfig>({
 
   addCommands() {
     const setPageSettings = (patch: PageSettingsPatch): Command => (state, dispatch) => {
-      const next = applyPageSettingsPatch(pageOf(state.doc, this.editor()), patch);
+      const current = pageOf(state.doc, this.editor());
+      const next = applyPageSettingsPatch(current, patch);
       if (!isPageSettings(next)) return false;
-      if (dispatch) dispatch(state.tr.setDocAttribute("pageSettings", next));
+      // Unchanged, the document keeps following its editor's page if it did.
+      if (dispatch && !samePageSettings(next, current)) dispatch(state.tr.setDocAttribute("pageSettings", next));
       return true;
     };
     const resetPageSettings = (): Command => (state, dispatch) => {

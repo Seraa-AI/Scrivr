@@ -81,7 +81,7 @@ With different odd and even headers, a page is odd or even by the number it show
 
 ## Headers and footers
 
-A page with no header or footer keeps its margins. A header sits in the top margin, measured from the top edge of the page by its `marginTop`; a footer in the bottom margin, measured from the bottom edge by its `marginBottom`. The body starts below the top margin, or below the header if the header reaches further, as in Word. The body follows a header's content directly, as in Word, unless the header sets its own `margin`; the editing ribbon is drawn over the body and never moves the page. A header or footer imported from Word keeps Word's distances, so the body lands where Word puts it.
+A page with no header or footer keeps its margins. A header sits in the top margin, measured from the top edge of the page by its `marginTop`; a footer in the bottom margin, measured from the bottom edge by its `marginBottom`. Either defaults to Word's 0.5in, so an empty header fits inside a margin and opening one moves nothing. The body starts below the top margin, or below the header if the header reaches further, as in Word. No gap is added between a band's content and the body unless the band sets its own `margin`, and the editing ribbon, drawn over the page, never moves it. A header or footer imported from Word keeps Word's distances, so the body lands where Word puts it.
 
 ---
 

@@ -89,12 +89,21 @@ export function resolvePageConfig(configured: PageConfig, settings: PageSettings
   return { ...configured, pageWidth: settings.pageWidth, pageHeight, margins: { ...settings.margins } };
 }
 
+type PageSize = Pick<PageSettings, "pageWidth" | "pageHeight" | "margins">;
+
+const sameSize = (a: PageSize, b: PageSize): boolean =>
+  a.pageWidth === b.pageWidth && a.pageHeight === b.pageHeight
+  && a.margins.top === b.margins.top && a.margins.right === b.margins.right
+  && a.margins.bottom === b.margins.bottom && a.margins.left === b.margins.left;
+
 /** Whether two pages lay a document out the same way. */
 export function samePageConfig(a: PageConfig, b: PageConfig): boolean {
-  return a.pageWidth === b.pageWidth && a.pageHeight === b.pageHeight
-    && a.margins.top === b.margins.top && a.margins.right === b.margins.right
-    && a.margins.bottom === b.margins.bottom && a.margins.left === b.margins.left
-    && a.pageless === b.pageless && a.fontFamily === b.fontFamily;
+  return sameSize(a, b) && a.pageless === b.pageless && a.fontFamily === b.fontFamily;
+}
+
+/** Whether two pages are the same in every field a document stores. */
+export function samePageSettings(a: PageSettings, b: PageSettings): boolean {
+  return sameSize(a, b) && a.pageNumberStart === b.pageNumberStart;
 }
 
 /** The number physical page `physicalPage` (1-based) shows: the document's start, counted on from its first page. */
