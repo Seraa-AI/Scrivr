@@ -331,7 +331,21 @@ export function resolveAnchoredObjects(
     // decides the page; yOffset only shifts within it, clamped. `behind` and
     // `front` reserve no space, so they never push.
     const nextPageIfTooTall = (top: number): number | undefined =>
-      top + height > geometry.regionAt(top).bottom ? nextRegionHolding(top) : undefined;
+      top + height > geometry.regionAt(top).bottom || crowdsFirstLine(top) ? nextRegionHolding(top) : undefined;
+
+    // A top-and-bottom float clears the full width, so its paragraph's first
+    // line goes below it: with no room for that line on the page, the float
+    // and the paragraph go on together, as Word moves them. Never from a
+    // page's top, where the line goes below the float, overflowing if it must.
+    const crowdsFirstLine = (top: number): boolean => {
+      const region = geometry.regionAt(top);
+      if (wrapMode !== "top-bottom" || pageConfig.pageless || top === region.top) return false;
+      const flow = flows[anchorFlowIndex];
+      const line = (flow?.measuredLines ?? flow?.lines ?? []).find((each) => !isSpacerLine(each))?.lineHeight ?? 0;
+      const painted = clampToPage(top + yOffset, region.page);
+      if (painted - distance.top >= top + line) return false;
+      return painted + height + distance.bottom + line > region.bottom;
+    };
 
     /** The next region's top, when this float reserves space and that region can hold it. */
     const nextRegionHolding = (y: number): number | undefined => {
@@ -523,6 +537,10 @@ function reflowFlowsAgainstExclusions(
     const reach = landFrom(flow, flowY, pageConfig, geometry).end;
     if (reach <= pageTop) continue;
     const blockContentX = zone.contentX + flow.indentLeft;
+    // A paragraph whose own float holds a page goes on with it, so on a page
+    // it starts that float can never be cleared: its first line goes there.
+    const ownFloatOn = (onPage: number): boolean =>
+      floats.placed.some((float) => float.anchorFlowIndex === idx && float.wraps && float.placement.page === onPage);
     const filledHere = flow.filled !== undefined && flow.filled.start === flowY
       && [...flow.filled.revisions].every(([on, revision]) => exclusionsOn(on).revision === revision);
     const touches = exclusions.getNextFreeY(page, flowY, reach - flowY, blockContentX, flow.availableWidth) !== flowY;
@@ -577,7 +595,8 @@ function reflowFlowsAgainstExclusions(
         ...(flow.markerLine ? { marker: flow.markerLine } : {}),
         ...(from !== undefined ? { from } : {}),
       });
-      const kept = keptIn(laid.lines, region, top, from === undefined && parts.length === 0);
+      const startsHere = from === undefined && parts.length === 0;
+      const kept = keptIn(laid.lines, region, top, startsHere, startsHere && top === region.top && ownFloatOn(regionPage));
       if (kept.count > 0) {
         parts.push({ region, top, from: lines.length, to: lines.length + kept.count, height: kept.height });
         lines.push(...laid.lines.slice(0, kept.count));
@@ -617,15 +636,17 @@ function reflowFlowsAgainstExclusions(
 /**
  * How many of `lines`, laid from `top`, go in `region`: each line that fits,
  * with the space before it. Space no line in the region follows is not kept,
- * and `rest` is the line the next region starts with.
+ * and `rest` is the line the next region starts with. A `forced` region keeps
+ * its first line whether it fits or not.
  */
-function keptIn(lines: readonly LayoutLine[], region: FlowRegion, top: number, startsFlow: boolean): { count: number; height: number; rest?: number } {
+function keptIn(lines: readonly LayoutLine[], region: FlowRegion, top: number, startsFlow: boolean, forced: boolean): { count: number; height: number; rest?: number } {
   let laid = 0;
   let count = 0;
   let height = 0;
   for (const [index, line] of lines.entries()) {
     if (!isSpacerLine(line)) {
-      if (!lineFits(region, top + laid, line.lineHeight, startsFlow && index === 0)) return { count, height, rest: index };
+      const fits = lineFits(region, top + laid, line.lineHeight, startsFlow && index === 0) || (forced && count === 0);
+      if (!fits) return { count, height, rest: index };
       count = index + 1;
       height = laid + line.lineHeight;
     }

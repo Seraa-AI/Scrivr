@@ -6,8 +6,9 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  differencesFromWhole, doc, edit, fixedWidths, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, sized, text, textLines, whole, words,
+  differencesFromWhole, doc, edit, fixedWidths, FLOATING, image, inTurn, must, p, partsOf, SHORT_PAGE as PAGE, sized, text, textLines, whole, words,
 } from "../test/layoutOracle";
+import { expectSamePosition } from "../test-utils";
 import { isSpacerLine } from "./LineBreaker";
 import type { DocumentLayout } from "./PageLayout";
 
@@ -77,5 +78,19 @@ describe("a paragraph split across pages", () => {
       PAGE,
     );
     expect(partsOf(layout, "Subject").flatMap((part) => textLines(part.block)).join("").replace(/\s+/g, " ").trim()).toBe(source);
+  });
+});
+
+describe.each([
+  "a paragraph whose own float leaves it no line",
+  "a paragraph whose own float fills the page",
+])("%s", (name) => {
+  const layout = whole(must(FLOATING[name], name), PAGE);
+
+  it("settles with the float placed from where its paragraph lands", () => {
+    const placed = must(layout.anchoredObjects?.[0], "float");
+    const subject = must(partsOf(layout, "Subject")[0], "the paragraph");
+    expect(subject.page).toBe(placed.page);
+    expectSamePosition(placed.y, subject.block.y);
   });
 });

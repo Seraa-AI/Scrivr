@@ -59,7 +59,7 @@ describe("a paragraph whose own float leaves it no line on the page", () => {
     expect(parts).toEqual(["Subject"]);
   });
 
-  it.fails("takes the float with it, as Word does", () => {
+  it("takes the float with it, as Word does", () => {
     const subject = must(partsOf(layout(), "Subject").find((part) => textLines(part.block).join("") !== ""), "text");
     expect(layout().anchoredObjects?.[0]?.page).toBe(subject.page);
   });
@@ -68,7 +68,7 @@ describe("a paragraph whose own float leaves it no line on the page", () => {
 describe("a paragraph whose own float fills the page", () => {
   const layout = (): DocumentLayout => whole(doc(p("F0"), p([text("Subject"), float("top-bottom", "left", 100, 395)])), PAGE);
 
-  it.fails("keeps its line on that page, below the float", () => {
+  it("keeps its line on that page, below the float", () => {
     const placed = must(layout().anchoredObjects?.[0], "float");
     const parts = partsOf(layout(), "Subject");
     expect(parts.map((part) => textLines(part.block).join(""))).toEqual(["Subject"]);
