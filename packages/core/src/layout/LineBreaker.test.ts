@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { LineBreaker } from "./LineBreaker";
+import { LineBreaker, type InputSpan, type LayoutLine } from "./LineBreaker";
+import { image } from "../test/layoutOracle";
 import { CharacterMap } from "./CharacterMap";
 import { createMeasurer } from "../test-utils";
 
@@ -603,3 +604,75 @@ describe("LineBreaker — narrow gaps that never open", () => {
   });
 });
 
+
+describe("a paragraph broken again from where one of its lines starts", () => {
+  const FONTS = ["14px Arial", "bold 20px Arial", "italic 10px Georgia"];
+  const WIDTH = 240;
+  const atom = image({ wrapMode: "inline", width: 30, height: 20 });
+  const anchor = image({ wrapMode: "square", width: 80, height: 60 });
+
+  /** A seeded paragraph of runs in several fonts, atoms, anchors, hard breaks, emoji and words too long for a line. */
+  const paragraph = (seed: number): InputSpan[] => {
+    let state = seed;
+    const next = (below: number): number => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return state % below;
+    };
+    const spans: InputSpan[] = [];
+    let docPos = 1;
+    for (let run = 0; run < 4 + next(8); run++) {
+      const choice = next(10);
+      if (choice === 0) {
+        spans.push({ kind: "object", node: atom, width: 30, height: 20, docPos, verticalAlign: "baseline" });
+        docPos += 1;
+      } else if (choice === 1) {
+        spans.push({ kind: "object", node: anchor, width: 0, height: 0, docPos, verticalAlign: "baseline" });
+        docPos += 1;
+      } else if (choice === 2) {
+        spans.push({ kind: "break", docPos });
+        docPos += 1;
+      } else {
+        const words = Array.from({ length: 1 + next(12) }, () =>
+          next(15) === 0 ? "x".repeat(40 + next(20)) : next(12) === 0 ? "👍🏽" : "w".repeat(1 + next(9)));
+        const text = `${words.join(" ")} `;
+        spans.push({ kind: "text", text, font: FONTS[next(FONTS.length)]!, docPos });
+        docPos += text.length;
+      }
+    }
+    return spans;
+  };
+
+  const shape = (lines: LayoutLine[]) =>
+    lines.map((line) => ({
+      height: line.lineHeight,
+      spans: line.spans.map((span) => ({ kind: span.kind, docPos: span.docPos, x: span.x, width: span.width, text: span.kind === "text" ? span.text : "" })),
+    }));
+
+  it("gives the lines it gave in one pass", () => {
+    const breaker = new LineBreaker(makeMeasurer());
+    const options = { defaultFontFamily: "Arial", defaultFontSize: 14 };
+    for (let seed = 1; seed <= 300; seed++) {
+      const prepared = breaker.prepare(paragraph(seed), WIDTH);
+      const whole = breaker.breakIntoLines(prepared, WIDTH, options);
+      whole.forEach((line, index) => {
+        const from = line.spans[0]?.docPos;
+        if (index === 0 || from === undefined) return;
+        expect(shape(breaker.breakIntoLines(prepared, WIDTH, { ...options, from })), `seed ${seed}, line ${index}`).toEqual(shape(whole.slice(index)));
+      });
+    }
+  });
+
+  it("owes only the empty line after a final hard break once all of it is laid", () => {
+    const breaker = new LineBreaker(makeMeasurer());
+    const prepared = breaker.prepare([{ kind: "text", text: "one", font: FONTS[0]!, docPos: 1 }, { kind: "break", docPos: 4 }], WIDTH);
+    const rest = breaker.breakIntoLines(prepared, WIDTH, { defaultFontFamily: "Arial", defaultFontSize: 14, from: 5 });
+    expect(rest).toHaveLength(1);
+    expect(rest[0]?.spans.map((span) => span.docPos)).toEqual([5]);
+  });
+
+  it("refuses a place that is no boundary of its source", () => {
+    const breaker = new LineBreaker(makeMeasurer());
+    const prepared = breaker.prepare([{ kind: "text", text: "one two", font: FONTS[0]!, docPos: 1 }], WIDTH);
+    expect(() => breaker.breakIntoLines(prepared, WIDTH, { defaultFontFamily: "Arial", defaultFontSize: 14, from: 3 })).toThrow();
+  });
+});

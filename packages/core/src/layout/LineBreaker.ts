@@ -317,8 +317,35 @@ export type LineSpaceProvider = (
  * after the line-break decision is already made. The worst case is the longest
  * word in the document, not the longest paragraph.
  */
+/**
+ * A paragraph's source, tokenised once at the width it is laid out at. A
+ * break that resumes reads it from a token on; nothing is prepared again from
+ * what remains, which would decide emptiness, fonts and word splits anew.
+ */
+export interface PreparedText {
+  readonly tokens: readonly Token[];
+  readonly width: number;
+  /** The doc position just past its source. */
+  readonly end: number;
+}
+
 export class LineBreaker {
   constructor(private measurer: TextMeasurerLike) {}
+
+  /** Tokenise `spans` for lines `maxWidth` wide; a word wider than that is split at grapheme boundaries. */
+  prepare(spans: InputSpan[], maxWidth: number): PreparedText {
+    const tokens: Token[] = [];
+    for (const word of tokenise(spans)) {
+      if (word.kind === "text" && this.measurer.measureWidth(word.text, word.font) > maxWidth) {
+        tokens.push(...this.splitWideWord(word, maxWidth));
+      } else {
+        tokens.push(word);
+      }
+    }
+    const last = tokens.at(-1);
+    const end = last === undefined ? 0 : last.docPos + (last.kind === "text" ? last.text.length : 1);
+    return { tokens, width: maxWidth, end };
+  }
 
   /**
    * Break a paragraph's spans into lines that fit within maxWidth.
@@ -329,7 +356,7 @@ export class LineBreaker {
    *                  and optional map, pageContext, lineSpaceProvider, startY
    */
   breakIntoLines(
-    spans: InputSpan[],
+    source: InputSpan[] | PreparedText,
     maxWidth: number,
     options: {
       /** Font family for phantom ZWS lines emitted on line break tokens, e.g. "Georgia". */
@@ -354,11 +381,23 @@ export class LineBreaker {
        * indent explains is not a float's, so it never moves a word below one.
        */
       firstLineIndent?: (lineStart: number) => number;
+      /**
+       * The doc position of the first source not laid yet, to resume from.
+       * The first line indent and marker belong to a paragraph's start alone.
+       */
+      from?: number;
     },
   ): LayoutLine[] {
-    if (!spans.length) return [];
+    const prepared = Array.isArray(source) ? this.prepare(source, maxWidth) : source;
+    if (!prepared.tokens.length) return [];
+    if (prepared.width !== maxWidth) throw new Error(`text prepared ${prepared.width}px wide broken at ${maxWidth}px`);
+    const first = resumeIndex(prepared, options.from);
+    const resumed = first > 0;
+    const laidBefore = prepared.tokens.slice(0, first);
 
-    const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, firstLineMayStayEmpty = false, firstLineIndent = noIndent, lineSpacing } = options;
+    const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, lineSpacing } = options;
+    const firstLineMayStayEmpty = !resumed && (options.firstLineMayStayEmpty ?? false);
+    const firstLineIndent = resumed ? noIndent : options.firstLineIndent ?? noIndent;
     const line = (spans: LayoutSpan[], strutFont?: string): LayoutLine => buildLine(spans, this.measurer, lineSpacing, strutFont);
 
     const lines: LayoutLine[] = [];
@@ -368,7 +407,7 @@ export class LineBreaker {
     let currentSegmentUsed = 0;
     let cumulativeLineY = 0;
     // The last text font seen; a blank line takes its height from it.
-    let lastSeenFont: string | undefined = undefined;
+    let lastSeenFont: string | undefined = laidBefore.findLast((token) => token.kind === "text")?.font;
     let currentLinePositioned = false;
 
     // A line of only floats' anchors, or of nothing, is still a full line, as
@@ -385,24 +424,7 @@ export class LineBreaker {
       return closed;
     };
 
-    // Tokenise all spans. Text spans → word tokens (space-split).
-    // Object spans → single atomic tokens (cannot be split).
-    // Break spans → break tokens (force a line flush).
-    const rawWords = tokenise(spans);
-    // Pre-tokenise with the default maxWidth for wide-word splitting.
-    const words: Token[] = [];
-    for (const word of rawWords) {
-      if (word.kind === "object" || word.kind === "break") {
-        words.push(word);
-      } else {
-        const wordWidth = this.measurer.measureWidth(word.text, word.font);
-        if (wordWidth > maxWidth) {
-          words.push(...this.splitWideWord(word, maxWidth));
-        } else {
-          words.push(word);
-        }
-      }
-    }
+    const words = prepared.tokens.slice(first);
 
     // Probe the float-exclusion provider with the line's real height, not a 1px
     // sliver. A line whose top sits above a float zone but whose body reaches
@@ -464,7 +486,8 @@ export class LineBreaker {
       const fits = (segments: AvailableSegment[]) => segments.some((segment) => fitWidth <= segment.width);
       // The first line indent is still owed while no line holds text; a word
       // the indent alone keeps off the line stays, as a plain indent's does.
-      const indentAt = lines.some((line) => line.spans.some((span) => span.kind === "text")) ? noIndent : firstLineIndent;
+      const heldText = laidBefore.some((token) => token.kind === "text") || lines.some((line) => line.spans.some((span) => span.kind === "text"));
+      const indentAt = heldText ? noIndent : firstLineIndent;
       if (!currentLine.every(isAnchorSpan) || !currentLinePositioned || fitWidth > maxWidth - indentAt(0) || fits(currentLineSegments)) return;
       // The provider spent the indent on the line the word leaves; the line it
       // moves to takes it instead.
@@ -649,7 +672,7 @@ export class LineBreaker {
 
     const anchors = currentLine.every(isAnchorSpan) ? currentLine : [];
     const lastAnchor = anchors.at(-1);
-    const trailingBreak = words.at(-1);
+    const trailingBreak = prepared.tokens.at(-1);
     if (lastAnchor) {
       // Floats alone after a break: their line still ends where the paragraph does.
       lines.push(blankLine(lastAnchor.docPos + lastAnchor.node.nodeSize));
@@ -862,7 +885,16 @@ interface BreakToken {
   docPos: number;
 }
 
-type Token = TextToken | ObjectToken | BreakToken;
+export type Token = TextToken | ObjectToken | BreakToken;
+
+/** Where breaking resumes: the token at `from`, or past the last when `from` is the source's end. */
+function resumeIndex(prepared: PreparedText, from: number | undefined): number {
+  if (from === undefined) return 0;
+  if (from === prepared.end) return prepared.tokens.length;
+  const index = prepared.tokens.findIndex((token) => token.docPos === from);
+  if (index < 0) throw new Error(`no source starts at ${from}`);
+  return index;
+}
 
 const noIndent = (): number => 0;
 
