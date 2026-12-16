@@ -662,6 +662,14 @@ describe("a paragraph broken again from where one of its lines starts", () => {
     }
   });
 
+  it("starts each of its tokens at a place of its own, so a place names one boundary", () => {
+    const breaker = new LineBreaker(makeMeasurer());
+    for (let seed = 1; seed <= 300; seed++) {
+      const starts = breaker.prepare(paragraph(seed), WIDTH).tokens.map((token) => token.docPos);
+      expect(starts.every((start, index) => index === 0 || start > starts[index - 1]!), `seed ${seed}`).toBe(true);
+    }
+  });
+
   it("owes only the empty line after a final hard break once all of it is laid", () => {
     const breaker = new LineBreaker(makeMeasurer());
     const prepared = breaker.prepare([{ kind: "text", text: "one", font: FONTS[0]!, docPos: 1 }, { kind: "break", docPos: 4 }], WIDTH);
