@@ -181,11 +181,11 @@ export function resolveAnchoredObjects(
     },
   };
 
-  const reflow = (page: number, band: Band | undefined): { from: number; to: number } =>
+  const reflow = (page: number): { from: number; to: number } =>
     reflowFlowsAgainstExclusions(
       flows,
       exclusionsOn,
-      { pageNumber: page, band, contentX, contentWidth },
+      { pageNumber: page, contentX, contentWidth },
       floatSet,
       pageConfig,
       geometry,
@@ -201,7 +201,7 @@ export function resolveAnchoredObjects(
   //
   // The reflow is what settles the anchors, so the two have to converge
   // rather than run in order. Each pass reflows the pages the last pass
-  // changed — a moved float's old and new band, and the pages its moves
+  // changed — a moved float's old and new page, and the pages its moves
   // carried flows onto — then places again every float whose anchor flow
   // moved, or that stacks on a page where a float moved.
   //
@@ -210,13 +210,7 @@ export function resolveAnchoredObjects(
   // placements repeats (an oscillation, as LibreOffice's SwOszControl
   // detects it).
   const settleFrom = (first: PlacedFloat, carried: { from: number; to: number }): void => {
-    const dirty = new Map<number, Band | undefined>();
-    const markBand = (page: number, band: Band): void => {
-      const known = dirty.get(page);
-      dirty.set(page, known
-        ? { top: Math.min(known.top, band.top), bottom: Math.max(known.bottom, band.bottom) }
-        : band);
-    };
+    const dirty = new Set<number>();
     // A page that had flows carried onto it needs a scan when it holds a
     // float's rect, or when a flow was last laid out where it was carried from;
     // the page just reflowed already scanned to its bottom.
@@ -225,14 +219,12 @@ export function resolveAnchoredObjects(
         const flow = flows[i];
         const page = geometry.pageAt(flow?.globalY ?? 0);
         const wraps = flow?.filled !== undefined || exclusionsOn(page).hasExclusionsOnPage(page);
-        if (page > scanned && wraps && !dirty.has(page)) {
-          dirty.set(page, undefined);
-        }
+        if (page > scanned && wraps) dirty.add(page);
       }
     };
 
     carve(first);
-    markBand(first.placement.page, first.zoneOf(first.placement));
+    dirty.add(first.placement.page);
     markMoved(carried);
 
     const history = new Map<PlacedFloat, AnchoredObjectPlacement[]>();
@@ -240,10 +232,9 @@ export function resolveAnchoredObjects(
     for (let pass = 0; ; pass++) {
       let firstMoved = flows.length;
       while (dirty.size > 0) {
-        const page = Math.min(...dirty.keys());
-        const band = dirty.get(page);
+        const page = Math.min(...dirty);
         dirty.delete(page);
-        const moved = reflow(page, band);
+        const moved = reflow(page);
         if (moved.to > moved.from) {
           firstMoved = Math.min(firstMoved, moved.from);
           markMoved(moved, page);
@@ -284,8 +275,8 @@ export function resolveAnchoredObjects(
         pagesWithMovedFloats.add(next.page);
         if (!float.wraps) continue;
         carve(float);
-        markBand(previous.page, float.zoneOf(previous));
-        markBand(next.page, float.zoneOf(next));
+        dirty.add(previous.page);
+        dirty.add(next.page);
       }
       if (dirty.size === 0) return;
     }
@@ -476,12 +467,11 @@ function samePlacement(a: AnchoredObjectPlacement, b: AnchoredObjectPlacement): 
 /**
  * Reflow one page against all of its exclusions.
  *
- * Re-lays every text flow on the page that lies in `band` (where a float's
- * zone arrived or left), and every one whose wrap no longer matches where it
- * sits: it touches an exclusion, or was laid out around one before, and was not
- * laid out at this y. A composite that meets a float moves below it. Growing a
- * block or moving a composite restamps what follows, so the scan runs to the
- * page bottom.
+ * Fills again every text flow on the page whose fill no longer holds: it
+ * touches an exclusion and was never filled, or was filled from another y or
+ * against exclusions that changed since. A composite that meets a float moves
+ * below it. Growing a block or moving a composite restamps what follows, so
+ * the scan runs to the page bottom.
  *
  * This deliberately does not start at the anchor flow index. `yOffset` makes
  * the painted rectangle independent from anchor order, so an image anchored
@@ -494,7 +484,6 @@ function reflowFlowsAgainstExclusions(
   exclusionsOn: (page: number) => ExclusionsReader,
   zone: {
     pageNumber: number;
-    band: Band | undefined;
     contentX: number;
     contentWidth: number;
   },

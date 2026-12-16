@@ -492,27 +492,18 @@ export class LineBreaker {
       // The provider spent the indent on the line the word leaves; the line it
       // moves to takes it instead.
       const indented = (segments: AvailableSegment[]) => indentFirstSegment(segments, indentAt);
-      // Look ahead for the first line with room, then jump there. Space that
-      // never opens (a fixed narrow column) leaves the word where it is, to
-      // overflow as before. A spacer ends at each skip, which may close a
-      // page: space never runs on past the page it starts on.
+      // Look ahead for the first line with room, then jump there in one
+      // spacer. Space that never opens (a fixed narrow column) leaves the
+      // word where it is, to overflow as before.
       const stepHeight = probeLineHeight(word);
       const from = startY + cumulativeLineY;
-      const skippedTo: number[] = [];
       let y = from;
       for (let step = 0; step < MAX_STEPS_PAST_FLOAT; step++) {
         const space = resolveLineSpace(lineSpaceProvider, y, stepHeight, maxWidth);
-        const skipTo = space.skipToY;
-        const skips = skipTo !== undefined && skipTo > y;
-        y = skips ? skipTo : y + stepHeight;
-        if (skips) skippedTo.push(y);
+        y = space.skipToY !== undefined && space.skipToY > y ? space.skipToY : y + stepHeight;
         const below = indented(resolveLineSpace(lineSpaceProvider, y, stepHeight, maxWidth).segments);
         if (below.length === 0 || !fits(below)) continue;
-        let spaceFrom = from;
-        for (const end of [...skippedTo, y]) {
-          if (end > spaceFrom) lines.push(spacerLine(end - spaceFrom));
-          spaceFrom = end;
-        }
+        lines.push(spacerLine(y - from));
         cumulativeLineY += y - from;
         currentLineSegments = below;
         currentLinePositioned = isPositionedLine(currentLineSegments, maxWidth);
