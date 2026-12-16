@@ -142,6 +142,56 @@ describe.each([
   });
 });
 
+describe("images in front of and behind the text", () => {
+  const img = (wrapMode: string, xAlign: string, width: number, height: number, yOffset: number): Node => image({ wrapMode, xAlign, width, height, yOffset });
+  const tall = (height: number, yOffset: number): Node => img("top-bottom", "left", 200, height, yOffset);
+  const besideTopBottom = doc(
+    p(`P0 ${words(15)}`),
+    p([text(`P1 ${words(23)}`), tall(366, -86)]),
+    p([text(`P2 ${words(23)}`), tall(310, 186)]),
+    p([text(`P3 ${words(11)}`), img("front", "right", 100, 44, -26)]),
+    p([text(`P4 ${words(27)}`), tall(140, 274)]),
+    p([text(`P5 ${words(17)}`), tall(246, -118)]),
+  );
+  const amongEveryWrap = doc(
+    p([text(`P0 ${words(8)}`), img("front", "left", 228, 23, -84), img("top-bottom", "right", 242, 189, 347)]),
+    p([text(`P1 ${words(20)}`), img("square", "center", 290, 54, 246)]),
+    p([text(`P2 ${words(24)}`), img("behind", "left", 104, 124, 334), img("top-bottom", "right", 237, 312, -149)]),
+    p(`P3 ${words(1)}`),
+    p([text(`P4 ${words(41)}`), img("square", "center", 288, 224, 225), img("behind", "center", 272, 210, -314)]),
+    p([text(`P5 ${words(10)}`), img("top-bottom", "center", 118, 162, -256), img("front", "left", 177, 296, 99)]),
+    p(`P6 ${words(8)}`),
+    p(`P7 ${words(23)}`),
+    p([text(`P8 ${words(32)}`), img("top-bottom", "right", 90, 189, 249), img("front", "center", 174, 97, 166)]),
+    p([text(`P9 ${words(23)}`), img("front", "right", 291, 181, -22)]),
+    p([text(`P10 ${words(37)}`), img("top-bottom", "center", 230, 105, -345), img("square", "right", 135, 61, -5)]),
+  );
+  /** Each text block's page, top and line count. */
+  const textOf = (node: Node): string[] => blocksOf(whole(node, PAGE)).map(({ page, block }) => `${page} ${block.node.textContent.split(" ")[0]} ${block.y} ${block.lines.length}`);
+  const withoutThem = (node: Node): Node => {
+    const kept: Node[] = [];
+    node.forEach((paragraph) => {
+      const content: Node[] = [];
+      paragraph.forEach((child) => {
+        if (child.isText || (child.attrs.wrapMode !== "front" && child.attrs.wrapMode !== "behind")) content.push(child);
+      });
+      kept.push(p(content));
+    });
+    return doc(...kept);
+  };
+
+  it.each([
+    ["beside top-bottom floats", besideTopBottom],
+    ["among floats of every wrap", amongEveryWrap],
+  ])("move no text, %s", (_, node) => {
+    expect(textOf(node)).toEqual(textOf(withoutThem(node)));
+  });
+
+  it("stream as they lay out whole", () => {
+    expect(differencesFromWhole(streamed(besideTopBottom, PAGE, 2), besideTopBottom, PAGE)).toEqual([]);
+  });
+});
+
 describe("a paragraph whose second float pushes it on to the next page", () => {
   it("takes its first float with it", () => {
     const layout = whole(
