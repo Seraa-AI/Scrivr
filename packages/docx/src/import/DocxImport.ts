@@ -27,6 +27,7 @@ import { Extension, applyImportedDocument, pickFile } from "@scrivr/core";
 import { importDocx as runImportDocx } from "./import";
 import type { DocxImportOptions, DocxImportResult } from "./import";
 
+/** Options for `DocxImport.configure({...})`: the toolbar button's, and defaults for a call that leaves them out. */
 export interface DocxImportExtensionOptions {
   /** Default unsupported-node policy. Overridden per-call. Default: `"drop"`. */
   unsupported?: DocxImportOptions["unsupported"];
