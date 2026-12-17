@@ -21,9 +21,9 @@ export interface DocumentIdReading {
   id: string | null;
   /**
    * Why the id can't be read: the relationships that point to it, or the
-   * properties that hold it, aren't readable; it appears more than once; or
+   * properties that hold it, aren't readable; there are two of either; or
    * it holds a number, markup instead of plain text, nothing, or a character
-   * no file can store.
+   * a .docx cannot store.
    * Absent when the file has no id at all, as a file made outside Scrivr has none.
    */
   unusable?: string;
