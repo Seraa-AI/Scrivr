@@ -169,6 +169,17 @@ describe("a document id travels with the file", () => {
     expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("warns when the package's relationships are damaged, though the properties are whole", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["_rels/.rels"] = "<Relationships><Relationship";
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    const imported = await importDocx(editor(), zip(files));
+    expect(imported.documentId).toBeNull();
+    // The relationships that would point to the id can't be read, so this may be Scrivr's file.
+    expect(imported.diagnostics).toContainEqual(UNREADABLE);
+  });
+
   it("reads relationships written with a namespace prefix", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-prefixed" })).bytes);
     files["_rels/.rels"] = files["_rels/.rels"]!

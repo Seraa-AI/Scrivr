@@ -56,6 +56,7 @@ export function readDocumentId(bytes: Uint8Array): string | null {
 export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
   const path = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
   if (path === null) return { id: null, otherProperties: [] };
+  if (typeof path !== "string") return { id: null, unusable: path.unusable, otherProperties: [] };
   const root = parseOrNull(readText(path));
   if (!root || stripNamespace(root.name) !== "Properties") {
     return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
@@ -86,14 +87,15 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
 /**
  * Where the package's relationships say its custom properties are. Followed
  * rather than assumed at `docProps/custom.xml`, since a writer may put the
- * part anywhere; an external target is no part of this package.
+ * part anywhere; an external target is no part of this package. Relationships
+ * that can't be read may hide Scrivr's id, so they make it unusable, not absent.
  */
-function customPropertiesPath(rootRels: string | undefined): string | null {
+function customPropertiesPath(rootRels: string | undefined): string | null | { unusable: string } {
   let rels;
   try {
     rels = readRelationshipMap(rootRels);
   } catch {
-    return null;
+    return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable` };
   }
   const rel = rels.list().find((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
   return rel ? resolveOpcTarget("", rel.target) : null;
