@@ -101,7 +101,10 @@ function customPropertiesPath(rootRels: string | undefined): { path: string | nu
   if (!root || stripNamespace(root.name) !== "Relationships") {
     return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable relationships` };
   }
-  const rel = readRelationshipMap(rootRels).list().find((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
+  const rels = readRelationshipMap(rootRels).list().filter((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
+  // As with an id written twice, reading one of several parts could route the file to the wrong record.
+  if (rels.length > 1) return { unusable: `${ROOT_RELATIONSHIPS} points to custom properties ${rels.length} times` };
+  const [rel] = rels;
   return { path: rel ? resolveOpcTarget("", rel.target) : null };
 }
 
