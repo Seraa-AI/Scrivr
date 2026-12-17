@@ -1,12 +1,12 @@
 /**
- * What layout gets wrong today, each as the behaviour it should have. A test
- * here is expected to fail, and fails the suite when it starts to pass: take
- * its `.fails` off in the change that fixes it.
+ * What layout got wrong, each as the behaviour it should have. A test marked
+ * `.fails` is still wrong today, and fails the suite when it starts to pass:
+ * take its `.fails` off in the change that fixes it, and the test stays.
  */
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  differencesFromWhole, doc, h, image, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_TOP, sized, streamed, text, textLines, whole, words,
+  differencesFromWhole, doc, floatsAnchoredIn, h, image, must, p, partsOf, SHORT_PAGE as PAGE, SHORT_PAGE_TOP, sized, streamed, text, textLines, textPartOf, whole, words,
 } from "../test/layoutOracle";
 import { expectSamePosition } from "../test-utils";
 import { isSpacerLine } from "./LineBreaker";
@@ -20,7 +20,7 @@ describe("a paragraph that wraps a float across two pages", () => {
   const crossing = (after: Node[]): Node =>
     doc(...Array.from({ length: 12 }, (_, i) => p(`F${i}`)), p([text(`Subject ${words(30)} `), sized("large words here", 40), text(` ${words(40)}`)]), ...after);
 
-  it.fails("breaks its lines on page 1 as it would without the float on page 2", () => {
+  it("breaks its lines on page 1 as it would without the float on page 2", () => {
     const plain = partsOf(whole(crossing([]), PAGE), "Subject");
     const wrapped = partsOf(whole(crossing([p([text("anchor"), float("square", "right", 300, 100, -60)])]), PAGE), "Subject");
     expect(plain.map((part) => part.page)).toEqual([1, 2]);
@@ -29,7 +29,7 @@ describe("a paragraph that wraps a float across two pages", () => {
 });
 
 describe("a wrapped paragraph that goes on to the next page", () => {
-  it.fails("starts that page at its top", () => {
+  it("starts that page at its top", () => {
     const layout = whole(
       doc(...Array.from({ length: 24 }, (_, i) => p(`F${i}`)), h(1, "Heading"), p(`Subject ${words(90)}`), p([text("anchor"), float("square", "right", 300, 40, -60)])),
       PAGE,
@@ -39,7 +39,7 @@ describe("a wrapped paragraph that goes on to the next page", () => {
     expect(isSpacerLine(must(continuation.lines[0], "line"))).toBe(false);
   });
 
-  it.fails("keeps no space at the foot of the page it leaves", () => {
+  it("keeps no space at the foot of the page it leaves", () => {
     const layout = whole(
       doc(p([text(words(41)), float("square", "left", 340, 120, -130)]), p([text(words(51)), float("top-bottom", "right", 240, 190, -30)]), p(words(57)), p(`Subject ${words(18)}`)),
       PAGE,
@@ -54,14 +54,46 @@ describe("a paragraph whose own float leaves it no line on the page", () => {
   const layout = (): DocumentLayout =>
     whole(doc(...Array.from({ length: 9 }, (_, i) => p(`F${i}`)), p([text("Subject"), float("top-bottom", "left", 100, 140)]), p("next")), PAGE);
 
-  it.fails("leaves no part of it that holds only space", () => {
+  it("leaves no part of it that holds only space", () => {
     const parts = partsOf(layout(), "Subject").map((part) => textLines(part.block).join(""));
     expect(parts).toEqual(["Subject"]);
   });
 
-  it.fails("takes the float with it, as Word does", () => {
+  it("takes the float with it, as Word does", () => {
     const subject = must(partsOf(layout(), "Subject").find((part) => textLines(part.block).join("") !== ""), "text");
     expect(layout().anchoredObjects?.[0]?.page).toBe(subject.page);
+  });
+});
+
+describe("a paragraph whose own float fills the page", () => {
+  const layout = (): DocumentLayout => whole(doc(p("F0"), p([text("Subject"), float("top-bottom", "left", 100, 395)])), PAGE);
+
+  it("keeps its line on that page, below the float", () => {
+    const placed = must(layout().anchoredObjects?.[0], "float");
+    const parts = partsOf(layout(), "Subject");
+    expect(parts.map((part) => textLines(part.block).join(""))).toEqual(["Subject"]);
+    const subject = must(parts[0], "part");
+    expect(subject.page).toBe(placed.page);
+    const firstText = subject.block.lines.findIndex((line) => !isSpacerLine(line));
+    expect(firstText).toBeGreaterThanOrEqual(0);
+    const textTop = subject.block.y + subject.block.lines.slice(0, firstText).reduce((sum, line) => sum + line.lineHeight, 0);
+    expect(textTop).toBeGreaterThanOrEqual(placed.y + placed.height - 1e-6);
+  });
+});
+
+describe("a wrapped paragraph whose tall line goes on to the next page", () => {
+  it("leaves no space at the foot of the page", () => {
+    const layout = whole(
+      doc(
+        ...Array.from({ length: 12 }, (_, i) => p(`F${i}`)),
+        p([text(`Subject ${words(30)} `), sized("large words here", 40), text(` ${words(40)}`)]),
+        p([text("anchor"), float("square", "right", 300, 100, -60)]),
+      ),
+      PAGE,
+    );
+    const left = must(partsOf(layout, "Subject")[0], "first part").block;
+    expect(left.continuesOnNextPage).toBe(true);
+    expect(isSpacerLine(must(left.lines.at(-1), "line"))).toBe(false);
   });
 });
 
@@ -74,6 +106,26 @@ describe("a streamed document whose floats reach back over one another", () => {
       p([text(`P3 ${words(44)}`), float("top-bottom", "left", 100, 110, -90)]),
     );
     expect(differencesFromWhole(streamed(node, PAGE, 2), node, PAGE)).toEqual([]);
+  });
+});
+
+describe("a paragraph whose floats each move it to the page the other leaves", () => {
+  /**
+   * Stacked below the first float, the second has no room and sends the
+   * paragraph on; the first float follows it, which makes the room, and the
+   * paragraph comes back. Each settle stops wherever that loop is.
+   */
+  it.fails("keeps every float on the page of its text", () => {
+    const layout = whole(
+      doc(
+        ...Array.from({ length: 16 }, (_, i) => p(`F${i}`)),
+        p([text(`Subject ${words(45)}`), float("square", "left", 280, 186, -74), float("square", "left", 376, 246, 170), float("square", "right", 240, 240, 106)]),
+        p(words(30)),
+      ),
+      PAGE,
+    );
+    const subject = textPartOf(layout, "Subject");
+    expect(floatsAnchoredIn(layout, subject.block).map((placed) => placed.page)).toEqual([subject.page, subject.page, subject.page]);
   });
 });
 
