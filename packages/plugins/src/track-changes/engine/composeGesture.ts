@@ -85,10 +85,11 @@ export function composeGesture(tr: Transaction): GestureComposition {
 }
 
 /**
- * Splits a straddling deletion, or an inline replacement within one block, at
- * the insertion's edges: inside, it takes back one's own text; outside, it
- * proposes deleting what was there. Null when the step can't be split so, or
- * `tr` does not start from `state`.
+ * Splits a deletion, or an inline replacement within one block, at the given
+ * edges, in any order, so each piece is recorded on its own: at an insertion's
+ * edges it takes back one's own text inside and proposes deleting what was
+ * there outside. Null when the step can't be split so, or `tr` does not start
+ * from `state`.
  */
 export function splitAtInsertionEdges(
   tr: Transaction,
@@ -104,7 +105,7 @@ export function splitAtInsertionEdges(
     !!step.slice.content.firstChild?.isInline && doc.resolve(step.from).sameParent(doc.resolve(step.to));
   if (step.slice.size > 0 && !inlineInOneBlock) return null;
 
-  const edges = straddle.edges.filter(edge => step.from < edge && edge < step.to);
+  const edges = [...new Set(straddle.edges)].filter(edge => step.from < edge && edge < step.to).sort((a, b) => a - b);
   // A cut between blocks would take an inserted block apart; only text cuts cleanly.
   if (edges.some(edge => !doc.resolve(edge).parent.inlineContent)) return null;
   const cuts = [step.from, ...edges, step.to];

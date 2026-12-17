@@ -194,7 +194,7 @@ describe("a round where a host edit lands inside or over the reader's", () => {
     expect(decided(next, "rejected")).toBe("start");
   });
 
-  it("strikes the host's deletion in front of the reader's before it (#357)", () => {
+  it("strikes a host deletion right before the reader's in the order the letters stood (#357)", () => {
     // The reader takes out the `a`; the host takes out the `t` right before it.
     const state = suggesting(hostAnswering((tr) => tr.delete(2, 3)));
 
@@ -202,6 +202,49 @@ describe("a round where a host edit lands inside or over the reader's", () => {
 
     expect(runs(next)).toEqual(["s", "ta-", "rt"]);
     expect(decided(next, "accepted")).toBe("srt");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("strikes a host deletion over several places the reader deleted, letters in order", () => {
+    // The reader takes out `e`, then `c`; the host takes out `b` to `f`, across both places.
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 5)), doc(p("abcdefg")));
+
+    const next = state.apply(state.tr.delete(5, 6).delete(3, 4));
+
+    expect(runs(next)).toEqual(["a", "bcdef-", "g"]);
+    expect(decided(next, "accepted")).toBe("ag");
+    expect(decided(next, "rejected")).toBe("abcdefg");
+  });
+
+  it("records nothing of the reader's typing a host deletion takes out in several places", () => {
+    // The reader types `X` after `d`, then `Y` after `b`; the host takes out `b` to `e`, both included.
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 8)), doc(p("abcdefg")));
+
+    const next = state.apply(state.tr.insertText("X", 5).insertText("Y", 3));
+
+    expect(runs(next)).toEqual(["a", "bcde-", "fg"]);
+    expect(decided(next, "accepted")).toBe("afg");
+    expect(decided(next, "rejected")).toBe("abcdefg");
+  });
+
+  it("strikes text the host deletes between two of the reader's deletions where it stood", () => {
+    // The reader takes out `e`, then `c`; the host takes out the `d` between them.
+    const state = suggesting(hostAnswering((tr) => tr.delete(3, 4)), doc(p("abcdefg")));
+
+    const next = state.apply(state.tr.delete(5, 6).delete(3, 4));
+
+    expect(runs(next)).toEqual(["ab", "cde-", "fg"]);
+    expect(decided(next, "rejected")).toBe("abcdefg");
+  });
+
+  it("strikes a host deletion between the reader's two in `start` in order", () => {
+    // The reader takes out the last `t`, then the `a`; the host takes out the `r` between them.
+    const state = suggesting(hostAnswering((tr) => tr.delete(3, 4)));
+
+    const next = state.apply(state.tr.delete(5, 6).delete(3, 4));
+
+    expect(runs(next)).toEqual(["st", "art-"]);
+    expect(decided(next, "accepted")).toBe("st");
     expect(decided(next, "rejected")).toBe("start");
   });
 

@@ -1,7 +1,7 @@
 import { Fragment, Mark, Slice, type Node as PMNode } from "@scrivr/core/pm";
 import { EditorState, Mapping, Transaction } from "@scrivr/core/pm";
 import { ReplaceStep } from "@scrivr/core/pm";
-import { blockIdOf, planDuplicateIdAssignments } from "@scrivr/core";
+import { blockIdOf, planDuplicateIdAssignments, stableStringify } from "@scrivr/core";
 
 import { ChangeStep, TrTrackingContext } from "../types";
 import { getAction, TrackChangesAction } from "../actions";
@@ -43,15 +43,13 @@ export function trackReplaceStep(
   const invertedStep = step.invert(tr.docs[i]!);
   if (removesOnlyTextOfThisRound(step, i, tr, trContext.roundStart)) return [[], undefined];
 
-  // A pure insertion's undo is a point. It stays on the far side of work a
-  // later step of this transaction put there, but in front of what a later
+  // A deletion's undo is a point. It stays on the far side of work a later
+  // step of this transaction put there, but in front of what a later
   // transaction of the round inserted. A real range must not swallow either.
   const isPoint = invertedStep.from === invertedStep.to;
   const bridge = isPoint ? pointsBeforeLaterEdits(replayBridge) : replayBridge;
-  // Text this step took out that stood right before text an earlier
-  // transaction of the round took out goes back in front of it, as it stood.
-  const side = isPoint && endsWhereRoundTookTextOut(step, i, tr, trContext.roundStart) ? -1 : 1;
-  const from = bridge.map(invertedStep.from, side);
+  const amongStruck = isPoint ? amongRoundStruckText(step, i, tr, trContext.roundStart, bridge, newTr.doc) : undefined;
+  const from = amongStruck ?? bridge.map(invertedStep.from);
   const newStep = new ReplaceStep(from, isPoint ? from : bridge.map(invertedStep.to, -1), invertedStep.slice);
   // Later work inside this insertion is already in the replay, records and
   // all: a later step's, or a later transaction's in the round. Writing back
@@ -194,16 +192,14 @@ export function trackReplaceStep(
       }
     });
 
-  // Positions above are in the document before this step; advancing the bridge
-  // past the undo reaches the replay, in front of what a later transaction
-  // inserted at them. A pure insertion's undo moves nothing, so its position
-  // stands. Text put back in front of text an earlier transaction struck lies
-  // where the step took it from, shifted into the replay: its end mapped
-  // through the bridge would reach past the struck text and strike it again.
+  // Positions above are in the document before this step. A pure insertion's
+  // undo moves nothing, so its position stands. Text put back among what the
+  // round struck keeps its offset: through the bridge its end would reach past
+  // the struck text after it and strike that again.
   const advanced = pointsBeforeLaterEdits(advanceBridge(step, replayBridge, newTr, replayStart));
   const restored = step.from === step.to
     ? { map: () => newStep.from }
-    : side === -1
+    : amongStruck !== undefined
       ? { map: (pos: number) => (pos >= step.from && pos <= step.to ? newStep.from + pos - step.from : advanced.map(pos)) }
       : advanced;
   if (selectionPos !== undefined) selectionPos = restored.map(selectionPos);
@@ -213,14 +209,38 @@ export function trackReplaceStep(
 }
 
 /**
- * Does this step's range end where an earlier transaction of the same round
- * took text out? That text is struck again at the same point, so which side of
- * it this step's text goes back on is the order the two stood in.
+ * Where a deletion's text goes back when the round's earlier transactions
+ * took text out at either end of it, all of that now struck at one point: past
+ * what was taken out at its start, which stood before it, and in front of what
+ * was taken out at its end. Undefined when the step touches no such text, or
+ * the struck text isn't where the bridge puts the point.
  */
-function endsWhereRoundTookTextOut(step: ReplaceStep, i: number, tr: Transaction, roundStart: Mapping) {
-  if (roundStart.maps.length === 0) return false;
-  const end = new Mapping(tr.mapping.maps.slice(0, i)).invert().map(step.to, -1);
-  return roundStart.map(end, -1) < roundStart.map(end, 1);
+function amongRoundStruckText(
+  step: ReplaceStep,
+  i: number,
+  tr: Transaction,
+  roundStart: Mapping,
+  bridge: Mapping,
+  replay: PMNode,
+): number | undefined {
+  if (roundStart.maps.length === 0) return undefined;
+  const own = new Mapping(tr.mapping.maps.slice(0, i)).invert();
+  const takenOutAt = (pos: number) => roundStart.map(pos, 1) - roundStart.map(pos, -1);
+  const atStart = takenOutAt(own.map(step.from, 1));
+  const atEnd = takenOutAt(own.map(step.to, -1));
+  if (atStart === 0 && atEnd === 0) return undefined;
+  const front = bridge.map(step.from, -1);
+  return struck(replay, front, front + atStart) ? front + atStart : undefined;
+}
+
+/** Is all the text from `from` to `to` struck? */
+function struck(doc: PMNode, from: number, to: number): boolean {
+  if (to > doc.content.size) return false;
+  let all = true;
+  doc.nodesBetween(from, to, node => {
+    if (node.isText && !node.marks.some(m => m.type === doc.type.schema.marks.trackedDelete)) all = false;
+  });
+  return all;
 }
 
 /**
@@ -238,7 +258,11 @@ function removesOnlyTextOfThisRound(step: ReplaceStep, i: number, tr: Transactio
   return roundStart.map(from, 1) >= roundStart.map(to, -1);
 }
 
-/** `a` and `b` hold the same nodes, marks and attrs, whatever block ids they carry. */
+/**
+ * `a` and `b` hold the same nodes, marks and attrs, whatever block ids they
+ * carry. Unlike `nodeContentEquals`, tracking records count: a later
+ * transaction's records inside the landed text are the work this looks for.
+ */
 function sameButForBlockIds(a: Fragment, b: Fragment): boolean {
   if (a.childCount !== b.childCount) return false;
   for (let i = 0; i < a.childCount; i++) {
@@ -249,7 +273,7 @@ function sameButForBlockIds(a: Fragment, b: Fragment): boolean {
     }
     const { nodeId: _x, ...xAttrs } = x.attrs;
     const { nodeId: _y, ...yAttrs } = y.attrs;
-    if (x.type !== y.type || !Mark.sameSet(x.marks, y.marks) || JSON.stringify(xAttrs) !== JSON.stringify(yAttrs)) return false;
+    if (x.type !== y.type || !Mark.sameSet(x.marks, y.marks) || stableStringify(xAttrs) !== stableStringify(yAttrs)) return false;
     if (!sameButForBlockIds(x.content, y.content)) return false;
   }
   return true;

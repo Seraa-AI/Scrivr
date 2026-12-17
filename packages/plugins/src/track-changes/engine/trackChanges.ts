@@ -101,9 +101,12 @@ function splitAtTextOfThisRound(tx: Transaction, earlier: Mapping, oldState: Edi
     const edges = edgesOfThisRound(split, k, earlier).filter(edge => step.from < edge && edge < step.to);
     if (!edges.length) continue;
     const cut = splitAtInsertionEdges(split, { step: k, edges }, oldState);
+    // A step that can't be cut, such as one across blocks, is recorded whole,
+    // and so is the rest: the pieces' positions would no longer line up.
     if (!cut) return split;
+    // Past the pieces just made: each is already cut at every edge inside it.
+    k += cut.steps.length - split.steps.length;
     split = cut;
-    k += edges.length;
   }
   return split;
 }
