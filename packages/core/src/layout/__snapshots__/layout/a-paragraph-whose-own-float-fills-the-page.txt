@@ -1,0 +1,43 @@
+## A4 pages, 1123 tall
+page 1
+  paragraph x=72 y=72 w=650 h=16.8
+    | 16.8 @0 "F0"
+  paragraph x=72 y=98.8 w=650 h=423.8
+    | 407 @0 ""
+    | 16.8 @0 "Subject□"
+  paragraph x=72 y=532.6 w=650 h=16.8
+    | 16.8 @0 "next"
+float page=1 x=72 y=98.8 100×395 top-bottom
+## short pages, 1332 tall
+page 1
+  paragraph x=72 y=72 w=650 h=16.8
+    | 16.8 @0 "F0"
+page 2
+  paragraph x=72 y=72 w=650 h=316.8
+    | 300 @0 ""
+    | 16.8 @0 "Subject□"
+page 3
+  paragraph x=72 y=72 w=650 h=16.8
+    | 16.8 @0 "next"
+float page=2 x=72 y=72 100×395 top-bottom
+## pages with a header and footer, 1332 tall
+page 1
+  paragraph x=72 y=132 w=650 h=16.8
+    | 16.8 @0 "F0"
+page 2
+  paragraph x=72 y=92 w=650 h=266.8
+    | 250 @0 ""
+    | 16.8 @0 "Subject□"
+page 3
+  paragraph x=72 y=92 w=650 h=16.8
+    | 16.8 @0 "next"
+float page=2 x=72 y=92 100×395 top-bottom
+## no pages, 150.4 tall
+page 1
+  paragraph x=73 y=40 w=739 h=16.8
+    | 16.8 @0 "F0"
+  paragraph x=73 y=66.8 w=739 h=16.8
+    | 16.8 @0 "Subject□"
+  paragraph x=73 y=93.6 w=739 h=16.8
+    | 16.8 @0 "next"
+float page=1 x=73 y=66.8 100×395 top-bottom

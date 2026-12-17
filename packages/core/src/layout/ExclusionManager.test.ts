@@ -187,3 +187,19 @@ describe("ExclusionManager — getNextFreeY", () => {
     expect(mgr.getNextFreeY(1, 80, 10, 72, 650)).toBe(80);
   });
 });
+
+describe("ExclusionManager — revision", () => {
+  it("changes with every rect added or removed", () => {
+    const mgr = new ExclusionManager();
+    const seen = [mgr.revision];
+    mgr.addRect({ page: 1, x: 0, right: 100, y: 0, bottom: 50, side: "left", docPos: 1 });
+    seen.push(mgr.revision);
+    mgr.addFullWidthRect({ page: 1, y: 60, bottom: 90, contentX: 72, contentWidth: 650, docPos: 2 });
+    seen.push(mgr.revision);
+    mgr.removeRectsFor(1);
+    seen.push(mgr.revision);
+    mgr.clear();
+    seen.push(mgr.revision);
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+});
