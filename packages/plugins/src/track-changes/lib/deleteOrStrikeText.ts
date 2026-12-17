@@ -47,6 +47,10 @@ export function deleteOrStrikeText(
 
   const dataTracked = addTrackIdIfDoesntExist({ ...leftMarks, ...rightMarks, ...deleteAttrs, createdAt });
 
+  // The joined neighbour's own mark comes off first: marks don't exclude each
+  // other, so a copy that differs even in `updatedAt` would stay stacked.
+  if (leftNode && leftMarks) removeDeletionRecord(newTr, fromStartOfMark, start, leftNode, leftMarks.id, schema);
+  if (rightNode && rightMarks) removeDeletionRecord(newTr, end, toEndOfMark, rightNode, rightMarks.id, schema);
   newTr.addMark(
     fromStartOfMark,
     toEndOfMark,
@@ -54,4 +58,9 @@ export function deleteOrStrikeText(
   );
 
   return toEndOfMark;
+}
+
+function removeDeletionRecord(newTr: Transaction, from: number, to: number, node: PMNode, id: string | undefined, schema: Schema) {
+  const mark = node.marks.find(m => m.type === schema.marks.trackedDelete && m.attrs.dataTracked?.id === id);
+  if (mark) newTr.removeMark(from, to, mark);
 }

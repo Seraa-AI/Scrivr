@@ -4,7 +4,7 @@
  * where it landed, even when a later one in the round moved the text around
  * it.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorState, Plugin, TextSelection, sinkListItem } from "@scrivr/core/pm";
 import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
 import { Extension, ServerEditor, StarterKit } from "@scrivr/core";
@@ -52,6 +52,21 @@ const pending = (state: EditorState) => {
 };
 
 const pendingOps = (state: EditorState) => pending(state).map((c) => c.dataTracked.operation).sort();
+
+/** How many deletion marks each text node carries: one record strikes a letter once. */
+const deletionMarks = (state: EditorState): number[] => {
+  const out: number[] = [];
+  state.doc.descendants((node: PmNode) => {
+    if (node.isText) out.push(node.marks.filter((m) => m.type.name === "trackedDelete").length);
+  });
+  return out;
+};
+
+/** Every call to `Date.now` a millisecond later than the one before, as a slow machine would see it. */
+const clockTicking = () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => ++now);
+};
 
 /** The text once every pending change is accepted, or every one rejected. */
 const decided = (state: EditorState, decision: "accepted" | "rejected") => {
@@ -166,6 +181,22 @@ describe("a round where a host edit lands inside or over the reader's", () => {
     expect(runs(next)).toEqual(["the+", "st-", "art"]);
     expect(decided(next, "accepted")).toBe("theart");
     expect(decided(next, "rejected")).toBe("start");
+  });
+
+
+  describe("on a clock that moves between records", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("strikes each letter once when the host's deletion joins the reader's", () => {
+      clockTicking();
+      // The reader takes out the `a`; the host takes out the `r` right after it.
+      const state = suggesting(hostAnswering((tr) => tr.delete(3, 4)));
+
+      const next = state.apply(state.tr.delete(3, 4));
+
+      expect(runs(next)).toEqual(["st", "ar-", "t"]);
+      expect(deletionMarks(next)).toEqual([0, 1, 0]);
+    });
   });
 });
 
