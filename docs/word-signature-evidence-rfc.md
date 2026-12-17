@@ -91,10 +91,10 @@ against a file signed in desktop Word before code relies on it.
    `documentId`. A file with no id gives `null`: a file made outside Scrivr
    has none, and that is no warning. Bytes that aren't a ZIP package throw.
    An id that can't be read gives `null` too, and `importDocx` warns
-   `document-id-unreadable`: the properties that would hold it aren't
-   readable XML, or `ScrivrDocumentId` holds a number (Word's property dialog
-   lets a person switch its type), nothing, or a character no file can
-   store. That file may be Scrivr's, damaged, and a person has to look at
+   `document-id-unreadable`: the package's relationships or the properties
+   that would hold it aren't readable XML, `ScrivrDocumentId` appears more
+   than once, or it holds a number (Word's property dialog lets a person
+   switch its type), nothing, or a character no file can store. That file may be Scrivr's, damaged, and a person has to look at
    it. `readDocumentId` never throws over the properties, for a host deciding
    what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is

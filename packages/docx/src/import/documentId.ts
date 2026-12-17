@@ -21,8 +21,9 @@ export interface DocumentIdReading {
   /** The id, or `null` when there is none or it can't be used. */
   id: string | null;
   /**
-   * Why the id can't be read: the properties that would hold it aren't
-   * readable, or it holds a number, nothing, or a character no file can store.
+   * Why the id can't be read: the relationships or properties that would hold
+   * it aren't readable, it appears more than once, or it holds a number,
+   * nothing, or a character no file can store.
    * Absent when the file has no id at all, as a file made outside Scrivr has none.
    */
   unusable?: string;
@@ -67,8 +68,13 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
     const name = attr(el, "name");
     return name !== undefined && name !== DOCUMENT_ID_PROPERTY ? [name] : [];
   });
-  const property = properties.find((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
+  const named = properties.filter((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
+  const property = named[0];
   if (!property) return { id: null, otherProperties, part: path };
+  // Scrivr writes the id once; picking one of several could route the file to the wrong record.
+  if (named.length > 1) {
+    return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} appears ${named.length} times`, otherProperties, part: path };
+  }
 
   const value = childElements(property)[0];
   if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name))) {

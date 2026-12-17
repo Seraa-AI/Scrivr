@@ -180,6 +180,19 @@ describe("a document id travels with the file", () => {
     expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("warns when the id is there twice, rather than pick one", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace(
+      "</Properties>",
+      '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="ScrivrDocumentId"><vt:lpwstr>AGR-2</vt:lpwstr></property></Properties>',
+    );
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    const imported = await importDocx(editor(), zip(files));
+    expect(imported.documentId).toBeNull();
+    expect(imported.diagnostics).toContainEqual(UNREADABLE);
+  });
+
   it("reads relationships written with a namespace prefix", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-prefixed" })).bytes);
     files["_rels/.rels"] = files["_rels/.rels"]!
