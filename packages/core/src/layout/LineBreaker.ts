@@ -305,6 +305,17 @@ export type LineSpaceProvider = (
 ) => LineSpace;
 
 /**
+ * A paragraph's source, tokenised from the whole paragraph at the width it is
+ * laid out at, never from what remains, which would decide emptiness, fonts
+ * and word splits anew. A break that resumes reads it from a token on.
+ */
+interface PreparedText {
+  readonly tokens: readonly Token[];
+  /** The doc position just past its source. */
+  readonly end: number;
+}
+
+/**
  * LineBreaker — greedy word-wrap algorithm.
  *
  * Converts a paragraph's InputSpans into LayoutLines that fit within maxWidth.
@@ -319,6 +330,23 @@ export type LineSpaceProvider = (
  */
 export class LineBreaker {
   constructor(private measurer: TextMeasurerLike) {}
+
+  /** Tokenise `spans` for lines `maxWidth` wide; a word wider than that is split at grapheme boundaries. */
+  private prepare(spans: InputSpan[], maxWidth: number): PreparedText {
+    const tokens: Token[] = [];
+    for (const word of tokenise(spans)) {
+      if (word.kind === "text" && this.measurer.measureWidth(word.text, word.font) > maxWidth) {
+        tokens.push(...this.splitWideWord(word, maxWidth));
+      } else {
+        tokens.push(word);
+      }
+    }
+    // Text advances a place by its length, an object or a break by one, so a
+    // place names one token.
+    const last = tokens.at(-1);
+    const end = last === undefined ? 0 : last.docPos + (last.kind === "text" ? last.text.length : 1);
+    return { tokens, end };
+  }
 
   /**
    * Break a paragraph's spans into lines that fit within maxWidth.
@@ -354,11 +382,24 @@ export class LineBreaker {
        * indent explains is not a float's, so it never moves a word below one.
        */
       firstLineIndent?: (lineStart: number) => number;
+      /**
+       * The doc position of the first source not laid yet, to resume from:
+       * where a word, an object or a break starts, or the source's end. Any
+       * other place throws. The first line indent and marker belong to a
+       * paragraph's start alone.
+       */
+      resumeAt?: number;
     },
   ): LayoutLine[] {
-    if (!spans.length) return [];
+    const prepared = this.prepare(spans, maxWidth);
+    if (!prepared.tokens.length) return [];
+    const first = resumeIndex(prepared, options.resumeAt);
+    const resumed = options.resumeAt !== undefined;
+    const laidBefore = prepared.tokens.slice(0, first);
 
-    const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, firstLineMayStayEmpty = false, firstLineIndent = noIndent, lineSpacing } = options;
+    const { defaultFontFamily, defaultFontSize, map, pageContext, lineSpaceProvider, startY = 0, lineSpacing } = options;
+    const firstLineMayStayEmpty = !resumed && (options.firstLineMayStayEmpty ?? false);
+    const firstLineIndent = resumed ? noIndent : options.firstLineIndent ?? noIndent;
     const line = (spans: LayoutSpan[], strutFont?: string): LayoutLine => buildLine(spans, this.measurer, lineSpacing, strutFont);
 
     const lines: LayoutLine[] = [];
@@ -367,29 +408,25 @@ export class LineBreaker {
     let currentSegmentIndex = 0;
     let currentSegmentUsed = 0;
     let cumulativeLineY = 0;
-    // Tracks the most recently seen text font — used to size the phantom ZWS
-    // line emitted after a trailing line break.
-    let lastSeenFont: string | undefined = undefined;
+    // The last text font seen; a blank line takes its height from it.
+    let lastSeenFont: string | undefined = laidBefore.findLast((token) => token.kind === "text")?.font;
     let currentLinePositioned = false;
 
-    // Tokenise all spans. Text spans → word tokens (space-split).
-    // Object spans → single atomic tokens (cannot be split).
-    // Break spans → break tokens (force a line flush).
-    const rawWords = tokenise(spans);
-    // Pre-tokenise with the default maxWidth for wide-word splitting.
-    const words: Token[] = [];
-    for (const word of rawWords) {
-      if (word.kind === "object" || word.kind === "break") {
-        words.push(word);
-      } else {
-        const wordWidth = this.measurer.measureWidth(word.text, word.font);
-        if (wordWidth > maxWidth) {
-          words.push(...this.splitWideWord(word, maxWidth));
-        } else {
-          words.push(word);
-        }
+    // A line of only floats' anchors, or of nothing, is still a full line, as
+    // Word gives an empty line its font's height. It ends in a ZWS at `docPos`
+    // so the caret has a stop, inside the room the floats beside it leave.
+    const blankLine = (docPos: number): LayoutLine => {
+      const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
+      const x = currentLinePositioned ? currentLineSegments[0]?.x ?? 0 : 0;
+      const closed = line([...currentLine, { kind: "text", text: "\u200B", font, x, width: 0, docPos }]);
+      if (currentLinePositioned) {
+        closed.positioned = true;
+        closed.segments = currentLineSegments;
       }
-    }
+      return closed;
+    };
+
+    const words = prepared.tokens.slice(first);
 
     // Probe the float-exclusion provider with the line's real height, not a 1px
     // sliver. A line whose top sits above a float zone but whose body reaches
@@ -451,7 +488,8 @@ export class LineBreaker {
       const fits = (segments: AvailableSegment[]) => segments.some((segment) => fitWidth <= segment.width);
       // The first line indent is still owed while no line holds text; a word
       // the indent alone keeps off the line stays, as a plain indent's does.
-      const indentAt = lines.some((line) => line.spans.some((span) => span.kind === "text")) ? noIndent : firstLineIndent;
+      const heldText = laidBefore.some((token) => token.kind === "text") || lines.some((line) => line.spans.some((span) => span.kind === "text"));
+      const indentAt = heldText ? noIndent : firstLineIndent;
       if (!currentLine.every(isAnchorSpan) || !currentLinePositioned || fitWidth > maxWidth - indentAt(0) || fits(currentLineSegments)) return;
       // The provider spent the indent on the line the word leaves; the line it
       // moves to takes it instead.
@@ -524,31 +562,25 @@ export class LineBreaker {
       // Hard line break: flush the current line and start a new one.
       // Handled before wordWidth because BreakToken has no text/font.
       if (word.kind === "break") {
-        if (currentLine.length > 0) {
-          // Normal case: flush the content line terminated by this break.
-          const finishedLine = line(currentLine);
+        // Every break closes one full line — N breaks make N lines — even with
+        // nothing but floats' anchors before it.
+        let finishedLine: LayoutLine;
+        if (currentLine.every(isAnchorSpan)) {
+          finishedLine = blankLine(word.docPos);
+        } else {
+          finishedLine = line(currentLine);
           if (currentLinePositioned) {
             finishedLine.positioned = true;
             finishedLine.segments = currentLineSegments;
           }
           finishedLine.terminalBreakDocPos = word.docPos;
-          lines.push(finishedLine);
-          cumulativeLineY += finishedLine.lineHeight;
-          currentLine = [];
-          currentSegmentIndex = 0;
-          currentSegmentUsed = 0;
-          currentLinePositioned = false;
-        } else {
-          // currentLine is empty: this is either a leading break or a consecutive
-          // break immediately following another break. Emit a phantom ZWS line so
-          // every break produces exactly one line box — N breaks → N new lines.
-          // font is always defined here: either a prior text span set lastSeenFont,
-          // or we fall back to the caller-provided default font (always defined).
-          const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-          const phantomLine = line([{ kind: "text", text: "\u200B", font, x: 0, width: 0, docPos: word.docPos }]);
-          lines.push(phantomLine);
-          cumulativeLineY += phantomLine.lineHeight;
         }
+        lines.push(finishedLine);
+        cumulativeLineY += finishedLine.lineHeight;
+        currentLine = [];
+        currentSegmentIndex = 0;
+        currentSegmentUsed = 0;
+        currentLinePositioned = false;
         continue;
       }
 
@@ -631,33 +663,27 @@ export class LineBreaker {
       currentSegmentUsed = nextPlacement.used;
     }
 
-    if (currentLine.length) {
+    const anchors = currentLine.every(isAnchorSpan) ? currentLine : [];
+    const lastAnchor = anchors.at(-1);
+    const trailingBreak = prepared.tokens.at(-1);
+    if (lastAnchor) {
+      // Floats alone after a break: their line still ends where the paragraph does.
+      lines.push(blankLine(lastAnchor.docPos + lastAnchor.node.nodeSize));
+    } else if (currentLine.length) {
       const lastLine = line(currentLine);
       if (currentLinePositioned) {
         lastLine.positioned = true;
         lastLine.segments = currentLineSegments;
       }
       lines.push(lastLine);
-    } else if (words.length > 0 && words[words.length - 1]!.kind === "break") {
-      // Trailing break: the paragraph ends with a line break and currentLine is empty.
-      // Emit a phantom ZWS line so the cursor after the break is reachable.
-      // Use the font of the last text token seen (guaranteed to exist because the
-      // ZWS fallback in BlockLayout replaces span-less paragraphs before we get here).
-      const trailingBreak = words[words.length - 1]! as BreakToken;
-      const font = lastSeenFont ?? `${defaultFontSize}px ${defaultFontFamily}`;
-      const phantomLine = line(
-        [
-          {
-            kind: "text",
-            text: "\u200B",
-            font,
-            x: 0,
-            width: 0,
-            docPos: trailingBreak.docPos + 1,
-          },
-        ]
-      );
-      lines.push(phantomLine);
+    } else if (trailingBreak?.kind === "break") {
+      // Trailing break: the paragraph ends with a line break, so the caret after
+      // it needs a line to rest on, in the room left where that line falls.
+      const { gap, space } = spaceFrom(cumulativeLineY, trailingBreak);
+      if (gap > 0) lines.push(spacerLine(gap));
+      currentLineSegments = space.segments;
+      currentLinePositioned = isPositionedLine(space.segments, maxWidth);
+      lines.push(blankLine(trailingBreak.docPos + 1));
     }
 
     if (map && pageContext) {
@@ -854,6 +880,15 @@ interface BreakToken {
 
 type Token = TextToken | ObjectToken | BreakToken;
 
+/** Where breaking resumes: the token at `resumeAt`, or past the last at the source's end. */
+function resumeIndex(prepared: PreparedText, resumeAt: number | undefined): number {
+  if (resumeAt === undefined) return 0;
+  if (resumeAt === prepared.end) return prepared.tokens.length;
+  const index = prepared.tokens.findIndex((token) => token.docPos === resumeAt);
+  if (index < 0) throw new Error(`no source starts at ${resumeAt}`);
+  return index;
+}
+
 const noIndent = (): number => 0;
 
 /**
@@ -1002,7 +1037,7 @@ function spacerLine(height: number): LayoutLine {
 }
 
 /** A zero-size object span: a floating image's anchor. */
-function isAnchorSpan(span: LayoutSpan): boolean {
+function isAnchorSpan(span: LayoutSpan): span is Extract<LayoutSpan, { kind: "object" }> {
   return span.kind === "object" && span.width === 0 && span.height === 0;
 }
 

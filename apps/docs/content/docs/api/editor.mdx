@@ -44,8 +44,10 @@ schema directly — it reflects exactly which node and mark types are loaded.
 ```ts
 readonly pageConfig: PageConfig
 ```
-The active page dimensions. Set once at construction from `EditorOptions.pageConfig`.
-See [`PageConfig`](/api/types#pageconfig).
+The page the document is laid out on: the editor's configured page (`EditorOptions.pageConfig`
+over its extensions'), with the document's own page settings over its size and margins. It
+changes when the document's page does, and stays the same object while the page is unchanged.
+See [`PageConfig`](/api/types#pageconfig) and [Pagination & Layout Configuration](/guides/page-configuration).
 
 ### `charMap`
 ```ts

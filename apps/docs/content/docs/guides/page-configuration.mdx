@@ -1,117 +1,90 @@
 ---
 title: Pagination & Layout Configuration
-description: Controlling page size, dimensions, margins, and layout behavior.
+description: Page size, margins and page numbering — configured on the editor, stored on the document.
 ---
 
-Unlike scrolling webpage editors, Scrivr breaks documents down into distinct, visually paginated canvases. This is achieved by explicitly defining the dimensions and margins for the layout engine via the `PageConfig` object.
+Scrivr lays a document out on pages. Two things decide which page:
+
+- **The editor's page** — what you configure the editor with. A document that sets no page of its own is laid out on it.
+- **The document's page** — `doc.attrs.pageSettings`, stored on the document like its headers and footers. It travels with the document, reaches every collaborator, undoes like any edit, and survives DOCX import and export. It wins over the editor's page.
+
+All values are CSS pixels at 96 to the inch: 1in = 96px.
 
 ---
 
-## The `PageConfig` Interface
+## The editor's page
 
-Every editor instance relies on a layout schema to understand where to break lines and split text runs across completely separate page frames.
-
-```ts title="PageConfig.d.ts"
-export interface PageConfig {
-	/** The total width of the canvas page (pixels) */
-	width: number;
-	/** The total height of the canvas page (pixels) */
-	height: number;
-
-	/** Padding from the top of the canvas to the start of text (pixels) */
-	marginTop: number;
-	/** Padding from the bottom of the canvas before pagination triggers (pixels) */
-	marginBottom: number;
-	marginLeft: number;
-	marginRight: number;
+```ts title="PageConfig"
+interface PageConfig {
+	pageWidth: number;
+	pageHeight: number;
+	margins: { top: number; right: number; bottom: number; left: number };
+	/** One continuous page instead of separate sheets. Height is ignored. */
+	pageless?: boolean;
+	fontFamily?: string;
 }
 ```
 
-By default, Scrivr uses `defaultPageConfig` which roughly matches an A4 page.
-
-All values are in **world-space pixels** (`1px = 1 CSS pixel = 1/96th of an inch`).
-
----
-
-## Creating Standard Page Profiles
-
-If you want to configure your editor to enforce an exact standard size, you compute the dimensions off 96 DPI:
-
-### A4 Size
-
-- **Dimensions:** 8.27 × 11.69 inches
-- **Pixels (96 DPI):** 794 × 1123
+The default is A4 (794 × 1123) with 72px margins. Configure another through `StarterKit`:
 
 ```tsx
-const A4_CONFIG = {
-	width: 794,
-	height: 1123,
-	marginTop: 96, // 1 inch physical margin
-	marginBottom: 96,
-	marginLeft: 96,
-	marginRight: 96,
-};
-```
-
-### US Letter Size
-
-- **Dimensions:** 8.5 × 11.0 inches
-- **Pixels (96 DPI):** 816 × 1056
-
-```tsx
-const LETTER_CONFIG = {
-	width: 816,
-	height: 1056,
-	marginTop: 96,
-	marginBottom: 96,
-	marginLeft: 96,
-	marginRight: 96,
-};
-```
-
----
-
-## Initializing The Editor
-
-Pass the configuration object to the React adapter hook:
-
-```tsx
+import { StarterKit } from "@scrivr/core";
 import { useScrivrEditor } from "@scrivr/react";
 
-function App() {
-	const editor = useScrivrEditor({
-		extensions: [
-			/* ... */
-		],
-		pageConfig: LETTER_CONFIG, // Hardcode US Letter
-	});
+const LETTER = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } };
 
-	return <Scrivr editor={editor} />;
-}
+const editor = useScrivrEditor({
+	extensions: [StarterKit.configure({ pagination: LETTER })],
+});
 ```
+
+A new document takes its editor's page when it is created, so from then on its page is its own. A shared document takes the page of the editor that creates its room. A document you load that sets no page stays without one, and is laid out on whichever editor opens it. A pageless editor has no page to give, so a document it creates has none.
+
+`pageless` and `fontFamily` stay the editor's: they are how a host shows a document, not part of it. A pageless editor still uses the document's width and margins.
 
 ---
 
-## Dynamic Runtime Updates
+## The document's page
 
-If your application allows users to swap document profiles dynamically (e.g., clicking a button to switch from A4 to US Letter), the editor must throw away the entire spatial `CharacterMap` and recalculate absolute layouts from scratch.
-
-```ts
-function switchPageSize(editor) {
-	// Update the generic editor configuration
-	editor.setPageConfig(LETTER_CONFIG);
-
-	// Explicitly dirty the engine tracking
-	editor.dirty = true;
-
-	// Re-run PageLayout.ts and regenerate absolute character positions
-	editor.ensureLayout();
+```ts title="PageSettings"
+interface PageSettings {
+	pageWidth: number;
+	pageHeight: number;
+	margins: { top: number; right: number; bottom: number; left: number };
+	/** The number the first page shows. Absent counts from 1. */
+	pageNumberStart?: number;
 }
 ```
 
-<Callout type="warn">
-	Modifying `pageConfig` dynamically triggers an immediate, full-document
-	layout calculation via `ensureLayout()`. For documents spanning over 50+
-	pages, this may cause a perceptible framerate drop as every single block and
-	character is re-measured against the new margins.
-</Callout>
+Change it with a command. A field or margin you leave out stays as it was, and the whole change is one undo step:
+
+```ts
+editor.commands.setPageSettings({ margins: { left: 48 } });
+editor.commands.setPageSettings({ pageWidth: 816, pageHeight: 1056 });
+editor.commands.setPageSettings({ pageNumberStart: null }); // count from 1 again
+
+// Lay the document out on its editor's page again.
+editor.commands.resetPageSettings();
+```
+
+`editor.pageConfig` is the page the document is laid out on right now: the editor's page with the document's over it. It stays the same object until the page changes in value. A page a document cannot be laid out on, such as one with no room between its margins, is ignored, and the editor's page is used.
+
+---
+
+## Page numbers
+
+`pageNumberStart` sets the number the first page shows, as Word's *Start at* does. A document numbered from 0 shows 0 on its cover and 1 on the page after it. A header or footer's page-number token shows that number, on screen and in PDF. The page count is still the number of pages.
+
+With different odd and even headers, a page is odd or even by the number it shows, as in Word.
+
+---
+
+## Headers and footers
+
+A page with no header or footer keeps its margins. A header sits in the top margin, measured from the top edge of the page by its `marginTop`; a footer in the bottom margin, measured from the bottom edge by its `marginBottom`. Either defaults to Word's 0.5in, so an empty header fits inside a margin and opening one moves nothing. The body starts below the top margin, or below the header if the header reaches further, as in Word. No gap is added between a band's content and the body unless the band sets its own `margin`, and the editing ribbon, drawn over the page, never moves it. A header or footer imported from Word keeps Word's distances, so the body lands where Word puts it.
+
+---
+
+## DOCX
+
+Import reads the page size, margins and page-number start of the document's last section (`w:pgSz`, `w:pgMar`, `w:pgNumType`), lengths written with a unit such as `2.54cm` included. Headers and footers keep their distance from the edge. Import reports what does not carry over: a length it cannot read, which takes Word's default, a gutter, a fixed ("exactly") top or bottom margin, which is kept as a minimum, page numbers in another format such as roman numerals, and the page of any section before the last. Export writes the document's page back, or its editor's page for a document that sets none. Word keeps one header distance and one footer distance a section, so export reports bands set at different distances.

@@ -50,9 +50,21 @@
         "kept": 1,
         "dropped": 0,
         "changed": 0
+      },
+      "w:sectPr": {
+        "kept": 0,
+        "dropped": 0,
+        "changed": 2
       }
     },
     "entries": [
+      {
+        "outcome": "changed",
+        "kind": "w:sectPr",
+        "reason": "an earlier section's page ignored: the document takes its last section's",
+        "owner": null,
+        "count": 2
+      },
       {
         "outcome": "dropped",
         "kind": "rFonts",
@@ -116,7 +128,7 @@
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:p/w:pPr/w:sectPr",
-        "outcome": "unread",
+        "outcome": "examined",
         "count": 2
       },
       {
@@ -200,18 +212,6 @@
       {
         "part": "word/document.xml",
         "path": "w:document/w:body/w:sectPr/w:type",
-        "outcome": "examined",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:sectPr/w:pgSz",
-        "outcome": "examined",
-        "count": 1
-      },
-      {
-        "part": "word/document.xml",
-        "path": "w:document/w:body/w:sectPr/w:pgMar",
         "outcome": "examined",
         "count": 1
       },

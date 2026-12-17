@@ -463,7 +463,7 @@ The horizontal ruler is a DOM overlay (not canvas) above the page — it shows:
 - Surface-based live editing via `EditorSurface` primitive — independent `EditorState` + `CharacterMap` per band
 - "Different first page" + reserved "different odd/even" slots
 - Collaborative doc-attr sync (PR #83 — header/footer collab phase 5)
-- Configurable React editing ribbon with stable layout reservation (PR #96 — `HeaderFooter.configure({ activeEditingGap })`)
+- React editing ribbon drawn over the page beside the band; layout reserves no room for it, as in Word
 - PDF chrome export handler — `renderHeaderFooterPdf` reads the stored mini-layouts
 
 **Next evolution:** sections — see `docs/sections-roadmap.md` for the multi-section model (per-section margins/orientation/numbering, "link to previous" inheritance).

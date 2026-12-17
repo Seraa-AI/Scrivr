@@ -9,6 +9,7 @@ import type {
   DocxImports,
   DocxMark,
   DocxMarkTransform,
+  DocxSectionPage,
 } from "../index";
 
 describe("the DOCX import contract a consumer writes against", () => {
@@ -39,5 +40,13 @@ describe("the DOCX import contract a consumer writes against", () => {
 
     const contribution: DocxImports = { marks: { hyperlink: handler } };
     expect(contribution.marks?.["hyperlink"]).toBe(handler);
+  });
+});
+
+describe("the page a DOCX section sets", () => {
+  it("is what an import hands an extension, in px", () => {
+    const page: DocxSectionPage = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 }, header: 48, footer: 48 };
+    const section: Pick<DocxImportContext["section"], "page"> = { page };
+    expect(section.page?.header).toBe(48);
   });
 });

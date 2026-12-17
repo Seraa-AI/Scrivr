@@ -5,6 +5,7 @@ import { textblockTypeInputRule } from "prosemirror-inputrules";
 import { Extension } from "../Extension";
 import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
 import { SPACING_ATTRS, type LineSpacing } from "../../model/paragraphSpacing";
+import { isBlankContent } from "../../model/hiddenParagraph";
 import type {
   SlashCommandContribution,
   SlashCommandSpec,
@@ -236,7 +237,7 @@ export const Heading = Extension.create<HeadingOptions>({
       const make: DocxParagraphStyleTransform = (block, content, ctx) => {
         const t = ctx.schema.nodes["heading"];
         if (!t) return null;
-        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing), ...(content.length === 0 ? importedMarkFontAttrs(block.attrs.mark) : {}) };
+        const attrs: Record<string, unknown> = { level, ...importedIndentAttrs(block.attrs.indent), ...importedSpacingAttrs(block.attrs.spacing), ...(isBlankContent(content) ? importedMarkFontAttrs(block.attrs.mark) : {}) };
         if (block.attrs.align && block.attrs.align !== "left") {
           attrs.align = block.attrs.align;
         }

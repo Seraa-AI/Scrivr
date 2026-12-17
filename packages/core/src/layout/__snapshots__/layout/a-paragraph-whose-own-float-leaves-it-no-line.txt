@@ -1,0 +1,105 @@
+## A4 pages, 1123 tall
+page 1
+  paragraph x=72 y=72 w=650 h=16.8
+    | 16.8 @0 "F0"
+  paragraph x=72 y=98.8 w=650 h=16.8
+    | 16.8 @0 "F1"
+  paragraph x=72 y=125.6 w=650 h=16.8
+    | 16.8 @0 "F2"
+  paragraph x=72 y=152.4 w=650 h=16.8
+    | 16.8 @0 "F3"
+  paragraph x=72 y=179.2 w=650 h=16.8
+    | 16.8 @0 "F4"
+  paragraph x=72 y=206 w=650 h=16.8
+    | 16.8 @0 "F5"
+  paragraph x=72 y=232.8 w=650 h=16.8
+    | 16.8 @0 "F6"
+  paragraph x=72 y=259.6 w=650 h=16.8
+    | 16.8 @0 "F7"
+  paragraph x=72 y=286.4 w=650 h=16.8
+    | 16.8 @0 "F8"
+  paragraph x=72 y=313.2 w=650 h=168.8
+    | 152 @0 ""
+    | 16.8 @0 "Subject□"
+  paragraph x=72 y=492 w=650 h=16.8
+    | 16.8 @0 "next"
+float page=1 x=72 y=313.2 100×140 top-bottom
+## short pages, 888 tall
+page 1
+  paragraph x=72 y=72 w=650 h=16.8
+    | 16.8 @0 "F0"
+  paragraph x=72 y=98.8 w=650 h=16.8
+    | 16.8 @0 "F1"
+  paragraph x=72 y=125.6 w=650 h=16.8
+    | 16.8 @0 "F2"
+  paragraph x=72 y=152.4 w=650 h=16.8
+    | 16.8 @0 "F3"
+  paragraph x=72 y=179.2 w=650 h=16.8
+    | 16.8 @0 "F4"
+  paragraph x=72 y=206 w=650 h=16.8
+    | 16.8 @0 "F5"
+  paragraph x=72 y=232.8 w=650 h=16.8
+    | 16.8 @0 "F6"
+  paragraph x=72 y=259.6 w=650 h=16.8
+    | 16.8 @0 "F7"
+  paragraph x=72 y=286.4 w=650 h=16.8
+    | 16.8 @0 "F8"
+page 2
+  paragraph x=72 y=72 w=650 h=168.8
+    | 152 @0 ""
+    | 16.8 @0 "Subject□"
+  paragraph x=72 y=250.8 w=650 h=16.8
+    | 16.8 @0 "next"
+float page=2 x=72 y=72 100×140 top-bottom
+## pages with a header and footer, 888 tall
+page 1
+  paragraph x=72 y=132 w=650 h=16.8
+    | 16.8 @0 "F0"
+  paragraph x=72 y=158.8 w=650 h=16.8
+    | 16.8 @0 "F1"
+  paragraph x=72 y=185.6 w=650 h=16.8
+    | 16.8 @0 "F2"
+  paragraph x=72 y=212.4 w=650 h=16.8
+    | 16.8 @0 "F3"
+  paragraph x=72 y=239.2 w=650 h=16.8
+    | 16.8 @0 "F4"
+  paragraph x=72 y=266 w=650 h=16.8
+    | 16.8 @0 "F5"
+  paragraph x=72 y=292.8 w=650 h=16.8
+    | 16.8 @0 "F6"
+  paragraph x=72 y=319.6 w=650 h=16.8
+    | 16.8 @0 "F7"
+page 2
+  paragraph x=72 y=92 w=650 h=16.8
+    | 16.8 @0 "F8"
+  paragraph x=72 y=118.8 w=650 h=168.8
+    | 152 @0 ""
+    | 16.8 @0 "Subject□"
+  paragraph x=72 y=297.6 w=650 h=16.8
+    | 16.8 @0 "next"
+float page=2 x=72 y=118.8 100×140 top-bottom
+## no pages, 364.8 tall
+page 1
+  paragraph x=73 y=40 w=739 h=16.8
+    | 16.8 @0 "F0"
+  paragraph x=73 y=66.8 w=739 h=16.8
+    | 16.8 @0 "F1"
+  paragraph x=73 y=93.6 w=739 h=16.8
+    | 16.8 @0 "F2"
+  paragraph x=73 y=120.4 w=739 h=16.8
+    | 16.8 @0 "F3"
+  paragraph x=73 y=147.2 w=739 h=16.8
+    | 16.8 @0 "F4"
+  paragraph x=73 y=174 w=739 h=16.8
+    | 16.8 @0 "F5"
+  paragraph x=73 y=200.8 w=739 h=16.8
+    | 16.8 @0 "F6"
+  paragraph x=73 y=227.6 w=739 h=16.8
+    | 16.8 @0 "F7"
+  paragraph x=73 y=254.4 w=739 h=16.8
+    | 16.8 @0 "F8"
+  paragraph x=73 y=281.2 w=739 h=16.8
+    | 16.8 @0 "Subject□"
+  paragraph x=73 y=308 w=739 h=16.8
+    | 16.8 @0 "next"
+float page=1 x=73 y=281.2 100×140 top-bottom

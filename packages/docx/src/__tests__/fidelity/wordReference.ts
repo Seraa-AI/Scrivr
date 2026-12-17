@@ -1,4 +1,4 @@
-import { docxSpacingAttrs, twipsToPx, type DocxMark, type DocxSpacing } from "@scrivr/core";
+import { docxSpacingAttrs, type DocxMark, type DocxSpacing } from "@scrivr/core";
 import { readDocxPackage } from "../../import/opc";
 import { attr, findChild, parseOoxml, textContent, type OoxmlElement } from "../../import/xml";
 import { layer, readStyleSheet, type DocxStyleSheet } from "../../import/styles";
@@ -20,15 +20,7 @@ import { cellsOf, IN_THE_BODY, readSpacing, resolveParagraphSpacing, type Spacin
  * since they sit outside the flow of pages.
  */
 
-export interface WordPageSetup {
-  width: number;
-  height: number;
-  margins: { top: number; right: number; bottom: number; left: number };
-}
-
 export interface WordReference {
-  /** The page of the document's last section, or `null` when it sets none. */
-  page: WordPageSetup | null;
   /** The text each page after the first starts with, as Word last paginated it. */
   pageStarts: string[];
   /** Non-blank characters of body text, text boxes included. */
@@ -44,7 +36,6 @@ export function readWordReference(bytes: Uint8Array): WordReference {
   const pagesXml = pkg.readText("docProps/app.xml");
   const pages = pagesXml ? /<Pages>(\d+)<\/Pages>/.exec(pagesXml)?.[1] : undefined;
   return {
-    page: pageSetup(body),
     pageStarts: wordPageStarts(body),
     textChars: nonBlankCount(bodyText(body)),
     pages: pages === undefined ? null : Number(pages),
@@ -62,25 +53,6 @@ function documentBody(xml: string | undefined): OoxmlElement {
   const body = root ? findChild(root, "w:body") : undefined;
   if (!body) throw new Error("not a WordprocessingML document: no w:body");
   return body;
-}
-
-function pageSetup(body: OoxmlElement): WordPageSetup | null {
-  const sectPr = findChild(body, "w:sectPr");
-  const size = sectPr && findChild(sectPr, "w:pgSz");
-  const margin = sectPr && findChild(sectPr, "w:pgMar");
-  if (!size || !margin) return null;
-  // A negative top or bottom margin lets text overlap a header; the page is the same size.
-  const px = (el: OoxmlElement, name: string) => twipsToPx(Math.abs(Number(el.attrs[name] ?? 0)));
-  return {
-    width: px(size, "w:w"),
-    height: px(size, "w:h"),
-    margins: {
-      top: px(margin, "w:top"),
-      right: px(margin, "w:right"),
-      bottom: px(margin, "w:bottom"),
-      left: px(margin, "w:left"),
-    },
-  };
 }
 
 /** Layout's zero-width caret sentinel: an empty line's only character. */
