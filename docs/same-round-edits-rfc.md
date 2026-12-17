@@ -244,7 +244,8 @@ Decisions 5 and 6, each failing without its fix:
 - A host deletion right before the reader's: `ta` struck in order.
 - On a clock that moves between records, a host deletion joining the reader's
   leaves each letter one mark.
-- Decision 6: "cut a block and paste it back" in `uniqueIds.test.ts`, which
+- Decision 6: "a tracked cut and paste of a whole block is recorded as a
+  move" in `uniqueIds.test.ts`, which
   fails without it on a fresh build.
 
 ## Phases
