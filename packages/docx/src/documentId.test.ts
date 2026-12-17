@@ -179,6 +179,16 @@ describe("a document id travels with the file", () => {
     expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("warns when the package's relationships are empty or not relationships at all", async () => {
+    for (const rels of ["", "not xml", "<Foo/>", "\u0000\u0001binary"]) {
+      const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+      files["_rels/.rels"] = rels;
+
+      expect(readDocumentId(zip(files))).toBeNull();
+      expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+    }
+  });
+
   it("warns when the id is there twice, rather than pick one", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
     files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace(

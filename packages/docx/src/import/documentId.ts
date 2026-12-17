@@ -54,9 +54,10 @@ export function readDocumentId(bytes: Uint8Array): string | null {
 
 /** What a package's custom properties say about its document id, read part by part; see `readDocumentId`. */
 export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
-  const path = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
+  const located = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
+  if ("unusable" in located) return { id: null, unusable: located.unusable, otherProperties: [] };
+  const { path } = located;
   if (path === null) return { id: null, otherProperties: [] };
-  if (typeof path !== "string") return { id: null, unusable: path.unusable, otherProperties: [] };
   const root = parseOrNull(readText(path));
   if (!root || stripNamespace(root.name) !== "Properties") {
     return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
@@ -86,20 +87,21 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
 }
 
 /**
- * Where the package's relationships say its custom properties are. Followed
- * rather than assumed at `docProps/custom.xml`, since a writer may put the
- * part anywhere; an external target is no part of this package. Relationships
- * that can't be read may hide Scrivr's id, so they make it unusable, not absent.
+ * Where the package's relationships say its custom properties are, `null`
+ * when they point to none. Followed rather than assumed at
+ * `docProps/custom.xml`, since a writer may put the part anywhere; an
+ * external target is no part of this package. Relationships that are there
+ * but don't parse as relationships (empty, not XML, another root) may have
+ * pointed to Scrivr's id, so they make it unusable, not absent.
  */
-function customPropertiesPath(rootRels: string | undefined): string | null | { unusable: string } {
-  let rels;
-  try {
-    rels = readRelationshipMap(rootRels);
-  } catch {
-    return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable` };
+function customPropertiesPath(rootRels: string | undefined): { path: string | null } | { unusable: string } {
+  if (rootRels === undefined) return { path: null };
+  const root = parseOrNull(rootRels);
+  if (!root || stripNamespace(root.name) !== "Relationships") {
+    return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable relationships` };
   }
-  const rel = rels.list().find((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
-  return rel ? resolveOpcTarget("", rel.target) : null;
+  const rel = readRelationshipMap(rootRels).list().find((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
+  return { path: rel ? resolveOpcTarget("", rel.target) : null };
 }
 
 function parseOrNull(xml: string | undefined): OoxmlElement | null {
