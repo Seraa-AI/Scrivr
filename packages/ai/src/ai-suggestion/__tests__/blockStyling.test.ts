@@ -457,7 +457,7 @@ describe("a stored suggestion that is malformed", () => {
 });
 
 describe("the agent rule, as a consumer imports it", () => {
-  // A guard: it passes before the review fixes too. It fails if the plugins barrel drops the rule or its type.
+  // A guard: it fails if the plugins barrel drops the rule or its type.
   it("names a heading level as a change to a heading", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const state = editor.getState();
