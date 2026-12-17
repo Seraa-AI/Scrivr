@@ -256,6 +256,12 @@ export interface BlockLayoutOptions {
   unit?: UnitItem;
   /** The first-line room a marker takes. */
   marker?: MarkerLine;
+  /**
+   * The doc position of the first source not laid yet, past the block's
+   * start: its lines resume there. Where a word, an object or a break
+   * starts, or the source's end; any other place throws.
+   */
+  resumeAt?: number;
 }
 
 /** How a marker shapes its block's first line. */
@@ -531,7 +537,8 @@ export function layoutBlock(
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>
     ownFirstLine + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
-  const indentsFirstLine = ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined;
+  // A block resumed past its start has had its first line.
+  const indentsFirstLine = options.resumeAt === undefined && (ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined);
 
   // Wrap the line-space provider to apply the indent on the first line.
   let firstLineConsumed = false;
@@ -567,6 +574,7 @@ export function layoutBlock(
       ...(markerOffset > 0 || markerOffsetAt ? { firstLineMayStayEmpty: true } : {}),
       ...(indentsFirstLine ? { firstLineIndent: firstLineIndentAt } : {}),
       ...(lineSpacing ? { lineSpacing } : {}),
+      ...(options.resumeAt !== undefined ? { resumeAt: options.resumeAt } : {}),
     },
   );
 
