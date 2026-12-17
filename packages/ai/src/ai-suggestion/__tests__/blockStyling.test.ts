@@ -444,6 +444,25 @@ describe("a stored suggestion that is malformed", () => {
     expect(readsAs(editor)).toBe("Our purpose");
   });
 
+  it("keeps a suggestion whose every optional field is stored as null, as one that left them out", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedText: "Our purpose" });
+    const block = computed?.blocks[0];
+    if (!computed || !block) throw new Error("expected a suggestion");
+    const stored: unknown = JSON.parse(JSON.stringify({
+      ...computed,
+      label: null,
+      author: null,
+      blocks: [{ ...block, summary: null, attrsChange: null, ops: block.ops.map((op) => ({ ...op, groupId: null, marks: null })) }],
+    }));
+
+    showRaw(editor, stored);
+
+    expect(editor.suggestionState?.suggestion?.blocks.map((b) => b.ops.map((op) => op.text))).toEqual([block.ops.map((op) => op.text)]);
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+    expect(readsAs(editor)).toBe("Our purpose");
+  });
+
   it.each([
     ["a payload that is not a suggestion", "nonsense"],
     ["a block with no ops", { blocks: [{ nodeId: "b", acceptedText: "Purpose" }] }],

@@ -53,25 +53,33 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  * load, rather than throwing wherever it is read. A malformed block is left
  * out, its words too when its styling is the bad part: they were proposed with
  * that styling, and writing them alone would accept half a proposal. One bad
- * block must not keep the reader from the rest; none left is no suggestion.
- * Styling stored as `null` is no styling, as every reader treats it, since
- * storage layers often write `null` for a missing optional field.
+ * block must not keep the reader from the rest; a stored suggestion with none
+ * left is no suggestion. An optional field stored as `null` is one left out,
+ * since storage layers often write `null` for a missing field.
  */
 function suggestionFrom(payload: unknown): AiSuggestion | null {
   if (isAiSuggestion(payload)) return payload;
   if (!isRecord(payload) || !Array.isArray(payload["blocks"])) return null;
   const blocks = payload["blocks"].flatMap((stored: unknown) => {
-    const block = isRecord(stored) && stored["attrsChange"] === null ? withoutNullStyling(stored) : stored;
+    const block = blockWithoutNulls(stored);
     return isAiSuggestionBlock(block) ? [block] : [];
   });
   if (blocks.length === 0) return null;
-  const suggestion = { ...payload, blocks };
+  const suggestion = { ...withoutNulls(payload, ["label", "author"]), blocks };
   return isAiSuggestion(suggestion) ? suggestion : null;
 }
 
-function withoutNullStyling(block: Record<string, unknown>): Record<string, unknown> {
-  const { attrsChange: _null, ...rest } = block;
-  return rest;
+function blockWithoutNulls(stored: unknown): unknown {
+  if (!isRecord(stored)) return stored;
+  const block = withoutNulls(stored, ["attrsChange", "summary"]);
+  const ops = block["ops"];
+  if (!Array.isArray(ops)) return block;
+  return { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNulls(op, ["groupId", "marks"]) : op)) };
+}
+
+/** `record` without the named optional fields that hold `null`. */
+function withoutNulls(record: Record<string, unknown>, optionalKeys: ReadonlyArray<string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([key, value]) => !(value === null && optionalKeys.includes(key))));
 }
 
 function isAiSuggestion(value: unknown): value is AiSuggestion {
