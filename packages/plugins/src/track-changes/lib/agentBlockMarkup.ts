@@ -30,11 +30,10 @@ export type AgentBlockMarkup =
  *
  * Agent output is untrusted and its `attrs` is an open record, so only these
  * keys reach a node, and a `level` validated where it is read: by
- * `agentBlockMarkup` for a restyled block, by the structural edit's schema for
+ * `agentBlockMarkup` for a restyled block, by `SemanticBlockInputSchema` for
  * an inserted one. Identity and review bookkeeping (`nodeId`, `dataTracked`)
- * are not on the list and cannot be: a forged
- * `nodeId` collides with the ids the protocol addresses by, and forged
- * `dataTracked` invents a review history.
+ * are not on the list and cannot be: a forged `nodeId` collides with the ids
+ * the protocol addresses by, and forged `dataTracked` invents a review history.
  */
 export function pickAgentAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
   const picked: Record<string, unknown> = {};
