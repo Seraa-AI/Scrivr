@@ -21,7 +21,7 @@
 import { Plugin, PluginKey } from "@scrivr/core/pm";
 import type { EditorState, Transaction } from "@scrivr/core/pm";
 import { driftedBlocks } from "./drift";
-import type { AiAttrsChange, AiSuggestion, AiSuggestionPluginState } from "./types";
+import type { AiAttrsChange, AiOp, AiSuggestion, AiSuggestionBlock, AiSuggestionPluginState } from "./types";
 
 export const aiSuggestionPluginKey = new PluginKey<AiSuggestionPluginState>("aiSuggestion");
 
@@ -46,32 +46,81 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return true;
 }
 
+/**
+ * The suggestion an `AI_SUGGESTION_SET` payload holds, or `null` for none.
+ *
+ * A stored suggestion's shape is whatever was saved, so it is checked here, at
+ * load, rather than throwing wherever it is read. A malformed block is left
+ * out, its words too when its styling is the bad part: they were proposed with
+ * that styling, and writing them alone would accept half a proposal. One bad
+ * block must not keep the reader from the rest; none left is no suggestion.
+ * Styling stored as `null` is no styling, as every reader treats it, since
+ * storage layers often write `null` for a missing optional field.
+ */
+function suggestionFrom(payload: unknown): AiSuggestion | null {
+  if (isAiSuggestion(payload)) return payload;
+  if (!isRecord(payload) || !Array.isArray(payload["blocks"])) return null;
+  const blocks = payload["blocks"].flatMap((stored: unknown) => {
+    const block = isRecord(stored) && stored["attrsChange"] === null ? withoutNullStyling(stored) : stored;
+    return isAiSuggestionBlock(block) ? [block] : [];
+  });
+  if (blocks.length === 0) return null;
+  const suggestion = { ...payload, blocks };
+  return isAiSuggestion(suggestion) ? suggestion : null;
+}
+
+function withoutNullStyling(block: Record<string, unknown>): Record<string, unknown> {
+  const { attrsChange: _null, ...rest } = block;
+  return rest;
+}
+
+function isAiSuggestion(value: unknown): value is AiSuggestion {
+  return (
+    isRecord(value) &&
+    optional(value["label"], isString) &&
+    optional(value["author"], isString) &&
+    Array.isArray(value["blocks"]) && value["blocks"].every(isAiSuggestionBlock)
+  );
+}
+
+function isAiSuggestionBlock(value: unknown): value is AiSuggestionBlock {
+  return (
+    isRecord(value) &&
+    isString(value["nodeId"]) &&
+    isString(value["acceptedText"]) &&
+    Array.isArray(value["ops"]) && value["ops"].every(isAiOp) &&
+    optional(value["attrsChange"], isAttrsChange) &&
+    optional(value["summary"], isString)
+  );
+}
+
+const OP_TYPES: ReadonlyArray<unknown> = ["keep", "insert", "delete"];
+
+function isAiOp(value: unknown): value is AiOp {
+  return (
+    isRecord(value) &&
+    OP_TYPES.includes(value["type"]) &&
+    isString(value["text"]) &&
+    optional(value["groupId"], isString) &&
+    optional(value["marks"], (marks) => Array.isArray(marks) && marks.every((mark) => isRecord(mark) && isString(mark["type"])))
+  );
+}
+
 /** Whether a stored block's styling has the shape apply and drift read. */
 function isAttrsChange(value: unknown): value is AiAttrsChange {
-  return (
-    typeof value === "object" && value !== null &&
-    "groupId" in value && typeof value.groupId === "string" &&
-    "accepted" in value && isRecord(value.accepted) &&
-    "proposed" in value && isRecord(value.proposed)
-  );
+  return isRecord(value) && isString(value["groupId"]) && isRecord(value["accepted"]) && isRecord(value["proposed"]);
+}
+
+function optional(value: unknown, is: (value: unknown) => boolean): boolean {
+  return value === undefined || is(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * The suggestion with every block whose styling is malformed left out, its
- * words too: they were proposed with that styling, and writing them alone
- * would accept half a proposal. A stored suggestion's shape is whatever was
- * saved, and one bad block must not keep the reader from the rest. None left
- * is no suggestion.
- */
-function withWellFormedStyling(suggestion: AiSuggestion | null): AiSuggestion | null {
-  if (!suggestion) return suggestion;
-  const blocks = suggestion.blocks.filter((b) => b.attrsChange === undefined || isAttrsChange(b.attrsChange));
-  if (blocks.length === suggestion.blocks.length) return suggestion;
-  return blocks.length > 0 ? { ...suggestion, blocks } : null;
 }
 
 const EMPTY_STATE: AiSuggestionPluginState = {
@@ -94,13 +143,11 @@ export const aiSuggestionPlugin = new Plugin<AiSuggestionPluginState>({
       newState: EditorState,
     ) {
       // Handle AI_SUGGESTION_SET
-      const newSuggestion = tr.getMeta(AI_SUGGESTION_SET) as
-        | { payload: AiSuggestionPluginState["suggestion"] }
-        | undefined;
+      const newSuggestion: unknown = tr.getMeta(AI_SUGGESTION_SET);
       if (newSuggestion !== undefined) {
         // Computed, not assumed empty: a host can hand us a proposal that was
         // already out of date when it arrived.
-        const suggestion = withWellFormedStyling(newSuggestion.payload);
+        const suggestion = isRecord(newSuggestion) ? suggestionFrom(newSuggestion["payload"]) : null;
         return {
           ...prev,
           suggestion,

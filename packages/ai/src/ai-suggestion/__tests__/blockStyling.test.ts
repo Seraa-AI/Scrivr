@@ -11,6 +11,7 @@ import { acceptedTextMapFor, agentBlockMarkup, describeAttrChanges, findLiveNode
 import type { AgentBlockMarkup } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
+import { AI_SUGGESTION_SET } from "../AiSuggestionPlugin";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
 import type { AiAttrsChange } from "../../index";
@@ -39,6 +40,10 @@ const block = (editor: AiTestEditor): PmNode => {
 };
 
 const pending = (editor: AiTestEditor) => trackChangesPluginKey.getState(editor.getState())!.changeSet.pending;
+
+/** Hand the plugin a payload as storage gives it back: whatever was saved, unchecked. */
+const showRaw = (editor: AiTestEditor, payload: unknown) =>
+  editor.applyTransaction(editor.getState().tr.setMeta(AI_SUGGESTION_SET, { payload }));
 
 /** The block's words as they read with its pending changes accepted: a tracked deletion stays in the text, struck. */
 const readsAs = (editor: AiTestEditor): string => {
@@ -412,7 +417,7 @@ describe("proposed styling a block can't show", () => {
   });
 });
 
-describe("a stored suggestion whose styling is malformed", () => {
+describe("a stored suggestion that is malformed", () => {
   it("is dropped at load rather than throwing, leaving no suggestion when it was the only block", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const computed = propose(editor, { proposedAttrs: { align: "center" } });
@@ -421,6 +426,31 @@ describe("a stored suggestion whose styling is malformed", () => {
 
     // Read from storage, a suggestion's shape is whatever was saved.
     expect(() => editor.showSuggestion(JSON.parse(JSON.stringify({ ...computed, blocks: [malformed] })))).not.toThrow();
+
+    expect(editor.suggestionState?.suggestion).toBeNull();
+  });
+
+  // Storage layers often write `null` for a missing optional field.
+  it("keeps a block whose stored styling is null, as a block with none", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedText: "Our purpose" });
+    if (!computed) throw new Error("expected a suggestion");
+    const stored: unknown = JSON.parse(JSON.stringify({ ...computed, blocks: [{ ...computed.blocks[0], attrsChange: null }] }));
+
+    showRaw(editor, stored);
+
+    expect(editor.suggestionState?.suggestion?.blocks[0]?.ops).toEqual(computed.blocks[0]?.ops);
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+    expect(readsAs(editor)).toBe("Our purpose");
+  });
+
+  it.each([
+    ["a payload that is not a suggestion", "nonsense"],
+    ["a block with no ops", { blocks: [{ nodeId: "b", acceptedText: "Purpose" }] }],
+  ])("loads no suggestion from %s, rather than throwing when it is read", (_, payload) => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+
+    expect(() => showRaw(editor, payload)).not.toThrow();
 
     expect(editor.suggestionState?.suggestion).toBeNull();
   });
