@@ -61,6 +61,12 @@ export function deleteOrStrikeText(
 }
 
 function removeDeletionRecord(newTr: Transaction, from: number, to: number, node: PMNode, id: string | undefined, schema: Schema) {
-  const mark = node.marks.find(m => m.type === schema.marks.trackedDelete && m.attrs.dataTracked?.id === id);
+  if (id === undefined) return;
+  const mark = node.marks.find(m => m.type === schema.marks.trackedDelete && recordIdOf(m.attrs.dataTracked) === id);
   if (mark) newTr.removeMark(from, to, mark);
+}
+
+/** The id of the deletion record a mark carries, when it carries one. */
+function recordIdOf(record: unknown): string | undefined {
+  return typeof record === "object" && record !== null && "id" in record && typeof record.id === "string" ? record.id : undefined;
 }
