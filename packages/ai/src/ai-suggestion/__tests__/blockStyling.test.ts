@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
+import { findWrapping } from "@scrivr/core/pm";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { acceptedTextMapFor, agentBlockMarkup, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
 import type { AgentBlockMarkup } from "@scrivr/plugins";
@@ -202,6 +203,68 @@ describe("proposed block styling the reader has since changed", () => {
     editor.apply({ mode: "direct" });
 
     expect(block(editor).attrs["align"]).toBe("right");
+  });
+});
+
+describe("proposed block styling the agent rule would no longer write", () => {
+  /** The reader turns block b into a code block: same node id and text, but a code block takes no heading level. */
+  const makeCodeBlock = (editor: AiTestEditor) => {
+    const state = editor.getState();
+    const found = findLiveNodeById(state.doc, "b");
+    const codeBlock = state.schema.nodes["codeBlock"];
+    if (!found || !codeBlock) throw new Error("expected block b and a code block type");
+    editor.applyTransaction(state.tr.setBlockType(found.pos, found.pos + found.node.nodeSize, codeBlock));
+  };
+
+  it("is stale once the block can't take it, and Accept is refused", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    shown(editor, { proposedAttrs: { level: 2 } });
+    makeCodeBlock(editor);
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+    expect(editor.apply({ mode: "tracked" })).toBe(false);
+    expect(block(editor).type.name).toBe("codeBlock");
+  });
+
+  it("is stale, so accepting one of the block's word groups is refused rather than dropping its styling unseen", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { level: 2 } });
+    makeCodeBlock(editor);
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+    expect(editor.apply({ mode: "tracked", groupId: wordGroup(suggestion) })).toBe(false);
+    expect(readsAs(editor)).toBe("Purpose");
+    expect(editor.suggestionState?.suggestion?.blocks[0]?.attrsChange?.proposed).toEqual({ level: 2 });
+  });
+
+  it("is stale when a stored value is one the rule can't take", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedAttrs: { level: 2 } });
+    if (!computed) throw new Error("expected a suggestion");
+    const stored = computed.blocks.map((b) =>
+      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, proposed: { level: "2" } } } : b);
+
+    editor.showSuggestion({ ...computed, blocks: stored });
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+  });
+
+  // A guard: a list item may lead with a heading, as in Word, so a block the
+  // reader wraps in a list still takes its proposed level.
+  it("guards against counting a block wrapped in a list as stale", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    shown(editor, { proposedAttrs: { level: 2 } });
+    const state = editor.getState();
+    const found = findLiveNodeById(state.doc, "b");
+    const range = found && state.doc.resolve(found.pos + 1).blockRange();
+    const bulletList = state.schema.nodes["bulletList"];
+    const wrapping = range && bulletList && findWrapping(range, bulletList);
+    if (!range || !wrapping) throw new Error("block b can't be wrapped in a list");
+    editor.applyTransaction(state.tr.wrap(range, wrapping));
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(false);
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+    expect(block(editor).type.name).toBe("heading");
   });
 });
 

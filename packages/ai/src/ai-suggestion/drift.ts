@@ -16,13 +16,14 @@ import type { EditorState } from "@scrivr/core/pm";
 import { findLiveNodeById } from "@scrivr/plugins";
 import { acceptedTextMapFor } from "@scrivr/plugins";
 
-import { stylingHolds } from "./styling";
+import { stylingApplies } from "./styling";
 
 import type { AiSuggestion } from "./types";
 
 /**
  * The nodeIds whose live accepted text, or the styling their proposal would
- * change, differs from what the proposal was computed against.
+ * change, differs from what the proposal was computed against, and those whose
+ * proposed styling the agent rule would no longer write.
  *
  * A block that has left the document counts as drifted — there is nothing left
  * to apply its ops to.
@@ -42,7 +43,7 @@ export function driftedBlocks(
     }
     const { acceptedText } = acceptedTextMapFor(found.node, found.pos, state.schema);
     if (acceptedText !== block.acceptedText) drifted.add(block.nodeId);
-    else if (block.attrsChange && !stylingHolds(found.node, block.attrsChange.accepted)) drifted.add(block.nodeId);
+    else if (block.attrsChange && !stylingApplies(state.doc, found.pos, found.node, block.attrsChange)) drifted.add(block.nodeId);
   }
 
   return drifted;
