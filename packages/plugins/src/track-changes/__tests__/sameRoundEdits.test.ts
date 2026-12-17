@@ -183,6 +183,27 @@ describe("a round where a host edit lands inside or over the reader's", () => {
     expect(decided(next, "rejected")).toBe("start");
   });
 
+  it("strikes the host's deletion around the reader's in the order the letters stood (#357)", () => {
+    // The reader takes out the `a`; the host takes out the `t` and `r` either side of it.
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 4)));
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(runs(next)).toEqual(["s", "tar-", "t"]);
+    expect(decided(next, "accepted")).toBe("st");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("strikes the host's deletion in front of the reader's before it (#357)", () => {
+    // The reader takes out the `a`; the host takes out the `t` right before it.
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 3)));
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(runs(next)).toEqual(["s", "ta-", "rt"]);
+    expect(decided(next, "accepted")).toBe("srt");
+    expect(decided(next, "rejected")).toBe("start");
+  });
 
   describe("on a clock that moves between records", () => {
     afterEach(() => vi.restoreAllMocks());

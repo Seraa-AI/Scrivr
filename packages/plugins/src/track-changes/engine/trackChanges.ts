@@ -70,15 +70,16 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
 
 /**
  * The edges, in the document before step `k`, of text the round's earlier
- * transactions wrote.
+ * transactions wrote, and the points where they took text out.
  */
-function edgesOfTextOfThisRound(tx: Transaction, k: number, earlier: Mapping): number[] {
+function edgesOfThisRound(tx: Transaction, k: number, earlier: Mapping): number[] {
   const own = new Mapping(tx.mapping.maps.slice(0, k));
   const edges: number[] = [];
   earlier.maps.forEach((map, j) => {
     const rest = new Mapping(earlier.maps.slice(j + 1));
-    map.forEach((_from, _to, start, end) => {
+    map.forEach((from, to, start, end) => {
       if (end > start) edges.push(own.map(rest.map(start, 1), 1), own.map(rest.map(end, -1), -1));
+      else if (to > from) edges.push(own.map(rest.map(start, 1), 1));
     });
   });
   return edges;
@@ -88,7 +89,8 @@ function edgesOfTextOfThisRound(tx: Transaction, k: number, earlier: Mapping): n
  * The transaction with each step that takes out text the round's earlier
  * transactions wrote, together with text that was there before, split at that
  * text's edges. Only the part that was there before is struck; the rest was
- * never in the document.
+ * never in the document. A step is split, too, where an earlier transaction
+ * took text out inside it: each piece is struck on its own side of that text.
  */
 function splitAtTextOfThisRound(tx: Transaction, earlier: Mapping, oldState: EditorState): Transaction {
   if (earlier.maps.length === 0) return tx;
@@ -96,7 +98,7 @@ function splitAtTextOfThisRound(tx: Transaction, earlier: Mapping, oldState: Edi
   for (let k = 0; k < split.steps.length; k++) {
     const step = split.steps[k];
     if (!(step instanceof ReplaceStep) || step.from >= step.to) continue;
-    const edges = edgesOfTextOfThisRound(split, k, earlier).filter(edge => step.from < edge && edge < step.to);
+    const edges = edgesOfThisRound(split, k, earlier).filter(edge => step.from < edge && edge < step.to);
     if (!edges.length) continue;
     const cut = splitAtInsertionEdges(split, { step: k, edges }, oldState);
     if (!cut) return split;

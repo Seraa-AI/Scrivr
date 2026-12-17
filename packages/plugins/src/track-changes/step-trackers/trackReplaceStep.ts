@@ -48,11 +48,11 @@ export function trackReplaceStep(
   // transaction of the round inserted. A real range must not swallow either.
   const isPoint = invertedStep.from === invertedStep.to;
   const bridge = isPoint ? pointsBeforeLaterEdits(replayBridge) : replayBridge;
-  const newStep = new ReplaceStep(
-    bridge.map(invertedStep.from),
-    bridge.map(invertedStep.to, isPoint ? 1 : -1),
-    invertedStep.slice,
-  );
+  // Text this step took out that stood right before text an earlier
+  // transaction of the round took out goes back in front of it, as it stood.
+  const side = isPoint && endsWhereRoundTookTextOut(step, i, tr, trContext.roundStart) ? -1 : 1;
+  const from = bridge.map(invertedStep.from, side);
+  const newStep = new ReplaceStep(from, isPoint ? from : bridge.map(invertedStep.to, -1), invertedStep.slice);
   // Later work inside this insertion is already in the replay, records and
   // all: a later step's, or a later transaction's in the round. Writing back
   // the step's own slice would erase it. A block id given in the round is not
@@ -197,14 +197,30 @@ export function trackReplaceStep(
   // Positions above are in the document before this step; advancing the bridge
   // past the undo reaches the replay, in front of what a later transaction
   // inserted at them. A pure insertion's undo moves nothing, so its position
-  // stands.
+  // stands. Text put back in front of text an earlier transaction struck lies
+  // where the step took it from, shifted into the replay: its end mapped
+  // through the bridge would reach past the struck text and strike it again.
+  const advanced = pointsBeforeLaterEdits(advanceBridge(step, replayBridge, newTr, replayStart));
   const restored = step.from === step.to
     ? { map: () => newStep.from }
-    : pointsBeforeLaterEdits(advanceBridge(step, replayBridge, newTr, replayStart));
+    : side === -1
+      ? { map: (pos: number) => (pos >= step.from && pos <= step.to ? newStep.from + pos - step.from : advanced.map(pos)) }
+      : advanced;
   if (selectionPos !== undefined) selectionPos = restored.map(selectionPos);
   const doneSteps = mapChangeSteps(changeSteps, restored);
 
   return [doneSteps, selectionPos];
+}
+
+/**
+ * Does this step's range end where an earlier transaction of the same round
+ * took text out? That text is struck again at the same point, so which side of
+ * it this step's text goes back on is the order the two stood in.
+ */
+function endsWhereRoundTookTextOut(step: ReplaceStep, i: number, tr: Transaction, roundStart: Mapping) {
+  if (roundStart.maps.length === 0) return false;
+  const end = new Mapping(tr.mapping.maps.slice(0, i)).invert().map(step.to, -1);
+  return roundStart.map(end, -1) < roundStart.map(end, 1);
 }
 
 /**
