@@ -383,6 +383,8 @@ Each phase records here what it shipped and where.
   now differ, since each makes its own id. The two determinism tests pass
   one. Signature fields whose ids aren't UUIDs already differed per export
   (`braced`, `fieldDocx.ts:68`).
-- **Not measured yet:** whether Word's Document Inspector, or "Remove
-  personal information from file properties on save", strips custom
-  properties. One Word probe settles it; the guide gets a line if it does.
+- **Word's privacy features** (see *What was measured*): plain *Save As*
+  and *Remove personal information from this file on save* keep the id,
+  measured in desktop Word 16.111 on the Mac. Document Inspector's *Remove
+  All* is pending measurement in Windows Word; if it strips the id, the
+  guide and decision 1 say so.
