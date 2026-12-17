@@ -93,7 +93,9 @@ export interface DocxImportResult {
    * of `doc`, as a signer's value always is. A field whose signature line
    * carries an intact Word signature holds the signer's picture when it is a
    * PNG or JPEG, else what they typed, dated by Word's `SignatureTime`; with
-   * neither, it holds nothing (`word-signature-nothing-to-show`).
+   * neither, it holds nothing (`word-signature-nothing-to-show`). One whose
+   * signature is broken, unchecked or leaves the document uncovered holds
+   * nothing either, even text typed into it in Word.
    * Pass on to `Field.configure({ values })`
    * or `FieldCompletion`, or record it as the signer's.
    */
@@ -404,7 +406,7 @@ export async function importDocx(
       doc,
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
-      fieldValues: { ...importedFieldValues(ctx), ...signed.fieldValues },
+      fieldValues: { ...withoutFields(importedFieldValues(ctx), signed.emptiedFields), ...signed.fieldValues },
       documentId: customProperties.id,
       wordSignatures: signed.signatures,
     };
@@ -602,4 +604,9 @@ function reportSectionPageLosses(report: DocxReporter, losses: SectionPageLosses
   for (let i = 0; i < losses.earlierSections; i++) {
     report.changed("w:sectPr", "an earlier section's page ignored: the document takes its last section's");
   }
+}
+
+/** `values` without the given fields. */
+function withoutFields<V>(values: Record<string, V>, fields: ReadonlySet<string>): Record<string, V> {
+  return Object.fromEntries(Object.entries(values).filter(([id]) => !fields.has(id)));
 }

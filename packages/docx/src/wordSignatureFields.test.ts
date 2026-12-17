@@ -87,6 +87,20 @@ describe("a Word signature fills its field", () => {
     expect(warning?.message).toContain("left empty");
   });
 
+  it("not even with a name typed into its field in Word, when the signature has nothing to show", async () => {
+    const files = unzipSync(POI_SIGNED);
+    const document = strFromU8(files["word/document.xml"]!);
+    const typed = document.replace("<w:sdtContent><w:r><w:pict>", "<w:sdtContent><w:r><w:t>Mallory</w:t></w:r><w:r><w:pict>");
+    if (typed === document) throw new Error("expected the signature line's content control");
+    files["word/document.xml"] = strToU8(typed);
+    const bytes = await signPackage(zipSync(files), { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signatureText: null });
+
+    const { fieldValues, wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(fieldValues["client-signature"]).toBeUndefined();
+  });
+
   it("not at all when there is no picture and nothing was typed, and says the signature has nothing to show", async () => {
     const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signatureText: null });
 
@@ -107,6 +121,19 @@ describe("a Word signature leaves its field empty", () => {
 
     expect(wordSignatures[0]?.status.kind).toBe("broken");
     expect(wordSignatures[0]?.fieldId).toBe("client-signature");
+    expect(fieldValues["client-signature"]).toBeUndefined();
+  });
+
+  it("when it is broken, even of a name typed into its field in Word", async () => {
+    const files = unzipSync(POI_SIGNED);
+    const document = strFromU8(files["word/document.xml"]!);
+    const typed = document.replace("<w:sdtContent><w:r><w:pict>", "<w:sdtContent><w:r><w:t>Mallory</w:t></w:r><w:r><w:pict>");
+    if (typed === document) throw new Error("expected the signature line's content control");
+    files["word/document.xml"] = strToU8(typed);
+
+    const { fieldValues, wordSignatures } = await importFresh(zipSync(files));
+
+    expect(wordSignatures[0]?.status.kind).toBe("broken");
     expect(fieldValues["client-signature"]).toBeUndefined();
   });
 

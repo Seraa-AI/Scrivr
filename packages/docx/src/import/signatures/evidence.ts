@@ -24,6 +24,13 @@ export interface WordSignatureImport {
   readonly signatures: WordSignatureEvidence[];
   /** The value each intact signature gives the field whose line it signed. */
   readonly fieldValues: Record<string, FieldValue>;
+  /**
+   * The fields a signature names but leaves empty (broken, unchecked, not
+   * covering the document, or with nothing to show): text typed into one in
+   * Word must not stand in for the signature, or the field would print as
+   * signed.
+   */
+  readonly emptiedFields: ReadonlySet<string>;
 }
 
 /** The file's signatures as evidence, and the fields the intact ones fill. */
@@ -34,11 +41,12 @@ export async function importWordSignatures(sources: WordSignatureEvidenceSources
     fieldIdsBySignatureLine: sources.fieldIdsBySignatureLine,
     warn,
   });
-  if (signatures.length === 0) return { signatures: [], fieldValues: {} };
+  if (signatures.length === 0) return { signatures: [], fieldValues: {}, emptiedFields: new Set() };
   // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
   const fileHash = await hashArtifact(sources.bytes);
   const evidence: WordSignatureEvidence[] = [];
   const fieldValues: Record<string, FieldValue> = {};
+  const emptiedFields = new Set<string>();
   for (const { signatureImage, ...reading } of signatures) {
     const check = await checkWordSignature(reading.part, pkg, signatureParts);
     if (check.status.kind === "broken") {
@@ -60,11 +68,16 @@ export async function importWordSignatures(sources: WordSignatureEvidenceSources
     }
     evidence.push({ ...reading, status: check.status, uncoveredParts: check.uncoveredParts, fileHash });
     // A broken or unchecked signature is not a pass, and a filled field would print as signed.
-    if (!fills || reading.fieldId === null) continue;
+    if (reading.fieldId === null) continue;
+    if (!fills) {
+      emptiedFields.add(reading.fieldId);
+      continue;
+    }
     const picture = signatureImage === null ? null : printableDrawing(signatureImage);
     const dated = reading.signedAt === null ? {} : { signedAt: reading.signedAt };
     if (picture !== null) fieldValues[reading.fieldId] = { kind: "image", src: picture, ...dated };
     else if (reading.signerText !== null) fieldValues[reading.fieldId] = { kind: "text", text: reading.signerText, ...dated };
+    else emptiedFields.add(reading.fieldId);
     if (signatureImage !== null && picture === null) {
       warn({
         code: "word-signature-image-not-printable",
@@ -79,7 +92,9 @@ export async function importWordSignatures(sources: WordSignatureEvidenceSources
       });
     }
   }
-  return { signatures: evidence, fieldValues };
+  // Another signature on the same line may still fill it.
+  for (const fieldId of Object.keys(fieldValues)) emptiedFields.delete(fieldId);
+  return { signatures: evidence, fieldValues, emptiedFields };
 }
 
 /** `image`, base64, as a drawing a record prints: a PNG or JPEG, told apart by its opening bytes. */
