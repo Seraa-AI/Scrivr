@@ -438,8 +438,8 @@ Each phase records here what it shipped and where.
   (`export/defaults.ts`), which writes rather than reads. Each relationship now carries
   its `typeUri`, which `relatedParts` matches on, so the custom-properties
   classification phase 2 added to `readRelationshipMap` is gone.
-- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 15 tests,
-  through the barrel, and `import/signatures/certificate.test.ts` has 8.
+- **Tests.** `packages/docx/src/wordSignatures.test.ts`, through the barrel,
+  and `import/signatures/certificate.test.ts`.
 - **Signed by POI, not yet by Word.** Most signed packages in the tests are
   built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
   part, one XML-DSig part per signature, and `SignatureInfoV1`. They use a
