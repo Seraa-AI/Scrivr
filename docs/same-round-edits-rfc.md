@@ -1,6 +1,6 @@
 # Same-Round Edits RFC — each transaction of a round is recorded where it landed
 
-Status: built in phase 2, 2026-12-09; decisions 5 and 6 added 2026-12-17 (proposed 2026-12-05). Fixes #331 and #357.
+Status: built in phase 2, 2026-12-09; decisions 5–7 added 2026-12-17 (proposed 2026-12-05). Fixes #331 and #357.
 
 **Answer:** when a plugin ordered before TrackChanges appends an edit in the
 same round as the reader's, tracking replays the reader's edit at positions
@@ -71,8 +71,8 @@ recorded right.
 2. **List moves are placed the same way.** Their positions go through the same
    map before they are written.
 3. **A point a replace step records stays in front of what a later
-   transaction of the round inserted at it.** A point is where a pure insertion's undo goes back,
-   and every position the step records once its undo is in the replay: where
+   transaction of the round inserted at it.** A point is where a deletion's
+   undo puts the text back, and every position the step records once its undo is in the replay: where
    its blocks or text go, a caret. The later transaction was made with the
    point's text already in place, so its insertion belongs after it.
    - **Ranges.** The ends of a range the step takes out still map inward,
@@ -106,14 +106,20 @@ recorded right.
    The reader deletes `a` from `start`; the host deletes `tr` around it.
    - **Split where the reader took text out.** A step is split at the points
      where an earlier transaction of the round took text out inside it, as it
-     already is at the edges of text the round wrote. Each piece is replayed
-     on its own.
-   - **The piece that ended there goes back in front.** Its undo is a point
-     where the struck `a` now stands, so it is placed with `assoc` -1: the
-     `t` stood before the `a`.
+     already is at the edges of text the round wrote. The points are sorted
+     and each is cut once, whatever order the earlier steps ran in.
+   - **Each piece goes back among the struck text as it stood.** Everything
+     the round took out there is struck at one point. A piece goes past what
+     was taken out at its own start and in front of what was taken out at its
+     end; the pieces before it are already back. So with the reader's `c` and
+     `e` out of `abcdefg` and the host deleting `b`–`f`, `bcdef` is struck
+     in order.
+   - **Only where struck text stands.** The piece is placed so only when the
+     struck text is where the bridge puts its point. Otherwise it is placed as
+     before.
    - **Its record stays on it.** The recorded range is the undo itself, at the
      offset it was taken from. Mapped through the bridge, its end reached past
-     the struck `a` and struck it a second time.
+     the struck text after it and struck that a second time.
    - **One mark per letter.** A deletion that joins a struck neighbour of the
      same author stretches over it, and now takes the neighbour's own mark off
      first. Marks don't exclude each other, so two copies a millisecond apart
@@ -123,6 +129,17 @@ recorded right.
    pasted block whose cut copy still holds its id, and the step's own id is
    what makes the paste the cut's move. So a landed slice that differs only in
    block ids keeps the step's slice.
+7. **A block taken out where a later transaction took out what stood around
+   it goes back once the round is replayed.** The reader deletes the middle
+   paragraph of three; the host deletes from the end of the first to the
+   start of the third. The reader's paragraph would go back into the middle of
+   the joined text, which can't hold it, so it was lost.
+   - **Put back last.** A deletion whose undo finds no place is queued, and
+     put back after the round's other transactions.
+   - **Through the later transactions' undos.** Its bridge then runs through
+     the later transactions' steps, each paired with the undo the replay wrote
+     for it, so a position inside what they took out comes back where it
+     stood: between the first paragraph and the third.
 
 ### What was measured
 
@@ -160,22 +177,31 @@ recorded right.
   alone would have shipped a regression. With decision 4 the plugins suite
   passes, and so does the property test at 600 seeds.
 
-### The deletion across the reader's (#357)
+### The deletions across the reader's (#357)
 
-First filed as a known limit. Measured, doc `start`, the reader deleting `a`
-(3–4):
+First filed as a known limit. Measured, the reader deleting at one or more
+places in the same transaction:
 
-| Host | `main` | Decisions 1–4 | Decisions 1–5 |
-|---|---|---|---|
-| deletes `tr` around it | `strta` | `atr-`: Reject all gives `satrt` | `tar-` |
-| deletes `t` before it | not measured | `at-`: Reject all gives `satrt` | `ta-` |
-| deletes `r` after it | not measured | `ar-` | `ar-` |
+| Doc | Reader deletes | Host deletes | Decisions 1–4 | Decisions 1–7 |
+|---|---|---|---|---|
+| `start` | `a` | `tr` around it | `atr-`: Reject all gives `satrt` | `tar-` |
+| `start` | `a` | `t` before it | `at-`: Reject all gives `satrt` | `ta-` |
+| `start` | `a` | `r` after it | `ar-` | `ar-` |
+| `abcdefg` | `e`, then `c` | `b`–`f` | `cebdfg-`: `g` written twice | `bcdef-` |
+| `abcdefg` | `e`, then `c` | `d` between | `dce-` | `cde-` |
+| `ab` `cd` `ef` | the `cd` paragraph | `b`–`e` | the `cd` paragraph lost | kept between |
 
-Splitting the host's step alone still put `a` first: both pieces' undos are
-points where the `a` stands, and a point goes after it. The `assoc` -1 for the
-piece that ended there is what puts the `t` back in front.
+The reader typing in two places and the host deleting across both threw a
+`RangeError` from the split before the cut points were sorted.
 
 ## Non-goals
+
+- **A host replacement across the reader's deletion.** The reader deletes `a`
+  from `start`; the host replaces `tr` around it with `Q`. Reject all gives
+  `satrt`, as on `main`. A replacement's struck text and its insertion are
+  one paired record (`replacementPairing`), and the reader's struck `a`
+  would have to sit inside that pair. Where it goes is the pairing's call,
+  not the replay's, so it is filed separately.
 
 - **An Accept in the same round as a host edit (#337).** That is the review
   path, which plans against `oldState` and runs on `newState`. It needs its own
@@ -237,23 +263,30 @@ lower" and "cut a table, paste it back" in `trackedGestures.test.ts`, and seed
 203 in `reviewProperty.test.ts`, fail with decisions 1 and 2 alone and pass with
 all three. Decision 4's four tests fail with decisions 1–3 alone.
 
-Decisions 5 and 6, each failing without its fix:
+Decisions 5–7, each failing without its fix:
 
 - A host deletion around the reader's (#357): `tar` struck in order, Reject
   all gives `start`.
 - A host deletion right before the reader's: `ta` struck in order.
+- A host deletion over several places the reader deleted, and one between
+  two of them, in `abcdefg` and `start`: struck in order.
+- The reader typing in two places, the host deleting across both: nothing of
+  the typing recorded, and no `RangeError`.
 - On a clock that moves between records, a host deletion joining the reader's
-  leaves each letter one mark.
-- Decision 6: "a tracked cut and paste of a whole block is recorded as a
-  move" in `uniqueIds.test.ts`, which
-  fails without it on a fresh build.
+  leaves each letter one mark. In `deleteTwice.test.ts`, a deletion joining
+  struck runs on both sides strikes each letter once.
+- Decision 6: "a tracked cut and paste of a whole block" / "is recorded as a
+  move, so the pasted block keeps its id" in `uniqueIds.test.ts`, which now
+  imports the plugin from source so it can't pass on a stale build.
+- Decision 7: a paragraph the reader deleted is kept, between the other two,
+  when the host's deletion runs across its place.
 
 ## Phases
 
 | Phase | Branch | Into | Work | Release |
 |---|---|---|---|---|
 | 1 | `same-round-host-edit-331-phase-1` | `main` | This RFC | `no-release` |
-| 2 | `same-round-host-edit-331-phase-2` | phase-1 | Tests, then decisions 1–6 | `patch` (plugins) |
+| 2 | `same-round-host-edit-331-phase-2` | phase-1 | Tests, then decisions 1–7 | `patch` (plugins) |
 
 ## Release
 
@@ -265,10 +298,11 @@ Patch for `@scrivr/plugins`: a fix, with no change to any public signature.
 |---|---|
 | `packages/plugins/src/track-changes/engine/trackChangesPlugin.ts` | The map for each transaction of the round |
 | `packages/plugins/src/track-changes/engine/trackChanges.ts` | Takes the map: it seeds the bridge and places list moves. Splits a step over this round's text |
-| `packages/plugins/src/track-changes/engine/composeGesture.ts` | `splitAtInsertionEdges` takes any edges |
-| `packages/plugins/src/track-changes/types.ts` | `roundStart` on the tracking context |
-| `packages/plugins/src/track-changes/engine/replayBridge.ts` | `LaterEditMap` and `pointsBeforeLaterEdits` |
-| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions. Decision 4: the landed write-back, and the steps skipped. Decision 5: the side the undo goes back on, and its recorded range. Decision 6: block ids |
+| `packages/plugins/src/track-changes/engine/composeGesture.ts` | `splitAtInsertionEdges` takes any edges, in any order |
+| `packages/plugins/src/track-changes/types.ts` | `roundStart`, and decision 7's round, on the tracking context |
+| `packages/plugins/src/track-changes/engine/replayBridge.ts` | `LaterEditMap` and `pointsBeforeLaterEdits`. Decision 7: `RoundReplay` and `bridgeAfterRound` |
+| `packages/plugins/src/track-changes/engine/trackTransaction.ts` | Decision 7: each step's undo noted, an unplaced step queued |
+| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions. Decision 4: the landed write-back, and the steps skipped. Decision 5: where the undo goes among the round's struck text, and its recorded range. Decision 6: block ids. Decision 7: an undo with no place is reported |
 | `packages/plugins/src/track-changes/lib/deleteOrStrikeText.ts` | Decision 5: the joined neighbour's mark comes off |
 | `packages/plugins/src/track-changes/__tests__/sameRoundEdits.test.ts` | New: the tests |
 | `.changeset/same-round-host-edits.md` | Phase 2 |
@@ -287,8 +321,7 @@ added after review:
   editor.
 - `pointsBeforeLaterEdits` returns the bridge as it is when no later
   transaction is in it, so a one-transaction round costs what it did.
-- Decisions 5 and 6, from review of #358 (2026-12-17). Decision 6 fixed a
-  failure an out-of-date build hid: the PR's first test count was read off
-  stale `dist` output. Counted on fresh builds of core, docx and plugins: the
-  plugins suite passes (1310 tests, 5 skipped), ai passes (361), and the
-  property test passes at 600 seeds.
+- Decisions 5–7, from review of #358 and the stack's own review
+  (2026-12-17). Decision 6 fixed a failure an out-of-date build hid: the PR's
+  first test count was read off stale `dist` output. Every count since is
+  taken on fresh builds of core, docx and plugins; the PR states them.
