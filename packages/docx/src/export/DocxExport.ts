@@ -25,6 +25,7 @@ import { Extension } from "@scrivr/core";
 import { exportDocx as runExportDocx } from "./export";
 import type { DocxExportOptions, DocxExportResult } from "./export";
 
+/** Options for `DocxExport.configure({...})`: the toolbar button's, and defaults for a call that leaves them out. */
 export interface DocxExportExtensionOptions {
   /** Downloaded file name (without `.docx`). Default: `"document"`. */
   filename?: string;

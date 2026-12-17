@@ -20,9 +20,10 @@ export interface DocumentIdReading {
   id: string | null;
   /**
    * Why the id can't be read: the relationships that point to it, or the
-   * properties that hold it, aren't readable; there are two of either; or
-   * it holds a number, markup instead of plain text, nothing, or a character
-   * a .docx cannot store.
+   * properties that hold it, aren't readable; the package points to custom
+   * properties more than once, or names the id more than once; or it holds a
+   * number, markup instead of plain text, nothing, or a character a .docx
+   * cannot store.
    * Absent when the file has no id at all, as a file made outside Scrivr has none.
    */
   unusable?: string;

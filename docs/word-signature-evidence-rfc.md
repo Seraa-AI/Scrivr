@@ -102,7 +102,7 @@ against a file signed in desktop Word before code relies on it.
    An id that can't be read gives `null` too, and `importDocx` warns
    `document-id-unreadable`: the package's relationships, which point to
    it, are there but aren't readable relationships, or point to custom
-   properties twice; the properties that hold it aren't readable XML;
+   properties more than once; the properties that hold it aren't readable XML;
    `ScrivrDocumentId` appears more than once; or it holds a number (Word's
    property dialog lets a person switch its type), markup instead of plain
    text, nothing, or a character a .docx cannot store. That file may be
@@ -214,7 +214,7 @@ alone (`AGR-PROBE-1`), opened and saved, then read with `readDocumentId`:
 |---|---|
 | Desktop Word 16.111 (Mac): plain *Save As* | kept |
 | Desktop Word 16.111 (Mac): *Remove personal information from this file on save* on | kept; `docProps/custom.xml` is still in the file |
-| Desktop Word 16 (Windows): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` is gone from the file, and `readDocumentId` gives `null` |
+| Desktop Word 16 (Windows): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` and the relationship to it are gone from the file, and `readDocumentId` gives `null` |
 
 The reviewer measured the Mac rows on 2026-12-16, and the Windows row was
 measured on 2026-12-17 (Inspector is a Windows Word feature, and can't be
@@ -379,9 +379,10 @@ Each phase records here what it shipped and where.
 - **What an export refuses.** An id that is not a string, a blank one, and
   one that would not read back as given (a character XML cannot hold, or a
   lone surrogate) throw `DocxExportError`. The rule is `usableDocumentId`
-  (`customProperties.ts`), which import reads the stored id by too; it asks
-  `survivesWriting`, beside the serializer's own rule in `export/xml.ts`. There is no length cap: desktop
-  Word kept a 300-character value through an edit and save.
+  (`customProperties.ts`), and import checks a stored id by it too; it asks
+  `survivesWriting`, beside the serializer's own rule in `export/xml.ts`.
+  There is no length cap: desktop Word kept a 300-character value through an
+  edit and save.
 - The default packager writes `docProps/custom.xml`, its relationship in
   `_rels/.rels` and its content type, only when the build state has an id
   (`export/defaults.ts`, `DocxBuildState.documentId`), with the same
