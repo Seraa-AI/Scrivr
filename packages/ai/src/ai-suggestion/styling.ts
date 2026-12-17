@@ -3,7 +3,7 @@
  * Apply, and whether the block can still take it.
  */
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { AGENT_BLOCK_ATTRS, agentBlockMarkup, changedAttrKeys, withStepIndentFolded } from "@scrivr/plugins";
+import { AGENT_BLOCK_ATTRS, agentBlockMarkup, attrChanges } from "@scrivr/plugins";
 
 import type { AiAttrsChange } from "./types";
 
@@ -38,10 +38,10 @@ export function stylingApplies(doc: PmNode, pos: number, node: PmNode, styling: 
  * The block still has the styling its proposal was computed against. Applying
  * over a value the reader set since would undo their change without asking.
  * Compared as a reviewer compares attrs, a step indent as the length it draws
- * at, so staleness and the proposal agree on what counts as a change.
+ * at, so staleness and the proposal agree on what counts as a change. Only the
+ * attributes the proposal names count: a change to any other is not one it
+ * would undo.
  */
 function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
-  const drawn = withStepIndentFolded(node.attrs);
-  const live = Object.fromEntries(Object.keys(accepted).map((key) => [key, drawn[key]]));
-  return changedAttrKeys(accepted, live).length === 0;
+  return attrChanges(accepted, node.attrs).keys.every((key) => !(key in accepted));
 }

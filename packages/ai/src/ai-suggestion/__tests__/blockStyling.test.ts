@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import { findWrapping } from "@scrivr/core/pm";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { acceptedTextMapFor, agentBlockMarkup, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
-import type { AgentBlockMarkup } from "@scrivr/plugins";
+import { acceptedTextMapFor, agentBlockMarkup, attrChanges, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import type { AgentBlockMarkup, AttrChanges } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
 import { AI_SUGGESTION_SET } from "../AiSuggestionPlugin";
@@ -467,6 +467,13 @@ describe("the agent rule, as a consumer imports it", () => {
     const markup: AgentBlockMarkup = agentBlockMarkup(state.doc, found.pos, found.node, { level: 2 });
 
     expect(markup.kind === "changed" ? markup.type.name : markup.kind).toBe("heading");
+  });
+
+  // A guard: it fails if the plugins barrel drops `attrChanges` or its type.
+  it("reads a saved step indent as the left indent it draws at", () => {
+    const changes: AttrChanges = attrChanges({ indent: 2, indentLeft: 0 }, { indent: 0, indentLeft: 96 });
+
+    expect(changes).toMatchObject({ keys: ["indentLeft"], before: { indentLeft: 48 }, after: { indentLeft: 96 } });
   });
 });
 

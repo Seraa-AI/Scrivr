@@ -26,7 +26,8 @@ export {
   proposedForDeletion,
 } from "./helpers";
 export { changePreviewText, createChangePopover } from "./createChangePopover";
-export { attrChanges, changedAttrKeys, describeAttrChanges, withStepIndentFolded } from "./attrChanges";
+export { attrChanges, changedAttrKeys, describeAttrChanges } from "./attrChanges";
+export type { AttrChanges } from "./attrChanges";
 export type { ChangePopoverInfo, ChangePopoverCallbacks } from "./createChangePopover";
 export { isTrackedMark } from "./helpers";
 export type { Owner } from "./helpers";
