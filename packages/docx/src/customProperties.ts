@@ -20,7 +20,7 @@ export function usableDocumentId(id: unknown): { id: string } | { problem: strin
   if (typeof id !== "string") return { problem: "is not a string" };
   // A blank id routes the file nowhere.
   if (id.trim() === "") return { problem: "is blank" };
-  // An escape can name what no file holds as text (`_xD800_`); an id like that couldn't be written back.
+  // XML can't hold it, or it's a lone surrogate (an `_xD800_` escape can name one): it wouldn't read back as given.
   if (!survivesWriting(id)) return { problem: "holds a character a .docx cannot store" };
   return { id };
 }

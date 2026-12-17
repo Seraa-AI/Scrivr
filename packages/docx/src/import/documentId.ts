@@ -20,9 +20,10 @@ export interface DocumentIdReading {
   /** The id, or `null` when there is none or it can't be used. */
   id: string | null;
   /**
-   * Why the id can't be read: the relationships or properties that would hold
-   * it aren't readable, it appears more than once, or it holds a number,
-   * nothing, or a character no file can store.
+   * Why the id can't be read: the relationships that point to it, or the
+   * properties that hold it, aren't readable; it appears more than once; or
+   * it holds a number, markup instead of plain text, nothing, or a character
+   * no file can store.
    * Absent when the file has no id at all, as a file made outside Scrivr has none.
    */
   unusable?: string;

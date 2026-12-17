@@ -33,9 +33,9 @@ interface DocxExportExtensionOptions {
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
   fidelity?: DocxExportOptions["fidelity"];
   /**
-   * The id the toolbar button's file carries, asked for at each export, so
-   * the file of a document the host already knows, such as one it imported
-   * with `onImported`, keeps its id. `undefined` when the host has none yet:
+   * The id an export without its own `documentId` carries, such as the
+   * toolbar button's, asked for at each export, so the file of a document the
+   * host already knows, such as one it imported with `onImported`, keeps its id. `undefined` when the host has none yet:
    * a UUID is made and handed to `onExported`. A call's own `documentId`
    * takes its place.
    */

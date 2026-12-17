@@ -359,7 +359,7 @@ describe("a host's packager and the part Scrivr builds for it", () => {
     const part: CustomPropertiesPart = customPropertiesPart("AGR-1");
 
     expect(DOCUMENT_ID_PROPERTY).toBe("ScrivrDocumentId");
-    // The codes the guide and changeset name.
+    // Apps match on these strings; changing one breaks them.
     expect([DOCUMENT_ID_UNREADABLE, CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_NOT_WRITTEN]).toEqual([
       "document-id-unreadable",
       "custom-properties-not-kept",

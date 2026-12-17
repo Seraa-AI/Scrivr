@@ -95,11 +95,12 @@ against a file signed in desktop Word before code relies on it.
    has none, and that is no warning. Bytes that aren't a ZIP package throw,
    and so does a part it reads that won't inflate.
    An id that can't be read gives `null` too, and `importDocx` warns
-   `document-id-unreadable`: the package's relationships or the properties
-   that would hold it aren't readable XML, `ScrivrDocumentId` appears more
-   than once, or it holds a number (Word's property dialog lets a person
-   switch its type), nothing, or a character no file can store. That file may be Scrivr's, damaged, and a person has to look at
-   it. `readDocumentId` never throws over what the properties say, for a
+   `document-id-unreadable`: the package's relationships, which point to
+   it, are there but aren't readable relationships; the properties that hold
+   it aren't readable XML; `ScrivrDocumentId` appears more than once; or it
+   holds a number (Word's property dialog lets a person switch its type),
+   markup instead of plain text, nothing, or a character no file can store.
+   That file may be Scrivr's, damaged, and a person has to look at it. `readDocumentId` never throws over what the properties say, for a
    host deciding what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is
    OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
@@ -362,7 +363,8 @@ Each phase records here what it shipped and where.
   (`import/documentId.ts`). It reads them through the import's own seams:
   `readRelationshipMap`, which now reads prefixed relationships and names
   the custom-properties type, and `readPackagePart` in `opc.ts`.
-  `stripNamespace` and `childElements` live in `import/xml.ts`.
+  `stripNamespace`, `childElements` and `childrenNamed` live in
+  `import/xml.ts`.
 - **A damaged id warns.** `readDocumentId` gives `null` for it and never
   throws over what the properties say (only bytes that aren't a ZIP, or a
   part that won't inflate, throw); `importDocx` warns `document-id-unreadable`,
