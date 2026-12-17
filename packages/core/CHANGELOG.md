@@ -1,5 +1,67 @@
 # @scrivr/core
 
+## 1.0.29
+
+### Patch Changes
+
+- 5c08230: A paragraph or heading that holds only floating objects now takes a line, as Word gives it: the height of its paragraph mark's font, with its own spacing. It used to take none, so everything below moved up a line and into the object's wrap. On an imported cover page that put the address beside the logo instead of under it. The same goes for a line that holds only floating objects before or after a line break. A paragraph whose mark Word hides still takes no space. PDF export lays out the same lines.
+
+  DOCX import gives such a paragraph or heading its mark's font, and hides such a paragraph when its mark is hidden, as it already did for an empty one. That hidden mark also survives DOCX export and HTML copy and paste.
+
+  Editing follows Word too. A floating object takes no caret stop. The arrow keys, and `editor.selection.moveLeft` and `moveRight`, step over it instead of selecting it. Backspace and Delete act past it, as they would with no float there, so they delete the character beyond it, join the paragraph, outdent a list item or select a field, and leave the float in place. That happens on a keypress in the editor; the `deleteBackward` and `deleteForward` commands, and a keymap a host runs itself, are unchanged. Moving and deleting by word, and selecting a word with a double-click, see straight through a float: it neither splits a word nor counts as one. Deleting a word takes a float inside it, as Word does, but leaves one beside the caret, through `editor.selection` as through the keys. A line break reads as a space between words, and another inline image or field as one punctuation mark, so a word no longer stops a character short past one. A position between blocks has no word. `Editor.moveNode` and `moveAndUpdateNode` move only the node, so dragging an image, floating or inline, out of the paragraph it was alone in leaves that paragraph behind.
+
+  Left or Right from a selected node, without Shift, puts the caret on that side of it, outside a selected rule or table, from the keys and from `editor.selection` alike.
+
+  A list item that opens with a hidden paragraph holding a floating object keeps the object in Markdown and HTML, and draws no bullet or number for it.
+
+- 840f526: A floating image keeps a wrap distance on each side, as Word does. An image's `margin` may now be one number for every side, as before, or `{ top, right, bottom, left }`. Documents and anchored objects that set one number lay out exactly as they did. A new image now takes Word's default, none above or below and 0.125" (12px) beside, so text sits closer above and below it than the old 12px on every side.
+
+  `AnchoredPlacement.margin`, `RegionFloat.margin` and the image node's `margin` attribute are now `number | WrapDistance`. Code that reads one as a number should call `wrapDistanceOf(...)`, new in `@scrivr/core`, and use the side it needs.
+
+  DOCX import reads `distT`, `distR`, `distB` and `distL` off a floating drawing, as Word reads them: a side the file leaves out takes Word's default (none above or below, 0.125" beside), and a negative one is 0. Export writes each side back. A logo Word places with no distance below now lets the line under it run full width, where the text used to keep wrapping beside it for 12px below the logo. HTML copy and paste keep the four sides as `data-margin="top right bottom left"`.
+
+- 62f1e3c: Layout decides where a block's lines go in one place. Pagination puts each block where that decision put it, and the float solver asks it where a block ends, so the two no longer disagree. A paragraph wrapped beside a float that goes on to the next page now starts that page at its top. Before, a fraction of a pixel could carry the space at the foot of the page before onto it.
+
+  A word too wide for the gap beside a float near the foot of a page, where the next page also opens with a float, now starts below that float. Before, it was painted over it.
+
+  A change to the document's paragraph spacing (`defaultParagraphSpacing`) lays every paragraph out again. Before, the next layout kept the lines and spacing measured under the old setting.
+
+  `DocumentLayout.resumption` and the entries of `PageLayoutOptions.measureCache` are the engine's own: pass them back as they are. Their fields changed, so one saved from an earlier version cannot be passed back.
+
+- af91fcb: A document carries its own page. `doc.attrs.pageSettings` holds its size, margins and page-number start, stored on the document as its headers and footers are: it travels with the document, reaches every collaborator, undoes like any edit, and wins over the page the editor is configured with. `editor.commands.setPageSettings(patch)` changes it, keeping any field or margin the patch leaves out, as one undo step (`pageNumberStart: null` counts from 1 again; a change that changes nothing writes nothing); `editor.commands.resetPageSettings()` returns the document to its editor's page. A new document takes its editor's page when it is created, and a shared document the page of the editor that creates its room. A loaded document that sets none stays as it is, and a pageless editor gives a new document none. A page with negative margins, no room between its margins, or a side longer than Word's 22" is not used.
+
+  `editor.pageConfig` — on `ServerEditor` too, and on `IBaseEditor` — is the page the document is laid out on: the editor's, with the document's size and margins over it. A pageless editor keeps its own height. It stays one object while the page is unchanged in value. A fit zoom fits again, and the pages on screen move, when the document changes its page. `isPageSettings`, `pageSettingsOf`, `shownPageNumber` and the `PageSettings`, `PageSettingsPatch` and `DocxSectionPage` types are new exports.
+
+  Headers and footers sit in the margins as Word places them: the body starts below the top margin, or below the header when it reaches further, and ends above the bottom margin, or above the footer. A footer keeps its distance from the bottom edge wherever the body ends. A page without a header or footer keeps its margin, as does a document with no header or footer at all, where an empty band was reserved; a footer used to add to the bottom margin whenever the first page had none. A band that sets no distance from the edge sits at Word's 0.5in, where it sat at the page margin, so opening an empty header moves nothing. No gap is added between a band's content and the body unless the band sets its own `margin`: layout reserves no room for the editing ribbon, which is drawn over the page beside the band, as Word's tab is, so the page no longer moves for it and a printed PDF carries no gap for it. `HeaderFooterOptions.activeEditingGap` is ignored; it, `DEFAULT_ACTIVE_EDITING_GAP` and `isHeaderFooterOptions` are deprecated.
+
+  Page numbers start at the document's `pageNumberStart`. A header or footer's page number shows it, on screen and in PDF, and its width is reserved for the numbers the pages show. Odd and even pages follow it, as in Word, both for what a page shows and for which band opens on a double-click. `SlotContext` gains `shownPageNumber`, and `bandContentOnPage(layout, page, kind)` says where a band's content sits, for UI drawn beside it; the editing ribbon now uses it, sitting on the body's side of the band's content, never over the band. A click in the bottom margin above a short footer reaches the footer, as one in the top margin reaches the header.
+
+  An editor keeps one version of each extension. A configured or extended copy that keeps its name (`Extension.isVersionOf`) replaces the other where it first stood, and the one the caller lists wins over the one a kit holds, in either order: `[Pagination.configure(x), StarterKit]` and `[StarterKit, Pagination.configure(x)]` both use the caller's. `StarterKit.configure({ pagination })` registers a Pagination holding that page. Unrelated extensions that share a name still clash.
+
+  DOCX import reads the last section's page size, margins and `w:pgNumType w:start`, lengths with a unit (`2.54cm`) included, with Word's defaults for what it leaves out or cannot read; a landscape page's size is taken as given. It reports a length it cannot read, a gutter, a fixed top or bottom margin (kept as a minimum), page numbers in another format, the page of any earlier section, and a page it cannot use. Imported headers and footers keep the section's distance from the edge. Export writes the document's page — its editor's for a document that sets none — its page-number start, and the bands' distance from the edge, the page margin for a band that sets none; Word keeps one distance a section, so bands at different distances are reported.
+
+  **Breaking:**
+
+  - `LayoutCoordinatorOptions.pageConfig` is now `pageConfigFor(doc)`.
+  - `IBaseEditor` requires `pageConfig`; `DocxContext` requires `section` (`setPage`, and `page`, Word's default page until one is set), and `DocxImportContext.section` requires `page`. Code that builds one of these by hand must add them.
+  - `ResolvedHeaderFooter` requires `shownPageNumber` and no longer has `defaultMarginTop`/`defaultMarginBottom`; `SlotLayout` requires `gap`.
+  - `ChromeContribution.replacesTopMargin` and `replacesBottomMargin` are now `inTopMargin` and `inBottomMargin`: a band in the margin, measured from the page edge. The body starts at the larger of the band and the margin, and a page the band reports 0 for keeps its margin.
+  - `editor.pageConfig` is no longer fixed at construction: it follows the document's page, so read it when you need it rather than keeping it.
+  - A copy of an extension listed beside a kit that holds it replaces the kit's, instead of both registering and warning.
+  - A header or footer that sets no distance from the edge sits 0.5in from it, where it sat at the page margin; on export, `w:header`/`w:footer` are written the same way.
+  - A header or footer that sets no `margin` leaves no gap before the body, where it reserved `activeEditingGap` (28px by default); the option is ignored. `resolveChrome` no longer takes it.
+  - DOCX export writes the document's page, or its editor's page (A4 by default), where it always wrote US Letter.
+
+- 104847d: A paragraph that wraps around floats is laid out one page at a time, as Word lays it: each page's lines are broken against that page's floats, from where the page before left off. A float on the next page no longer changes where this page's lines break, and a page no longer ends with empty space a paragraph left before going on to the next.
+
+  A paragraph whose own floating image leaves it no line on the page now moves to the next page with the image, whatever the image's wrap. Before, the text went on alone and the image stayed behind. When the image fills the page, the paragraph's first line starts at the foot of the page, below it, as Word sets it.
+
+  Every floating image now stays on the page of its paragraph's text, however the paragraph was moved on: by its own image, by a second image of its own, or by another paragraph's image that leaves it no line. An image in front of or behind the text is placed from where its paragraph's text starts and never moves the text. Before, an image could be painted a page away from its paragraph.
+
+  Streamed layout keeps every floating image, placed once, when a paragraph took one on to a later page. Before, a restart could drop it or place it twice.
+
+  `ExclusionManager` gains `revision`, and `layoutBlock` and `LineBreaker.breakIntoLines` take `resumeAt`, the doc position to resume a paragraph's lines from. A word that steps down past several floats now leaves one empty spacer line before it, not one per float.
+
 ## 1.0.28
 
 ### Patch Changes
