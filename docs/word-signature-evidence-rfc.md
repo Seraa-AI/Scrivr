@@ -163,10 +163,24 @@ document variable (`w:docVar` in `word/settings.xml`) and a custom XML part
 |---|---|---|---|
 | Desktop Word 16: open, edit, save as; reopen, edit, save | kept | kept | kept |
 | LibreOffice (headless) convert to `.docx` | kept | kept | kept |
-| Google Docs | not measured | not measured | not measured |
 
 Word also opened a package that had `docProps/custom.xml` but no
 `docProps/core.xml`, which is the shape phase 2 writes.
+
+Word's privacy features, on a Scrivr export carrying the custom property
+alone (`AGR-PROBE-1`), opened and saved, then read with `readDocumentId`:
+
+| In Word, then save | Custom property |
+|---|---|
+| Desktop Word 16.111 (Mac): plain *Save As* | kept |
+| Desktop Word 16.111 (Mac): *Remove personal information from this file on save* on | kept; `docProps/custom.xml` is still in the file |
+| Windows Word: *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | pending measurement |
+
+The reviewer measured the Mac rows on 2026-12-16. Document Inspector's
+*Remove All* can't be scripted on the Mac, and Inspector is a Windows Word
+feature, so its row waits for Windows Word. Until it is measured, neither
+decision 1 nor the guide claims the id survives it. If it strips the id,
+both say so, with what a host matches the file on then.
 
 ## Non-goals
 
@@ -176,6 +190,11 @@ Word also opened a package that had `docProps/custom.xml` but no
   authorities are the host's.
 - **Signatures in a binary `.doc`, or PAdES in a PDF.**
 - **Telling two copies with the same id apart** (decided as the host's).
+- **The id through Google Docs.** Not measured, so not claimed. The file
+  this RFC serves comes back signed in desktop Word, and Google Docs can't
+  add a Word digital signature, so a round trip through it is off that path.
+  A file that comes back from Google Docs without the id reads as `null`, as
+  one made elsewhere does, and the host matches it by hand.
 
 ## Alternatives considered
 
@@ -249,7 +268,8 @@ Office folder.
 - For every control: fill, save, reopen, then re-import.
 - Copied and multiline controls.
 - What re-export does to signatures and document protection.
-- The document id through Google Docs.
+- The document id through Document Inspector's *Remove All* in Windows Word
+  (see *What was measured*).
 
 ## Files to create / modify
 
