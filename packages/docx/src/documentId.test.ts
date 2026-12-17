@@ -128,14 +128,7 @@ describe("a document id travels with the file", () => {
   });
 
   it("reads the property as Word saves it", () => {
-    const files = parts(readFileSync(new URL("./wordTestFiles/01-administrative-f9355274cbfe.docx", import.meta.url)));
-    files["docProps/custom.xml"] = WORD_SAVED_CUSTOM_XML;
-    files["_rels/.rels"] = files["_rels/.rels"]!.replace(
-      "</Relationships>",
-      '<Relationship Id="rIdScrivrTest" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>',
-    );
-
-    expect(readDocumentId(zip(files))).toBe("CUSTOMPROP-2222");
+    expect(readDocumentId(wordFileWithProperties(WORD_SAVED_CUSTOM_XML))).toBe("CUSTOMPROP-2222");
   });
 
   it("finds the properties where the package's relationship points", async () => {
