@@ -96,6 +96,27 @@ describe("pageRegionAt — paged, with header/footer bands", () => {
   });
 });
 
+describe("pageRegionAt — bands in the margins, shorter than them", () => {
+  // Word's placement: a 20px header 36px from the top edge and a 20px footer
+  // 36px from the bottom, in 72px margins. The body keeps the margins.
+  const layout = pagedLayout(1, {
+    contributions: {
+      bands: {
+        topForPage: () => 56, bottomForPage: () => 56, inTopMargin: true, inBottomMargin: true,
+        topBandStart: () => 36, bottomBandStart: () => 36, stable: true,
+      },
+    },
+    metricsVersion: 1,
+  });
+
+  it("gives the whole margin to the band, the strip beside the body included", () => {
+    expect(pageRegionAt(layout, 1, 400, 71)).toBe("header");
+    expect(pageRegionAt(layout, 1, 400, 72)).toBe("content");
+    expect(pageRegionAt(layout, 1, 400, 1051)).toBe("content");
+    expect(pageRegionAt(layout, 1, 400, 1052)).toBe("footer");
+  });
+});
+
 describe("pageRegionAt — pageless", () => {
   // defaultPagelessConfig: 885 wide, 40px top margin, 73px side margins.
   const layout = layoutFor(defaultPagelessConfig, 1, EMPTY_RESOLVED_CHROME, 5000);

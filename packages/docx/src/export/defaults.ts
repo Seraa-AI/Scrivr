@@ -10,15 +10,15 @@
  * Conventions:
  *   - Internal document rels use stable named IDs (rIdStyles, rIdNumbering,
  *     rIdSettings) so they never collide with user-allocated rId{n} IDs.
- *   - sectPr is US-Letter / 1in margins by default. Feature PRs may swap
- *     this when page-size is wired through `doc.attrs`.
+ *   - sectPr is the document's page, as its extensions set it; Word's
+ *     default, US Letter at 1in, when none does.
  */
 
-import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, WORD_PART_NAMESPACES, type DocumentParagraphSpacing } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, docxSpacingAttrs, pxToTwips, WORD_PART_NAMESPACES, type DocumentParagraphSpacing, type PageSettings } from "@scrivr/core";
 import { xml, serializeXml } from "./xml";
 import type { DocxPackage, XmlNode } from "./context";
 import { customPropertiesPart, type CustomPropertiesPart } from "../customProperties";
-import { PAGE_HEIGHT_TWIPS, PAGE_MARGIN_TWIPS, PAGE_WIDTH_TWIPS } from "./section";
+import { HEADER_FOOTER_DISTANCE_TWIPS } from "../wordPage";
 import type {
   DocxBuildState,
   NumberingEntry,
@@ -144,7 +144,7 @@ function partRelsPath(partPath: string): string {
  * Exported so the pipeline can populate `ctx.document` before
  * `onBuildTreeComplete` fires.
  */
-export function buildDocumentRoot(body: XmlNode[]): XmlNode {
+export function buildDocumentRoot(body: XmlNode[], page: PageSettings): XmlNode {
   // Word rejects `<w:body><w:sectPr/></w:body>` — every body must contain
   // at least one paragraph. Inject an empty `<w:p/>` if the walk produced
   // nothing so the file remains openable.
@@ -155,25 +155,27 @@ export function buildDocumentRoot(body: XmlNode[]): XmlNode {
     [
       xml("w:body", undefined, [
         ...bodyChildren,
-        defaultSectionProperties(),
+        sectionProperties(page),
       ]),
     ],
   );
 }
 
-function defaultSectionProperties(): XmlNode {
-  const margin = String(PAGE_MARGIN_TWIPS);
+/** The body section on `page`. Header and footer sit 0.5" from the edge until a header/footer extension says otherwise. */
+function sectionProperties(page: PageSettings): XmlNode {
+  const twips = (px: number) => String(pxToTwips(px));
   return xml("w:sectPr", undefined, [
-    xml("w:pgSz", { "w:w": String(PAGE_WIDTH_TWIPS), "w:h": String(PAGE_HEIGHT_TWIPS) }),
+    xml("w:pgSz", { "w:w": twips(page.pageWidth), "w:h": twips(page.pageHeight) }),
     xml("w:pgMar", {
-      "w:top": margin,
-      "w:right": margin,
-      "w:bottom": margin,
-      "w:left": margin,
-      "w:header": "720",
-      "w:footer": "720",
+      "w:top": twips(page.margins.top),
+      "w:right": twips(page.margins.right),
+      "w:bottom": twips(page.margins.bottom),
+      "w:left": twips(page.margins.left),
+      "w:header": String(HEADER_FOOTER_DISTANCE_TWIPS),
+      "w:footer": String(HEADER_FOOTER_DISTANCE_TWIPS),
       "w:gutter": "0",
     }),
+    ...(page.pageNumberStart === undefined ? [] : [xml("w:pgNumType", { "w:start": String(page.pageNumberStart) })]),
   ]);
 }
 

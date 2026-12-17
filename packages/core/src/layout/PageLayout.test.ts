@@ -1,4 +1,4 @@
-import { OVERFLOW_TOP } from "./FlowPlacement";
+import { assignGlobalY, OVERFLOW_TOP } from "./FlowPlacement";
 import { describe, it, expect } from "vitest";
 import type { Node, Schema } from "prosemirror-model";
 import {
@@ -10,11 +10,11 @@ import {
   collapseMargins,
   clampPlacementsToPages,
 } from "./PageLayout";
-import type { MeasureCacheEntry, LayoutFragment } from "./PageLayout";
+import type { FlowBlock, MeasureCacheEntry, LayoutFragment } from "./PageLayout";
 import { collectLayoutItems } from "./layoutItems";
-import type { AnchoredObjectPlacement } from "./AnchoredObjects";
+import type { AnchoredObjectPlacement, WrapDistance } from "./AnchoredObjects";
 import { ANCHORED_OBJECT_MARGIN } from "./AnchoredObjects";
-import { computePageMetrics, createPageGeometry, EMPTY_RESOLVED_CHROME, type PageMetrics } from "./PageMetrics";
+import { computePageMetrics, createPageGeometry, EMPTY_RESOLVED_CHROME, type PageGeometry, type PageMetrics } from "./PageMetrics";
 import type { LayoutBlock } from "./BlockLayout";
 import { defaultFontConfig, applyPageFont } from "./FontConfig";
 import { buildStarterKitContext, createMeasurer, expectSamePosition, paragraph as p, heading, doc, pageBreak, sectionBreak } from "../test-utils";
@@ -426,10 +426,10 @@ describe("runPipeline — measureCache", () => {
     const trueFirstHeight = trueLayout.pages[0]!.blocks[0]!.height;
     const trueSecondY     = trueLayout.pages[0]!.blocks[1]!.y;
 
-    // Corrupt the first paragraph's cache entry — double the height
+    // Corrupt the first paragraph's cache entry — twice its lines, so twice its height
     const firstNode = testDoc.firstChild!;
     const realEntry = cache.get(firstNode)!;
-    cache.set(firstNode, { ...realEntry, height: realEntry.height * 2 });
+    cache.set(firstNode, { ...realEntry, lines: [...realEntry.lines, ...realEntry.lines], height: realEntry.height * 2 });
 
     // Second run with same doc — the first block should use the inflated height
     const cachedLayout = runPipeline(testDoc, opts);
@@ -537,7 +537,7 @@ describe("runPipeline — reusing the last layout's tail", () => {
     const measurer = createMeasurer();
     const opts = { pageConfig: defaultPageConfig, measurer, measureCache: cache };
 
-    // First layout — warm up the cache AND record placedTargetY/placedPage.
+    // First layout — warm up the cache; its pages are the tail to reuse.
     const layout1 = runPipeline(doc1, opts);
 
     // Second layout — para2 and para3 are same Node objects; second layout
@@ -1220,14 +1220,19 @@ describe("runPipeline — float image wrapping", () => {
     // zone's TOP (paintedGlobalY - margin) mid-way through a line of the SEPARATE
     // following paragraph (off the line grid), so that line's box straddles the
     // zone top while its own top sits just above it — the exact case the 1px
-    // probe missed.
+    // probe missed. Measured on the same blocks without the float: the anchor
+    // paragraph keeps its own line, and the zone top lands half-way through
+    // the following paragraph's second line.
+    const body = () => schema.node("paragraph", null, [schema.text(longText)]);
+    const bare = runPipeline(schema.node("doc", null, [schema.node("paragraph"), body()]), {
+      pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
+    }).pages[0]!.blocks;
+    const textLine = bare[1]!.lines[0]!.lineHeight;
+    const midSecondLine = bare[1]!.y - bare[0]!.y + 1.5 * textLine + ANCHORED_OBJECT_MARGIN;
     const img = schema.nodes["image"]!.create({
-      src: "", width: 200, height: 120, wrapMode: "square", xAlign: "left", yOffset: 40,
+      src: "", width: 200, height: 120, wrapMode: "square", xAlign: "left", yOffset: midSecondLine, margin: ANCHORED_OBJECT_MARGIN,
     });
-    const doc = schema.node("doc", null, [
-      schema.node("paragraph", null, [img]),
-      schema.node("paragraph", null, [schema.text(longText)]),
-    ]);
+    const doc = schema.node("doc", null, [schema.node("paragraph", null, [img]), body()]);
     const layout = runPipeline(doc, {
       pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
     });
@@ -1268,7 +1273,7 @@ describe("runPipeline — float image wrapping", () => {
     // Same straddle setup as the square case, but top-bottom reserves the FULL
     // width: no text line may sit anywhere in the float's vertical band.
     const img = schema.nodes["image"]!.create({
-      src: "", width: 420, height: 100, wrapMode: "top-bottom", xAlign: "center", yOffset: 40,
+      src: "", width: 420, height: 100, wrapMode: "top-bottom", xAlign: "center", yOffset: 40, margin: ANCHORED_OBJECT_MARGIN,
     });
     const doc = schema.node("doc", null, [
       schema.node("paragraph", null, [img]),
@@ -1315,7 +1320,7 @@ describe("runPipeline — float image wrapping", () => {
     });
 
     // The page break forces the anchor paragraph onto page 2; the float must
-    // travel with its anchor, not stay behind on page 1. Stage 2 now advances
+    // travel with its anchor, not stay behind on page 1. Stage 2 advances
     // globalY past the break so Stage 3 derives the anchor's real page.
     expect(layout.pages.length).toBe(2);
     const float = layout.anchoredObjects![0]!;
@@ -1337,7 +1342,7 @@ describe("runPipeline — float image wrapping", () => {
     };
     const fiveLineText = "aaaaaaaaa bbbbbbbbb ccccccccc ddddddddd eeeeeeeee";
     const img = schema.nodes["image"]!.create({
-      src: "", width: 80, height: 30, wrapMode: "top-bottom", xAlign: "center",
+      src: "", width: 80, height: 30, wrapMode: "top-bottom", xAlign: "center", margin: ANCHORED_OBJECT_MARGIN,
     });
     const doc = schema.node("doc", null, [
       schema.node("paragraph", null, [schema.text(fiveLineText)]),
@@ -1993,10 +1998,7 @@ describe("runPipeline — yOffset (Phase 1)", () => {
 
     const firstBlock = layout.pages[0]!.blocks[0]!;
     const anchorBlock = layout.pages[0]!.blocks[1]!;
-    expect(anchorBlock.height).toBe(0);
-    expect(anchorBlock.spaceBefore).toBe(0);
-    expect(anchorBlock.spaceAfter).toBe(0);
-    expect(anchorBlock.lines[0]!.cursorHeight).toBe(0);
+    expect(anchorBlock.height).toBeGreaterThan(0);
     expect(firstBlock.lines.some((line) => line.positioned)).toBe(true);
   });
 
@@ -2258,7 +2260,7 @@ describe("runPipeline — top-bottom (break) float", () => {
 
   it("block height includes the image gap through full-width exclusion", () => {
     const { schema, fontConfig } = buildStarterKitContext();
-    const img = schema.nodes["image"]!.create({ src: "", width: 200, height: 200, wrappingMode: "top-bottom" });
+    const img = schema.nodes["image"]!.create({ src: "", width: 200, height: 200, wrappingMode: "top-bottom", margin: ANCHORED_OBJECT_MARGIN });
     const para = schema.node("paragraph", null, [img, schema.text(longText)]);
     const layout = runPipeline(schema.node("doc", null, [para]), {
       pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
@@ -2362,8 +2364,48 @@ describe("runPipeline — behind / front anchored modes", () => {
   });
 });
 
+describe("runPipeline — a float's wrap distance on each side", () => {
+  // The first line under a left float in its own paragraph, the float's bottom
+  // 4px above that line, measured from the same blocks laid out without it.
+  const firstLineBelowFloat = (margin?: number | WrapDistance) => {
+    const { schema, fontConfig } = buildStarterKitContext();
+    const body = () => schema.node("paragraph", null, [schema.text("word ".repeat(80).trim())]);
+    const bare = runPipeline(schema.node("doc", null, [schema.node("paragraph"), body()]), {
+      pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
+    }).pages[0]!.blocks;
+    const height = bare[1]!.y - bare[0]!.y - 4;
+    const img = schema.nodes["image"]!.create({ src: "", width: 200, height, wrapMode: "square", xAlign: "left", ...(margin === undefined ? {} : { margin }) });
+    const layout = runPipeline(schema.node("doc", null, [schema.node("paragraph", null, [img]), body()]), {
+      pageConfig: defaultPageConfig, fontConfig, measurer: createMeasurer(),
+    });
+    return layout.pages[0]!.blocks[1]!.lines[0]!;
+  };
+
+  it("keeps text beside a float within its distance below, as far out as its distance on that side", () => {
+    const line = firstLineBelowFloat({ top: 0, right: 30, bottom: 12, left: 0 });
+    expect(line.positioned).toBe(true);
+    expect(Math.min(...line.spans.map((span) => span.x))).toBe(200 + 30);
+  });
+
+  it("gives a new float Word's default: none above or below, 0.125\" beside", () => {
+    const { schema } = buildStarterKitContext();
+    expect(schema.nodes["image"]!.create({ src: "" }).attrs["margin"]).toEqual({ top: 0, right: 12, bottom: 0, left: 12 });
+    const line = firstLineBelowFloat();
+    expect(line.positioned ?? false).toBe(false);
+    expect(Math.min(...line.spans.map((span) => span.x))).toBe(0);
+  });
+
+  it("lets the line just below a float run full width when Word sets no distance below it", () => {
+    for (const margin of [{ top: 0, right: 12, bottom: 0, left: 12 }, { top: 12, right: 12, bottom: 0, left: 12 }]) {
+      const line = firstLineBelowFloat(margin);
+      expect(line.positioned ?? false).toBe(false);
+      expect(Math.min(...line.spans.map((span) => span.x))).toBe(0);
+    }
+  });
+});
+
 describe("runPipeline — anchor-only image paragraphs", () => {
-  it("square image anchor paragraph contributes no vertical gap before following text", () => {
+  it("keeps an anchor paragraph's line before the text that follows, as an empty paragraph keeps it", () => {
     const { schema, fontConfig } = buildStarterKitContext();
     const img = schema.nodes["image"]!.create({
       src: "",
@@ -2382,7 +2424,7 @@ describe("runPipeline — anchor-only image paragraphs", () => {
       fontConfig,
       measurer: createMeasurer(),
     });
-    const withoutAnchor = runPipeline(schema.node("doc", null, [title, body]), {
+    const withEmpty = runPipeline(schema.node("doc", null, [title, schema.node("paragraph"), body]), {
       pageConfig: defaultPageConfig,
       fontConfig,
       measurer: createMeasurer(),
@@ -2390,12 +2432,10 @@ describe("runPipeline — anchor-only image paragraphs", () => {
 
     const anchorBlock = withAnchor.pages.flatMap((page) => page.blocks).find((block) => block.node === anchor)!;
     const bodyWithAnchor = withAnchor.pages.flatMap((page) => page.blocks).find((block) => block.node === body)!;
-    const bodyWithoutAnchor = withoutAnchor.pages.flatMap((page) => page.blocks).find((block) => block.node === body)!;
+    const bodyWithEmpty = withEmpty.pages.flatMap((page) => page.blocks).find((block) => block.node === body)!;
 
-    expect(anchorBlock.height).toBe(0);
-    expect(anchorBlock.spaceBefore).toBe(0);
-    expect(anchorBlock.spaceAfter).toBe(0);
-    expect(bodyWithAnchor.y).toBeCloseTo(bodyWithoutAnchor.y, 1);
+    expect(anchorBlock.height).toBeGreaterThan(0);
+    expectSamePosition(bodyWithAnchor.y, bodyWithEmpty.y);
   });
 
   it("square image margin at page bottom does not create an exclusion gap on the next page", () => {
@@ -2436,9 +2476,9 @@ describe("runPipeline — anchor-only image paragraphs", () => {
 
 // ── Fragment identity fields ───────────────────────────────────────────────────
 //
-// ── buildFragments — Stage 4 ─────────────────────────────────────────────────
+// ── buildFragments — Stage 5 ─────────────────────────────────────────────────
 
-describe("buildFragments — Stage 4", () => {
+describe("buildFragments — Stage 5", () => {
   const LH = DEFAULT_PARAGRAPH_LINE_HEIGHT;
 
   const splitPage = {
@@ -2625,12 +2665,17 @@ describe("buildBlockFlow — Stage 1", () => {
   });
 });
 
-describe("paginateFlow — Stage 2", () => {
+describe("paginateFlow — Stage 4", () => {
   // Shared helper: build the per-page metrics lookup the way runPipeline does.
   // With EMPTY_RESOLVED_CHROME, every page produces identical metrics matching
   // the pre-refactor hand-computed formula.
   const makeGeometry = () =>
     createPageGeometry(defaultPageConfig, EMPTY_RESOLVED_CHROME);
+  // Pagination emits where flows landed, so they land first, from page 1's top.
+  const landed = (flows: FlowBlock[], geometry: PageGeometry): FlowBlock[] => {
+    const region = geometry.regionAt(geometry.startOf(1));
+    return assignGlobalY(flows, { y: region.top, region, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
+  };
 
   it("single short paragraph fits on page 1", () => {
     const testDoc = doc(p("Hello"));
@@ -2642,10 +2687,9 @@ describe("paginateFlow — Stage 2", () => {
     const { flows } = buildBlockFlow(items, 0, cfg, { measurer, fontConfig: defaultFontConfig });
     const initPage = { pageNumber: 1, blocks: [] };
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop },
+    });
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(1);
     expect(allPages[0]!.blocks).toHaveLength(1);
@@ -2661,10 +2705,9 @@ describe("paginateFlow — Stage 2", () => {
     const { flows } = buildBlockFlow(items, 0, cfg, { measurer, fontConfig: defaultFontConfig });
     const initPage = { pageNumber: 1, blocks: [] };
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop },
+    });
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(2);
     expect(allPages[0]!.blocks[0]!.nodePos).toBeLessThan(allPages[1]!.blocks[0]!.nodePos);
@@ -2678,10 +2721,9 @@ describe("paginateFlow — Stage 2", () => {
     const items = collectLayoutItems(testDoc);
     const { flows } = buildBlockFlow(items, 0, { margins, contentWidth }, { measurer, fontConfig: defaultFontConfig });
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop },
+    });
     expect(pr.earlyTerminated).toBe(false);
   });
 
@@ -2706,10 +2748,9 @@ describe("paginateFlow — Stage 2", () => {
     const items = collectLayoutItems(testDoc);
     const { flows } = buildBlockFlow(items, 0, { margins, contentWidth }, { measurer, fontConfig: defaultFontConfig });
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop },
+    });
     expect(pr.earlyTerminated).toBe(false);
     expect(pr.pages.length).toBeGreaterThanOrEqual(1);
     expect(pr.metrics).toHaveLength(pr.pages.length + 1);

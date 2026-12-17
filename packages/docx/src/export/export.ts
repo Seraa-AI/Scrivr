@@ -16,8 +16,10 @@
  * Returns `bytes`, `diagnostics` and `report` because DOCX export is
  * inherently lossy: unsupported nodes, marks without handlers, and
  * approximations during lossy mappings all surface as `level: "warning"`
- * entries, and the report counts what was kept and dropped. Fatal failures
- * throw `DocxExportError` with the same diagnostics attached.
+ * entries, and the report counts what was kept and dropped. It returns the
+ * `documentId` the file carries too, so a host can match a returning copy
+ * to its record. Fatal failures throw `DocxExportError` with the same
+ * diagnostics attached.
  */
 
 import type { DocxReport, IBaseEditor } from "@scrivr/core";
@@ -28,9 +30,8 @@ import { zipDocxPackage } from "./package";
 import { DocxExportError } from "./error";
 import { readDocumentIdFrom } from "../import/documentId";
 import { readPackagePart } from "../import/opc";
-import { attr, childElements, parseOoxmlOrNull, stripNamespace } from "../import/xml";
-import { CUSTOM_PROPERTIES_PART } from "../customProperties";
-import { survivesWriting } from "./xml";
+import { attr, childrenNamed, parseOoxmlOrNull } from "../import/xml";
+import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_NOT_WRITTEN, usableDocumentId } from "../customProperties";
 import type {
   DocxDiagnostic,
   DocxHandlers,
@@ -63,7 +64,7 @@ export interface DocxExportOptions {
    * before it is imported. Without one, a new UUID is written. Copying the
    * file copies its id; telling such copies apart is left to the host.
    *
-   * It must be a non-blank string a file can give back as given: no control
+   * It must be a non-blank string a file can give back as given: no
    * character XML cannot hold, no lone surrogate. Anything else throws.
    */
   documentId?: string;
@@ -88,7 +89,8 @@ export interface DocxExportResult {
  * surface fidelity warnings ("exported with 2 warnings: ...") and say what
  * was carried across. Throws `DocxExportError` on fatal failures: the
  * `unsupported: "throw"` policy hits an unknown node, or `documentId`
- * would not read back as given (see `DocxExportOptions.documentId`).
+ * is refused: not a string, blank, or not readable back as given (see
+ * `DocxExportOptions.documentId`).
  */
 export async function exportDocx(
   editor: IBaseEditor,
@@ -130,7 +132,7 @@ export async function exportDocx(
 
     // Publish the assembled document tree so onBuildTreeComplete + onFinalize
     // hooks can read or mutate it (bookmarks, cross-refs, custom packagers).
-    ctx.document = buildDocumentRoot(body);
+    ctx.document = buildDocumentRoot(body, state.page);
 
     for (const { owner, hook } of lifecycleHooks.onBuildTreeComplete) {
       await recorder.fileUnderAsync(owner, () => hook(ctx));
@@ -147,7 +149,7 @@ export async function exportDocx(
     const written = !finalize || carriesDocumentId(bytes, documentId);
     if (!written) {
       ctx.diagnostics.warn({
-        code: "document-id-not-written",
+        code: DOCUMENT_ID_NOT_WRITTEN,
         message: "The onFinalize packager did not write this export's document id (ctx.documentId); the file cannot be matched to its record",
       });
     }
@@ -175,23 +177,21 @@ function carriesDocumentId(bytes: Uint8Array, documentId: string): boolean {
   const partName = `/${reading.part}`.toLowerCase();
   const types = parseOoxmlOrNull(readPackagePart(bytes, "[Content_Types].xml"));
   // OPC part names compare case-insensitively.
-  return types !== null && childElements(types).some((el) =>
-    stripNamespace(el.name) === "Override" &&
+  return types !== null && childrenNamed(types, "Override").some((el) =>
     attr(el, "PartName")?.toLowerCase() === partName &&
     attr(el, "ContentType") === CUSTOM_PROPERTIES_PART.contentType);
 }
 
 /**
  * The host's id, refused unless a file can carry it and give it back as
- * given; a new UUID without one. Checked as a value, not only as a type: a
- * record read from JSON or a database can hand over a number.
+ * given (`usableDocumentId`); a new UUID without one. `unknown`, since a
+ * host's untyped record can hand over anything.
  */
-function writableDocumentId(given: string | undefined): string {
+function writableDocumentId(given: unknown): string {
   if (given === undefined) return crypto.randomUUID();
-  if (typeof given !== "string") throw new DocxExportError("documentId must be a string", []);
-  if (given.trim() === "") throw new DocxExportError("documentId is blank; a file with it could not be matched to a record", []);
-  if (!survivesWriting(given)) throw new DocxExportError("documentId holds a character a .docx cannot store", []);
-  return given;
+  const usable = usableDocumentId(given);
+  if ("problem" in usable) throw new DocxExportError(`documentId ${usable.problem}`, []);
+  return usable.id;
 }
 
 /**

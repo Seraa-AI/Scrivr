@@ -38,15 +38,19 @@ import type {
   IBaseEditor,
   DocxDiagnostic,
   DocxReport,
+  DocxReporter,
 } from "@scrivr/core";
 import { readDocxPackage, relationshipsPartOf, resolveOpcTarget, type DocxPackageReader } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
 import { importWordSignatures } from "./signatures/evidence";
+import { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_UNREADABLE } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
   parseBlockContainer,
+  parseSectionPage,
   parseSectionReferences,
+  type SectionPageLosses,
   isOoxmlOn,
 } from "./parser";
 import { readNumberingMap } from "./numbering";
@@ -96,7 +100,8 @@ export interface DocxImportResult {
   fieldValues: Record<string, FieldValue>;
   /**
    * The id `exportDocx` wrote into the file, or `null` for a file without
-   * one. `readDocumentId` reads it without importing.
+   * one, and for one whose id can't be read, when the import also warns
+   * `document-id-unreadable`. `readDocumentId` reads it without importing.
    */
   documentId: string | null;
   /**
@@ -192,7 +197,9 @@ export async function importDocx(
     // through the same handlers as the body. The inverse of the export seam.
     const sectionRefs = parseSectionReferences(root);
     const settings = readSettings(pkg.readText("word/settings.xml"), tracker);
-    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd };
+    const { page, losses } = parseSectionPage(root);
+    ctx.section = { ...sectionRefs, evenAndOdd: settings.evenAndOdd, page };
+    reportSectionPageLosses(ctx.report, losses);
     ctx.settings = { defaultTabStop: settings.defaultTabStop };
     // Installed with the handler set, before the lifecycle hooks below, so a
     // contribution can walk blocks from `onBeforeImport` as it can `walkPart`.
@@ -366,19 +373,19 @@ export async function importDocx(
       warn: (d) => ctx.diagnostics.warn(d),
     });
 
-    const documentId = readDocumentIdFrom((path) => pkg.readText(path));
+    const customProperties = readDocumentIdFrom((path) => pkg.readText(path));
     // An id that can't be read is one a person has to look at: the file may be
     // Scrivr's. One with no id at all was made elsewhere, which is no warning.
-    if (documentId.unusable !== undefined) {
+    if (customProperties.unusable !== undefined) {
       ctx.diagnostics.warn({
-        code: "document-id-unreadable",
-        message: `The file's document id can't be read: ${documentId.unusable}. It can't be matched to a record by its id`,
+        code: DOCUMENT_ID_UNREADABLE,
+        message: `The file's document id can't be read: ${customProperties.unusable}. It can't be matched to a record by its id`,
       });
     }
-    if (documentId.otherProperties.length > 0) {
+    if (customProperties.otherProperties.length > 0) {
       ctx.diagnostics.warn({
-        code: "custom-properties-not-kept",
-        message: `${documentId.part} holds custom properties an export won't write again: ${documentId.otherProperties.join(", ")}`,
+        code: CUSTOM_PROPERTIES_NOT_KEPT,
+        message: `${customProperties.part} holds custom properties an export won't write again: ${customProperties.otherProperties.join(", ")}`,
       });
     }
 
@@ -398,7 +405,7 @@ export async function importDocx(
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: { ...importedFieldValues(ctx), ...signed.fieldValues },
-      documentId: documentId.id,
+      documentId: customProperties.id,
       wordSignatures: signed.signatures,
     };
   } catch (err) {
@@ -583,4 +590,16 @@ function recordingReads(pkg: DocxPackageReader, into: Set<string>): DocxPackageR
       return pkg.readText(path);
     },
   };
+}
+
+/** What the document's one page leaves out of the file's sections. */
+function reportSectionPageLosses(report: DocxReporter, losses: SectionPageLosses): void {
+  if (losses.gutter) report.changed("w:sectPr", "gutter ignored");
+  if (losses.fixedTop) report.changed("w:sectPr", "fixed top margin taken as a minimum");
+  if (losses.fixedBottom) report.changed("w:sectPr", "fixed bottom margin taken as a minimum");
+  for (const reason of losses.unreadable) report.changed("w:sectPr", reason);
+  if (losses.numberFormat) report.changed("w:pgNumType", `"${losses.numberFormat}" page numbers shown as plain numbers`);
+  for (let i = 0; i < losses.earlierSections; i++) {
+    report.changed("w:sectPr", "an earlier section's page ignored: the document takes its last section's");
+  }
 }
