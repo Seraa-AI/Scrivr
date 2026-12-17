@@ -78,7 +78,12 @@ against a file signed in desktop Word before code relies on it.
    relationships and the properties. Word shows
    it under File > Properties > Custom, where a person can change it. That is
    acceptable, because the id routes a file and is never evidence; the host
-   checks it against its own record.
+   checks it against its own record. Windows Word's Document Inspector, on
+   *Remove All* for document properties, deletes the whole part, the id with
+   it (measured below). Such a file reads as one made elsewhere: `null`, and
+   no warning, since nothing damaged is left to report. A host matches it the
+   way it matches any file without an id: the person says which record it
+   belongs to, or the host compares its text with the revisions it stored.
 2. **`exportDocx` takes `documentId`; without one it writes a new UUID.** The
    result returns the id it wrote, so a host that let Scrivr make one can
    store it. Copying a file copies its id, as decided; telling two such files
@@ -209,13 +214,12 @@ alone (`AGR-PROBE-1`), opened and saved, then read with `readDocumentId`:
 |---|---|
 | Desktop Word 16.111 (Mac): plain *Save As* | kept |
 | Desktop Word 16.111 (Mac): *Remove personal information from this file on save* on | kept; `docProps/custom.xml` is still in the file |
-| Windows Word: *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | pending measurement |
+| Desktop Word 16 (Windows): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` is gone from the file, and `readDocumentId` gives `null` |
 
-The reviewer measured the Mac rows on 2026-12-16. Document Inspector's
-*Remove All* can't be scripted on the Mac, and Inspector is a Windows Word
-feature, so its row waits for Windows Word. Until it is measured, neither
-decision 1 nor the guide claims the id survives it. If it strips the id,
-both say so, with what a host matches the file on then.
+The reviewer measured the Mac rows on 2026-12-16, and the Windows row was
+measured on 2026-12-17 (Inspector is a Windows Word feature, and can't be
+scripted on the Mac). Decision 1 and the guide say what a host matches such a
+file on.
 
 ## Non-goals
 
@@ -307,8 +311,6 @@ Office folder.
 - For every control: fill, save, reopen, then re-import.
 - Copied and multiline controls.
 - What re-export does to signatures and document protection.
-- The document id through Document Inspector's *Remove All* in Windows Word
-  (see *What was measured*).
 
 ## Files to create / modify
 
@@ -394,8 +396,8 @@ Each phase records here what it shipped and where.
 - **Word's privacy features** (see *What was measured*): plain *Save As*
   and *Remove personal information from this file on save* keep the id,
   measured in desktop Word 16.111 on the Mac. Document Inspector's *Remove
-  All* is pending measurement in Windows Word; if it strips the id, the
-  guide and decision 1 say so.
+  All* in Windows Word strips it, and the guide and decision 1 say what a
+  host matches such a file on.
 
 **Phase 3: each signature as evidence** (`word-signature-evidence-263-phase-3`).
 
