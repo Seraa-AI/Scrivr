@@ -21,12 +21,12 @@ import { semanticImage, type SemanticNodeHandler } from "../../exports/semantic"
 import type { PdfNodeHandler } from "../../exports/pdf";
 import { HTML_BLOCK_TAGS, htmlShows } from "../../model/htmlElements";
 import type { Node as PmNode } from "prosemirror-model";
-import { floats } from "../../layout/AnchoredObjects";
+import { floats, isWrapModeValue } from "../../layout/AnchoredObjects";
 import { blockStyleAttrs, indentStyles, spacingDomAttrs } from "./blockStyleAttrs";
 import { skipHiddenCounters } from "./hiddenCounters";
 import { docxFontFamily } from "./FontFamily";
 import { docxHalfPoints, docxSizePx } from "./FontSize";
-import { isHiddenParagraph } from "../../model/hiddenParagraph";
+import { isBlankContent, isHiddenParagraph } from "../../model/hiddenParagraph";
 import { textblockIndent } from "../../model/textblockIndent";
 import { documentParagraphSpacing, paragraphSpacing, SPACING_ATTRS, type LineSpacing } from "../../model/paragraphSpacing";
 
@@ -85,6 +85,20 @@ export function importedMarkFontAttrs(mark: readonly DocxMark[] | undefined): Re
   const family = rFonts && docxFontFamily(rFonts);
   const size = sz && docxSizePx(sz);
   return { ...(family ? { fontFamily: family } : {}), ...(size ? { fontSize: size } : {}) };
+}
+
+/**
+ * Whether an HTML paragraph is blank, as `isBlankContent` reads the model: no
+ * text, and no content but floating images, however marks wrap them. A wrap
+ * mode the image would not read counts as inline.
+ */
+function domIsBlank(el: HTMLElement): boolean {
+  const floatingImage = (leaf: Element) => {
+    const wrapMode = leaf.getAttribute("data-wrap-mode");
+    return leaf.tagName === "IMG" && isWrapModeValue(wrapMode) && wrapMode !== "inline";
+  };
+  const leaves = Array.from(el.querySelectorAll("*")).filter((node) => node.children.length === 0);
+  return (el.textContent ?? "").trim() === "" && leaves.every(floatingImage);
 }
 
 /** A text block's own indents as Word's `<w:ind>`, in twips, or null for none. */
@@ -255,15 +269,15 @@ export const Paragraph = Extension.create({
           fontFamily: { default: null },
           // The size its paragraph mark sets, in px; a blank line is as tall as it. Null is the block style's.
           fontSize: { default: null },
-          // Word's hidden paragraph mark: an empty paragraph with one takes no space; in a list it still counts.
+          // Word's hidden paragraph mark: a blank paragraph (empty, or only floats) with one takes no space; in a list it still counts.
           hiddenMark: { default: false },
           nodeId: { default: null },
           dataTracked: { default: [] },
         },
         parseDOM: [
-          // A hidden mark hides only an empty paragraph; on one with text it
+          // A hidden mark hides only a blank paragraph; on one with text it
           // would hide the paragraph once its text was deleted.
-          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") && el.children.length === 0 && (el.textContent ?? "").trim() === "" }) },
+          { tag: "p", getAttrs: (el) => ({ ...blockStyleAttrs(el), hiddenMark: el.hasAttribute("data-hidden-mark") && domIsBlank(el) }) },
           // A div of inline content is a paragraph; a div holding blocks is a
           // container, and an empty one a spacer — both read through. Lowest
           // priority, so every more specific `div` rule is tried first.
@@ -357,17 +371,18 @@ export const Paragraph = Extension.create({
       if (block.type !== "paragraph") return null;
       const t = ctx.schema.nodes["paragraph"];
       if (!t) return null;
+      const blank = isBlankContent(content);
       const attrs: Record<string, unknown> = {
         ...importedIndentAttrs(block.attrs.indent),
         ...importedSpacingAttrs(block.attrs.spacing),
-        ...(content.length === 0 ? importedMarkFontAttrs(block.attrs.mark) : {}),
+        ...(blank ? importedMarkFontAttrs(block.attrs.mark) : {}),
       };
       if (block.attrs.align && block.attrs.align !== "left") {
         attrs.align = block.attrs.align;
       }
-      // Word hides an empty paragraph whose mark is hidden; one with text it
+      // Word hides a blank paragraph whose mark is hidden; one with text it
       // joins to the next paragraph, which the editor does not, so it shows.
-      if (block.attrs.hiddenMark && content.length === 0) attrs.hiddenMark = true;
+      if (block.attrs.hiddenMark && blank) attrs.hiddenMark = true;
       else if (block.attrs.hiddenMark) ctx.report.changed(block.type, "hidden paragraph mark shown: Word joins the paragraph to the next");
       return t.create(Object.keys(attrs).length > 0 ? attrs : null, content);
     };

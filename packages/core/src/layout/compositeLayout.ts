@@ -15,7 +15,7 @@
  * unit's top. The renderer and CharacterMap add the unit's final `y`.
  */
 import type { LayoutBlock, LaidRegion, RegionFloat } from "./BlockLayout";
-import { ANCHORED_OBJECT_MARGIN, anchorsInLines, clearOfEarlier } from "./AnchoredObjects";
+import { ANCHORED_OBJECT_MARGIN, anchorsInLines, clearOfEarlier, wrapDistanceOf } from "./AnchoredObjects";
 import { ExclusionManager } from "./ExclusionManager";
 import type { LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
@@ -233,13 +233,14 @@ function placeRegionFloats(blocks: readonly LayoutBlock[], box: RegionBox): Regi
 function wrapAround(floats: readonly RegionFloat[], box: RegionBox): (x: number, width: number) => LineSpaceProvider {
   const exclusions = new ExclusionManager();
   for (const f of floats) {
-    // As in the body, the margin band never reaches above the image's own
+    // As in the body, the distance above never reaches above the image's own
     // paragraph: the blocks above fix where that paragraph starts, so letting
     // the band move them makes the image chase its own anchor.
-    const top = Math.max(box.top, f.y - f.margin, Math.min(f.y, f.anchorY));
-    const bottom = f.y + f.height + f.margin;
+    const distance = wrapDistanceOf(f);
+    const top = Math.max(box.top, f.y - distance.top, Math.min(f.y, f.anchorY));
+    const bottom = f.y + f.height + distance.bottom;
     if (f.wrapMode === "square") {
-      exclusions.addRect({ page: 1, x: f.x - f.margin, right: f.x + f.width + f.margin, y: top, bottom, side: "left", docPos: f.docPos });
+      exclusions.addRect({ page: 1, x: f.x - distance.left, right: f.x + f.width + distance.right, y: top, bottom, side: "left", docPos: f.docPos });
     } else if (f.wrapMode === "top-bottom") {
       exclusions.addFullWidthRect({ page: 1, y: top, bottom, contentX: box.contentX, contentWidth: box.contentWidth, docPos: f.docPos });
     }

@@ -257,7 +257,21 @@ const { bytes } = await exportDocx(editor, { documentId: "AGR-2026-0042" });
 const id = readDocumentId(bytes); // "AGR-2026-0042", or null for a file made elsewhere
 ```
 
-The id is written as the custom document property `ScrivrDocumentId`, which desktop Word keeps through editing and saving. `readDocumentId` reads only that property, so you can look up your record and decide what to do before importing at all; `importDocx` returns the same id as `documentId`. Without a `documentId`, an export makes a UUID and returns it as `result.documentId` — store it, or the file can't be matched. The `exportDocx` and `importDocxFromFile` commands hand their result back to `onExported` and `onImported` (on the call, or in the extension's options for the toolbar buttons), so a file exported or imported there can be matched too. A file whose id is there but damaged gives `null` and `importDocx` warns `document-id-unreadable`, so you can tell it from one made elsewhere. Copying a file copies its id: telling two copies apart is yours to do.
+The id is written as the custom document property `ScrivrDocumentId`, which desktop Word keeps through editing and saving, also with *Remove personal information from this file on save* turned on (measured in Word for Mac). Whether Document Inspector's *Remove All* in Windows Word strips it is not yet measured. `readDocumentId` reads only that property, so you can look up your record and decide what to do before importing at all; `importDocx` returns the same id as `documentId`. Without a `documentId`, an export makes a UUID and returns it as `result.documentId` — store it, or the file can't be matched. The `exportDocx` and `importDocxFromFile` commands hand their result back to `onExported` and `onImported` (on the call, or in the extension's options for the toolbar buttons), so a file exported or imported there can be matched too. The toolbar button sends no options, so give the extension a `documentId` function as well; it is asked at each export, so a document you imported can keep its id instead of getting a new one:
+
+```ts
+DocxExport.configure({
+  // undefined: the export makes a UUID and hands it to onExported.
+  documentId: () => currentRecord?.documentId ?? undefined,
+  onExported: (result) => {
+    if (result.documentId !== null) saveDocumentId(result.documentId);
+  },
+});
+```
+
+Return `undefined`, never `null`, for a record with no id yet: an export refuses `null`, so a `null` stored from a file imported without an id would make the button export nothing.
+
+A call's own `documentId` takes the function's place. A file whose id is there but damaged gives `null` and `importDocx` warns `document-id-unreadable`, so you can tell it from one made elsewhere. Copying a file copies its id: telling two copies apart is yours to do.
 
 If your `onFinalize` hook builds the package itself, write the part `customPropertiesPart(ctx.documentId)` returns: its `data` at its `path`, its `relationship` in `_rels/.rels`, and its `override` in `[Content_Types].xml`. Otherwise `documentId` comes back `null` and the export warns `document-id-not-written`.
 

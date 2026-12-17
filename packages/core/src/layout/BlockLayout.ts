@@ -7,7 +7,7 @@ import type { FontResolutionId, LayoutFontResolver } from "../fonts/layoutResolv
 import type { FontModifier } from "../extensions/types";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { breakOf, type InlineRegistry, type RegionInset, type UnitItem } from "./BlockRegistry";
-import { anchoredOf, type WrapMode } from "./AnchoredObjects";
+import { anchoredOf, type WrapDistance, type WrapMode } from "./AnchoredObjects";
 import { LineBreaker, LayoutLine, InputSpan, indentFirstSegment, spanEndDocPos, computeObjectRenderY, type InlineObjectVerticalAlign, type LineSpaceProvider } from "./LineBreaker";
 import { CharacterMap } from "./CharacterMap";
 import {
@@ -70,8 +70,8 @@ export function resolveLeafBlockDimensions(
  *
  *   - `"text"`     — block contributes textual lines that drive rendering and
  *                    cursor placement (paragraph, heading, codeBlock).
- *                    `lines` is non-empty (anchor-only paragraphs hold a single
- *                    hidden line — still "text").
+ *                    `lines` is non-empty (a paragraph whose mark Word hides
+ *                    holds a single hidden line — still "text").
  *   - `"leaf"`     — block has no inline content and contributes no lines
  *                    (image, horizontal rule, page break, and inline-atom
  *                    sub-blocks dispatched by the PDF exporter). `lines` is `[]`.
@@ -119,7 +119,7 @@ export interface RegionFloat {
   height: number;
   wrapMode: WrapMode;
   zIndex: number;
-  margin: number;
+  margin: number | WrapDistance;
   anchorY: number;
   clamped?: true;
   /** How far keeping clear of an earlier image moved it down. */
@@ -254,11 +254,14 @@ export interface BlockLayoutOptions {
   inlineRegistry?: InlineRegistry | undefined;
   /** The composite unit this block is, laid out as its regions. */
   unit?: UnitItem;
-  /**
-   * The first-line room a marker takes. A block with a marker keeps a line
-   * for it even when it holds only floating images' anchors.
-   */
+  /** The first-line room a marker takes. */
   marker?: MarkerLine;
+  /**
+   * The doc position of the first source not laid yet, past the block's
+   * start: its lines resume there. Where a word, an object or a break
+   * starts, or the source's end; any other place throws.
+   */
+  resumeAt?: number;
 }
 
 /** How a marker shapes its block's first line. */
@@ -468,12 +471,10 @@ export function layoutBlock(
   // renderable content. We create a virtual zero-width-space span so
   // LineBreaker returns one line and CharacterMap registers a cursor position.
   //
-  // Anchor-only paragraphs are different: a paragraph whose only content is
-  // non-inline image sentinels is structural ownership, not visible document
-  // content. Preserve those zero-size object spans so anchored-object layout
-  // can find them, but do not inject a ZWS. That yields a zero-height flow
-  // instead of the blank line users were seeing behind floating images —
-  // unless the paragraph carries a marker, which needs its line.
+  // A paragraph holding only floating objects still has its paragraph mark,
+  // and Word gives it a line in the mark's font: dropping that line moves
+  // everything below it up and into the objects' wrap. Its zero-size object
+  // spans are kept on the line so anchored-object layout can find them.
   const hasNonZeroContent = spans.some(
     (s) =>
       s.kind === "text" ||
@@ -482,9 +483,9 @@ export function layoutBlock(
   const hasZeroSizeObjectSentinel = spans.some(
     (s) => s.kind === "object" && s.width === 0 && s.height === 0,
   );
-  const isAnchorOnlyFlow = !hasNonZeroContent && hasZeroSizeObjectSentinel;
+  const holdsOnlyAnchors = !hasNonZeroContent && hasZeroSizeObjectSentinel;
   // A paragraph Word hides takes no space, whatever wraps it.
-  if ((isAnchorOnlyFlow && !marker) || isHiddenParagraph(node)) {
+  if (isHiddenParagraph(node)) {
     return {
       kind: "text",
       node,
@@ -518,10 +519,10 @@ export function layoutBlock(
       docPos,
     };
   };
-  // A kept anchor line ends in the sentinel, after the anchors it carries.
+  // An anchors-only line ends in the sentinel, so the caret rests after them.
   const inputSpans: InputSpan[] = hasNonZeroContent
     ? spans
-    : isAnchorOnlyFlow
+    : holdsOnlyAnchors
       ? [...spans, zwsSpan(nodePos + 1 + node.content.size)]
       : [zwsSpan(nodePos + 1)];
 
@@ -536,7 +537,8 @@ export function layoutBlock(
   const markerOffsetAt = marker?.offsetAt;
   const firstLineIndentAt = (lineStart: number): number =>
     ownFirstLine + (lineStart > 0 && markerOffsetAt ? markerOffsetAt(lineStart) : markerOffset);
-  const indentsFirstLine = ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined;
+  // A block resumed past its start has had its first line.
+  const indentsFirstLine = options.resumeAt === undefined && (ownFirstLine + markerOffset !== 0 || markerOffsetAt !== undefined);
 
   // Wrap the line-space provider to apply the indent on the first line.
   let firstLineConsumed = false;
@@ -572,6 +574,7 @@ export function layoutBlock(
       ...(markerOffset > 0 || markerOffsetAt ? { firstLineMayStayEmpty: true } : {}),
       ...(indentsFirstLine ? { firstLineIndent: firstLineIndentAt } : {}),
       ...(lineSpacing ? { lineSpacing } : {}),
+      ...(options.resumeAt !== undefined ? { resumeAt: options.resumeAt } : {}),
     },
   );
 
@@ -708,8 +711,8 @@ export function layoutBlock(
     width: availableWidth,
     height,
     lines,
-    spaceBefore: isAnchorOnlyFlow ? 0 : blockStyle.spaceBefore,
-    spaceAfter: isAnchorOnlyFlow ? 0 : blockStyle.spaceAfter,
+    spaceBefore: blockStyle.spaceBefore,
+    spaceAfter: blockStyle.spaceAfter,
     blockType: node.type.name,
     align: resolvedAlign,
     availableWidth,

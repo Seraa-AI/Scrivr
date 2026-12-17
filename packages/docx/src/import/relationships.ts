@@ -8,7 +8,7 @@
  * `targetMode`, for the links that point outside the package.
  */
 
-import { parseOoxml, childElements, stripNamespace, attr } from "./xml";
+import { parseOoxml, childrenNamed, stripNamespace, attr } from "./xml";
 
 const REL_TYPE_IMAGE_SUFFIX = "/relationships/image";
 const REL_TYPE_HYPERLINK_SUFFIX = "/relationships/hyperlink";
@@ -40,7 +40,7 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
   if (!root || stripNamespace(root.name) !== "Relationships") return emptyMap();
 
   const entries = new Map<string, RelationshipEntry>();
-  for (const rel of childElements(root).filter((el) => stripNamespace(el.name) === "Relationship")) {
+  for (const rel of childrenNamed(root, "Relationship")) {
     const id = attr(rel, "Id");
     const type = attr(rel, "Type");
     const target = attr(rel, "Target");

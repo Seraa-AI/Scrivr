@@ -14,7 +14,7 @@ new LayoutCoordinator(opts: LayoutCoordinatorOptions)
 ```
 
 ### `LayoutCoordinatorOptions`
-- **`pageConfig`** *(PageConfig)*: Active page boundaries and margins.
+- **`pageConfigFor`** *((doc) => PageConfig)*: The page a document is laid out on, read on every layout, since a document can change its own.
 - **`fontConfig`** *(FontConfig)*: Typographical rulesets.
 - **`measurer`** *(TextMeasurer)*: The engine canvas measurer.
 - **`fontModifiers`** *(Map)*: Extension-specific modifiers.

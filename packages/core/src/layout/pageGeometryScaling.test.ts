@@ -89,11 +89,20 @@ function metricLookups(blocks: number): { calls: number; perBlock: number } {
       calls++;
       return inner.pageAt(y);
     },
+    regionAt: (y) => {
+      calls++;
+      return inner.regionAt(y);
+    },
+    regionAfter: (region, pageStart) => {
+      calls++;
+      return inner.regionAfter(region, pageStart);
+    },
   };
 
-  const seedY = geometry.metricsFor(1).contentTop;
+  const seedY = inner.metricsFor(1).contentTop;
+  const region = inner.regionAt(seedY);
   calls = 0;
-  assignGlobalY(flows, { y: seedY, page: 1, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
+  assignGlobalY(flows, { y: seedY, region, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
   return { calls, perBlock: calls / blocks };
 }
 

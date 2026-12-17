@@ -224,6 +224,16 @@ describe("a hidden paragraph in a list, written out", () => {
     expect(items).toEqual(["", "none"]);
   });
 
+  it("keeps the floating image a counter holds, in markdown and in HTML, drawing no bullet for it", () => {
+    const logo = { type: "image", attrs: { src: "https://example.com/logo.png", width: 40, height: 20, wrapMode: "square" } };
+    const holder = { type: "listItem", content: [{ type: "paragraph", attrs: { hiddenMark: true }, content: [logo] }] };
+    const e = new ServerEditor({ extensions: [StarterKit], content: { type: "doc", content: [{ type: "bulletList", content: [item("a"), holder, item("c")] }] } });
+    expect(e.getMarkdown()).toContain("![](https://example.com/logo.png)");
+    const dom = DOMSerializer.fromSchema(e.getState().schema).serializeNode(e.getState().doc.child(0));
+    const items = dom instanceof HTMLElement ? [...dom.querySelectorAll("li")].map((li) => [li.style.display, li.style.listStyleType]) : [];
+    expect(items).toEqual([["", ""], ["", "none"], ["", ""]]);
+  });
+
   it("is hidden in copied HTML, where Scrivr still reads it", () => {
     const e = editor("bulletList");
     const list = e.getState().doc.child(0);

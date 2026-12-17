@@ -178,6 +178,14 @@ describe("a hidden counter item, which only counts", () => {
     expect(editor.getState().selection.from).toBe(editor.posOf("one", 3));
   });
 
+  it("goes on past it the way the caret was going after a selection made leftward", () => {
+    const editor = clauses();
+    // Selected from "a" back to the end of "one": the head is the left end.
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, editor.posOf("a"), editor.posOf("one", 3))));
+    editor.select(counterPos(editor));
+    expect(editor.getState().selection.from).toBe(editor.posOf("a"));
+  });
+
   it("takes the sub-items of the item Backspace joins up, so they keep counting after the counter", () => {
     const sub = { type: "orderedList", content: [li("n1")] };
     const editor = editorWith(ol("s", legal, at(0, "one"), counter, { type: "listItem", content: [p("two"), sub] }));
