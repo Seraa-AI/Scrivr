@@ -1,6 +1,6 @@
 # Word Signature Evidence RFC — a signature made in Word comes back as evidence, and a document id travels with the file
 
-Status: proposed, 2026-12-07; phase 2 built (see What shipped). Tracks #263. Follows the decision "Word signing
+Status: proposed, 2026-12-07; phase 2 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
 will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 
 **Answer:** an export writes a document id into the `.docx` as a custom
@@ -96,12 +96,13 @@ against a file signed in desktop Word before code relies on it.
    and so does a part it reads that won't inflate.
    An id that can't be read gives `null` too, and `importDocx` warns
    `document-id-unreadable`: the package's relationships, which point to
-   it, are there but aren't readable relationships; the properties that hold
-   it aren't readable XML; `ScrivrDocumentId` appears more than once; or it
-   holds a number (Word's property dialog lets a person switch its type),
-   markup instead of plain text, nothing, or a character no file can store.
-   That file may be Scrivr's, damaged, and a person has to look at it. `readDocumentId` never throws over what the properties say, for a
-   host deciding what a file is.
+   it, are there but aren't readable relationships, or point to custom
+   properties twice; the properties that hold it aren't readable XML;
+   `ScrivrDocumentId` appears more than once; or it holds a number (Word's
+   property dialog lets a person switch its type), markup instead of plain
+   text, nothing, or a character a .docx cannot store. That file may be
+   Scrivr's, damaged, and a person has to look at it. `readDocumentId` never
+   throws over what the properties say, for a host deciding what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is
    OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
    code. Measured in desktop Word 16, `"a\r\nb"` came back `"a_x000d_\nb"`
@@ -375,8 +376,9 @@ Each phase records here what it shipped and where.
   fixtures in the tests.
 - **What an export refuses.** An id that is not a string, a blank one, and
   one that would not read back as given (a character XML cannot hold, or a
-  lone surrogate: `survivesWriting`, beside the serializer's own rule in
-  `export/xml.ts`) throw `DocxExportError`. There is no length cap: desktop
+  lone surrogate) throw `DocxExportError`. The rule is `usableDocumentId`
+  (`customProperties.ts`), which import reads the stored id by too; it asks
+  `survivesWriting`, beside the serializer's own rule in `export/xml.ts`. There is no length cap: desktop
   Word kept a 300-character value through an edit and save.
 - The default packager writes `docProps/custom.xml`, its relationship in
   `_rels/.rels` and its content type, only when the build state has an id
