@@ -85,7 +85,10 @@ against a file signed in desktop Word before code relies on it.
    apart is the host's job. The commands hand their result back too:
    `onExported(result)` and `onImported(result)`, on the call or the
    extension's options, so a toolbar export doesn't make a file whose id no
-   one knows. The host still owns the id.
+   one knows. The toolbar button sends no options, so `DocxExport` also takes
+   `documentId: () => string | undefined`, asked at each export and
+   overridden by a call's own: a file imported, edited and exported from the
+   toolbar keeps its id. The host still owns the id.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
    `documentId`. A file with no id gives `null`: a file made outside Scrivr
@@ -330,7 +333,9 @@ Each phase records here what it shipped and where.
   `onImported(result)` once the document is applied, from the call's options
   or the extension's (`export/DocxExport.ts`, `import/DocxImport.ts`). A
   toolbar export's id reaches the host that way; an import's `documentId`
-  and `fieldValues` too.
+  and `fieldValues` too. The way back is `DocxExport`'s `documentId`
+  option, a function the command asks at each export when the call gives no
+  id, so the toolbar button exports a known document under its own id.
 - **Written as Word reads it.** `customPropertiesPart` writes the id as an
   `ST_Xstring`: a CR as `_x000D_`, the underscore of a literal `_xHHHH_` as
   `_x005F_`. `readDocumentId` decodes every `_xHHHH_`

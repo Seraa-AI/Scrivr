@@ -80,3 +80,64 @@ describe("the exportDocx command hands its result back", () => {
     expect(readDocumentId(await downloaded())).toBe(result.documentId);
   });
 });
+
+describe("the toolbar button exports under the host's id", () => {
+  let downloads: Blob[];
+  beforeEach(() => {
+    downloads = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      if (blob instanceof Blob) downloads.push(blob);
+      return "blob:scrivr-test";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /**
+   * Click the export button an editor with `extension` shows, as a toolbar
+   * does: `runCommand` with the item's command and its own args.
+   */
+  function clickExport(extension: typeof DocxExport): void {
+    const item = extension.resolve().toolbarItems.find((i) => i.command === "exportDocx");
+    if (!item) throw new Error("DocxExport shows no export button");
+    expect(editorWith(extension).runCommand(item.command, item.args)).toBe(true);
+  }
+
+  it("carries the id the host gives the extension", async () => {
+    const result = await new Promise<DocxExportResult>((onExported) => {
+      clickExport(DocxExport.configure({ documentId: () => "AGR-1", onExported }));
+    });
+
+    expect(result.documentId).toBe("AGR-1");
+    expect(readDocumentId(new Uint8Array(await downloads[0]!.arrayBuffer()))).toBe("AGR-1");
+  });
+
+  it("asks for the id at each export, so it follows the document the editor holds", async () => {
+    let current = "AGR-1";
+    const ids: (string | null)[] = [];
+    const editor = editorWith(DocxExport.configure({ documentId: () => current }));
+
+    for (const next of ["AGR-1", "AGR-2"]) {
+      current = next;
+      ids.push((await new Promise<DocxExportResult>((onExported) => editor.commands["exportDocx"]?.({ onExported }))).documentId);
+    }
+
+    expect(ids).toEqual(["AGR-1", "AGR-2"]);
+  });
+
+  it("makes one when the host has none yet", async () => {
+    const result = await new Promise<DocxExportResult>((onExported) => {
+      clickExport(DocxExport.configure({ documentId: () => undefined, onExported }));
+    });
+
+    expect(result.documentId).toMatch(UUID);
+  });
+
+  it("gives way to a call's own id", async () => {
+    const result = await new Promise<DocxExportResult>((onExported) => {
+      editorWith(DocxExport.configure({ documentId: () => "AGR-1" })).commands["exportDocx"]?.({ documentId: "AGR-9", onExported });
+    });
+
+    expect(result.documentId).toBe("AGR-9");
+  });
+});

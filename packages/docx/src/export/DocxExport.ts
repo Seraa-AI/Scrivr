@@ -33,6 +33,14 @@ interface DocxExportExtensionOptions {
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
   fidelity?: DocxExportOptions["fidelity"];
   /**
+   * The id the toolbar button's file carries, asked for at each export, so
+   * the file of a document the host already knows, such as one it imported
+   * with `onImported`, keeps its id. `undefined` when the host has none yet:
+   * a UUID is made and handed to `onExported`. A call's own `documentId`
+   * takes its place.
+   */
+  documentId?: () => string | undefined;
+  /**
    * Told of each export once its file is downloaded, for the toolbar button:
    * `result.documentId` is the id the file carries, for the host to store.
    * A call's own `onExported` takes its place.
@@ -131,7 +139,9 @@ function resolveOptions(
   if (unsupported !== undefined) out.unsupported = unsupported;
   const fidelity = call?.fidelity ?? ext.fidelity;
   if (fidelity !== undefined) out.fidelity = fidelity;
-  if (call?.documentId !== undefined) out.documentId = call.documentId;
+  // `!== undefined`, not `??`: a call's `null` is refused by the export, not swapped for the extension's id.
+  const documentId = call?.documentId !== undefined ? call.documentId : ext.documentId?.();
+  if (documentId !== undefined) out.documentId = documentId;
   return out;
 }
 
