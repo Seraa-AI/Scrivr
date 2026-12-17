@@ -73,8 +73,13 @@ interface PageConfig {
   };
   /** Document-level default font family. Overrides block styles. */
   fontFamily?: string;
+  /** One continuous page instead of separate sheets. Height is ignored. */
+  pageless?: boolean;
 }
 ```
+
+A document can carry its own size and margins, `PageSettings`, which go over the editor's.
+See [Pagination & Layout Configuration](/guides/page-configuration).
 
 **Default (A4, ¾-inch margins):**
 

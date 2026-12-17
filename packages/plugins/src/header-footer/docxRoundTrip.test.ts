@@ -292,3 +292,114 @@ describe("putting an imported document into an editor", () => {
     expect(trackedMarks).toEqual([]);
   });
 });
+
+describe("header/footer DOCX import — where the bands sit", () => {
+  it("places them at the section's header and footer distances, with no gap of Scrivr's own", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            defaultFooter: { content: para("Foot") },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const entries = unzipSync((await exportDocx(exporter)).bytes);
+    const xml = strFromU8(entries["word/document.xml"]!)
+      .replace(/w:header="\d+"/, 'w:header="360"')
+      .replace(/w:footer="\d+"/, 'w:footer="540"');
+    const importer = new ServerEditor({ extensions: [StarterKit, HeaderFooter] });
+    const { doc } = await importDocx(importer, zipSync({ ...entries, "word/document.xml": strToU8(xml) }));
+    const policy = getHeaderFooterPolicy(doc);
+    expect(policy?.defaultHeader).toMatchObject({ marginTop: 24, margin: 0 });
+    expect(policy?.defaultFooter).toMatchObject({ marginBottom: 36, margin: 0 });
+  });
+
+  it("writes a band's distance back as the section's", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head"), marginTop: 24 },
+            defaultFooter: { content: para("Foot"), marginBottom: 36 },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
+    expect(xml).toContain(`w:header="360"`);
+    expect(xml).toContain(`w:footer="540"`);
+  });
+
+  it("writes a band that sets no distance at Word's 0.5in, where layout shows it", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          pageSettings: { pageWidth: 816, pageHeight: 1056, margins: { top: 72, right: 96, bottom: 60, left: 96 } },
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            defaultFooter: { content: para("Foot") },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const xml = strFromU8(unzipSync((await exportDocx(exporter)).bytes)["word/document.xml"]!);
+    expect(xml).toContain(`w:header="720"`);
+    expect(xml).toContain(`w:footer="720"`);
+  });
+
+  it("writes the default band's distance, not another band's, when it sets none", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          pageSettings: { pageWidth: 816, pageHeight: 1056, margins: { top: 72, right: 96, bottom: 72, left: 96 } },
+          headerFooter: {
+            enabled: true, differentFirstPage: true, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            firstPageHeader: { content: para("Cover"), marginTop: 24 },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const { bytes, report } = await exportDocx(exporter);
+    expect(strFromU8(unzipSync(bytes)["word/document.xml"]!)).toContain(`w:header="720"`);
+    // Word keeps one distance a section: the cover's 24px is lost, and says so.
+    expect(report.entries.filter((e) => e.outcome === "changed" && e.kind === "w:pgMar").map((e) => e.reason))
+      .toEqual(["headers at different distances from the edge written at one"]);
+  });
+
+  it("reports nothing for bands at one distance, or one the policy does not use", async () => {
+    const exporter = new ServerEditor({
+      extensions: [StarterKit, HeaderFooter],
+      content: {
+        type: "doc",
+        attrs: {
+          headerFooter: {
+            enabled: true, differentFirstPage: false, differentOddEven: false,
+            defaultHeader: { content: para("Head") },
+            firstPageHeader: { content: para("Cover"), marginTop: 24 },
+          },
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+      },
+    });
+    const { report } = await exportDocx(exporter);
+    expect(report.entries.filter((e) => e.kind === "w:pgMar")).toEqual([]);
+  });
+});

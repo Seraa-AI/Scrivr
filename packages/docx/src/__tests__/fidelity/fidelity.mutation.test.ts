@@ -141,13 +141,13 @@ describe("the layout baseline notices", () => {
     expect(serializeLayout(recordLayout(moved))).not.toEqual(baseline);
   });
 
-  it("the page size changed from A4 to US Letter", async () => {
+  it("the page size changed from the file's to A5", async () => {
     // Page size is an input to layout, not a field of a laid-out block, so this
     // one lays the document out again rather than perturbing the recorded log.
     const { doc } = await importFixture(fixture);
-    const usLetter = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } } satisfies PageConfig;
-    const onLetter = serializeLayout(recordLayout(layOut(editorWith(doc), fixedWidthMeasurer(), usLetter)));
-    expect(onLetter).not.toEqual(baseline);
+    const a5 = { pageWidth: 559, pageHeight: 794, margins: { top: 72, right: 72, bottom: 72, left: 72 } } satisfies PageConfig;
+    const onA5 = serializeLayout(recordLayout(layOut(editorWith(doc), fixedWidthMeasurer(), a5)));
+    expect(onA5).not.toEqual(baseline);
   });
 });
 

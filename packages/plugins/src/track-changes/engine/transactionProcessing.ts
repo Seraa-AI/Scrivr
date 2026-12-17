@@ -58,7 +58,8 @@ const sameIdentity = (inserted: Node, deleted: Node) =>
 
 /**
  * Is `inserted` what `deleted` took away? A floating object alone in its
- * paragraph leaves with the paragraph, which holds nothing else to move.
+ * paragraph may leave with the paragraph — a host's move can take both, and
+ * records already in documents do — so that still pairs as the object's move.
  */
 function movedContent(inserted: Node, deleted: Node): boolean {
   return (sameIdentity(inserted, deleted) && nodeContentEquals(inserted, deleted)) ||
@@ -306,7 +307,8 @@ export const groupMoveSteps = (
 
 /**
  * The node's own shadow record and, as `movedContent` pairs them, that of a
- * floating object alone in it: dragging the object takes the paragraph away.
+ * floating object alone in it: a move that took the paragraph with the object
+ * left its shadow on the object.
  */
 function shadowRecordsOf(node: Node): string[] {
   const only = node.isTextblock && node.childCount === 1 && !node.firstChild?.isText ? node.firstChild : null;

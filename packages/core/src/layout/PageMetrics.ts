@@ -13,20 +13,21 @@ import type { TextMeasurerLike } from "./TextMeasurer";
 import type { MarkDecorator } from "../extensions/types";
 import type { BlockRegistry, InlineRegistry } from "./BlockRegistry";
 import type { ResolvedTheme } from "../model/theme";
+import type { PageStart } from "./layoutItems";
 
 /** Geometry for a single page, derived from PageConfig + chrome reservations. */
 export interface PageMetrics {
   /** 1-based page number. */
   pageNumber: number;
-  /** Y where flow content starts (margins.top + headerHeight). */
+  /** Y where flow content starts: past the top margin, or past chrome there that reaches further (see `ChromeContribution.topForPage`). */
   contentTop: number;
-  /** Y where flow content ends (pageHeight - margins.bottom - footerHeight). */
+  /** Y where flow content ends: short of the bottom margin, or of chrome there that reaches further (see `ChromeContribution.bottomForPage`). */
   contentBottom: number;
   /** contentBottom - contentTop. */
   contentHeight: number;
   /** pageWidth - margins.left - margins.right. */
   contentWidth: number;
-  /** Y of the header band top (= margins.top). */
+  /** Y of the header band top: its distance from the top edge, or margins.top. */
   headerTop: number;
   /** Y of the footer band top. */
   footerTop: number;
@@ -66,7 +67,7 @@ export type PageFlowMetrics = Pick<PageMetrics, "contentTop" | "contentHeight">;
  * rather than re-summing every page before the one they asked about.
  *
  * Distinct from {@link PageGeometry}, which answers the same question *during*
- * a layout run and therefore has to grow on demand — pagination decides the
+ * a layout run and therefore has to grow on demand — layout decides the
  * page count as it goes. This one is built after that count is known.
  */
 export function buildPageStarts(
@@ -96,7 +97,7 @@ export function buildPageStarts(
  * makes `startOf` cost O(pages) and `pageAt` cost O(pages²), which is why a
  * per-block page lookup during layout turned the pass cubic in document size.
  *
- * The prefix array is grown on demand rather than built upfront: pagination
+ * The prefix array is grown on demand rather than built upfront: layout
  * decides the page count as it goes, so the total is not known when the flow
  * stage starts asking.
  */
@@ -109,6 +110,25 @@ export interface PageGeometry {
   bottomOf(pageNumber: number): number;
   /** The page whose content range contains `globalY`. */
   pageAt(globalY: number): number;
+  /** The region holding `globalY`. */
+  regionAt(globalY: number): FlowRegion;
+  /** The region after `region`, the only way layout moves on to more space. A break names the page it starts. */
+  regionAfter(region: FlowRegion, pageStart?: PageStart): FlowRegion;
+}
+
+/** The space a flow fills, in flow coordinates: a page's content area. */
+export interface FlowRegion {
+  readonly page: number;
+  readonly top: number;
+  /** Infinity when nothing bounds it. */
+  readonly bottom: number;
+}
+
+function pageAfter(page: number, pageStart: PageStart | undefined): number {
+  let target = page + 1;
+  if (pageStart === "evenPage" && target % 2 !== 0) target++;
+  if (pageStart === "oddPage" && target % 2 === 0) target++;
+  return target;
 }
 
 export function createPageGeometry(
@@ -148,53 +168,59 @@ export function createPageGeometry(
     return starts[pageNumber]!;
   };
 
+  const bottomOf = (pageNumber: number): number => startOf(pageNumber) + metricsFor(pageNumber).contentHeight;
+  const regionOf = (page: number): FlowRegion =>
+    ({ page, top: startOf(page), bottom: pageConfig.pageless ? Infinity : bottomOf(page) });
+
+  const pageAt = (globalY: number): number => {
+    if (pageConfig.pageless) return 1;
+    // Materialize far enough that globalY falls inside the known range,
+    // doubling so an unbounded Y costs O(log) growth steps rather than O(n).
+    growTo(1);
+    let bound = Math.max(highest, 1);
+    while (globalY >= starts[bound]! + metricsFor(bound).contentHeight) {
+      bound *= 2;
+      growTo(bound);
+    }
+    // Greatest page whose start is <= globalY.
+    let lo = 1;
+    let hi = bound;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid]! <= globalY) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+
   return {
     metricsFor,
     startOf,
-    bottomOf: (pageNumber) => startOf(pageNumber) + metricsFor(pageNumber).contentHeight,
-    pageAt: (globalY) => {
-      if (pageConfig.pageless) return 1;
-      // Materialize far enough that globalY falls inside the known range,
-      // doubling so an unbounded Y costs O(log) growth steps rather than O(n).
-      growTo(1);
-      let bound = Math.max(highest, 1);
-      while (globalY >= starts[bound]! + metricsFor(bound).contentHeight) {
-        bound *= 2;
-        growTo(bound);
-      }
-      // Greatest page whose start is <= globalY.
-      let lo = 1;
-      let hi = bound;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (starts[mid]! <= globalY) lo = mid;
-        else hi = mid - 1;
-      }
-      return lo;
-    },
+    bottomOf,
+    pageAt,
+    regionAt: (globalY) => regionOf(pageAt(globalY)),
+    regionAfter: (region, pageStart) => pageConfig.pageless ? region : regionOf(pageAfter(region.page, pageStart)),
   };
 }
 
 /** One chrome contribution (header, footer, footnote band, etc.). */
 export interface ChromeContribution {
   /**
-   * Total space reserved from the TOP of the page (px). When replacesTopMargin
-   * is true, this replaces margins.top entirely — the value represents the
-   * full distance from the page edge to contentTop.
+   * Space reserved from the TOP of the page (px), added to margins.top. With
+   * `inTopMargin`, where the band ends, from the page edge instead: the body
+   * starts below the larger of it and margins.top, and 0 — no band on this
+   * page — keeps the margin.
    */
   topForPage(pageNumber: number): number;
-  /**
-   * Total space reserved from the BOTTOM of the page (px). When
-   * replacesBottomMargin is true, this replaces margins.bottom entirely.
-   */
+  /** As `topForPage`, from the BOTTOM of the page. */
   bottomForPage(pageNumber: number): number;
-  /** If true, topForPage replaces margins.top instead of adding to it. */
-  replacesTopMargin?: boolean;
-  /** If true, bottomForPage replaces margins.bottom instead of adding to it. */
-  replacesBottomMargin?: boolean;
-  /** Where the top chrome band starts (px from page edge). Used for headerTop in metrics. */
+  /** `topForPage` is a band in the top margin, measured from the page edge, as Word places a header. */
+  inTopMargin?: boolean;
+  /** `bottomForPage` is a band in the bottom margin, measured from the page edge, as Word places a footer. */
+  inBottomMargin?: boolean;
+  /** Where the top band starts (px from page edge): the metrics' headerTop. */
   topBandStart?: (pageNumber: number) => number;
-  /** Where the bottom chrome band starts (px from page bottom). Used for footerTop in metrics. */
+  /** Where the bottom band starts (px from page bottom): what footerHeight is measured from. */
   bottomBandStart?: (pageNumber: number) => number;
   /** Opaque state routed back to the contributor at paint time. */
   payload?: unknown;
@@ -225,37 +251,41 @@ export function computePageMetrics(
 
   let headerHeight = 0;
   let footerHeight = 0;
-  let topMarginReplaced = false;
-  let bottomMarginReplaced = false;
+  let topBandInMargin = false;
+  let bottomBandInMargin = false;
 
   for (const contribution of Object.values(resolved.contributions)) {
+    // A band in the margin on this page; a page it has none on keeps its margin.
     const top = contribution.topForPage(pageNumber);
-    if (contribution.replacesTopMargin) {
-      // This contributor's value replaces margins.top entirely
-      headerHeight = top;
-      topMarginReplaced = true;
+    if (contribution.inTopMargin) {
+      if (top > 0) {
+        headerHeight = top;
+        topBandInMargin = true;
+      }
     } else {
       headerHeight += top;
     }
 
     if (!config.pageless) {
       const bottom = contribution.bottomForPage(pageNumber);
-      if (contribution.replacesBottomMargin) {
-        footerHeight = bottom;
-        bottomMarginReplaced = true;
+      if (contribution.inBottomMargin) {
+        if (bottom > 0) {
+          footerHeight = bottom;
+          bottomBandInMargin = true;
+        }
       } else {
         footerHeight += bottom;
       }
     }
   }
 
-  // When a contributor replaces the margin, contentTop is headerHeight directly
-  // (it already includes the distance from the page edge). Otherwise, add to margins.
-  const contentTop = topMarginReplaced ? headerHeight : margins.top + headerHeight;
+  // A band measured from the page edge sits in the margin, as Word's does: the
+  // body starts below the margin, or below the band when it reaches further.
+  const contentTop = topBandInMargin ? Math.max(margins.top, headerHeight) : margins.top + headerHeight;
   const contentBottom = config.pageless
     ? pageHeight
-    : bottomMarginReplaced
-      ? pageHeight - footerHeight
+    : bottomBandInMargin
+      ? pageHeight - Math.max(margins.bottom, footerHeight)
       : pageHeight - margins.bottom - footerHeight;
   const contentHeight = contentBottom - contentTop;
   const contentWidth = pageWidth - margins.left - margins.right;
@@ -266,14 +296,15 @@ export function computePageMetrics(
     contentBottom,
     contentHeight,
     contentWidth,
-    headerTop: topMarginReplaced ? computeBandStart(resolved, pageNumber, "top", margins.top) : margins.top,
+    headerTop: topBandInMargin ? computeBandStart(resolved, pageNumber, "top", margins.top) : margins.top,
+    // A footer keeps its distance from the bottom edge, wherever the body ends.
     footerTop: config.pageless
       ? pageHeight
-      : contentBottom,
-    headerHeight: topMarginReplaced
+      : bottomBandInMargin ? pageHeight - footerHeight : contentBottom,
+    headerHeight: topBandInMargin
       ? headerHeight - computeBandStart(resolved, pageNumber, "top", margins.top)
       : headerHeight,
-    footerHeight: bottomMarginReplaced
+    footerHeight: bottomBandInMargin
       ? footerHeight - computeBandStart(resolved, pageNumber, "bottom", margins.bottom)
       : footerHeight,
   };
@@ -285,7 +316,7 @@ export const EMPTY_RESOLVED_CHROME: ResolvedChrome = Object.freeze({
   metricsVersion: 0,
 });
 
-/** Find the band start position from contributions that replace margins. */
+/** Where the band in the margin starts, from its page edge. */
 function computeBandStart(
   resolved: ResolvedChrome,
   pageNumber: number,
@@ -293,10 +324,10 @@ function computeBandStart(
   fallback: number,
 ): number {
   for (const contribution of Object.values(resolved.contributions)) {
-    if (side === "top" && contribution.replacesTopMargin && contribution.topBandStart) {
+    if (side === "top" && contribution.inTopMargin && contribution.topBandStart) {
       return contribution.topBandStart(pageNumber);
     }
-    if (side === "bottom" && contribution.replacesBottomMargin && contribution.bottomBandStart) {
+    if (side === "bottom" && contribution.inBottomMargin && contribution.bottomBandStart) {
       return contribution.bottomBandStart(pageNumber);
     }
   }

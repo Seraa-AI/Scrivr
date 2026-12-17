@@ -7,23 +7,12 @@
  * so each is drawn by the extension that owns it. Block positions are offset
  * from the stored `margins.top` to the actual band Y on the page; no
  * re-measure, and nothing painted here.
- *
- * The editing-gap reservation (`HeaderFooter.configure({
- * activeEditingGap })`) is applied once at layout time inside
- * `measureSlot` and lives in `slot.reservedHeight` + the layout's
- * `metrics.contentTop`. This file reads those values verbatim — it
- * has no knob of its own to change the gap. To change it for PDF
- * output you change the extension option at editor construction and
- * re-layout (e.g. by running the PDF export against a separate
- * `ServerEditor` configured with the desired gap, sharing the same
- * doc JSON).
  */
 
-import type { LayoutBlock, PdfNodeContext, Rgb } from "@scrivr/core";
+import type { LayoutBlock, PageMetrics, PdfNodeContext, Rgb } from "@scrivr/core";
 import { fontSizeOf } from "@scrivr/core";
-import { isResolvedHeaderFooter, slotLayoutForPage } from "./resolveChrome";
+import { bandContentOf, isResolvedHeaderFooter, slotKeyOnPage, slotLayoutForPage } from "./resolveChrome";
 import type { ResolvedHeaderFooter } from "./resolveChrome";
-import { resolveSlotKey } from "./resolveSlot";
 import { setTokenContext, getCurrentPageNumber, getCurrentTotalPages } from "./tokenStrategies";
 
 /** The band reads the layout and dispatches; it never draws anything itself. */
@@ -46,34 +35,36 @@ export function renderHeaderFooterPdf(
   const metrics = pdfCtx.layout.metrics?.[pageNumber - 1];
   if (!metrics) return;
 
-  setTokenContext(pageNumber, pdfCtx.layout.pages.length);
+  setTokenContext(payload.shownPageNumber(pageNumber), pdfCtx.layout.pages.length);
 
-  renderBand(payload, pageNumber, "header", metrics.headerTop, pdfCtx);
-  renderBand(payload, pageNumber, "footer", metrics.footerTop, pdfCtx);
+  renderBand(payload, pageNumber, "header", metrics, pdfCtx);
+  renderBand(payload, pageNumber, "footer", metrics, pdfCtx);
 }
 
 function renderBand(
   resolved: ResolvedHeaderFooter,
   pageNumber: number,
   kind: "header" | "footer",
-  bandY: number,
+  metrics: PageMetrics,
   pdfCtx: BandContext,
 ): void {
-  const slotKey = resolveSlotKey(resolved.policy, pageNumber, kind);
+  const shown = resolved.shownPageNumber(pageNumber);
+  const slotKey = slotKeyOnPage(resolved, pageNumber, kind);
   if (!slotKey) return;
 
   const slot = resolved.slots[slotKey];
   if (!slot) return;
+  const contentY = bandContentOf(metrics, slot, kind).top;
 
   // Same arrangement the canvas paints this page with — the band is measured
   // once for the whole document, so the page number's box is sized per width.
-  const stored = slotLayoutForPage(slot, pageNumber);
+  const stored = slotLayoutForPage(slot, shown);
   const page = stored.pages[0];
   if (!page || page.blocks.length === 0) return;
 
   // The stored layout has blocks at margins.top (from runMiniPipeline).
   // Offset to the actual band Y on the page.
-  const offsetY = bandY - stored.pageConfig.margins.top;
+  const offsetY = contentY - stored.pageConfig.margins.top;
 
   // Offset copies — the stored blocks are not mutated.
   const banded = page.blocks.map((block) => ({ ...block, y: block.y + offsetY }));
