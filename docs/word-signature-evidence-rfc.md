@@ -1,6 +1,6 @@
 # Word Signature Evidence RFC — a signature made in Word comes back as evidence, and a document id travels with the file
 
-Status: proposed, 2026-12-07; phases 2–4 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
+Status: proposed, 2026-12-07; phases 2–5 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
 will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 
 **Answer:** an export writes a document id into the `.docx` as a custom
@@ -461,8 +461,8 @@ Each phase records here what it shipped and where.
   (`export/defaults.ts`), which writes rather than reads. Each relationship now carries
   its `typeUri`, which `relatedParts` matches on, so the custom-properties
   classification phase 2 added to `readRelationshipMap` is gone.
-- **Tests.** `packages/docx/src/wordSignatures.test.ts` has 15 tests,
-  through the barrel, and `import/signatures/certificate.test.ts` has 8.
+- **Tests.** `packages/docx/src/wordSignatures.test.ts`, through the barrel,
+  and `import/signatures/certificate.test.ts`.
 - **Signed by POI, not yet by Word.** Most signed packages in the tests are
   built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
   part, one XML-DSig part per signature, and `SignatureInfoV1`. They use a
