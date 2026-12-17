@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
+import type { Transaction } from "prosemirror-state";
 import {
   differences, differencesFromWhole, doc, edit, EDITS, FLOATING, FLOWING, inTurn, p, recordLayout, SETUPS, streamed, whole, type Setup,
 } from "../test/layoutOracle";
@@ -46,6 +47,17 @@ describe("a document after an edit", () => {
     const history = Object.values(EDITS).reduce<Node[]>((nodes, apply) => [...nodes, edit(nodes.at(-1) ?? node, apply)], [node]);
     const last = history.at(-1) ?? node;
     expect(differencesFromWhole(inTurn(history, setup), last, setup)).toEqual([]);
+  });
+});
+
+describe("a document whose paragraph spacing changes and nothing else", () => {
+  const line = { rule: "auto", value: 1.15 };
+  const spaced = (after: number) => (tr: Transaction) => tr.setDocAttribute("defaultParagraphSpacing", { before: 0, after, line });
+
+  it.each(cases(FLOWING))("is the whole document's layout: %s, %s", (_name, _setup, node, setup) => {
+    const before = edit(node, spaced(10));
+    const after = edit(before, spaced(30));
+    expect(differencesFromWhole(inTurn([before, after], setup), after, setup)).toEqual([]);
   });
 });
 
