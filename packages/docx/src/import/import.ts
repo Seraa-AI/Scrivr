@@ -347,19 +347,19 @@ export async function importDocx(
       }
     }
 
-    const documentId = readDocumentIdFrom((path) => pkg.readText(path));
+    const customProperties = readDocumentIdFrom((path) => pkg.readText(path));
     // An id that can't be read is one a person has to look at: the file may be
     // Scrivr's. One with no id at all was made elsewhere, which is no warning.
-    if (documentId.unusable !== undefined) {
+    if (customProperties.unusable !== undefined) {
       ctx.diagnostics.warn({
         code: "document-id-unreadable",
-        message: `The file's document id can't be read: ${documentId.unusable}. It can't be matched to a record by its id`,
+        message: `The file's document id can't be read: ${customProperties.unusable}. It can't be matched to a record by its id`,
       });
     }
-    if (documentId.otherProperties.length > 0) {
+    if (customProperties.otherProperties.length > 0) {
       ctx.diagnostics.warn({
         code: "custom-properties-not-kept",
-        message: `${documentId.part} holds custom properties an export won't write again: ${documentId.otherProperties.join(", ")}`,
+        message: `${customProperties.part} holds custom properties an export won't write again: ${customProperties.otherProperties.join(", ")}`,
       });
     }
 
@@ -379,7 +379,7 @@ export async function importDocx(
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
-      documentId: documentId.id,
+      documentId: customProperties.id,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;
