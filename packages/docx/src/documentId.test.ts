@@ -11,12 +11,14 @@ import type { DocxContext, DocxPackage } from "@scrivr/core";
 import {
   CUSTOM_PROPERTIES_PART,
   customPropertiesPart,
+  DOCUMENT_ID_PROPERTY,
   DocxExportError,
   DocxImportError,
   exportDocx,
   importDocx,
   readDocumentId,
 } from "./index";
+import type { CustomPropertiesPart } from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -238,6 +240,13 @@ describe("a document id travels with the file", () => {
     await expect(exportDocx(editor(), options)).rejects.toThrow(DocxExportError);
   });
 
+  it("refuses a null id rather than make a new one, which would re-id a known file", async () => {
+    // A record that lost its id; leaving the option out is how a host asks for a new one.
+    const options: Parameters<typeof exportDocx>[1] = JSON.parse('{ "documentId": null }');
+
+    await expect(exportDocx(editor(), options)).rejects.toThrow(DocxExportError);
+  });
+
   it("hands a host's own packager the id, given or made, and claims it once written", async () => {
     const given = await exportDocx(editor(), { documentId: "AGR-1", overrides: { onFinalize: packagerWritingTheId } });
     const made = await exportDocx(editor(), { overrides: { onFinalize: packagerWritingTheId } });
@@ -330,6 +339,13 @@ describe("custom properties an export does not keep", () => {
 });
 
 describe("a host's packager and the part Scrivr builds for it", () => {
+  it("is named through the package entry, with the property it writes", () => {
+    const part: CustomPropertiesPart = customPropertiesPart("AGR-1");
+
+    expect(DOCUMENT_ID_PROPERTY).toBe("ScrivrDocumentId");
+    expect(part.data).toContain(`name="${DOCUMENT_ID_PROPERTY}"`);
+  });
+
   it("names the part, its relationship and its content type, and escapes the id as an export does", () => {
     const part = customPropertiesPart(`a<b & "c"\r\n_x0041_`);
 
