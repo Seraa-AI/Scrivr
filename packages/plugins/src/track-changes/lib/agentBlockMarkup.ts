@@ -4,9 +4,9 @@
  * One rule for every lane that restyles an existing block: a rich edit writes
  * through it, and a suggestion previews and applies through it, so a preview
  * never offers what applying would refuse. A structural edit that inserts a
- * new block takes `pickAgentAttrs` instead, which drops what this refuses:
- * there is no existing block to leave unchanged, so the insert goes ahead
- * without the bad value.
+ * new block takes `pickAgentAttrs` instead, which drops a bad value rather
+ * than refuse: there is no existing block to leave unchanged, so the insert
+ * goes ahead without it.
  */
 import { textblockIndent, WORD_INDENT_RANGE } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
@@ -29,10 +29,10 @@ export type AgentBlockMarkup =
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
  * Agent output is untrusted and its `attrs` is an open record, so only these
- * keys reach a node, besides a `level` that `agentBlockMarkup` validates:
- * through this, which drops a bad value, or through `agentBlockMarkup`, which
- * refuses it. Identity and review bookkeeping
- * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
+ * keys reach a node, and a `level` validated where it is read: by
+ * `agentBlockMarkup` for a restyled block, by the structural edit's schema for
+ * an inserted one. Identity and review bookkeeping (`nodeId`, `dataTracked`)
+ * are not on the list and cannot be: a forged
  * `nodeId` collides with the ids the protocol addresses by, and forged
  * `dataTracked` invents a review history.
  */
