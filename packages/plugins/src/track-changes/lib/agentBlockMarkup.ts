@@ -1,14 +1,16 @@
 /**
  * The block styling an agent may set, and what setting it makes of a block.
  *
- * One rule for every lane that takes an agent's block attrs: a rich edit
- * writes through it, and a suggestion previews through it, so a preview never
- * offers what applying would refuse.
+ * One rule for every lane that restyles an existing block: a rich edit writes
+ * through it, and a suggestion previews and applies through it, so a preview
+ * never offers what applying would refuse. A structural edit that inserts a
+ * new block takes `pickAgentAttrs` instead, which drops what this refuses:
+ * there is no existing block to leave unchanged, so the insert goes ahead
+ * without the bad value.
  */
 import { textblockIndent, WORD_INDENT_RANGE } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
 
-/** Block styling the agent may set. */
 /** The block styling an agent may set, besides `level`. */
 export const AGENT_BLOCK_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
 const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
@@ -27,8 +29,9 @@ export type AgentBlockMarkup =
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
  * Agent output is untrusted and its `attrs` is an open record, so only these
- * keys may reach a node, by this or by `agentBlockMarkup`, which refuses a bad
- * value where this drops it. Identity and review bookkeeping
+ * keys reach a node, besides a `level` that `agentBlockMarkup` validates:
+ * through this, which drops a bad value, or through `agentBlockMarkup`, which
+ * refuses it. Identity and review bookkeeping
  * (`nodeId`, `dataTracked`) are not on the list and cannot be: a forged
  * `nodeId` collides with the ids the protocol addresses by, and forged
  * `dataTracked` invents a review history.

@@ -5,11 +5,13 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
+import { findWrapping } from "@scrivr/core/pm";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { acceptedTextMapFor, agentBlockMarkup, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
-import type { AgentBlockMarkup } from "@scrivr/plugins";
+import { acceptedTextMapFor, agentBlockMarkup, attrChanges, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import type { AgentBlockMarkup, AttrChanges } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
+import { AI_SUGGESTION_SET } from "../AiSuggestionPlugin";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
 import type { AiAttrsChange } from "../../index";
@@ -38,6 +40,10 @@ const block = (editor: AiTestEditor): PmNode => {
 };
 
 const pending = (editor: AiTestEditor) => trackChangesPluginKey.getState(editor.getState())!.changeSet.pending;
+
+/** Hand the plugin a payload as storage gives it back: whatever was saved, unchecked. */
+const showRaw = (editor: AiTestEditor, payload: unknown) =>
+  editor.applyTransaction(editor.getState().tr.setMeta(AI_SUGGESTION_SET, { payload }));
 
 /** The block's words as they read with its pending changes accepted: a tracked deletion stays in the text, struck. */
 const readsAs = (editor: AiTestEditor): string => {
@@ -202,6 +208,68 @@ describe("proposed block styling the reader has since changed", () => {
     editor.apply({ mode: "direct" });
 
     expect(block(editor).attrs["align"]).toBe("right");
+  });
+});
+
+describe("proposed block styling the agent rule would no longer write", () => {
+  /** The reader turns block b into a code block: same node id and text, but a code block takes no heading level. */
+  const makeCodeBlock = (editor: AiTestEditor) => {
+    const state = editor.getState();
+    const found = findLiveNodeById(state.doc, "b");
+    const codeBlock = state.schema.nodes["codeBlock"];
+    if (!found || !codeBlock) throw new Error("expected block b and a code block type");
+    editor.applyTransaction(state.tr.setBlockType(found.pos, found.pos + found.node.nodeSize, codeBlock));
+  };
+
+  it("is stale once the block can't take it, and Accept is refused", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    shown(editor, { proposedAttrs: { level: 2 } });
+    makeCodeBlock(editor);
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+    expect(editor.apply({ mode: "tracked" })).toBe(false);
+    expect(block(editor).type.name).toBe("codeBlock");
+  });
+
+  it("is stale, so accepting one of the block's word groups is refused rather than dropping its styling unseen", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { level: 2 } });
+    makeCodeBlock(editor);
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+    expect(editor.apply({ mode: "tracked", groupId: wordGroup(suggestion) })).toBe(false);
+    expect(readsAs(editor)).toBe("Purpose");
+    expect(editor.suggestionState?.suggestion?.blocks[0]?.attrsChange?.proposed).toEqual({ level: 2 });
+  });
+
+  it("is stale when a stored value is one the rule can't take", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedAttrs: { level: 2 } });
+    if (!computed) throw new Error("expected a suggestion");
+    const stored = computed.blocks.map((b) =>
+      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, proposed: { level: "2" } } } : b);
+
+    editor.showSuggestion({ ...computed, blocks: stored });
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+  });
+
+  // A guard: a list item may lead with a heading, as in Word, so a block the
+  // reader wraps in a list still takes its proposed level.
+  it("guards against counting a block wrapped in a list as stale", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    shown(editor, { proposedAttrs: { level: 2 } });
+    const state = editor.getState();
+    const found = findLiveNodeById(state.doc, "b");
+    const range = found && state.doc.resolve(found.pos + 1).blockRange();
+    const bulletList = state.schema.nodes["bulletList"];
+    const wrapping = range && bulletList && findWrapping(range, bulletList);
+    if (!range || !wrapping) throw new Error("block b can't be wrapped in a list");
+    editor.applyTransaction(state.tr.wrap(range, wrapping));
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(false);
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+    expect(block(editor).type.name).toBe("heading");
   });
 });
 
@@ -386,7 +454,7 @@ describe("proposed styling a block can't show", () => {
   });
 });
 
-describe("a stored suggestion whose styling is malformed", () => {
+describe("a stored suggestion that is malformed", () => {
   it("is dropped at load rather than throwing, leaving no suggestion when it was the only block", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const computed = propose(editor, { proposedAttrs: { align: "center" } });
@@ -398,10 +466,35 @@ describe("a stored suggestion whose styling is malformed", () => {
 
     expect(editor.suggestionState?.suggestion).toBeNull();
   });
+
+  // Storage layers often write `null` for a missing optional field.
+  it("keeps a block whose stored styling is null, as a block with none", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedText: "Our purpose" });
+    if (!computed) throw new Error("expected a suggestion");
+    const stored: unknown = JSON.parse(JSON.stringify({ ...computed, blocks: [{ ...computed.blocks[0], attrsChange: null }] }));
+
+    showRaw(editor, stored);
+
+    expect(editor.suggestionState?.suggestion?.blocks[0]?.ops).toEqual(computed.blocks[0]?.ops);
+    expect(editor.apply({ mode: "tracked" })).toBe(true);
+    expect(readsAs(editor)).toBe("Our purpose");
+  });
+
+  it.each([
+    ["a payload that is not a suggestion", "nonsense"],
+    ["a block with no ops", { blocks: [{ nodeId: "b", acceptedText: "Purpose" }] }],
+  ])("loads no suggestion from %s, rather than throwing when it is read", (_, payload) => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+
+    expect(() => showRaw(editor, payload)).not.toThrow();
+
+    expect(editor.suggestionState?.suggestion).toBeNull();
+  });
 });
 
 describe("the agent rule, as a consumer imports it", () => {
-  // A guard: it passes before the review fixes too. It fails if the plugins barrel drops the rule or its type.
+  // A guard: it fails if the plugins barrel drops the rule or its type.
   it("names a heading level as a change to a heading", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const state = editor.getState();
@@ -411,6 +504,13 @@ describe("the agent rule, as a consumer imports it", () => {
     const markup: AgentBlockMarkup = agentBlockMarkup(state.doc, found.pos, found.node, { level: 2 });
 
     expect(markup.kind === "changed" ? markup.type.name : markup.kind).toBe("heading");
+  });
+
+  // A guard: it fails if the plugins barrel drops `attrChanges` or its type.
+  it("reads a saved step indent as the left indent it draws at", () => {
+    const changes: AttrChanges = attrChanges({ indent: 2, indentLeft: 0 }, { indent: 0, indentLeft: 96 });
+
+    expect(changes).toMatchObject({ keys: ["indentLeft"], before: { indentLeft: 48 }, after: { indentLeft: 96 } });
   });
 });
 

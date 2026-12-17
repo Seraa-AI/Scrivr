@@ -1,9 +1,11 @@
 /**
  * A suggestion's proposed styling, read back: what to hand the agent rule on
- * Apply, and whether the block still holds what the proposal was made against.
+ * Apply, and whether the block can still take it.
  */
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { AGENT_BLOCK_ATTRS, changedAttrKeys, withStepIndentFolded } from "@scrivr/plugins";
+import { AGENT_BLOCK_ATTRS, agentBlockMarkup, attrChanges } from "@scrivr/plugins";
+
+import type { AiAttrsChange } from "./types";
 
 /**
  * Proposed styling in the agent's terms, which `agentBlockMarkup` takes: a
@@ -19,13 +21,27 @@ export function agentAttrsOf(proposed: Record<string, unknown>): Record<string, 
 }
 
 /**
+ * The block `node` at `pos` can still take its proposed styling: it holds the
+ * values the proposal was computed against, and the agent rule would write the
+ * proposal there. Staleness and Apply give one answer, so a card never looks
+ * live while Accept would write nothing — after the reader wraps the block in
+ * a list, say, where a heading can't stand.
+ */
+export function stylingApplies(doc: PmNode, pos: number, node: PmNode, styling: AiAttrsChange): boolean {
+  return (
+    stylingHolds(node, styling.accepted) &&
+    agentBlockMarkup(doc, pos, node, agentAttrsOf(styling.proposed)).kind !== "refused"
+  );
+}
+
+/**
  * The block still has the styling its proposal was computed against. Applying
  * over a value the reader set since would undo their change without asking.
  * Compared as a reviewer compares attrs, a step indent as the length it draws
- * at, so staleness and the proposal agree on what counts as a change.
+ * at, so staleness and the proposal agree on what counts as a change. Only the
+ * attributes the proposal names count: a change to any other is not one it
+ * would undo.
  */
-export function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
-  const drawn = withStepIndentFolded(node.attrs);
-  const live = Object.fromEntries(Object.keys(accepted).map((key) => [key, drawn[key]]));
-  return changedAttrKeys(accepted, live).length === 0;
+function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
+  return attrChanges(accepted, node.attrs).keys.every((key) => !(key in accepted));
 }

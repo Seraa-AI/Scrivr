@@ -1,6 +1,6 @@
 # Block-Level Suggestion Previews RFC — a suggestion carries the block styling it proposes, and shows it before anything changes
 
-Status: phases 2 and 3 built, 2026-12-05. Part 2 of #252. Part 1 (suggestion lanes record
+Status: phases 2 and 3 built, 2026-12-05; second review's fixes in, 2026-12-17. Part 2 of #252. Part 1 (suggestion lanes record
 through the engine) shipped with #276; part 3 (structural previews on revision
 projection) waits on the open questions of `docs/revision-projection-rfc.md`.
 
@@ -76,7 +76,12 @@ Line numbers are `main` at `cbadac7c`, before this work.
    attrs, it answers with the type and attrs the block would have, "no change",
    or "refused". `applyRichDiffAsSuggestion`, `computeAiSuggestion` and the AI
    apply all call it, so a preview can't promise what an apply would refuse.
-   `applyRichEdit`'s behaviour doesn't change; its heading-level tests hold it.
+   `applyRichEdit` changes where the shared rule is stricter: a rich edit with
+   styling its block's type lacks (`align` on a code block) or an indent past
+   what layout draws (`WORD_INDENT_RANGE`) is refused whole, words included,
+   where it used to write the words and drop the key or write the indent.
+   `pickAgentAttrs`, which a structural insert uses, drops such an indent too.
+   Its heading-level tests run unchanged.
 2. **`proposedAttrs` on a computed block.** `ComputeAiSuggestionOptions.blocks[]`
    gains `proposedAttrs`, an open record as `richText`'s `attrs` is, so
    `parseSemanticEdits` output feeds straight in. It may come alone: a block
@@ -90,8 +95,12 @@ Line numbers are `main` at `cbadac7c`, before this work.
    paragraph's `level` is `null`. The group is the block's styling, addressed
    like any other group.
 4. **Staleness covers it.** `driftedBlocks` also marks a block whose live
-   values for those attributes differ from `accepted`. A reader who changes the
-   heading since sees the card go stale, and Accept is refused, as for text.
+   values for those attributes differ from `accepted`, and one whose proposed
+   styling the agent rule would no longer write: a block the reader turned
+   into a code block, or a stored value such as level `"2"`. Both ask
+   `stylingApplies`, as the rebase does, so staleness and Apply give one
+   answer. A reader who changes the heading since sees the card go stale, and
+   Accept is refused, as for text.
 5. **The overlay draws the change bar.** For a block with `attrsChange`, the
    overlay calls `renderTrackedAttrChange` with TrackChanges' colour. The
    colour moves to `@scrivr/core` beside the painter
@@ -112,8 +121,9 @@ Line numbers are `main` at `cbadac7c`, before this work.
 8. **Settling keeps the rest.** The rebase passes a block's styling back to
    `computeAiSuggestion` only while it is unsettled. Settled styling,
    accepted or rejected, is not passed, and drops out. Styling still proposed
-   must hold, as the words must: a reader's styling change since makes the
-   proposal spent, rather than the new starting point. Settling styling
+   must hold, as the words must, and the agent rule must still write it: a
+   reader's styling change since makes the proposal spent, rather than the new
+   starting point, and so does a change the rule now refuses. Settling styling
    changes no text, so the rebase's text check holds.
 
 ## Non-goals
@@ -158,10 +168,15 @@ Line numbers are `main` at `cbadac7c`, before this work.
   attribute change over a pending one is folded into the first author's
   record. Alice's "Alignment: Left → Center" becomes "Left → Right" under her
   name, and the second author gets no record. A person editing by hand gets
-  the same result, so it is a track-changes bug, not one this work adds: #356.
-  No test here pins the wrong behaviour.
-- **Does `applyRichEdit` change?** Only where its rule lives. Its tests, the
-  heading-level ones included, run unchanged.
+  the same result, so it is a track-changes bug, not one this work adds: #356,
+  which PR #369 (the #340 stack: a second author's styling change is their own)
+  closes. No test here pins the wrong behaviour.
+- **Does `applyRichEdit` change?** Yes, where the shared rule is stricter
+  (Decision 1): styling the block's type lacks, or an indent past what layout
+  draws, now refuses the whole edit, words included, and reports the block in
+  `rejected`. Refusing matches the suggestion lane, which leaves such a block
+  out with a warning. Its other tests, the heading-level ones included, run
+  unchanged.
 
 ## Tests
 
@@ -172,6 +187,12 @@ without it, except those named as guards:
   `attrsChange`; restated values return `null`; a refused key leaves the block
   out and warns.
 - Staleness: a block whose level changed since is stale, and Accept is refused.
+  So is one whose styling the agent rule now refuses (the block turned into a
+  code block, or a stored level `"2"`), on Accept and on accepting one of its
+  word groups. Guard: a block wrapped in a list since is not stale, since a
+  list item may lead with a heading.
+- Load: styling stored as `null` is no styling, and a payload that is no
+  suggestion loads none.
 - Apply, tracked: one pending `set_attrs` change, the block a heading, and its
   card reading the line the suggestion's card read. Scoped by the styling
   group: styling only. Scoped by a text group or a range: no styling.
@@ -182,6 +203,8 @@ without it, except those named as guards:
 - Card: a styling-only block is a formatting card labelled with the change.
   Phase 3: the styling line above the diff, and none on a card for words alone.
 - Guard: `applyRichEdit`'s existing heading-level tests pass unchanged.
+- `applyRichEdit`: an edit with `align` on a code block, or an indent past
+  `WORD_INDENT_RANGE`, is refused whole, words included.
 
 ## Phases
 
@@ -195,7 +218,7 @@ without it, except those named as guards:
 
 Phase 2, as decided above. The tests in
 `packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` were written
-first and failed without the code, except the two named as guards, which pass
+first and failed without the code, except those named as guards, which pass
 on `main` too. Beyond the plan:
 
 - `styling.ts` turns a stored proposal back into the agent's terms (a
@@ -225,6 +248,27 @@ on `main` too. Beyond the plan:
   half a proposal.
 - The playground's `edit_paragraph` tool takes `proposedAttrs`, its indents
   bounded as the rule bounds them, and logs a refused proposal.
+- From the second review: `driftedBlocks` and the rebase ask
+  `stylingApplies` (`styling.ts`), which also asks the agent rule, so a
+  block whose styling the rule would no longer write is stale rather than a
+  live card whose Accept writes nothing. The review's case, a block wrapped
+  in a list, is not one: a list item may lead with a heading
+  (`listItem`'s `(paragraph | listItemLead) block*`), and Accept writes it
+  there, which a guard test now holds. A block turned into a code block and a
+  stored level `"2"` are, and their tests fail without the fix.
+- From the second review: `applyRichEdit`'s stricter refusals (Decision 1)
+  are pinned in `applyRichDiffAsSuggestion.test.ts` and named in the changeset.
+- From the second review: the plugin takes the `AI_SUGGESTION_SET` meta as
+  `unknown` and `suggestionFrom` returns `AiSuggestion | null`, checking
+  every block's shape. Styling stored as `null` is no styling, as every reader
+  treats it, rather than dropping the block and its words.
+- From the second review: the playground's `edit_paragraph` needs
+  `proposedText` non-empty and refuses a call with neither field (a zod
+  `refine`), and the panel reads `""` as no text. Main refused `""`; taken
+  as text, it made a card that deleted every word.
+- From the second review: `stylingHolds` calls `attrChanges` on the node's
+  attrs directly, so `withStepIndentFolded` is no longer exported, and the
+  result of `attrChanges` is the exported type `AttrChanges`.
 
 Phase 3, as decided above: an open card shows `describeAttrChanges(accepted,
 proposed)` above its inline diff, as a `data-change-kind="styling"`
@@ -235,15 +279,19 @@ description line. The ai layer works the line out once, as the card's
 have left every other host to repeat the call. The tests in
 `packages/react/src/components/AiSuggestionCards.test.tsx` and the
 `stylingDescription` ones in `blockStyling.test.ts` were written first; those
-named as guards pass without the code. react 62 tests, ai 379, all passing.
+named as guards pass without the code.
 
 ## Release
 
 Patch for `@scrivr/core` (the shared colour, `WORD_INDENT_RANGE`),
 `@scrivr/plugins` (`agentBlockMarkup`, `AGENT_BLOCK_ATTRS`, `attrChanges`,
-`withStepIndentFolded`), `@scrivr/ai` (`proposedAttrs`, `attrsChange`) in phase 2,
-and `@scrivr/react` (the card) in phase 3. All are additions; nothing existing
-changes shape.
+`AttrChanges`), `@scrivr/ai` (`proposedAttrs`, `attrsChange`) in phase 2,
+and `@scrivr/react` (the card) in phase 3. The exports are additions, and no
+existing type changes shape. Two behaviours change, each named in its
+changeset: `applyRichEdit` refuses an edit whose styling the shared rule
+refuses, words included (Decision 1), and `changedAttrKeys` and
+`describeAttrChanges` no longer list an attribute only one of two types has
+while it is empty.
 
 ## Files to create / modify
 
@@ -251,20 +299,21 @@ changes shape.
 |---|---|
 | `packages/plugins/src/track-changes/lib/agentBlockMarkup.ts` | New: the agent attribute rule |
 | `packages/plugins/src/track-changes/lib/applyRichDiffAsSuggestion.ts` | Calls `agentBlockMarkup` |
-| `packages/plugins/src/track-changes/index.ts` | Exports it, `attrChanges` and `withStepIndentFolded` |
+| `packages/plugins/src/track-changes/__tests__/applyRichDiffAsSuggestion.test.ts` | The rich edit's refusals |
+| `packages/plugins/src/track-changes/index.ts` | Exports it, `attrChanges` and `AttrChanges` |
 | `packages/plugins/src/track-changes/attrChanges.ts`, its test | Folded values with the keys; the hidden paragraph mark's label |
 | `packages/core/src/model/index.ts` | Exports `WORD_INDENT_RANGE` |
-| `packages/ai/src/ai-suggestion/AiSuggestionPlugin.ts` | Drops a malformed stored `attrsChange` |
+| `packages/ai/src/ai-suggestion/AiSuggestionPlugin.ts` | Checks a stored suggestion's shape at load |
 | `apps/docs/src/routes/api/ai.ts`, `apps/docs/src/playground/ChatPanel.tsx` | The playground agent proposes styling |
-| `.changeset/attr-change-drops-default.md` | The `hiddenMark` fix |
+| `.changeset/attr-change-drops-default.md` | The `hiddenMark` fix, naming the functions whose answer it changes |
 | `packages/core/src/renderer/OverlayRenderer.ts`, `index.ts` | `TRACKED_ATTR_CHANGE_COLOR` |
 | `packages/plugins/src/track-changes/TrackChanges.ts` | Reads the shared colour |
 | `packages/ai/src/ai-suggestion/types.ts` | `attrsChange` on a block |
 | `packages/ai/src/ai-suggestion/computeAiSuggestion.ts` | `proposedAttrs` |
-| `packages/ai/src/ai-suggestion/drift.ts` | Styling staleness |
+| `packages/ai/src/ai-suggestion/drift.ts` | Styling staleness, through `stylingApplies` |
 | `packages/ai/src/ai-suggestion/AiSuggestion.ts` | The change bar |
 | `packages/ai/src/ai-suggestion/showHideApply.ts`, `rebase.ts` | Apply, scope, settle |
-| `packages/ai/src/ai-suggestion/styling.ts` | New: proposed styling back in the agent's terms |
+| `packages/ai/src/ai-suggestion/styling.ts` | New: proposed styling back in the agent's terms, and whether the block can still take it |
 | `packages/ai/src/ai-suggestion/subscribeToAiSuggestions.ts` | A styling-only card is a formatting card; `stylingDescription` (phase 3) |
 | `packages/ai/src/ai-suggestion/index.ts` | Exports `AiAttrsChange` |
 | `packages/ai/src/ai-suggestion/__tests__/blockStyling.test.ts` | New: the tests |

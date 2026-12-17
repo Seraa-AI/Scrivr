@@ -211,6 +211,7 @@ export const Route = createFileRoute("/api/ai")({
                     nodeId: z.string().describe("The nodeId of the paragraph to edit"),
                     proposedText: z
                       .string()
+                      .min(1)
                       .optional()
                       .describe("The full replacement text (plain text, no markup). Omit to propose styling alone."),
                     proposedAttrs: z
@@ -223,7 +224,12 @@ export const Route = createFileRoute("/api/ai")({
                       })
                       .optional()
                       .describe("The proposed block styling, shown before anything changes"),
-                  }),
+                  }).refine(
+                    // A call proposing nothing would report success and show nothing.
+                    ({ proposedText, proposedAttrs }) =>
+                      proposedText !== undefined || Object.values(proposedAttrs ?? {}).some((value) => value !== undefined),
+                    { message: "Give proposedText, proposedAttrs, or both" },
+                  ),
                   execute: async ({ nodeId, proposedText, proposedAttrs }, { toolCallId }) => {
                     writer.write({
                       type: "data-tool_result",

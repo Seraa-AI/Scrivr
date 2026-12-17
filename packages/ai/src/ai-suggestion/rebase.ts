@@ -20,7 +20,7 @@ import { buildAcceptedTextMap, acceptedMarksAt } from "@scrivr/plugins";
 
 import { findLiveNodeById } from "@scrivr/plugins";
 import { computeAiSuggestion } from "./computeAiSuggestion";
-import { agentAttrsOf, stylingHolds } from "./styling";
+import { agentAttrsOf, stylingApplies } from "./styling";
 import type { AiSuggestion, AiSuggestionBlock } from "./types";
 import type { InlineSpan } from "../schema/edit";
 import { sameMarks } from "./marks";
@@ -167,11 +167,13 @@ export function rebaseAfterSettle(
   // the honest answer is that this proposal is spent. The reader asks again.
   const { acceptedText: liveText } = buildAcceptedTextMap(found.node, found.pos, state.schema);
   // The same holds for styling still proposed: rebuilt now, it would read the
-  // reader's new styling as the starting point and offer to overwrite it.
+  // reader's new styling as the starting point and offer to overwrite it. And
+  // styling the agent rule would no longer write is as spent: the block is
+  // stale, by the same answer `driftedBlocks` gives.
   const styling = block.attrsChange && !settledGroupIds.has(block.attrsChange.groupId) ? block.attrsChange : null;
   if (
     liveText !== expectedAfterSettle(block, settledGroupIds, accepted) ||
-    (styling && !stylingHolds(found.node, styling.accepted))
+    (styling && !stylingApplies(state.doc, found.pos, found.node, styling))
   ) {
     return others.length > 0 ? { ...suggestion, blocks: others } : null;
   }

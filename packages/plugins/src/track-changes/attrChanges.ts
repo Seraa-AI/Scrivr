@@ -59,15 +59,22 @@ export function changedAttrKeys(oldAttrs: Record<string, unknown>, newAttrs: Rec
   return attrChanges(oldAttrs, newAttrs).keys;
 }
 
+/** What `attrChanges` reads an edit to a node's attributes as. */
+export interface AttrChanges {
+  /** The attributes a reviewer would see changed. */
+  keys: string[];
+  /** Every attribute before the edit, a step `indent` folded into `indentLeft`. */
+  before: Record<string, unknown>;
+  /** Every attribute after the edit, folded the same way. */
+  after: Record<string, unknown>;
+}
+
 /**
  * The attributes a reviewer would see changed, each with its value before and
  * after, as `changedAttrKeys` and `describeAttrChanges` read them: a saved
  * document's step `indent` is the left indent it draws at.
  */
-export function attrChanges(
-  oldAttrs: Record<string, unknown>,
-  newAttrs: Record<string, unknown>,
-): { keys: string[]; before: Record<string, unknown>; after: Record<string, unknown> } {
+export function attrChanges(oldAttrs: Record<string, unknown>, newAttrs: Record<string, unknown>): AttrChanges {
   const [before, after] = [withStepIndentFolded(oldAttrs), withStepIndentFolded(newAttrs)];
   return { keys: reviewedKeys(before, after), before, after };
 }
@@ -77,7 +84,7 @@ export function attrChanges(
  * `indentLeft`, the length it draws at, so an edit that turns one into the
  * other reads as the one change the reviewer sees.
  */
-export function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
+function withStepIndentFolded(attrs: Record<string, unknown>): Record<string, unknown> {
   const { indent, ...rest } = attrs;
   if (typeof indent !== "number") return attrs;
   return { ...rest, indentLeft: textblockIndent({ attrs }).left };
