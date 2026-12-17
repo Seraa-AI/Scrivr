@@ -5,10 +5,34 @@
  * packager, which writes it with `customPropertiesPart`.
  */
 
-import { serializeXml, xml } from "./export/xml";
+import { serializeXml, survivesWriting, xml } from "./export/xml";
 
 /** The custom property's name, as Word lists it under File > Properties. */
 export const DOCUMENT_ID_PROPERTY = "ScrivrDocumentId";
+
+/**
+ * `id` as a document id, or why it can't be one: it must be a non-blank
+ * string a file carries and gives back as given. The one rule for an id an
+ * export is handed and one an import reads. Checked as a value, not only as a
+ * type: a record read from JSON or a database can hand over a number or null.
+ */
+export function usableDocumentId(id: unknown): { id: string } | { problem: string } {
+  if (typeof id !== "string") return { problem: "is not a string" };
+  // A blank id routes the file nowhere.
+  if (id.trim() === "") return { problem: "is blank" };
+  // XML can't hold it, or it's a lone surrogate (an `_xD800_` escape can name one): it wouldn't read back as given.
+  if (!survivesWriting(id)) return { problem: "holds a character a .docx cannot store" };
+  return { id };
+}
+
+// The diagnostic codes the document id is reported under, so an app matches
+// on these rather than on copied strings.
+/** `importDocx`: the file has an id, but it can't be read, so the file may be the host's, damaged. */
+export const DOCUMENT_ID_UNREADABLE = "document-id-unreadable";
+/** `importDocx`: the file holds custom properties besides the id, which the next export won't write. */
+export const CUSTOM_PROPERTIES_NOT_KEPT = "custom-properties-not-kept";
+/** `exportDocx`: an `onFinalize` packager made a file that doesn't carry the id. */
+export const DOCUMENT_ID_NOT_WRITTEN = "document-id-not-written";
 
 /** The custom properties part, its content type, and the relationship the package points to it with. */
 export const CUSTOM_PROPERTIES_PART = {
@@ -63,7 +87,7 @@ const XSTRING_ESCAPE = /_x([0-9A-Fa-f]{4})_/g;
  * as `_x005F_`, and it keeps a CR only escaped (measured: a raw one came back
  * `_x000d_`).
  */
-export function encodeXstring(s: string): string {
+function encodeXstring(s: string): string {
   return s.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_").replace(/\r/g, "_x000D_");
 }
 

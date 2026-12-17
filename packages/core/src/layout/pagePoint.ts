@@ -113,15 +113,11 @@ export function pageRegionAt(
   if (x < 0 || x > pageWidth || y < 0) return "outside";
   if (pageless ? y > layout.totalContentHeight : y > pageHeight) return "outside";
 
-  const headerBottom = metrics.headerHeight > 0 ? metrics.contentTop : margins.top;
-  if (y < headerBottom) return "header";
-
-  // A pageless page has no bottom: `pageHeight` is unused there, so no footer strip.
-  if (!pageless) {
-    const footerTop =
-      metrics.footerHeight > 0 ? metrics.footerTop : pageHeight - margins.bottom;
-    if (y > footerTop) return "footer";
-  }
+  // Everything above the body is the header's, and below it the footer's: a
+  // band shorter than its margin leaves margin around it. A pageless page has
+  // no bottom, so no footer strip.
+  if (y < metrics.contentTop) return "header";
+  if (!pageless && y > metrics.contentBottom) return "footer";
 
   if (x < margins.left || x > pageWidth - margins.right) return "margin";
   return "content";

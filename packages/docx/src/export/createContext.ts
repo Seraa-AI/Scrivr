@@ -6,11 +6,11 @@
  * is the backing store the OPC builder walks when assembling the ZIP parts.
  */
 
-import { DOCX_DEFAULT_PARAGRAPH_STYLE, pxToTwips, type DocumentParagraphSpacing, type IBaseEditor } from "@scrivr/core";
+import { DOCX_DEFAULT_PARAGRAPH_STYLE, pxToTwips, type DocumentParagraphSpacing, type IBaseEditor, type PageSettings } from "@scrivr/core";
 import type { Node as PmNode } from "@scrivr/core/pm";
 import { xml, serializeXml } from "./xml";
 import { walkDocument, type WalkerHandlers } from "./walker";
-import { TEXT_WIDTH_TWIPS } from "./section";
+import { WORD_DEFAULT_PAGE } from "../wordPage";
 import type {
   DocxContext,
   DocxFidelity,
@@ -96,6 +96,8 @@ export interface DocxBuildState {
   evenAndOddHeaders: boolean;
   /** `<w:defaultTabStop>` in twips, or null to leave Word's own. */
   defaultTabStop: number | null;
+  /** The body section's page: Word's default until a handler sets one. */
+  page: PageSettings;
   /** `<w:pPrDefault>`'s spacing, or null for Scrivr's own. */
   paragraphDefaults: DocumentParagraphSpacing | null;
   diagnostics: DocxDiagnostic[];
@@ -127,6 +129,7 @@ export function createDocxContext(
     parts: [],
     evenAndOddHeaders: false,
     defaultTabStop: null,
+    page: WORD_DEFAULT_PAGE,
     paragraphDefaults: null,
     diagnostics: [],
     ...(opts.documentId === undefined ? {} : { documentId: opts.documentId }),
@@ -161,8 +164,22 @@ export function createDocxContext(
   const ctx: DocxContext = {
     editor: opts.editor,
     options,
-    documentId: opts.documentId ?? null,
-    textWidthTwips: TEXT_WIDTH_TWIPS,
+    // Read from the build state, as `textWidthTwips` reads `state.page`: one owner for the id.
+    get documentId() {
+      return state.documentId ?? null;
+    },
+    get textWidthTwips() {
+      const { pageWidth, margins } = state.page;
+      return pxToTwips(pageWidth - margins.left - margins.right);
+    },
+    section: {
+      setPage(page) {
+        state.page = page;
+      },
+      get page() {
+        return state.page;
+      },
+    },
     styles: {
       paragraph: { getOrCreate: (n, s) => getOrCreateStyle("paragraph", n, s) },
       character: { getOrCreate: (n, s) => getOrCreateStyle("character", n, s) },

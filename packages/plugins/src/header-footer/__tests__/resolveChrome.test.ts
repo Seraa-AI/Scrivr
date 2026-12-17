@@ -39,7 +39,7 @@ vi.mock("@scrivr/core", async (importOriginal) => {
   };
 });
 
-import { resolveChrome } from "../resolveChrome";
+import { bandContentOf, resolveChrome, WORD_BAND_DISTANCE, type SlotLayout } from "../resolveChrome";
 import type { HeaderFooterPolicy } from "../types";
 import { realSchema } from "../../test-utils";
 
@@ -86,7 +86,7 @@ describe("resolveChrome", () => {
       evenPageHeader: { ...makeDef("even"), minHeight: 80 },
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 0);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.topForPage(2)).toBeGreaterThan(contrib.topForPage(3));
     expect((contrib.payload as { slots: { evenPageHeader?: unknown } }).slots.evenPageHeader)
       .toBeDefined();
@@ -100,7 +100,7 @@ describe("resolveChrome", () => {
       defaultHeader: makeDef("header"),
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.topForPage(1)).toBeGreaterThan(0);
     expect(contrib.topForPage(5)).toBeGreaterThan(0);
   });
@@ -113,7 +113,7 @@ describe("resolveChrome", () => {
       defaultFooter: makeDef("footer"),
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.bottomForPage(1)).toBeGreaterThan(0);
     expect(contrib.bottomForPage(3)).toBeGreaterThan(0);
   });
@@ -125,7 +125,7 @@ describe("resolveChrome", () => {
       differentOddEven: false,
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.topForPage(1)).toBe(0);
     expect(contrib.bottomForPage(1)).toBe(0);
   });
@@ -139,7 +139,7 @@ describe("resolveChrome", () => {
       firstPageHeader: makeDef("first-header"),
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     // Both should be non-zero (both slots have content)
     expect(contrib.topForPage(1)).toBeGreaterThan(0);
     expect(contrib.topForPage(2)).toBeGreaterThan(0);
@@ -154,7 +154,7 @@ describe("resolveChrome", () => {
       // no firstPageHeader
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.topForPage(1)).toBe(0); // no first-page slot
     expect(contrib.topForPage(2)).toBeGreaterThan(0); // default slot
   });
@@ -170,21 +170,12 @@ describe("resolveChrome", () => {
       defaultHeader: makeDef("header"),
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.stable).toBe(true);
   });
 
-  it("reserves at least activeEditingGap between header content and body, regardless of slot.margin", () => {
-    // The editing affordance (e.g. React `HeaderFooterRibbon`, default
-    // 28px) overlays the gap between the header band's content bottom
-    // and the body's contentTop. Activating the surface used to widen
-    // the gap from slot.margin to the ribbon height at active-only
-    // measure time, which pushed body content down on click. The fix:
-    // reserve activeEditingGap unconditionally so the gap is stable.
-    //
-    // Mocked runMiniPipeline returns totalContentHeight: 36,
-    // marginTop: 96. With activeEditingGap=28 and no explicit
-    // slot.margin: top = 96 + (36 + 28) = 160.
+  it("leaves no gap below a band that sets none: the body follows its content, as in Word", () => {
+    // Mocked runMiniPipeline returns totalContentHeight: 36.
     const policy: HeaderFooterPolicy = {
       enabled: true,
       differentFirstPage: false,
@@ -192,11 +183,11 @@ describe("resolveChrome", () => {
       defaultHeader: makeDef("header"),
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
+    expect(contrib.topForPage(1)).toBe(WORD_BAND_DISTANCE + 36);
   });
 
-  it("does not shrink the gap below activeEditingGap when the slot sets a smaller margin", () => {
+  it("keeps a smaller gap the slot sets, as a Word document's band says none", () => {
     const policy: HeaderFooterPolicy = {
       enabled: true,
       differentFirstPage: false,
@@ -204,9 +195,8 @@ describe("resolveChrome", () => {
       defaultHeader: { ...makeDef("header"), margin: 4 },
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
-    // 96 (marginTop) + 36 (content) + max(4, 28) = 160
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
+    expect(contrib.topForPage(1)).toBe(WORD_BAND_DISTANCE + 36 + 4);
   });
 
   it("respects a larger user-set margin (no upper clamp)", () => {
@@ -217,49 +207,8 @@ describe("resolveChrome", () => {
       defaultHeader: { ...makeDef("header"), margin: 60 },
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
-    // 96 + 36 + max(60, 28) = 192
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 60);
-  });
-
-  it("honors a custom activeEditingGap (custom ribbon height)", () => {
-    const policy: HeaderFooterPolicy = {
-      enabled: true,
-      differentFirstPage: false,
-      differentOddEven: false,
-      defaultHeader: makeDef("header"),
-    };
-
-    // 96 (marginTop) + 36 (content) + max(undefined ?? 40, 40) = 172
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 40);
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 40);
-  });
-
-  it("activeEditingGap=0 disables the floor — slot.margin honored as-is (headless / PDF mode)", () => {
-    const policy: HeaderFooterPolicy = {
-      enabled: true,
-      differentFirstPage: false,
-      differentOddEven: false,
-      defaultHeader: { ...makeDef("header"), margin: 4 },
-    };
-
-    // 96 + 36 + max(4, 0) = 136 — no whitespace reserved for a UI that
-    // isn't being drawn, slot's tight margin survives the measure step.
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 0);
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 4);
-  });
-
-  it("activeEditingGap=0 with unset slot.margin defaults to 0 (no gap at all)", () => {
-    const policy: HeaderFooterPolicy = {
-      enabled: true,
-      differentFirstPage: false,
-      differentOddEven: false,
-      defaultHeader: makeDef("header"),
-    };
-
-    // 96 + 36 + max(undefined ?? 0, 0) = 132
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 0);
-    expect(contrib.topForPage(1)).toBe(96 + 36 + 0);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
+    expect(contrib.topForPage(1)).toBe(WORD_BAND_DISTANCE + 36 + 60);
   });
 
   it("attaches a ResolvedHeaderFooter payload", () => {
@@ -270,7 +219,7 @@ describe("resolveChrome", () => {
       defaultHeader: makeDef("header"),
     };
 
-    const contrib = resolveChrome(policy, mockInput, mockCtx, 28);
+    const contrib = resolveChrome(policy, mockInput, mockCtx);
     expect(contrib.payload).toBeDefined();
     const resolved = contrib.payload as {
       policy: HeaderFooterPolicy;
@@ -278,5 +227,18 @@ describe("resolveChrome", () => {
     };
     expect(resolved.policy).toBe(policy);
     expect(resolved.slots.defaultHeader).toBeDefined();
+  });
+});
+
+describe("where a band's content sits", () => {
+  const metrics = {
+    pageNumber: 2, contentTop: 140, contentBottom: 900, contentHeight: 760, contentWidth: 624,
+    headerTop: 48, headerHeight: 50, footerTop: 960, footerHeight: 48,
+  };
+  const withGap = (gap: number): Pick<SlotLayout, "gap"> => ({ gap });
+
+  it("keeps the gap on the body's side: below a header's content, above a footer's", () => {
+    expect(bandContentOf(metrics, withGap(10), "header")).toEqual({ top: 48, bottom: 88 });
+    expect(bandContentOf(metrics, withGap(10), "footer")).toEqual({ top: 970, bottom: 1008 });
   });
 });

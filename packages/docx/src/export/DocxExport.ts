@@ -33,7 +33,15 @@ interface DocxExportExtensionOptions {
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
   fidelity?: DocxExportOptions["fidelity"];
   /**
-   * Told of each export once its file is downloaded, for the toolbar button:
+   * The id an export without its own `documentId` carries, such as the
+   * toolbar button's, asked for at each export, so the file of a document the
+   * host already knows, such as one it imported with `onImported`, keeps its id. `undefined` when the host has none yet:
+   * a UUID is made and handed to `onExported`. A call's own `documentId`
+   * takes its place.
+   */
+  documentId?: () => string | undefined;
+  /**
+   * Told of each export once its download has started, for the toolbar button:
    * `result.documentId` is the id the file carries, for the host to store.
    * A call's own `onExported` takes its place.
    */
@@ -45,9 +53,9 @@ interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
-  /** The id the downloaded file carries. Without one a UUID is made, and handed back to `onExported`. */
+  /** The id the exported file carries. Without one a UUID is made, and handed back to `onExported`. */
   documentId?: DocxExportOptions["documentId"];
-  /** Told of this export once its file is downloaded, with the id it carries. */
+  /** Told of this export once its download has started, with the id it carries. */
   onExported?: (result: DocxExportResult) => void;
 }
 
@@ -81,8 +89,15 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
             const editor = this.editor();
             const filename =
               callOptions?.filename ?? this.options.filename ?? "document";
-            const opts = resolveOptions(callOptions, this.options);
             const onExported = callOptions?.onExported ?? this.options.onExported;
+            let opts: DocxExportOptions;
+            try {
+              opts = resolveOptions(callOptions, this.options);
+            } catch (err) {
+              // A host's `documentId` function threw: a failed export, logged as one, not a throw out of the click.
+              console.error("[DocxExport] export failed:", err);
+              return true;
+            }
 
             runExportDocx(editor, opts)
               .then((result) => {
@@ -93,7 +108,7 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 triggerDownload(bytes, `${filename}.docx`);
-                // The file is downloaded by now: a host's handler failing is not a failed export.
+                // The download has started by now: a host's handler failing is not a failed export.
                 try {
                   onExported?.(result);
                 } catch (err) {
@@ -131,7 +146,9 @@ function resolveOptions(
   if (unsupported !== undefined) out.unsupported = unsupported;
   const fidelity = call?.fidelity ?? ext.fidelity;
   if (fidelity !== undefined) out.fidelity = fidelity;
-  if (call?.documentId !== undefined) out.documentId = call.documentId;
+  // `!== undefined`, not `??`: a call's `null` is refused by the export, not swapped for the extension's id.
+  const documentId = call?.documentId !== undefined ? call.documentId : ext.documentId?.();
+  if (documentId !== undefined) out.documentId = documentId;
   return out;
 }
 

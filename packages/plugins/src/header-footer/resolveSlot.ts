@@ -7,6 +7,19 @@ import type { HeaderFooterPolicy, HeaderFooterDefinition, SlotContext } from "./
 import type { SlotKey } from "./surfaces";
 
 /**
+ * Which slot a page takes, whether or not the policy has filled it. With
+ * `differentFirstPage`, page 1 takes the first page's; with `differentOddEven`,
+ * a page showing an even number takes the even pages'; any other takes the
+ * default. Odd and even follow the number the page shows, as Word's.
+ */
+export function slotKeyFor(policy: HeaderFooterPolicy, ctx: SlotContext, kind: "header" | "footer"): SlotKey {
+  const isFirst = ctx.pageNumber === 1 && policy.differentFirstPage;
+  const isEven = (ctx.shownPageNumber ?? ctx.pageNumber) % 2 === 0 && policy.differentOddEven;
+  if (kind === "header") return isFirst ? "firstPageHeader" : isEven ? "evenPageHeader" : "defaultHeader";
+  return isFirst ? "firstPageFooter" : isEven ? "evenPageFooter" : "defaultFooter";
+}
+
+/**
  * Resolve which HeaderFooterDefinition applies to a specific page.
  * Returns null when headers/footers are disabled or no slot matches.
  */
@@ -16,36 +29,14 @@ export function resolveSlot(
   kind: "header" | "footer",
 ): HeaderFooterDefinition | null {
   if (!policy?.enabled) return null;
-
-  const isFirst = ctx.pageNumber === 1;
-  const isEven = ctx.pageNumber % 2 === 0;
-
-  if (isFirst && policy.differentFirstPage) {
-    return policy[kind === "header" ? "firstPageHeader" : "firstPageFooter"] ?? null;
-  }
-  if (isEven && policy.differentOddEven) {
-    return policy[kind === "header" ? "evenPageHeader" : "evenPageFooter"] ?? null;
-  }
-  return policy[kind === "header" ? "defaultHeader" : "defaultFooter"] ?? null;
+  return policy[slotKeyFor(policy, ctx, kind)] ?? null;
 }
 
-/**
- * Given a policy and page number, determine which SlotKey applies.
- * Shared by canvas rendering and PDF export.
- */
-export function resolveSlotKey(
+/** The slot a page takes when the policy has filled it, else null. */
+export function filledSlotKey(
   policy: HeaderFooterPolicy,
-  pageNumber: number,
+  ctx: SlotContext,
   kind: "header" | "footer",
 ): SlotKey | null {
-  const def = resolveSlot(policy, { pageNumber }, kind);
-  if (!def) return null;
-  if (kind === "header") {
-    if (def === policy.firstPageHeader) return "firstPageHeader";
-    if (def === policy.evenPageHeader) return "evenPageHeader";
-    return "defaultHeader";
-  }
-  if (def === policy.firstPageFooter) return "firstPageFooter";
-  if (def === policy.evenPageFooter) return "evenPageFooter";
-  return "defaultFooter";
+  return resolveSlot(policy, ctx, kind) ? slotKeyFor(policy, ctx, kind) : null;
 }
