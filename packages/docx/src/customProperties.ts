@@ -78,7 +78,7 @@ const XSTRING_ESCAPE = /_x([0-9A-Fa-f]{4})_/g;
  * as `_x005F_`, and it keeps a CR only escaped (measured: a raw one came back
  * `_x000d_`).
  */
-export function encodeXstring(s: string): string {
+function encodeXstring(s: string): string {
   return s.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_").replace(/\r/g, "_x000D_");
 }
 
