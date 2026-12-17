@@ -164,7 +164,10 @@ export function createDocxContext(
   const ctx: DocxContext = {
     editor: opts.editor,
     options,
-    documentId: opts.documentId ?? null,
+    // Read from the build state, as `textWidthTwips` reads `state.page`: one owner for the id.
+    get documentId() {
+      return state.documentId ?? null;
+    },
     get textWidthTwips() {
       const { pageWidth, margins } = state.page;
       return pxToTwips(pageWidth - margins.left - margins.right);
