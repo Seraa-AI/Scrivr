@@ -37,11 +37,11 @@ export interface DocumentIdReading {
  * The document id in `bytes`, or `null` when the file has none — a file made
  * outside Scrivr — or it can't be used. Only the package's relationships and
  * its custom properties are inflated, so a host can call this before deciding
- * to import at all. It never throws over the properties: `importDocx` says
- * what was wrong with them.
+ * to import at all. It never throws over what the properties say:
+ * `importDocx` says what was wrong with them.
  *
  * @throws DocxImportError when `bytes` is not a ZIP package, or a part this
- *   reads is damaged inside it.
+ *   reads (the package's relationships, its custom properties) won't inflate.
  */
 export function readDocumentId(bytes: Uint8Array): string | null {
   return readDocumentIdFrom((path) => {

@@ -92,7 +92,8 @@ export interface DocxImportResult {
   fieldValues: Record<string, FieldValue>;
   /**
    * The id `exportDocx` wrote into the file, or `null` for a file without
-   * one. `readDocumentId` reads it without importing.
+   * one, and for one whose id can't be read, when the import also warns
+   * `document-id-unreadable`. `readDocumentId` reads it without importing.
    */
   documentId: string | null;
 }

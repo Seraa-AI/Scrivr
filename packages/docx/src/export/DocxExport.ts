@@ -41,7 +41,7 @@ interface DocxExportExtensionOptions {
    */
   documentId?: () => string | undefined;
   /**
-   * Told of each export once its file is downloaded, for the toolbar button:
+   * Told of each export once its download has started, for the toolbar button:
    * `result.documentId` is the id the file carries, for the host to store.
    * A call's own `onExported` takes its place.
    */
@@ -53,9 +53,9 @@ interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
-  /** The id the downloaded file carries. Without one a UUID is made, and handed back to `onExported`. */
+  /** The id the exported file carries. Without one a UUID is made, and handed back to `onExported`. */
   documentId?: DocxExportOptions["documentId"];
-  /** Told of this export once its file is downloaded, with the id it carries. */
+  /** Told of this export once its download has started, with the id it carries. */
   onExported?: (result: DocxExportResult) => void;
 }
 
@@ -101,7 +101,7 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 triggerDownload(bytes, `${filename}.docx`);
-                // The file is downloaded by now: a host's handler failing is not a failed export.
+                // The download has started by now: a host's handler failing is not a failed export.
                 try {
                   onExported?.(result);
                 } catch (err) {

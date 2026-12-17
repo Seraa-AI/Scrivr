@@ -16,8 +16,10 @@
  * Returns `bytes`, `diagnostics` and `report` because DOCX export is
  * inherently lossy: unsupported nodes, marks without handlers, and
  * approximations during lossy mappings all surface as `level: "warning"`
- * entries, and the report counts what was kept and dropped. Fatal failures
- * throw `DocxExportError` with the same diagnostics attached.
+ * entries, and the report counts what was kept and dropped. It returns the
+ * `documentId` the file carries too, so a host can match a returning copy
+ * to its record. Fatal failures throw `DocxExportError` with the same
+ * diagnostics attached.
  */
 
 import type { DocxReport, IBaseEditor } from "@scrivr/core";
@@ -63,7 +65,7 @@ export interface DocxExportOptions {
    * before it is imported. Without one, a new UUID is written. Copying the
    * file copies its id; telling such copies apart is left to the host.
    *
-   * It must be a non-blank string a file can give back as given: no control
+   * It must be a non-blank string a file can give back as given: no
    * character XML cannot hold, no lone surrogate. Anything else throws.
    */
   documentId?: string;
@@ -88,7 +90,8 @@ export interface DocxExportResult {
  * surface fidelity warnings ("exported with 2 warnings: ...") and say what
  * was carried across. Throws `DocxExportError` on fatal failures: the
  * `unsupported: "throw"` policy hits an unknown node, or `documentId`
- * would not read back as given (see `DocxExportOptions.documentId`).
+ * is refused: not a string, blank, or not readable back as given (see
+ * `DocxExportOptions.documentId`).
  */
 export async function exportDocx(
   editor: IBaseEditor,

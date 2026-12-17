@@ -92,14 +92,15 @@ against a file signed in desktop Word before code relies on it.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
    `documentId`. A file with no id gives `null`: a file made outside Scrivr
-   has none, and that is no warning. Bytes that aren't a ZIP package throw.
+   has none, and that is no warning. Bytes that aren't a ZIP package throw,
+   and so does a part it reads that won't inflate.
    An id that can't be read gives `null` too, and `importDocx` warns
    `document-id-unreadable`: the package's relationships or the properties
    that would hold it aren't readable XML, `ScrivrDocumentId` appears more
    than once, or it holds a number (Word's property dialog lets a person
    switch its type), nothing, or a character no file can store. That file may be Scrivr's, damaged, and a person has to look at
-   it. `readDocumentId` never throws over the properties, for a host deciding
-   what a file is.
+   it. `readDocumentId` never throws over what the properties say, for a
+   host deciding what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is
    OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
    code. Measured in desktop Word 16, `"a\r\nb"` came back `"a_x000d_\nb"`
@@ -329,7 +330,7 @@ Each phase records here what it shipped and where.
   `result.documentId` (`packages/docx/src/export/export.ts`). Without one it
   writes `crypto.randomUUID()`.
 - **The commands hand the id back.** `exportDocx` calls `onExported(result)`
-  once the file is downloaded, and `importDocxFromFile` calls
+  once its download has started, and `importDocxFromFile` calls
   `onImported(result)` once the document is applied, from the call's options
   or the extension's (`export/DocxExport.ts`, `import/DocxImport.ts`). A
   toolbar export's id reaches the host that way; an import's `documentId`
@@ -345,7 +346,7 @@ Each phase records here what it shipped and where.
   one that would not read back as given (a character XML cannot hold, or a
   lone surrogate: `survivesWriting`, beside the serializer's own rule in
   `export/xml.ts`) throw `DocxExportError`. There is no length cap: desktop
-  Word kept a 303-character value through an edit and save.
+  Word kept a 300-character value through an edit and save.
 - The default packager writes `docProps/custom.xml`, its relationship in
   `_rels/.rels` and its content type, only when the build state has an id
   (`export/defaults.ts`, `DocxBuildState.documentId`), with the same
@@ -363,7 +364,8 @@ Each phase records here what it shipped and where.
   the custom-properties type, and `readPackagePart` in `opc.ts`.
   `stripNamespace` and `childElements` live in `import/xml.ts`.
 - **A damaged id warns.** `readDocumentId` gives `null` for it and never
-  throws over the properties; `importDocx` warns `document-id-unreadable`,
+  throws over what the properties say (only bytes that aren't a ZIP, or a
+  part that won't inflate, throw); `importDocx` warns `document-id-unreadable`,
   saying what was wrong. Other custom properties are named in a
   `custom-properties-not-kept` warning.
 - Tests: `packages/docx/src/documentId.test.ts` (through the barrel),
