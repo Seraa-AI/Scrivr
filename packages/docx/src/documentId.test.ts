@@ -210,6 +210,15 @@ describe("a document id travels with the file", () => {
     expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("gives null for an id whose value holds markup, rather than read its text as the id", async () => {
+    for (const value of ["AGR<b>-1</b>", "<b>AGR-1</b>"]) {
+      const bytes = wordFileWithProperties(wordSavedId(value));
+
+      expect(readDocumentId(bytes)).toBeNull();
+      expect((await importDocx(editor(), bytes)).diagnostics).toContainEqual(UNREADABLE);
+    }
+  });
+
   it("gives null for a blank id in the file", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
     files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("<vt:lpwstr>AGR-1</vt:lpwstr>", "<vt:lpwstr>  </vt:lpwstr>");

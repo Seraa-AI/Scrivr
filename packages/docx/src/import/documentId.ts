@@ -76,8 +76,9 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
   }
 
   const value = childElements(property)[0];
-  if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name))) {
-    return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} holds no text`, otherProperties, part: path };
+  // A value holding markup is no string Scrivr wrote; reading its text would give a different id.
+  if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name)) || childElements(value).length > 0) {
+    return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} holds no plain text`, otherProperties, part: path };
   }
   const usable = usableDocumentId(decodeXstring(textContent(value)));
   if ("problem" in usable) return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} ${usable.problem}`, otherProperties, part: path };
