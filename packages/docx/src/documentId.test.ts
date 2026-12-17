@@ -202,6 +202,22 @@ describe("a document id travels with the file", () => {
     expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("warns when the package points to custom properties twice, rather than read one", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["docProps/custom2.xml"] = files["docProps/custom.xml"]!;
+    const rel = files["_rels/.rels"]!.match(/<Relationship [^>]*custom\.xml"[^>]*\/>/)?.[0];
+    if (!rel) throw new Error("expected the custom properties relationship");
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(
+      "</Relationships>",
+      `${rel.replace(/Id="[^"]*"/, 'Id="rIdSecond"').replace("custom.xml", "custom2.xml")}</Relationships>`,
+    );
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    const imported = await importDocx(editor(), zip(files));
+    expect(imported.documentId).toBeNull();
+    expect(imported.diagnostics).toContainEqual(UNREADABLE);
+  });
+
   it("reads relationships written with a namespace prefix", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-prefixed" })).bytes);
     files["_rels/.rels"] = files["_rels/.rels"]!
