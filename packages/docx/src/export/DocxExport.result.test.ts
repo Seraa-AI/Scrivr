@@ -148,6 +148,22 @@ describe("the toolbar button exports under the host's id", () => {
     expect(downloads).toHaveLength(0);
   });
 
+  it("reports a host's id function that throws as a failed export, not a throw from the click", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = new Promise<void>((resolve) => errors.mockImplementation(() => resolve()));
+    const extension = DocxExport.configure({
+      documentId: () => {
+        throw new Error("no record loaded");
+      },
+    });
+
+    expect(() => clickExport(extension)).not.toThrow();
+    await failed;
+
+    expect(errors).toHaveBeenCalledWith("[DocxExport] export failed:", expect.any(Error));
+    expect(downloads).toHaveLength(0);
+  });
+
   it("gives way to a call's own id", async () => {
     const result = await new Promise<DocxExportResult>((onExported) => {
       editorWith(DocxExport.configure({ documentId: () => "AGR-1" })).commands["exportDocx"]?.({ documentId: "AGR-9", onExported });

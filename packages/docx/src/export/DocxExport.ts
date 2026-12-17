@@ -89,8 +89,15 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
             const editor = this.editor();
             const filename =
               callOptions?.filename ?? this.options.filename ?? "document";
-            const opts = resolveOptions(callOptions, this.options);
             const onExported = callOptions?.onExported ?? this.options.onExported;
+            let opts: DocxExportOptions;
+            try {
+              opts = resolveOptions(callOptions, this.options);
+            } catch (err) {
+              // A host's `documentId` function threw: a failed export, logged as one, not a throw out of the click.
+              console.error("[DocxExport] export failed:", err);
+              return true;
+            }
 
             runExportDocx(editor, opts)
               .then((result) => {
