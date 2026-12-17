@@ -68,6 +68,15 @@ const clockTicking = () => {
   vi.spyOn(Date, "now").mockImplementation(() => ++now);
 };
 
+/** Each block's text once every pending change is rejected. */
+const rejectedBlocks = (state: EditorState): string[] => {
+  const ids = pending(state).map((c) => c.id);
+  const after = state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, { accepted: [], rejected: ids })).doc;
+  const out: string[] = [];
+  after.forEach((block) => out.push(block.textContent));
+  return out;
+};
+
 /** The text once every pending change is accepted, or every one rejected. */
 const decided = (state: EditorState, decision: "accepted" | "rejected") => {
   const ids = pending(state).map((c) => c.id);
@@ -246,6 +255,17 @@ describe("a round where a host edit lands inside or over the reader's", () => {
     expect(runs(next)).toEqual(["st", "art-"]);
     expect(decided(next, "accepted")).toBe("st");
     expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("keeps a paragraph the reader deleted when the host's deletion runs across its place", () => {
+    // The reader takes out the `cd` paragraph; the host takes out `b` to `e`, across where it stood.
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 6)), doc(p("ab"), p("cd"), p("ef")));
+
+    const next = state.apply(state.tr.delete(4, 8));
+
+    expect(decided(next, "rejected")).toBe("abcdef");
+    expect(rejectedBlocks(next)).toEqual(["ab", "cd", "ef"]);
+    expect(decided(next, "accepted")).toBe("af");
   });
 
   describe("on a clock that moves between records", () => {

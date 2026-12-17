@@ -35,7 +35,7 @@ export function trackReplaceStep(
   attrsTemplate: NewEmptyAttrs,
   tr: Transaction,
   trContext: TrTrackingContext,
-): [ChangeStep[], number | undefined] {
+): [ChangeStep[], number | undefined] | "unplaced" {
   const { replayBridge } = trContext;
   const moveID = trContext.stepsByGroupIDMap.get(step);
   const textMove = trContext.textMoves.get(step) ?? trContext.pastedMove?.id;
@@ -69,7 +69,9 @@ export function trackReplaceStep(
   let selectionPos: number | undefined;
   const changeSteps: ChangeStep[] = [];
   if (stepResult.failed) {
-    return [changeSteps, undefined];
+    // Text taken out can't go back where a later transaction of the round
+    // took out what stood around it, such as a block inside joined text.
+    return isPoint && !trContext.deferred ? "unplaced" : [changeSteps, undefined];
   }
 
   const attrs = { ...attrsTemplate };

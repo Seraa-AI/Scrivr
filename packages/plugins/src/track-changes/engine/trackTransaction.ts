@@ -133,6 +133,8 @@ export function trackTransaction(
     if (!trContext.composition.folded.has(step)) {
       trackOneStep(i, step, baseAttrs, tr, oldState, newTr, trContext, phraseGroups);
     }
+    // A replace step's replay begins with its undo; a later put-back pairs with it.
+    if (step instanceof ReplaceStep && newTr.mapping.maps.length > replayStart) trContext.replayed.undos[i] = replayStart;
     trContext.replayBridge = advanceBridge(
       step,
       previousMapping,
@@ -171,7 +173,7 @@ function trackOneStep(
     const groupId = partOfMove ? undefined : phraseGroups.get(step) ?? replacementGroup(step, tr.docs[i]!, baseAttrs);
     const stepAttrs = groupId === undefined ? baseAttrs : { ...baseAttrs, groupId };
 
-    const [initialTrackedContent, newSelectionPos] = trackReplaceStep(
+    const tracked = trackReplaceStep(
       i,
       step,
       oldState,
@@ -180,6 +182,17 @@ function trackOneStep(
       tr,
       trContext,
     );
+    if (tracked === "unplaced") {
+      // Its text goes back inside what a later transaction of the round took
+      // out, which only stands again once the whole round is replayed.
+      trContext.round.unplaced.push({
+        transaction: trContext.replayed,
+        step: i,
+        putBack: bridge => trackOneStep(i, step, baseAttrs, tr, oldState, newTr, { ...trContext, replayBridge: bridge, deferred: true }, phraseGroups),
+      });
+      return;
+    }
+    const [initialTrackedContent, newSelectionPos] = tracked;
 
     let trackedContent = initialTrackedContent;
     const only = trackedContent.length === 1 ? trackedContent[0] : undefined;

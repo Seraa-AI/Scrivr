@@ -15,6 +15,7 @@ import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
 import { composeGesture, splitAtInsertionEdges } from "./composeGesture";
 import type { ReplayedSelection } from "./carrySelectionThroughReplay";
+import type { ReplayedTransaction, RoundReplay } from "./replayBridge";
 import type { PastedMove } from "../lib/cutAndPaste";
 import { TrackingRefusal, TrackingResult, TrTrackingContext } from "../types";
 import { trackTransaction } from "./trackTransaction";
@@ -143,6 +144,8 @@ export function trackChanges(
   replayedSelection: ReplayedSelection,
   landing: Mapping,
   earlierInRound: Mapping,
+  round: RoundReplay,
+  replayed: ReplayedTransaction,
   pastedMove?: PastedMove,
   operationId?: string,
 ): TrackingOutcome {
@@ -169,6 +172,8 @@ export function trackChanges(
     ...(pastedMove ? { pastedMove } : {}),
     replayBridge: landing,
     roundStart: earlierInRound.invert(),
+    round,
+    replayed,
     composition,
     replayedSelection,
   };
@@ -182,6 +187,7 @@ export function trackChanges(
   const refusal = refusalOf({ gesture, composition });
   if (refusal) return { kind: "refused", result: { status: "refused", ...refusal, steps } };
 
+  replayed.maps = gesture.mapping.maps;
   const startedAt = Date.now();
   const tr = trackTransaction(gesture, oldState, createdTr, userID, trContext, operationId);
   return {

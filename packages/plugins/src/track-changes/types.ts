@@ -1,5 +1,6 @@
 import type { GestureComposition } from "./engine/composeGesture";
 import type { ReplayedSelection } from "./engine/carrySelectionThroughReplay";
+import type { ReplayedTransaction, RoundReplay } from "./engine/replayBridge";
 import type { PastedMove } from "./lib/cutAndPaste";
 import { Fragment, Mark, Node, NodeType, Slice } from "@scrivr/core/pm";
 import { PluginKey } from "@scrivr/core/pm";
@@ -371,6 +372,11 @@ export type TrTrackingContext = {
    * earlier transaction of the same round wrote maps to nothing.
    */
   roundStart: Mapping;
+  /** The round's replay so far, and this transaction's place in it. */
+  round: RoundReplay;
+  replayed: ReplayedTransaction;
+  /** Set when a step is put back once the round is replayed: it is not queued again. */
+  deferred?: boolean;
 };
 
 // ── ChangeStep variants ───────────────────────────────────────────────────────
