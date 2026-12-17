@@ -5,7 +5,7 @@ import { ExtensionManager } from "../extensions/ExtensionManager";
 import { StarterKit } from "../extensions/StarterKit";
 import { populateCharMap, registeredLineCount, type LayoutBlock } from "../layout/BlockLayout";
 import { CharacterMap } from "../layout/CharacterMap";
-import { ANCHORED_OBJECT_MARGIN } from "../layout/AnchoredObjects";
+import { ANCHORED_OBJECT_MARGIN, type AnchoredObjectPlacement } from "../layout/AnchoredObjects";
 import {
   defaultPageConfig,
   defaultPagelessConfig,
@@ -78,6 +78,9 @@ export const FLOATING: Record<string, Node> = {
   "a float in a cell": doc(table(row(cell(p([image({ wrapMode: "square", xAlign: "left", width: 60, height: 80 }), text(words(20))])), cell(p("beside"))))),
   "a float before a table": doc(p([text("anchor"), image({ wrapMode: "square", xAlign: "right", width: 300, height: 140 })]), table(row(cell(p("a")), cell(p("b"))), row(cell(p("c")), cell(p("d")))), p("after")),
   "a paragraph going on to a page a float opens": doc(p(`Subject ${words(300)}`), p([text("Next"), image({ wrapMode: "top-bottom", width: 100, height: 150, yOffset: -2000 })])),
+  "a paragraph whose own float leaves it no line": doc(...some(9, (i) => p(`F${i}`)), p([text("Subject"), image({ wrapMode: "top-bottom", xAlign: "left", width: 100, height: 140 })]), p("next")),
+  "a paragraph whose own square float leaves it no gap": doc(...some(9, (i) => p(`F${i}`)), p([text(`Subject ${words(20)}`), image({ wrapMode: "square", xAlign: "right", width: 620, height: 140 })]), p("next")),
+  "a paragraph whose own float fills the page": doc(p("F0"), p([text("Subject"), image({ wrapMode: "top-bottom", xAlign: "left", width: 100, height: 395 })]), p("next")),
   "a word stepping below floats on two pages": doc(
     p([image({ wrapMode: "square", xAlign: "right", width: 480, height: 300, yOffset: 2000 }), text(`Subject ${words(80)} ${"x".repeat(30)} ${words(20)}`)]),
     p([text("Next"), image({ wrapMode: "square", xAlign: "right", width: 480, height: 150, yOffset: -2000 })]),
@@ -189,6 +192,15 @@ const childAt = (node: Node, index: number): { pos: number; child: Node } | null
   return { pos, child: node.child(wanted) };
 };
 
+const firstFloat = (node: Node): { pos: number; node: Node } | null => {
+  let found: { pos: number; node: Node } | null = null;
+  node.descendants((child, pos) => {
+    if (found === null && child.type.name === "image" && child.attrs["wrapMode"] !== "inline") found = { pos, node: child };
+    return found === null;
+  });
+  return found;
+};
+
 const remove = (tr: Transaction, index: number): void => {
   const at = childAt(tr.doc, index);
   if (at && tr.doc.childCount > 1) tr.delete(at.pos, at.pos + at.child.nodeSize);
@@ -210,6 +222,11 @@ export const EDITS: Record<string, (tr: Transaction) => void> = {
   "the last block deleted": (tr) => remove(tr, -1),
   "the paragraph spacing changed": (tr) =>
     tr.setDocAttribute("defaultParagraphSpacing", { before: 0, after: 24, line: { rule: "auto", value: 1.15 } }),
+  "a float moved down": (tr) => {
+    const float = firstFloat(tr.doc);
+    const yOffset = float?.node.attrs["yOffset"];
+    if (float) tr.setNodeMarkup(float.pos, undefined, { ...float.node.attrs, yOffset: (typeof yOffset === "number" ? yOffset : 0) + 40 });
+  },
   "the last block moved to the start": (tr) => {
     const last = childAt(tr.doc, -1);
     if (!last || tr.doc.childCount < 2) return;
@@ -330,3 +347,20 @@ export const partsOf = (layout: DocumentLayout, start: string): { page: number; 
 /** The text of each of a block's lines that holds any. */
 export const textLines = (block: LayoutBlock): string[] =>
   block.lines.filter((line) => line.spans.length > 0).map((line) => line.spans.map((span) => (span.kind === "text" ? span.text : "")).join(""));
+
+/** The first part of the block whose text starts with `start` that holds any of it. */
+export const textPartOf = (layout: DocumentLayout, start: string): { page: number; block: LayoutBlock } =>
+  must(partsOf(layout, start).find((part) => textLines(part.block).join("") !== ""), `text starting "${start}"`);
+
+/** The floats anchored in `block`. */
+export const floatsAnchoredIn = (layout: DocumentLayout, block: LayoutBlock): AnchoredObjectPlacement[] =>
+  (layout.anchoredObjects ?? []).filter((placed) => placed.docPos > block.nodePos && placed.docPos < block.nodePos + block.node.nodeSize);
+
+/** Whole numbers below a bound, the same for the same seed on every machine. */
+export const seeded = (seed: number): ((below: number) => number) => {
+  let state = seed;
+  return (below) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state % below;
+  };
+};

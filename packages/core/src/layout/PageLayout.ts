@@ -56,6 +56,7 @@ import {
   flowCursorAfter,
   landFrom,
   pageLocalYForGlobalY,
+  type FilledFlow,
   type FlowCursor,
   type FlowPart,
   type SpaceAbove,
@@ -351,8 +352,8 @@ export interface FlowBlock {
   originalGlobalY?: number;
   /** True when Stage 3 intentionally moved this flow's globalY. */
   solverPushedThisFlow?: boolean;
-  /** Global y Stage 3 last laid this flow's lines out at, around the floats there. Absent when it did not. */
-  wrapLaidAtY?: number;
+  /** How Stage 3 last filled this flow around floats, region by region. Absent when it did not. */
+  filled?: FilledFlow;
   /** The lines this flow was measured with, kept once Stage 3 lays it out around floats. */
   measuredLines?: LayoutLine[];
 }
@@ -668,16 +669,19 @@ function afterSnapshot(snapshot: LayoutResumption, flowCursor: FlowCursor): Flow
 }
 
 /**
- * The last page the snapshot reached that starts with a block of its own. A
- * float re-lays a paragraph that goes on to its page from that paragraph's
- * start; none before this page goes on past it.
+ * The last page the snapshot reached that a restart can begin: one that starts
+ * with a block of its own, with no float anchored before that block on it or
+ * after. The restart keeps earlier pages' floats and places only those
+ * anchored from this block on, so such a float would be lost.
  */
-function lastPageStartingABlock(snapshot: LayoutResumption, geometry: PageGeometry, config: FlowConfig, ctx: MeasureContext): FlowStart {
+function lastPageToRestartFrom(snapshot: LayoutResumption, geometry: PageGeometry, config: FlowConfig, ctx: MeasureContext): FlowStart {
   for (const page of [snapshot.currentPage, ...[...snapshot.completedPages].reverse()]) {
     const first = page.blocks[0];
     if (!first || first.isContinuation) continue;
     const itemIndex = snapshot.items.findIndex((item) => item.nodePos === first.nodePos);
     if (itemIndex < 0) continue;
+    const reachesBack = (float: AnchoredObjectPlacement): boolean => float.page >= page.pageNumber && float.docPos < first.nodePos;
+    if (snapshot.floats.some(reachesBack)) continue;
     const pagesBefore = snapshot.completedPages.slice(0, page.pageNumber - 1);
     return startOfPage(page.pageNumber, itemIndex, pagesBefore, geometry, spaceAboveFirstOnPage(snapshot.items, itemIndex, config, ctx));
   }
@@ -791,7 +795,7 @@ export function runFlowPipeline(
   let laid = layFrom(start);
   let restarted = false;
   if (resumed && snapshot && !pageConfig.pageless && floatCrossesCutoff(snapshot, resumed.flowCursor.y, laid.anchoredFlow.placements)) {
-    start = lastPageStartingABlock(snapshot, geometry, flowConfig, measureCtx);
+    start = lastPageToRestartFrom(snapshot, geometry, flowConfig, measureCtx);
     laid = layFrom(start);
     restarted = true;
   }
@@ -1031,7 +1035,7 @@ export function paginateFlow(
     // This block ends where it did last run, and everything after it is
     // unchanged, so the rest of the last layout holds.
     const last = currentPage.blocks.at(-1)!;
-    const canUsePreviousLayoutTail = !flow.solverPushedThisFlow && flow.wrapLaidAtY === undefined;
+    const canUsePreviousLayoutTail = !flow.solverPushedThisFlow && flow.filled === undefined;
     if (!tail || !canUsePreviousLayoutTail || index <= lastMiss || flow.nodePos < tail.fromPos) continue;
     const prevPages = tail.layout.pages;
     const curPageIdx = currentPage.pageNumber - 1;
