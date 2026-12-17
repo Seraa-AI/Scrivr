@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { DocxExport, readDocumentId } from "../index";
-import type { DocxExportResult } from "../index";
+import type { DocxExportExtensionOptions, DocxExportResult, ExportDocxCallOptions } from "../index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -105,7 +105,8 @@ describe("the toolbar button exports under the host's id", () => {
 
   it("carries the id the host gives the extension", async () => {
     const result = await new Promise<DocxExportResult>((onExported) => {
-      clickExport(DocxExport.configure({ documentId: () => "AGR-1", onExported }));
+      const options: DocxExportExtensionOptions = { documentId: () => "AGR-1", onExported };
+      clickExport(DocxExport.configure(options));
     });
 
     expect(result.documentId).toBe("AGR-1");
@@ -138,7 +139,7 @@ describe("the toolbar button exports under the host's id", () => {
     const onExported = vi.fn();
     const failed = new Promise<void>((resolve) => errors.mockImplementation(() => resolve()));
     // A host's untyped record that lost its id.
-    const options: Parameters<NonNullable<ReturnType<typeof editorWith>["commands"]["exportDocx"]>>[0] = JSON.parse('{ "documentId": null }');
+    const options: ExportDocxCallOptions = JSON.parse('{ "documentId": null }');
 
     editorWith(DocxExport.configure({ documentId: () => "AGR-1", onExported })).commands["exportDocx"]?.(options);
     await failed;

@@ -25,7 +25,7 @@ import { Extension } from "@scrivr/core";
 import { exportDocx as runExportDocx } from "./export";
 import type { DocxExportOptions, DocxExportResult } from "./export";
 
-interface DocxExportExtensionOptions {
+export interface DocxExportExtensionOptions {
   /** Downloaded file name (without `.docx`). Default: `"document"`. */
   filename?: string;
   /** Default unsupported-node policy. Overridden per-call. Default: `"drop"`. */
@@ -33,10 +33,10 @@ interface DocxExportExtensionOptions {
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
   fidelity?: DocxExportOptions["fidelity"];
   /**
-   * The id an export without its own `documentId` carries, such as the
-   * toolbar button's, asked for at each export, so the file of a document the
-   * host already knows, such as one it imported with `onImported`, keeps its id. `undefined` when the host has none yet:
-   * a UUID is made and handed to `onExported`. A call's own `documentId`
+   * The id for an export that passes none, such as the toolbar button's.
+   * Asked at each export, so a document the host already knows (one it
+   * imported with `onImported`, say) keeps its id. Return `undefined` for none
+   * yet: a UUID is made and handed to `onExported`. A call's own `documentId`
    * takes its place.
    */
   documentId?: () => string | undefined;
@@ -49,7 +49,7 @@ interface DocxExportExtensionOptions {
 }
 
 /** Per-call options for `editor.commands.exportDocx({...})`. */
-interface ExportDocxCallOptions {
+export interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];

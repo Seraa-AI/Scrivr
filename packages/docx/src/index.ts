@@ -7,6 +7,7 @@ export { exportDocx, exportDocxBytes } from "./export/export";
 export type { DocxExportOptions, DocxExportResult } from "./export/export";
 
 export { DocxExport } from "./export/DocxExport";
+export type { DocxExportExtensionOptions, ExportDocxCallOptions } from "./export/DocxExport";
 
 export { DocxExportError } from "./export/error";
 
@@ -82,6 +83,7 @@ export type { CustomPropertiesPart } from "./customProperties";
 export type { DocxImportResult, DocxImportOptions } from "./import/import";
 
 export { DocxImport } from "./import/DocxImport";
+export type { DocxImportExtensionOptions, ImportDocxCallOptions } from "./import/DocxImport";
 // Lives in core, shared with the HTML importer; re-exported for `@scrivr/docx` consumers.
 export { applyImportedDocument } from "@scrivr/core";
 
