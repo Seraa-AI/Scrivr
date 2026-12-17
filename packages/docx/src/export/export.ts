@@ -30,7 +30,7 @@ import { zipDocxPackage } from "./package";
 import { DocxExportError } from "./error";
 import { readDocumentIdFrom } from "../import/documentId";
 import { readPackagePart } from "../import/opc";
-import { attr, childElements, parseOoxml, stripNamespace, type OoxmlElement } from "../import/xml";
+import { attr, childrenNamed, parseOoxml, type OoxmlElement } from "../import/xml";
 import { CUSTOM_PROPERTIES_PART, usableDocumentId } from "../customProperties";
 import type {
   DocxDiagnostic,
@@ -182,8 +182,7 @@ function carriesDocumentId(bytes: Uint8Array, documentId: string): boolean {
     return false;
   }
   // OPC part names compare case-insensitively.
-  return !!types && childElements(types).some((el) =>
-    stripNamespace(el.name) === "Override" &&
+  return !!types && childrenNamed(types, "Override").some((el) =>
     attr(el, "PartName")?.toLowerCase() === partName &&
     attr(el, "ContentType") === CUSTOM_PROPERTIES_PART.contentType);
 }

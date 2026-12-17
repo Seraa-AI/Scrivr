@@ -8,7 +8,7 @@ import { decodeXstring, DOCUMENT_ID_PROPERTY, usableDocumentId } from "../custom
 import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
 import { readRelationshipMap } from "./relationships";
-import { attr, childElements, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
+import { attr, childElements, childrenNamed, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
 
 const ROOT_RELATIONSHIPS = "_rels/.rels";
 
@@ -62,7 +62,7 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
     return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
   }
 
-  const properties = childElements(root).filter((el) => stripNamespace(el.name) === "property");
+  const properties = childrenNamed(root, "property");
   const otherProperties = properties.flatMap((el) => {
     const name = attr(el, "name");
     return name !== undefined && name !== DOCUMENT_ID_PROPERTY ? [name] : [];
