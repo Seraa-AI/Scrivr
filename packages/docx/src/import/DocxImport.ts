@@ -27,7 +27,7 @@ import { Extension, applyImportedDocument, pickFile } from "@scrivr/core";
 import { importDocx as runImportDocx } from "./import";
 import type { DocxImportOptions, DocxImportResult } from "./import";
 
-interface DocxImportExtensionOptions {
+export interface DocxImportExtensionOptions {
   /** Default unsupported-node policy. Overridden per-call. Default: `"drop"`. */
   unsupported?: DocxImportOptions["unsupported"];
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
@@ -47,7 +47,7 @@ interface DocxImportExtensionOptions {
 }
 
 /** Per-call options for `editor.commands.importDocxFromFile({...})`. */
-interface ImportDocxCallOptions {
+export interface ImportDocxCallOptions {
   unsupported?: DocxImportOptions["unsupported"];
   fidelity?: DocxImportOptions["fidelity"];
   media?: DocxImportOptions["media"];

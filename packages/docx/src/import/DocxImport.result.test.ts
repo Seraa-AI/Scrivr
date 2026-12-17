@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { DocxImport, exportDocx } from "../index";
-import type { DocxImportResult } from "../index";
+import type { DocxImportExtensionOptions, DocxImportResult, ImportDocxCallOptions } from "../index";
 
 const editorWith = (extension: typeof DocxImport, text: string) =>
   new ServerEditor({
@@ -33,7 +33,8 @@ describe("the importDocxFromFile command hands its result back", () => {
     const editor = editorWith(DocxImport, "Draft.");
 
     const result = new Promise<DocxImportResult>((onImported) => {
-      editor.commands["importDocxFromFile"]?.({ onImported });
+      const options: ImportDocxCallOptions = { onImported };
+      editor.commands["importDocxFromFile"]?.(options);
     });
     pickFile(bytes);
 
@@ -45,7 +46,8 @@ describe("the importDocxFromFile command hands its result back", () => {
     const bytes = await exportedWithId("AGR-2");
 
     const result = new Promise<DocxImportResult>((onImported) => {
-      editorWith(DocxImport.configure({ onImported }), "Draft.").commands["importDocxFromFile"]?.();
+      const options: DocxImportExtensionOptions = { onImported };
+      editorWith(DocxImport.configure(options), "Draft.").commands["importDocxFromFile"]?.();
     });
     pickFile(bytes);
 

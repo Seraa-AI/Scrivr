@@ -20,9 +20,9 @@ export interface DocumentIdReading {
   id: string | null;
   /**
    * Why the id can't be read: the relationships that point to it, or the
-   * properties that hold it, aren't readable; it appears more than once; or
+   * properties that hold it, aren't readable; there are two of either; or
    * it holds a number, markup instead of plain text, nothing, or a character
-   * no file can store.
+   * a .docx cannot store.
    * Absent when the file has no id at all, as a file made outside Scrivr has none.
    */
   unusable?: string;
@@ -57,7 +57,10 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
   const damaged = unreadableRootRelationships(readText(ROOT_RELATIONSHIPS));
   if (damaged !== undefined) return { id: null, unusable: damaged, otherProperties: [] };
   // Followed rather than assumed at `docProps/custom.xml`: a writer may put the part anywhere.
-  const [path] = relatedParts(readText, "", CUSTOM_PROPERTIES_PART.relationshipType);
+  const paths = relatedParts(readText, "", CUSTOM_PROPERTIES_PART.relationshipType);
+  // As with an id written twice, reading one of several parts could route the file to the wrong record.
+  if (paths.length > 1) return { id: null, unusable: `${ROOT_RELATIONSHIPS} points to custom properties ${paths.length} times`, otherProperties: [] };
+  const [path] = paths;
   if (path === undefined) return { id: null, otherProperties: [] };
   const root = parseOoxmlOrNull(readText(path));
   if (!root || stripNamespace(root.name) !== "Properties") {
