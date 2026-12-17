@@ -56,7 +56,7 @@ export function runMiniPipeline(
     ...(options.inlineRegistry ? { inlineRegistry: options.inlineRegistry } : {}),
   };
 
-  // runId: 0 signals "not a real layout run" — cache layers key off runId === previousLayout.runId.
+  // runId 0: not a run of the document's own layout.
   const fp = runFlowPipeline(doc, plOptions, EMPTY_RESOLVED_CHROME, 0);
   const page1Metrics = fp.layout.metrics![0]!;
   const singlePage = fp.layout.pages[0]!;
