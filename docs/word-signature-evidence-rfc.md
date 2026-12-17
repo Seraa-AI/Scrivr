@@ -373,7 +373,7 @@ Each phase records here what it shipped and where.
   the real export and import, in `export/DocxExport.result.test.ts` and
   `import/DocxImport.result.test.ts`.
 - **A `null` id throws.** A host passing `documentId: null` from its
-  database gets "must be a string", not a new id: `null` there more likely
+  database gets "is not a string", not a new id: `null` there more likely
   means a record that lost its id than one that never had one, and leaving
   the option out is how a host asks for a new one.
 - **Measured end to end:** a Scrivr export with an id, opened, edited and

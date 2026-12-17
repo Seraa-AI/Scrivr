@@ -31,8 +31,7 @@ import { DocxExportError } from "./error";
 import { readDocumentIdFrom } from "../import/documentId";
 import { readPackagePart } from "../import/opc";
 import { attr, childElements, parseOoxml, stripNamespace, type OoxmlElement } from "../import/xml";
-import { CUSTOM_PROPERTIES_PART } from "../customProperties";
-import { survivesWriting } from "./xml";
+import { CUSTOM_PROPERTIES_PART, usableDocumentId } from "../customProperties";
 import type {
   DocxDiagnostic,
   DocxHandlers,
@@ -191,15 +190,14 @@ function carriesDocumentId(bytes: Uint8Array, documentId: string): boolean {
 
 /**
  * The host's id, refused unless a file can carry it and give it back as
- * given; a new UUID without one. Checked as a value, not only as a type: a
- * record read from JSON or a database can hand over a number.
+ * given (`usableDocumentId`); a new UUID without one. `unknown`, since a
+ * host's untyped record can hand over anything.
  */
-function writableDocumentId(given: string | undefined): string {
+function writableDocumentId(given: unknown): string {
   if (given === undefined) return crypto.randomUUID();
-  if (typeof given !== "string") throw new DocxExportError("documentId must be a string", []);
-  if (given.trim() === "") throw new DocxExportError("documentId is blank; a file with it could not be matched to a record", []);
-  if (!survivesWriting(given)) throw new DocxExportError("documentId holds a character a .docx cannot store", []);
-  return given;
+  const usable = usableDocumentId(given);
+  if ("problem" in usable) throw new DocxExportError(`documentId ${usable.problem}`, []);
+  return usable.id;
 }
 
 /**

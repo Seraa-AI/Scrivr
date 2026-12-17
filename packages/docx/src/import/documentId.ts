@@ -4,10 +4,9 @@
  * document property (`../customProperties`).
  */
 
-import { decodeXstring, DOCUMENT_ID_PROPERTY } from "../customProperties";
+import { decodeXstring, DOCUMENT_ID_PROPERTY, usableDocumentId } from "../customProperties";
 import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
-import { survivesWriting } from "../export/xml";
 import { readRelationshipMap } from "./relationships";
 import { attr, childElements, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
 
@@ -80,14 +79,9 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
   if (!value || !TEXT_VALUE_TYPES.has(stripNamespace(value.name))) {
     return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} holds no text`, otherProperties, part: path };
   }
-  const id = decodeXstring(textContent(value));
-  // A blank id routes the file nowhere.
-  if (id.trim() === "") return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} is blank`, otherProperties, part: path };
-  // An escape can name what no file holds as text (`_xD800_`); an id like that couldn't be written back.
-  if (!survivesWriting(id)) {
-    return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} holds a character a .docx cannot store`, otherProperties, part: path };
-  }
-  return { id, otherProperties, part: path };
+  const usable = usableDocumentId(decodeXstring(textContent(value)));
+  if ("problem" in usable) return { id: null, unusable: `${DOCUMENT_ID_PROPERTY} ${usable.problem}`, otherProperties, part: path };
+  return { id: usable.id, otherProperties, part: path };
 }
 
 /**

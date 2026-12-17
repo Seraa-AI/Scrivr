@@ -5,10 +5,25 @@
  * packager, which writes it with `customPropertiesPart`.
  */
 
-import { serializeXml, xml } from "./export/xml";
+import { serializeXml, survivesWriting, xml } from "./export/xml";
 
 /** The custom property's name, as Word lists it under File > Properties. */
 export const DOCUMENT_ID_PROPERTY = "ScrivrDocumentId";
+
+/**
+ * `id` as a document id, or why it can't be one: it must be a non-blank
+ * string a file carries and gives back as given. The one rule for an id an
+ * export is handed and one an import reads. Checked as a value, not only as a
+ * type: a record read from JSON or a database can hand over a number or null.
+ */
+export function usableDocumentId(id: unknown): { id: string } | { problem: string } {
+  if (typeof id !== "string") return { problem: "is not a string" };
+  // A blank id routes the file nowhere.
+  if (id.trim() === "") return { problem: "is blank" };
+  // An escape can name what no file holds as text (`_xD800_`); an id like that couldn't be written back.
+  if (!survivesWriting(id)) return { problem: "holds a character a .docx cannot store" };
+  return { id };
+}
 
 /** The custom properties part, its content type, and the relationship the package points to it with. */
 export const CUSTOM_PROPERTIES_PART = {
