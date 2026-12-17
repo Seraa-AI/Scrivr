@@ -47,9 +47,16 @@ export interface LineSpace {
 
 export class ExclusionManager {
   private rects: ExclusionRect[] = [];
+  private changes = 0;
+
+  /** Counts every add and remove: text laid out against it holds while this does. */
+  get revision(): number {
+    return this.changes;
+  }
 
   addRect(rect: ExclusionRect): void {
     this.rects.push(rect);
+    this.changes++;
   }
 
   /**
@@ -80,6 +87,7 @@ export class ExclusionManager {
       side: "full",
       docPos: rect.docPos,
     });
+    this.changes++;
   }
 
   /**
@@ -90,6 +98,7 @@ export class ExclusionManager {
    */
   removeRectsFor(docPos: number): void {
     this.rects = this.rects.filter((rect) => rect.docPos !== docPos);
+    this.changes++;
   }
 
   /**
@@ -162,6 +171,7 @@ export class ExclusionManager {
 
   clear(): void {
     this.rects = [];
+    this.changes++;
   }
 }
 
