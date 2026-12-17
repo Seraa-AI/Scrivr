@@ -133,6 +133,21 @@ describe("the toolbar button exports under the host's id", () => {
     expect(result.documentId).toMatch(UUID);
   });
 
+  it("refuses a call's null id rather than swap in the extension's", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const onExported = vi.fn();
+    const failed = new Promise<void>((resolve) => errors.mockImplementation(() => resolve()));
+    // A host's untyped record that lost its id.
+    const options: Parameters<NonNullable<ReturnType<typeof editorWith>["commands"]["exportDocx"]>>[0] = JSON.parse('{ "documentId": null }');
+
+    editorWith(DocxExport.configure({ documentId: () => "AGR-1", onExported })).commands["exportDocx"]?.(options);
+    await failed;
+
+    expect(errors).toHaveBeenCalledWith("[DocxExport] export failed:", expect.any(Error));
+    expect(onExported).not.toHaveBeenCalled();
+    expect(downloads).toHaveLength(0);
+  });
+
   it("gives way to a call's own id", async () => {
     const result = await new Promise<DocxExportResult>((onExported) => {
       editorWith(DocxExport.configure({ documentId: () => "AGR-1" })).commands["exportDocx"]?.({ documentId: "AGR-9", onExported });
