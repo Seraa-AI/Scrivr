@@ -31,7 +31,7 @@ import { DocxExportError } from "./error";
 import { readDocumentIdFrom } from "../import/documentId";
 import { readPackagePart } from "../import/opc";
 import { attr, childrenNamed, parseOoxml, type OoxmlElement } from "../import/xml";
-import { CUSTOM_PROPERTIES_PART, usableDocumentId } from "../customProperties";
+import { CUSTOM_PROPERTIES_PART, DOCUMENT_ID_NOT_WRITTEN, usableDocumentId } from "../customProperties";
 import type {
   DocxDiagnostic,
   DocxHandlers,
@@ -149,7 +149,7 @@ export async function exportDocx(
     const written = !finalize || carriesDocumentId(bytes, documentId);
     if (!written) {
       ctx.diagnostics.warn({
-        code: "document-id-not-written",
+        code: DOCUMENT_ID_NOT_WRITTEN,
         message: "The onFinalize packager did not write this export's document id (ctx.documentId); the file cannot be matched to its record",
       });
     }

@@ -9,9 +9,12 @@ import { ServerEditor, StarterKit } from "@scrivr/core";
 import type { DocxContext, DocxPackage } from "@scrivr/core";
 // Through the barrel, as a host imports them.
 import {
+  CUSTOM_PROPERTIES_NOT_KEPT,
   CUSTOM_PROPERTIES_PART,
   customPropertiesPart,
+  DOCUMENT_ID_NOT_WRITTEN,
   DOCUMENT_ID_PROPERTY,
+  DOCUMENT_ID_UNREADABLE,
   DocxExportError,
   DocxImportError,
   exportDocx,
@@ -76,8 +79,9 @@ function wordFileWithProperties(customXml: string): Uint8Array {
 /** Word's saved properties, holding `value` as the id's text exactly as Word wrote it. */
 const wordSavedId = (value: string) => WORD_SAVED_CUSTOM_XML.replace("CUSTOMPROP-2222", value);
 
-const UNREADABLE = expect.objectContaining({ level: "warning", code: "document-id-unreadable" });
-const NOT_KEPT = expect.objectContaining({ level: "warning", code: "custom-properties-not-kept" });
+const UNREADABLE = expect.objectContaining({ level: "warning", code: DOCUMENT_ID_UNREADABLE });
+const NOT_KEPT = expect.objectContaining({ level: "warning", code: CUSTOM_PROPERTIES_NOT_KEPT });
+const NOT_WRITTEN = expect.objectContaining({ level: "warning", code: DOCUMENT_ID_NOT_WRITTEN });
 
 describe("a document id travels with the file", () => {
   it("writes the host's id, and hands it back before and with the import", async () => {
@@ -255,7 +259,7 @@ describe("a document id travels with the file", () => {
     expect(readDocumentId(given.bytes)).toBe("AGR-1");
     expect(made.documentId).toMatch(UUID);
     expect(readDocumentId(made.bytes)).toBe(made.documentId);
-    expect([...given.diagnostics, ...made.diagnostics]).not.toContainEqual(expect.objectContaining({ code: "document-id-not-written" }));
+    expect([...given.diagnostics, ...made.diagnostics]).not.toContainEqual(NOT_WRITTEN);
   });
 
   it("says so when a host's own packager leaves the id out", async () => {
@@ -265,7 +269,7 @@ describe("a document id travels with the file", () => {
     });
 
     expect(result.documentId).toBeNull();
-    expect(result.diagnostics).toContainEqual(expect.objectContaining({ level: "warning", code: "document-id-not-written" }));
+    expect(result.diagnostics).toContainEqual(NOT_WRITTEN);
   });
 
   it("survives a Scrivr round trip when the host passes it back", async () => {
@@ -327,7 +331,7 @@ describe("custom properties an export does not keep", () => {
 
     expect(imported.documentId).toBe("CUSTOMPROP-2222");
     expect(imported.diagnostics).toContainEqual(NOT_KEPT);
-    expect(imported.diagnostics.find((d) => d.code === "custom-properties-not-kept")?.message).toContain("MatterNumber");
+    expect(imported.diagnostics.find((d) => d.code === CUSTOM_PROPERTIES_NOT_KEPT)?.message).toContain("MatterNumber");
   });
 
   it("says nothing when the id is all there is", async () => {
@@ -343,6 +347,12 @@ describe("a host's packager and the part Scrivr builds for it", () => {
     const part: CustomPropertiesPart = customPropertiesPart("AGR-1");
 
     expect(DOCUMENT_ID_PROPERTY).toBe("ScrivrDocumentId");
+    // The codes the guide and changeset name.
+    expect([DOCUMENT_ID_UNREADABLE, CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_NOT_WRITTEN]).toEqual([
+      "document-id-unreadable",
+      "custom-properties-not-kept",
+      "document-id-not-written",
+    ]);
     expect(part.data).toContain(`name="${DOCUMENT_ID_PROPERTY}"`);
   });
 
@@ -367,6 +377,6 @@ describe("a host's packager and the part Scrivr builds for it", () => {
     expect(readDocumentId(result.bytes)).toBe("AGR-1");
     // Word repairs such a package by dropping the part, and the id with it.
     expect(result.documentId).toBeNull();
-    expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: "document-id-not-written" }));
+    expect(result.diagnostics).toContainEqual(NOT_WRITTEN);
   });
 });

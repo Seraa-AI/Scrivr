@@ -76,6 +76,8 @@ export { importDocx } from "./import/import";
 export { readDocumentId } from "./import/documentId";
 // For a host's own `onFinalize` packager, to write `ctx.documentId` where `readDocumentId` finds it.
 export { CUSTOM_PROPERTIES_PART, customPropertiesPart, DOCUMENT_ID_PROPERTY } from "./customProperties";
+// The codes the id's diagnostics carry, as `report.entries` has its own words.
+export { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_NOT_WRITTEN, DOCUMENT_ID_UNREADABLE } from "./customProperties";
 export type { CustomPropertiesPart } from "./customProperties";
 export type { DocxImportResult, DocxImportOptions } from "./import/import";
 

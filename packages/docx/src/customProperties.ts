@@ -25,6 +25,15 @@ export function usableDocumentId(id: unknown): { id: string } | { problem: strin
   return { id };
 }
 
+// The diagnostic codes the document id is reported under, so an app matches
+// on these rather than on copied strings.
+/** `importDocx`: the file has an id, but it can't be read, so the file may be the host's, damaged. */
+export const DOCUMENT_ID_UNREADABLE = "document-id-unreadable";
+/** `importDocx`: the file holds custom properties besides the id, which the next export won't write. */
+export const CUSTOM_PROPERTIES_NOT_KEPT = "custom-properties-not-kept";
+/** `exportDocx`: an `onFinalize` packager made a file that doesn't carry the id. */
+export const DOCUMENT_ID_NOT_WRITTEN = "document-id-not-written";
+
 /** The custom properties part, its content type, and the relationship the package points to it with. */
 export const CUSTOM_PROPERTIES_PART = {
   path: "docProps/custom.xml",

@@ -40,6 +40,7 @@ import type {
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
+import { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_UNREADABLE } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -352,13 +353,13 @@ export async function importDocx(
     // Scrivr's. One with no id at all was made elsewhere, which is no warning.
     if (customProperties.unusable !== undefined) {
       ctx.diagnostics.warn({
-        code: "document-id-unreadable",
+        code: DOCUMENT_ID_UNREADABLE,
         message: `The file's document id can't be read: ${customProperties.unusable}. It can't be matched to a record by its id`,
       });
     }
     if (customProperties.otherProperties.length > 0) {
       ctx.diagnostics.warn({
-        code: "custom-properties-not-kept",
+        code: CUSTOM_PROPERTIES_NOT_KEPT,
         message: `${customProperties.part} holds custom properties an export won't write again: ${customProperties.otherProperties.join(", ")}`,
       });
     }
