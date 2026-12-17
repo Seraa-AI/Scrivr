@@ -65,20 +65,19 @@ function suggestionFrom(payload: unknown): AiSuggestion | null {
     return isAiSuggestionBlock(block) ? [block] : [];
   });
   if (blocks.length === 0) return null;
-  const suggestion = { ...withoutNulls(payload, ["label", "author"]), blocks };
+  const suggestion = { ...withoutNullFields(payload, ["label", "author"]), blocks };
   return isAiSuggestion(suggestion) ? suggestion : null;
 }
 
 function blockWithoutNulls(stored: unknown): unknown {
   if (!isRecord(stored)) return stored;
-  const block = withoutNulls(stored, ["attrsChange", "summary"]);
+  const block = withoutNullFields(stored, ["attrsChange", "summary"]);
   const ops = block["ops"];
   if (!Array.isArray(ops)) return block;
-  return { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNulls(op, ["groupId", "marks"]) : op)) };
+  return { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNullFields(op, ["groupId", "marks"]) : op)) };
 }
 
-/** `record` without the named optional fields that hold `null`. */
-function withoutNulls(record: Record<string, unknown>, optionalKeys: ReadonlyArray<string>): Record<string, unknown> {
+function withoutNullFields(record: Record<string, unknown>, optionalKeys: ReadonlyArray<string>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(record).filter(([key, value]) => !(value === null && optionalKeys.includes(key))));
 }
 
