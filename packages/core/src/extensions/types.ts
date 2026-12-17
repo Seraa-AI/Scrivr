@@ -151,6 +151,8 @@ export type OverlayRenderHandler = (
 export interface IBaseEditor {
   /** Where font requests are answered, or null when none was supplied. */
   readonly fonts: FontProvider | null;
+  /** The page the document is laid out on: the editor's, with the document's own page settings over it. */
+  readonly pageConfig: PageConfig;
   /** Subscribe to all editor notifications (state change, focus, cursor tick). */
   subscribe(listener: () => void): () => void;
   /** Subscribe to a typed editor event. Returns an unsubscribe function. */

@@ -35,7 +35,7 @@ of the column is empty space.
 
 ## Controlling page size
 
-Page dimensions and margins are set once via `pageConfig` in `EditorOptions`:
+The editor's page is set via `pageConfig` in `EditorOptions`:
 
 ```ts
 const editor = useScrivrEditor({
@@ -48,8 +48,9 @@ const editor = useScrivrEditor({
 });
 ```
 
-`pageConfig` is read-only after construction. See [`PageConfig`](/api/types#pageconfig) for all
-fields and defaults.
+A document can carry its own page, which goes over this one; change it with
+`editor.commands.setPageSettings(...)`. See [Pagination & Layout Configuration](/guides/page-configuration)
+and [`PageConfig`](/api/types#pageconfig) for all fields and defaults.
 
 ---
 

@@ -29,11 +29,19 @@ import { UniqueId } from "./built-in/UniqueId";
 import { Typography } from "./built-in/Typography";
 import { TrailingNode } from "./built-in/TrailingNode";
 import { ClearFormatting } from "./built-in/ClearFormatting";
+import { Pagination } from "./built-in/Pagination";
 import { defaultPageConfig } from "../layout/PageLayout";
 import type { PageConfig } from "../layout/PageLayout";
 
+/** Pagination with no say over the editor's page: the kit's own, while its `pagination` option is unset. */
+const UnconfiguredPagination = Pagination.extend({ addPageConfig: () => undefined });
+
 interface StarterKitOptions {
-  /** Page dimensions and margins. Pass false to exclude the Pagination extension entirely. Defaults to A4 with 1-inch margins. */
+  /**
+   * Page dimensions and margins. Defaults to A4 with ¾" (72px) margins. Pass
+   * false to exclude the Pagination extension, and with it `pageSettings`,
+   * `setPageSettings`/`resetPageSettings` and the DOCX page round-trip.
+   */
   pagination?: false | Partial<PageConfig>;
   /** Pass false to exclude this extension entirely */
   document?: false;
@@ -148,6 +156,12 @@ export const StarterKit = Extension.create<StarterKitOptions>({
     if (opts.horizontalRule !== false) extensions.push(HorizontalRule);
     if (opts.pageBreak !== false) extensions.push(PageBreak);
     if (opts.sections !== false) extensions.push(Sections);
+    // Unset, the kit's Pagination still owns the document's page — `pageSettings`,
+    // its commands, its DOCX — but holds no opinion on the editor's page, so a
+    // host's provider or `EditorOptions.pageConfig` decides it; a caller's own
+    // Pagination is kept in its place.
+    if (opts.pagination === undefined) extensions.push(UnconfiguredPagination);
+    else if (opts.pagination !== false) extensions.push(Pagination.configure({ ...defaultPageConfig, ...opts.pagination }));
     if (opts.image !== false) extensions.push(Image);
     // Backspace + Delete are not optional — the editor is unusable without them.
     extensions.push(BaseEditing);
@@ -176,21 +190,5 @@ export const StarterKit = Extension.create<StarterKitOptions>({
     if (opts.uniqueId !== false) extensions.push(UniqueId);
 
     return extensions;
-  },
-
-  addPageConfig() {
-    // Resolve StarterKit's nested `pagination` option into a PageConfig the
-    // manager can hand to layout. Three states:
-    //   undefined  — unset; StarterKit holds no opinion, let a downstream
-    //                extension (or Editor's defaultPageConfig fallback) win
-    //   false      — explicit opt-out; contribute nothing
-    //   object     — explicit override; merge over defaults
-    //
-    // Returning undefined for the unset case is what lets the common
-    // `[StarterKit, Pagination.configure(usLetter)]` pattern resolve to
-    // usLetter — StarterKit doesn't claim the slot it never opted into.
-    const opt = this.options.pagination;
-    if (opt === false || opt === undefined) return undefined;
-    return { ...defaultPageConfig, ...opt };
   },
 });

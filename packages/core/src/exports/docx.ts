@@ -12,6 +12,7 @@
 
 import type { Node as PmNode, Mark as PmMark, Schema } from "prosemirror-model";
 import type { WrapDistance } from "../layout/AnchoredObjects";
+import type { PageSettings } from "../model/pageSettings";
 import type { IBaseEditor } from "../extensions/types";
 import type { ItemIndent, ListNumbering } from "../extensions/built-in/listNumbering";
 import { compositeColor, parseCssColor, toHex6 } from "../model/cssColor";
@@ -335,6 +336,13 @@ export interface DocxContext {
    * indents a table sizes it to fit what is left of the column.
    */
   readonly textWidthTwips: number;
+
+  section: {
+    /** The page the body section is set on: `<w:pgSz>`, `<w:pgMar>`, `<w:pgNumType>`. */
+    setPage(page: PageSettings): void;
+    /** The page set so far: Word's default, US Letter at 1", until one is. */
+    readonly page: PageSettings;
+  };
 
   styles: {
     paragraph: { getOrCreate(name: string, spec: DocxStyleSpec): string };
@@ -884,6 +892,8 @@ export interface DocxImportContext {
     titlePg: boolean;
     /** `<w:evenAndOddHeaders/>` in settings.xml — activates even-page slots. */
     evenAndOdd: boolean;
+    /** The body section's page, from `<w:pgSz>`, `<w:pgMar>` and `<w:pgNumType>`. Null on a context the importer has not prepared. */
+    page: DocxSectionPage | null;
   };
   settings: {
     /** `<w:defaultTabStop>` in px, or null where the document leaves Word's own. */
@@ -911,6 +921,14 @@ export interface DocxImportContext {
     getOrInit<T>(key: string, init: () => T): T;
     get<T>(key: string): T | undefined;
   };
+}
+
+/** A section's page as Word sets it, in px, with its bands' distances; what the section leaves out is Word's default. */
+export interface DocxSectionPage extends PageSettings {
+  /** `w:header`: from the top edge to the header. */
+  header: number;
+  /** `w:footer`: from the bottom edge to the footer. */
+  footer: number;
 }
 
 /** A header/footer reference from `<w:sectPr>`. */

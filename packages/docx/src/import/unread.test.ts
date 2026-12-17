@@ -149,9 +149,9 @@ describe("importDocx — trackUnread on a real Word letter", () => {
     expect(outcomesOf(unread, "w:ind")).toEqual([]);
     expect(outcomesOf(unread, "w:pPrDefault")).toEqual([]);
     expect(outcomesOf(unread, "w:tab")).toEqual([]);
-    // Matched by name, nothing in them read: the page size and margins.
-    expect(outcomesOf(unread, "w:pgSz")).toEqual(["examined"]);
-    expect(outcomesOf(unread, "w:pgMar")).toEqual(["examined"]);
+    // Read: the page size and margins.
+    expect(outcomesOf(unread, "w:pgSz")).toEqual([]);
+    expect(outcomesOf(unread, "w:pgMar")).toEqual([]);
     // Dropped on purpose.
     expect(outcomesOf(unread, "w:szCs")).toEqual(["ignored"]);
     expect(outcomesOf(unread, "w:proofErr")).toEqual(["ignored"]);

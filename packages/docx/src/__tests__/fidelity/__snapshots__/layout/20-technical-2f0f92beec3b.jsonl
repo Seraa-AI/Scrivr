@@ -1,124 +1,124 @@
-{"op":"page","page":1,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":76,"width":650,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":96,"width":650,"height":48,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":148,"width":650,"height":48,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":200,"width":650,"height":48,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":252,"width":650,"height":144,"spaceBefore":4,"spaceAfter":4,"lines":["Accessibility Te","SENACA web appli","Deliverable 3"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":400,"width":650,"height":34.667,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":438.667,"width":650,"height":232,"spaceBefore":4,"spaceAfter":4,"lines":[""]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":674.667,"width":650,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":700,"width":650,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["ACTIVE AND ASSIS"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":725.333,"width":650,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["Call 2014. Care "]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":750.667,"width":650,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":776,"width":650,"height":24.533,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":804.533,"width":650,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":1,"depth":0,"type":"paragraph","x":72,"y":824.533,"width":650,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Deliverable iden"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":844.533,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":8,"width":638,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Compliance repor"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":876.533,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":8,"width":143.829,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Workpackage No."]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":233.829,"y":8,"width":78.722,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["WP1 "]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":159.839,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Workpackage Titl"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":496.391,"y":8,"width":219.609,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Specifications"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":908.533,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":8,"width":234.552,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Deliverable numb"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":391.448,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["1"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":940.533,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":8,"width":234.552,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Deliverable titl"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":391.448,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Compliance repor"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":972.533,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":8,"width":234.552,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Workpackage invo"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":391.448,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["WP1 Specificatio"]}
-{"op":"block","page":1,"depth":0,"type":"tableRow","x":72,"y":1004.533,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":78,"y":8,"width":234.552,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Authors:"]}
-{"op":"block","page":1,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":391.448,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Contribution fro"]}
-{"op":"page","page":2,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":72,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":8,"width":234.552,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Status (D-draft;"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":391.448,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["F"]}
-{"op":"block","page":2,"depth":0,"type":"tableRow","x":72,"y":104,"width":650,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":78,"y":8,"width":234.552,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["File Name:"]}
-{"op":"block","page":2,"depth":1,"type":"paragraph","x":324.552,"y":8,"width":391.448,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["201702102_D3_WAI"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":140,"width":650,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":165.333,"width":650,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Summary"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":185.333,"width":650,"height":32,"spaceBefore":4,"spaceAfter":4,"lines":["This deliverable","web application"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":221.333,"width":650,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"block","page":2,"depth":0,"type":"paragraph","x":72,"y":241.333,"width":650,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
-{"op":"page","page":3,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":3,"depth":0,"type":"heading","x":100.8,"y":72,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Background"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":101.333,"width":650,"height":80,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["We tested access","Accessibility Ev","WAVE Toolbar, wh","directly tied to","accessible Web p"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":186.667,"width":650,"height":96,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["The WAVE tool gr","HTML5/ARIA eleme","errors. Most of ","the SENACA web p","errors should no","process uses Jav"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":288,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Browser tested: "]}
-{"op":"block","page":3,"depth":0,"type":"heading","x":100.8,"y":309.333,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["User login."]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":338.667,"width":650,"height":34.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":[" The separate lo","bigger and adjus"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":378.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":3,"depth":0,"type":"heading","x":100.8,"y":400,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Login page. "]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":429.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":450.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["No errors anymor"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":472,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":3,"depth":0,"type":"heading","x":100.8,"y":493.333,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Home page after "]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":522.667,"width":650,"height":32,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["After successful","page. In additio"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":560,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors: "]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":581.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["4 errors are rep"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":602.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["3 x “Empty form "]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":624,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 x “Empty headi"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":645.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":666.667,"width":650,"height":48,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["All errors are h","the delivery. De","then solved thro"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":720,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":3,"depth":0,"type":"heading","x":100.8,"y":741.333,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["PLAN page"]}
-{"op":"block","page":3,"depth":0,"type":"paragraph","x":72,"y":770.667,"width":650,"height":48,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Six menu options","option “Overview","“Target Values”,"]}
-{"op":"page","page":4,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":4,"depth":0,"type":"heading","x":100.8,"y":72,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Ove"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":101.333,"width":650,"height":18.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":125.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Plan” tab (defa"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":146.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":168,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":189.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":210.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Target Values” "]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":232,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":253.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":274.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 x “Empty table"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":296,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":317.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Information” ta"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":338.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":360,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":381.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":402.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Calendar” tab"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":424,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":445.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":466.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 x “Empty table"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":488,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"heading","x":100.8,"y":509.333,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Mon"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":538.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":560,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":581.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"heading","x":100.8,"y":602.667,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Med"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":632,"width":650,"height":32,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Four navigation ","“Info”"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":669.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“My medication” "]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":690.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":712,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 errors reporte"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":733.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 x Empty table "]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":754.667,"width":650,"height":18.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"heading","x":100.8,"y":778.667,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Nut"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":808,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":829.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":850.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":4,"depth":0,"type":"heading","x":100.8,"y":872,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Act"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":901.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":922.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
-{"op":"block","page":4,"depth":0,"type":"heading","x":100.8,"y":944,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Hea"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":973.333,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":994.667,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 errors reporte"]}
-{"op":"block","page":4,"depth":0,"type":"paragraph","x":72,"y":1016,"width":650,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 x Missing alte"]}
-{"op":"page","page":5,"width":794,"height":1123,"margins":{"top":72,"right":72,"bottom":72,"left":72}}
-{"op":"block","page":5,"depth":0,"type":"heading","x":100.8,"y":72,"width":621.2,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Other pages"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":101.333,"width":650,"height":48,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["The other main p","Knowledge, Profi","the ones listed "]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":154.667,"width":602,"height":17.267,"spaceBefore":0,"spaceAfter":10.667,"lines":["Empty link"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":171.933,"width":602,"height":17.267,"spaceBefore":0,"spaceAfter":10.667,"lines":["Missing form lab"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":189.2,"width":602,"height":17.267,"spaceBefore":0,"spaceAfter":10.667,"lines":["Empty table head"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":206.467,"width":602,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":222.467,"width":602,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":238.467,"width":602,"height":18.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Outline"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":120,"y":257.133,"width":602,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":278.467,"width":650,"height":64,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Many errors show","the tool works. ","identified which","aims to be acces"]}
-{"op":"block","page":5,"depth":0,"type":"paragraph","x":72,"y":347.8,"width":650,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"page","page":1,"width":793.733,"height":1122.533,"margins":{"top":94.533,"right":75.6,"bottom":94.533,"left":75.6}}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":98.533,"width":642.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":118.533,"width":642.533,"height":48,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":170.533,"width":642.533,"height":48,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":222.533,"width":642.533,"height":48,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":274.533,"width":642.533,"height":144,"spaceBefore":4,"spaceAfter":4,"lines":["Accessibility Te","SENACA web appli","Deliverable 3"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":422.533,"width":642.533,"height":34.667,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":461.2,"width":642.533,"height":232,"spaceBefore":4,"spaceAfter":4,"lines":[""]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":697.2,"width":642.533,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":722.533,"width":642.533,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["ACTIVE AND ASSIS"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":747.867,"width":642.533,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["Call 2014. Care "]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":773.2,"width":642.533,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":798.533,"width":642.533,"height":24.533,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":827.067,"width":642.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":1,"depth":0,"type":"paragraph","x":75.6,"y":847.067,"width":642.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Deliverable iden"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":75.6,"y":867.067,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":630.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Compliance repor"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":75.6,"y":899.067,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":142.039,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Workpackage No."]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":235.639,"y":8,"width":77.68,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["WP1 "]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":157.865,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Workpackage Titl"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":495.185,"y":8,"width":216.949,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Specifications"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":75.6,"y":931.067,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":231.72,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Deliverable numb"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":386.814,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["1"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":75.6,"y":963.067,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":231.72,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Deliverable titl"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":386.814,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Compliance repor"]}
+{"op":"block","page":1,"depth":0,"type":"tableRow","x":75.6,"y":995.067,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":231.72,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Workpackage invo"]}
+{"op":"block","page":1,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":386.814,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["WP1 Specificatio"]}
+{"op":"page","page":2,"width":793.733,"height":1122.533,"margins":{"top":94.533,"right":75.6,"bottom":94.533,"left":75.6}}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":75.6,"y":94.533,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":231.72,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Authors:"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":386.814,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Contribution fro"]}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":75.6,"y":126.533,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":231.72,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Status (D-draft;"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":386.814,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["F"]}
+{"op":"block","page":2,"depth":0,"type":"tableRow","x":75.6,"y":158.533,"width":642.533,"height":32,"spaceBefore":0,"spaceAfter":0,"lines":[]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":81.6,"y":8,"width":231.72,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["File Name:"]}
+{"op":"block","page":2,"depth":1,"type":"paragraph","x":325.32,"y":8,"width":386.814,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["201702102_D3_WAI"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":75.6,"y":194.533,"width":642.533,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":75.6,"y":219.867,"width":642.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["Summary"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":75.6,"y":239.867,"width":642.533,"height":32,"spaceBefore":4,"spaceAfter":4,"lines":["This deliverable","web application"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":75.6,"y":275.867,"width":642.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"block","page":2,"depth":0,"type":"paragraph","x":75.6,"y":295.867,"width":642.533,"height":21.333,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}
+{"op":"page","page":3,"width":793.733,"height":1122.533,"margins":{"top":94.533,"right":75.6,"bottom":94.533,"left":75.6}}
+{"op":"block","page":3,"depth":0,"type":"heading","x":104.4,"y":94.533,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Background"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":123.867,"width":642.533,"height":80,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["We tested access","Accessibility Ev","with WAVE Toolba","not directly tie","accessible Web p"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":209.2,"width":642.533,"height":96,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["The WAVE tool gr","HTML5/ARIA eleme","errors. Most of ","of the SENACA we","errors should no","process uses Jav"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":310.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Browser tested: "]}
+{"op":"block","page":3,"depth":0,"type":"heading","x":104.4,"y":331.867,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["User login."]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":361.2,"width":642.533,"height":34.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":[" The separate lo","bigger and adjus"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":401.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":3,"depth":0,"type":"heading","x":104.4,"y":422.533,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Login page. "]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":451.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":473.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["No errors anymor"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":494.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":3,"depth":0,"type":"heading","x":104.4,"y":515.867,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Home page after "]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":545.2,"width":642.533,"height":32,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["After successful","home page. In ad"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":582.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors: "]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":603.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["4 errors are rep"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":625.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["3 x “Empty form "]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":646.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 x “Empty headi"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":667.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":689.2,"width":642.533,"height":48,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["All errors are h","the delivery. De","are then solved "]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":742.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":3,"depth":0,"type":"heading","x":104.4,"y":763.867,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["PLAN page"]}
+{"op":"block","page":3,"depth":0,"type":"paragraph","x":75.6,"y":793.2,"width":642.533,"height":48,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Six menu options","option “Overview","“Target Values”,"]}
+{"op":"page","page":4,"width":793.733,"height":1122.533,"margins":{"top":94.533,"right":75.6,"bottom":94.533,"left":75.6}}
+{"op":"block","page":4,"depth":0,"type":"heading","x":104.4,"y":94.533,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Ove"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":123.867,"width":642.533,"height":18.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":147.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Plan” tab (defa"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":169.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":190.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":211.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":233.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Target Values” "]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":254.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":275.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":297.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 x “Empty table"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":318.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":339.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Information” ta"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":361.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":382.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":403.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":425.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“Calendar” tab"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":446.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":467.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":489.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["1 x “Empty table"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":510.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"heading","x":104.4,"y":531.867,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Mon"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":561.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":582.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":603.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"heading","x":104.4,"y":625.2,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Med"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":654.533,"width":642.533,"height":32,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Four navigation ","and “Info”"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":691.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["“My medication” "]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":713.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":734.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 errors reporte"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":755.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 x Empty table "]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":777.2,"width":642.533,"height":18.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"heading","x":104.4,"y":801.2,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Nut"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":830.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":851.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":873.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":4,"depth":0,"type":"heading","x":104.4,"y":894.533,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Act"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":923.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":945.2,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["0 error reported"]}
+{"op":"block","page":4,"depth":0,"type":"heading","x":104.4,"y":966.533,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Menu option “Hea"]}
+{"op":"block","page":4,"depth":0,"type":"paragraph","x":75.6,"y":995.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Errors:"]}
+{"op":"page","page":5,"width":793.733,"height":1122.533,"margins":{"top":94.533,"right":75.6,"bottom":94.533,"left":75.6}}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":75.6,"y":94.533,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 errors reporte"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":75.6,"y":115.867,"width":642.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["2 x Missing alte"]}
+{"op":"block","page":5,"depth":0,"type":"heading","x":104.4,"y":137.2,"width":613.733,"height":24,"spaceBefore":0,"spaceAfter":0,"lines":["Other pages"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":75.6,"y":166.533,"width":642.533,"height":48,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["The other main p","Knowledge, Profi","as the ones list"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":219.867,"width":594.533,"height":17.267,"spaceBefore":0,"spaceAfter":10.667,"lines":["Empty link"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":237.133,"width":594.533,"height":17.267,"spaceBefore":0,"spaceAfter":10.667,"lines":["Missing form lab"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":254.4,"width":594.533,"height":17.267,"spaceBefore":0,"spaceAfter":10.667,"lines":["Empty table head"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":271.667,"width":594.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":287.667,"width":594.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":303.667,"width":594.533,"height":18.667,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Outline"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":123.6,"y":322.333,"width":594.533,"height":16,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["​"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":75.6,"y":343.667,"width":642.533,"height":64,"spaceBefore":5.333,"spaceAfter":5.333,"lines":["Many errors show","the tool works. ","wrongly identifi","platform aims to"]}
+{"op":"block","page":5,"depth":0,"type":"paragraph","x":75.6,"y":413,"width":642.533,"height":16,"spaceBefore":4,"spaceAfter":4,"lines":["​"]}

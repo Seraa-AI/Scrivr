@@ -1,4 +1,4 @@
-import { OVERFLOW_TOP } from "./FlowPlacement";
+import { assignGlobalY, OVERFLOW_TOP } from "./FlowPlacement";
 import { describe, it, expect } from "vitest";
 import type { Node, Schema } from "prosemirror-model";
 import {
@@ -10,11 +10,11 @@ import {
   collapseMargins,
   clampPlacementsToPages,
 } from "./PageLayout";
-import type { MeasureCacheEntry, LayoutFragment } from "./PageLayout";
+import type { FlowBlock, MeasureCacheEntry, LayoutFragment } from "./PageLayout";
 import { collectLayoutItems } from "./layoutItems";
 import type { AnchoredObjectPlacement, WrapDistance } from "./AnchoredObjects";
 import { ANCHORED_OBJECT_MARGIN } from "./AnchoredObjects";
-import { computePageMetrics, createPageGeometry, EMPTY_RESOLVED_CHROME, type PageMetrics } from "./PageMetrics";
+import { computePageMetrics, createPageGeometry, EMPTY_RESOLVED_CHROME, type PageGeometry, type PageMetrics } from "./PageMetrics";
 import type { LayoutBlock } from "./BlockLayout";
 import { defaultFontConfig, applyPageFont } from "./FontConfig";
 import { buildStarterKitContext, createMeasurer, expectSamePosition, paragraph as p, heading, doc, pageBreak, sectionBreak } from "../test-utils";
@@ -426,10 +426,10 @@ describe("runPipeline — measureCache", () => {
     const trueFirstHeight = trueLayout.pages[0]!.blocks[0]!.height;
     const trueSecondY     = trueLayout.pages[0]!.blocks[1]!.y;
 
-    // Corrupt the first paragraph's cache entry — double the height
+    // Corrupt the first paragraph's cache entry — twice its lines, so twice its height
     const firstNode = testDoc.firstChild!;
     const realEntry = cache.get(firstNode)!;
-    cache.set(firstNode, { ...realEntry, height: realEntry.height * 2 });
+    cache.set(firstNode, { ...realEntry, lines: [...realEntry.lines, ...realEntry.lines], height: realEntry.height * 2 });
 
     // Second run with same doc — the first block should use the inflated height
     const cachedLayout = runPipeline(testDoc, opts);
@@ -537,7 +537,7 @@ describe("runPipeline — reusing the last layout's tail", () => {
     const measurer = createMeasurer();
     const opts = { pageConfig: defaultPageConfig, measurer, measureCache: cache };
 
-    // First layout — warm up the cache AND record placedTargetY/placedPage.
+    // First layout — warm up the cache; its pages are the tail to reuse.
     const layout1 = runPipeline(doc1, opts);
 
     // Second layout — para2 and para3 are same Node objects; second layout
@@ -1320,7 +1320,7 @@ describe("runPipeline — float image wrapping", () => {
     });
 
     // The page break forces the anchor paragraph onto page 2; the float must
-    // travel with its anchor, not stay behind on page 1. Stage 2 now advances
+    // travel with its anchor, not stay behind on page 1. Stage 2 advances
     // globalY past the break so Stage 3 derives the anchor's real page.
     expect(layout.pages.length).toBe(2);
     const float = layout.anchoredObjects![0]!;
@@ -2476,9 +2476,9 @@ describe("runPipeline — anchor-only image paragraphs", () => {
 
 // ── Fragment identity fields ───────────────────────────────────────────────────
 //
-// ── buildFragments — Stage 4 ─────────────────────────────────────────────────
+// ── buildFragments — Stage 5 ─────────────────────────────────────────────────
 
-describe("buildFragments — Stage 4", () => {
+describe("buildFragments — Stage 5", () => {
   const LH = DEFAULT_PARAGRAPH_LINE_HEIGHT;
 
   const splitPage = {
@@ -2665,12 +2665,17 @@ describe("buildBlockFlow — Stage 1", () => {
   });
 });
 
-describe("paginateFlow — Stage 2", () => {
+describe("paginateFlow — Stage 4", () => {
   // Shared helper: build the per-page metrics lookup the way runPipeline does.
   // With EMPTY_RESOLVED_CHROME, every page produces identical metrics matching
   // the pre-refactor hand-computed formula.
   const makeGeometry = () =>
     createPageGeometry(defaultPageConfig, EMPTY_RESOLVED_CHROME);
+  // Pagination emits where flows landed, so they land first, from page 1's top.
+  const landed = (flows: FlowBlock[], geometry: PageGeometry): FlowBlock[] => {
+    const region = geometry.regionAt(geometry.startOf(1));
+    return assignGlobalY(flows, { y: region.top, region, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
+  };
 
   it("single short paragraph fits on page 1", () => {
     const testDoc = doc(p("Hello"));
@@ -2682,10 +2687,9 @@ describe("paginateFlow — Stage 2", () => {
     const { flows } = buildBlockFlow(items, 0, cfg, { measurer, fontConfig: defaultFontConfig });
     const initPage = { pageNumber: 1, blocks: [] };
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop },
+    });
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(1);
     expect(allPages[0]!.blocks).toHaveLength(1);
@@ -2701,10 +2705,9 @@ describe("paginateFlow — Stage 2", () => {
     const { flows } = buildBlockFlow(items, 0, cfg, { measurer, fontConfig: defaultFontConfig });
     const initPage = { pageNumber: 1, blocks: [] };
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: initPage, y: geometry.metricsFor(1).contentTop },
+    });
     const allPages = [...pr.pages, pr.currentPage];
     expect(allPages).toHaveLength(2);
     expect(allPages[0]!.blocks[0]!.nodePos).toBeLessThan(allPages[1]!.blocks[0]!.nodePos);
@@ -2718,10 +2721,9 @@ describe("paginateFlow — Stage 2", () => {
     const items = collectLayoutItems(testDoc);
     const { flows } = buildBlockFlow(items, 0, { margins, contentWidth }, { measurer, fontConfig: defaultFontConfig });
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop },
+    });
     expect(pr.earlyTerminated).toBe(false);
   });
 
@@ -2746,10 +2748,9 @@ describe("paginateFlow — Stage 2", () => {
     const items = collectLayoutItems(testDoc);
     const { flows } = buildBlockFlow(items, 0, { margins, contentWidth }, { measurer, fontConfig: defaultFontConfig });
     const geometry = makeGeometry();
-    const pr = paginateFlow(
-      flows, defaultPageConfig, EMPTY_RESOLVED_CHROME, geometry, 1,
-      { init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop, above: OVERFLOW_TOP } },
-    );
+    const pr = paginateFlow(landed(flows, geometry), defaultPageConfig, geometry, {
+      init: { pages: [], page: { pageNumber: 1, blocks: [] }, y: geometry.metricsFor(1).contentTop },
+    });
     expect(pr.earlyTerminated).toBe(false);
     expect(pr.pages.length).toBeGreaterThanOrEqual(1);
     expect(pr.metrics).toHaveLength(pr.pages.length + 1);

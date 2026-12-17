@@ -221,6 +221,8 @@ With zero `addPageChrome` contributors, every contributor's `topForPage` / `bott
 
 ### 3.4 Phase 1b cache invariant
 
+> **Superseded (2026-12-16):** the measure cache no longer records a placement. Tail reuse compares the block it starts from with the previous layout's own block, and page metrics are compared directly (see the resumable layout RFC, §17).
+
 `MeasureCacheEntry.placedTargetY` is position-dependent on the contentTop at its page. Two guards are needed, both cheap:
 
 ```ts
