@@ -1,6 +1,6 @@
 # Same-Round Edits RFC — each transaction of a round is recorded where it landed
 
-Status: built in phase 2, 2026-12-09 (proposed 2026-12-05). Fixes #331.
+Status: built in phase 2, 2026-12-09; decisions 5 and 6 added 2026-12-17 (proposed 2026-12-05). Fixes #331 and #357.
 
 **Answer:** when a plugin ordered before TrackChanges appends an edit in the
 same round as the reader's, tracking replays the reader's edit at positions
@@ -102,6 +102,27 @@ recorded right.
      with text that was there before is split at the text's edges
      (`splitAtInsertionEdges`). The piece over this round's text alone is
      skipped; the rest is recorded as usual.
+5. **A host deletion across the reader's keeps the letters' order (#357).**
+   The reader deletes `a` from `start`; the host deletes `tr` around it.
+   - **Split where the reader took text out.** A step is split at the points
+     where an earlier transaction of the round took text out inside it, as it
+     already is at the edges of text the round wrote. Each piece is replayed
+     on its own.
+   - **The piece that ended there goes back in front.** Its undo is a point
+     where the struck `a` now stands, so it is placed with `assoc` -1: the
+     `t` stood before the `a`.
+   - **Its record stays on it.** The recorded range is the undo itself, at the
+     offset it was taken from. Mapped through the bridge, its end reached past
+     the struck `a` and struck it a second time.
+   - **One mark per letter.** A deletion that joins a struck neighbour of the
+     same author stretches over it, and now takes the neighbour's own mark off
+     first. Marks don't exclude each other, so two copies a millisecond apart
+     in `updatedAt` stayed stacked.
+6. **A block id given in the round is not later work.** Decision 4 writes back
+   what landed when it differs from what the step wrote. `UniqueId` re-keys a
+   pasted block whose cut copy still holds its id, and the step's own id is
+   what makes the paste the cut's move. So a landed slice that differs only in
+   block ids keeps the step's slice.
 
 ### What was measured
 
@@ -137,17 +158,22 @@ recorded right.
 
   The first row was right on `main` apart from the tracking, so decisions 1–3
   alone would have shipped a regression. With decision 4 the plugins suite
-  passes (1289 tests), and so does the property test at 600 seeds.
+  passes, and so does the property test at 600 seeds.
 
-### Known limit
+### The deletion across the reader's (#357)
 
-A host deletion across the place the reader deleted text: the reader deletes
-`a` from `start`, and the host then deletes `tr` around where it was. The
-result strikes `atr`, so Reject all gives `satrt`. Each transaction is
-replayed at single points, which cannot put the reader's `a` back between
-the host's `t` and `r`. `main` gets it wrong too (`strta`), so this is not
-a regression. Splitting the host's step at the reader's deletion point was
-tried and still put `a` first. Filed as #357.
+First filed as a known limit. Measured, doc `start`, the reader deleting `a`
+(3–4):
+
+| Host | `main` | Decisions 1–4 | Decisions 1–5 |
+|---|---|---|---|
+| deletes `tr` around it | `strta` | `atr-`: Reject all gives `satrt` | `tar-` |
+| deletes `t` before it | not measured | `at-`: Reject all gives `satrt` | `ta-` |
+| deletes `r` after it | not measured | `ar-` | `ar-` |
+
+Splitting the host's step alone still put `a` first: both pieces' undos are
+points where the `a` stands, and a point goes after it. The `assoc` -1 for the
+piece that ended there is what puts the `t` back in front.
 
 ## Non-goals
 
@@ -211,12 +237,22 @@ lower" and "cut a table, paste it back" in `trackedGestures.test.ts`, and seed
 203 in `reviewProperty.test.ts`, fail with decisions 1 and 2 alone and pass with
 all three. Decision 4's four tests fail with decisions 1–3 alone.
 
+Decisions 5 and 6, each failing without its fix:
+
+- A host deletion around the reader's (#357): `tar` struck in order, Reject
+  all gives `start`.
+- A host deletion right before the reader's: `ta` struck in order.
+- On a clock that moves between records, a host deletion joining the reader's
+  leaves each letter one mark.
+- Decision 6: "cut a block and paste it back" in `uniqueIds.test.ts`, which
+  fails without it on a fresh build.
+
 ## Phases
 
 | Phase | Branch | Into | Work | Release |
 |---|---|---|---|---|
 | 1 | `same-round-host-edit-331-phase-1` | `main` | This RFC | `no-release` |
-| 2 | `same-round-host-edit-331-phase-2` | phase-1 | Tests, then decisions 1–3 | `patch` (plugins) |
+| 2 | `same-round-host-edit-331-phase-2` | phase-1 | Tests, then decisions 1–6 | `patch` (plugins) |
 
 ## Release
 
@@ -231,7 +267,8 @@ Patch for `@scrivr/plugins`: a fix, with no change to any public signature.
 | `packages/plugins/src/track-changes/engine/composeGesture.ts` | `splitAtInsertionEdges` takes any edges |
 | `packages/plugins/src/track-changes/types.ts` | `roundStart` on the tracking context |
 | `packages/plugins/src/track-changes/engine/replayBridge.ts` | `LaterEditMap` and `pointsBeforeLaterEdits` |
-| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions. Decision 4: the landed write-back, and the steps skipped |
+| `packages/plugins/src/track-changes/step-trackers/trackReplaceStep.ts` | Decision 3: the undo's point and the recorded positions. Decision 4: the landed write-back, and the steps skipped. Decision 5: the side the undo goes back on, and its recorded range. Decision 6: block ids |
+| `packages/plugins/src/track-changes/lib/deleteOrStrikeText.ts` | Decision 5: the joined neighbour's mark comes off |
 | `packages/plugins/src/track-changes/__tests__/sameRoundEdits.test.ts` | New: the tests |
 | `.changeset/same-round-host-edits.md` | Phase 2 |
 
@@ -249,4 +286,8 @@ added after review:
   editor.
 - `pointsBeforeLaterEdits` returns the bridge as it is when no later
   transaction is in it, so a one-transaction round costs what it did.
-- Not fixed: the known limit above.
+- Decisions 5 and 6, from review of #358 (2026-12-17). Decision 6 fixed a
+  failure an out-of-date build hid: the PR's first test count was read off
+  stale `dist` output. Counted on fresh builds of core, docx and plugins: the
+  plugins suite passes (1310 tests, 5 skipped), ai passes (361), and the
+  property test passes at 600 seeds.
