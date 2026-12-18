@@ -77,6 +77,7 @@ A seal is refused, with a reason, while:
 | `fields-outside-body` | A signer field sits in a header or footer, where no signer could be shown to complete it |
 | `unidentified-fields` | A signer field has no id or role, or shares another's id — nobody could complete it, or two values would collide |
 | `dates-without-signature` | A party's required date signed has no required signature beside it, so it might never be dated |
+| `unknown-evidence-fields` | The `evidence` you passed names a signed field the document no longer has. It was removed after the import, or the evidence is from another file |
 
 ### Your own checks
 

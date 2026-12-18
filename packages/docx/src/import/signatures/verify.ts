@@ -34,8 +34,8 @@ const RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationsh
 const CONTENT_TYPES = "http://schemas.openxmlformats.org/package/2006/content-types";
 /** The relationship types of the signatures themselves, which no signature is expected to select. */
 const SIGNATURE_RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/";
-/** What the evidence reports from a signature's Office details, by local name, as `readWordSignatures` finds it. */
-const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureTime"];
+/** What the import reports or shows from a signature's Office details, by local name, as `readWordSignatures` finds it. */
+const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureImage", "SignatureTime"];
 
 type Hash = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
 
@@ -225,12 +225,12 @@ function transformed(ref: Reference, part: string, bytes: Uint8Array): { bytes: 
 }
 
 /**
- * The evidence reads the signature line, the signer's text and time, and the
- * certificate as the first element of each name in the part. Each must be
- * the one the signature vouches for: inside what it signs, the only one of
- * its name, and for the certificate, XML-DSig's own. Otherwise an element
- * added after signing could name another field or signer under an intact
- * signature.
+ * The import reads the signature line, the signer's text, picture and time,
+ * and the certificate as the first element of each name in the part. Each
+ * must be the one the signature vouches for: inside what it signs, the only
+ * one of its name, and for the certificate, XML-DSig's own. Otherwise an
+ * element added after signing could name another field, signer or picture
+ * under an intact signature.
  */
 function reportedDetailsAreSigned(signature: XmlElement, signedElements: readonly XmlElement[]): void {
   for (const local of REPORTED_DETAILS) {
