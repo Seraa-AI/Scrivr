@@ -451,8 +451,9 @@ Each phase records here what it shipped and where.
   real day, or a certificate that is not readable DER, is `null`, and the
   signature is still returned. A part that is missing or is not a signature
   is left out and warned as `word-signature-unreadable`, and so is a
-  relationship to one with no `Id` or `Target`, or sharing its `Id` with
-  another, which `relatedParts` would drop or merge. A part listed twice is
+  relationships part that won't parse, or a relationship to one with no `Id`
+  or `Target`, or sharing its `Id` with another, which `relatedParts` would
+  read as none, drop or merge. A part listed twice is
   returned once.
 - **The certificate.** A small DER reader reads subject, issuer, serial,
   validity and the DER bytes (`import/signatures/certificate.ts`). Names are
