@@ -35,10 +35,10 @@ export interface DocxExportExtensionOptions {
   fidelity?: DocxExportOptions["fidelity"];
   /**
    * The id for an export that passes none, such as the toolbar button's.
-   * Asked at each export, so a document the host already knows (one it
-   * imported with `onImported`, say) keeps its id. Return `undefined` for none
-   * yet: a UUID is made and handed to `onExported`. A call's own `documentId`
-   * takes its place.
+   * Asked at each export the call gives no id for, so a document the host
+   * already knows (one it imported with `onImported`, say) keeps its id.
+   * Return `undefined` for none yet: a UUID is made and handed to
+   * `onExported`.
    */
   documentId?: () => string | undefined;
   /**
@@ -54,7 +54,7 @@ export interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
-  /** The id the exported file carries. Without one a UUID is made, and handed back to `onExported`. */
+  /** The id the exported file carries. Without one, the extension's `documentId` is asked; with neither, a UUID is made and handed to `onExported`. */
   documentId?: DocxExportOptions["documentId"];
   /** Told of this export once its download has started, with the id it carries. */
   onExported?: (result: DocxExportResult) => void;

@@ -6,7 +6,8 @@ will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 **Answer:** an export writes a document id into the `.docx` as a custom
 document property, `ScrivrDocumentId`. The id is the host's, or a UUID Scrivr
 makes. Measured: the property survives two rounds of editing and saving in
-desktop Word and a round trip through LibreOffice. `readDocumentId(bytes)`
+desktop Word and a round trip through LibreOffice. Windows Word's Document
+Inspector removes it, and such a file reads as one with no id. `readDocumentId(bytes)`
 reads it without importing the file, so a host can find its record before
 anything else. An import also reads each signature Word stored in
 `_xmlsignatures/`: which field was signed, what the signer typed, when, by
@@ -80,8 +81,8 @@ against a file signed in desktop Word before code relies on it.
    acceptable, because the id routes a file and is never evidence; the host
    checks it against its own record. Windows Word's Document Inspector, on
    *Remove All* for document properties, deletes the whole part, the id with
-   it (measured below). Such a file reads as one made elsewhere: `null`, and
-   no warning, since nothing damaged is left to report. A host matches it the
+   it (measured below). Such a file has no id: `null`, and no warning, since
+   nothing damaged is left to report. A host matches it the
    way it matches any file without an id: the person says which record it
    belongs to, or the host compares its text with the revisions it stored.
 2. **`exportDocx` takes `documentId`; without one it writes a new UUID.** The
@@ -91,8 +92,8 @@ against a file signed in desktop Word before code relies on it.
    `onExported(result)` and `onImported(result)`, on the call or the
    extension's options, so a toolbar export doesn't make a file whose id no
    one knows. The toolbar button sends no options, so `DocxExport` also takes
-   `documentId: () => string | undefined`, asked at each export and
-   overridden by a call's own: a file imported, edited and exported from the
+   `documentId: () => string | undefined`, asked at each export the call
+   gives no id for: a file imported, edited and exported from the
    toolbar keeps its id. The host still owns the id.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
@@ -214,7 +215,7 @@ alone (`AGR-PROBE-1`), opened and saved, then read with `readDocumentId`:
 |---|---|
 | Desktop Word 16.111 (Mac): plain *Save As* | kept |
 | Desktop Word 16.111 (Mac): *Remove personal information from this file on save* on | kept; `docProps/custom.xml` is still in the file |
-| Desktop Word 16 (Windows): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` and the relationship to it are gone from the file, and `readDocumentId` gives `null` |
+| Desktop Word 16.0 (Windows; `AppVersion` 16.0000 in the saved file): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` and the relationship to it are gone from the file, and `readDocumentId` gives `null` |
 
 The reviewer measured the Mac rows on 2026-12-16, and the Windows row was
 measured on 2026-12-17 (Inspector is a Windows Word feature, and can't be
@@ -233,7 +234,7 @@ file on.
   this RFC serves comes back signed in desktop Word, and Google Docs can't
   add a Word digital signature, so a round trip through it is off that path.
   A file that comes back from Google Docs without the id reads as `null`, as
-  one made elsewhere does, and the host matches it by hand.
+  any file with no id does, and the host matches it by hand.
 
 ## Alternatives considered
 

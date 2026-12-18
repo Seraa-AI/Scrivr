@@ -164,7 +164,7 @@ describe("a document id travels with the file", () => {
     expect(readDocumentId(zip(files))).toBeNull();
     const imported = await importDocx(editor(), zip(files));
     expect(imported.documentId).toBeNull();
-    // Scrivr's file, but damaged: a person has to look, so it can't read as one made elsewhere.
+    // Scrivr's file, but damaged: a person has to look, so it can't read as one with no id.
     expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 

@@ -19,14 +19,7 @@ const TEXT_VALUE_TYPES = new Set(["lpwstr", "lpstr", "bstr"]);
 export interface DocumentIdReading {
   /** The id, or `null` when there is none or it can't be used. */
   id: string | null;
-  /**
-   * Why the id can't be read: the relationships that point to it, or the
-   * properties that hold it, aren't readable; the package points to custom
-   * properties more than once, or names the id more than once; or it holds a
-   * number, markup instead of plain text, nothing, or a character a .docx
-   * cannot store.
-   * Absent when the file has no id at all, as a file made outside Scrivr has none.
-   */
+  /** Why an id that is there can't be used; absent when the file has none. */
   unusable?: string;
   /** The names of the other custom properties, which an export does not write again. */
   otherProperties: string[];
