@@ -229,11 +229,12 @@ export function trackReplaceStep(
 }
 
 /**
- * Where a deletion's text goes back when the reader struck text at either end
- * of it earlier in the round. All of that struck text now sits at one point.
- * The deletion's text stood after what was struck at its start and before
- * what was struck at its end, so it goes back between the two. Undefined when
- * nothing was struck at its ends, or the struck text isn't where expected.
+ * Where a deletion's text goes back when the round struck text at either end
+ * of it earlier. All of that struck text now sits at one point. The
+ * deletion's text stood after what was struck at its start and before what
+ * was struck at its end, so it goes back between the two. Undefined when
+ * nothing was struck at its ends, or the replay has no struck text of that
+ * length where its start maps.
  */
 function amongRoundStruckText(
   step: ReplaceStep,
