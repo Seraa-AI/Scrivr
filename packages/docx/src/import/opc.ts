@@ -7,6 +7,7 @@
 
 import { unzipSync, strFromU8 } from "fflate";
 import { readRelationshipMap, type RelationshipMap } from "./relationships";
+import { attr, childrenNamed, parseOoxmlOrNull } from "./xml";
 
 export interface DocxPackageReader {
   /** All entry paths in the archive, in ZIP order. */
@@ -71,6 +72,30 @@ export function relatedParts(
   return rels.list()
     .filter((rel) => rel.typeUri === typeUri && rel.targetMode !== "External")
     .map((rel) => resolveOpcTarget(sourcePart, rel.target));
+}
+
+/**
+ * Why `sourcePart`'s relationships of type `typeUri` can't all be followed,
+ * or `undefined` when they can. Read from the elements themselves, which
+ * `relatedParts`' map can't show: one with no `Id` or `Target` is dropped
+ * there, and one sharing its `Id` with another is merged into it.
+ */
+export function relationshipDamage(
+  readText: (path: string) => string | undefined,
+  sourcePart: string,
+  typeUri: string,
+): string | undefined {
+  const path = relationshipsPartOf(sourcePart);
+  const root = parseOoxmlOrNull(readText(path));
+  if (!root) return undefined;
+  const all = childrenNamed(root, "Relationship");
+  const ids = all.map((rel) => attr(rel, "Id"));
+  for (const rel of all.filter((el) => attr(el, "Type") === typeUri)) {
+    const id = attr(rel, "Id");
+    if (!id || !attr(rel, "Target")) return `a relationship in ${path} has no Id or Target`;
+    if (ids.filter((other) => other === id).length > 1) return `two relationships in ${path} share the Id ${id}`;
+  }
+  return undefined;
 }
 
 /**
