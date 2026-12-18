@@ -6,9 +6,10 @@ will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 **Answer:** an export writes a document id into the `.docx` as a custom
 document property, `ScrivrDocumentId`. The id is the host's, or a UUID Scrivr
 makes. Measured: the property survives two rounds of editing and saving in
-desktop Word and a round trip through LibreOffice. `readDocumentId(bytes)`
-reads it without importing the file, so a host can find its record before
-anything else. An import also reads each signature Word stored in
+desktop Word and a round trip through LibreOffice. Windows Word's Document
+Inspector removes it; `readDocumentId` then gives `null`, with no warning.
+`readDocumentId(bytes)` reads it without importing the file, so a host can
+find its record before anything else. An import also reads each signature Word stored in
 `_xmlsignatures/`: which field was signed, what the signer typed, when, by
 which certificate, and whether the parts it covers still match their digests.
 That is evidence, not a signature Scrivr vouches for. A broken signature is
@@ -80,8 +81,8 @@ against a file signed in desktop Word before code relies on it.
    acceptable, because the id routes a file and is never evidence; the host
    checks it against its own record. Windows Word's Document Inspector, on
    *Remove All* for document properties, deletes the whole part, the id with
-   it (measured below). Such a file reads as one made elsewhere: `null`, and
-   no warning, since nothing damaged is left to report. A host matches it the
+   it (measured below). Such a file has no id: `null`, and no warning, since
+   nothing damaged is left to report. A host matches it the
    way it matches any file without an id: the person says which record it
    belongs to, or the host compares its text with the revisions it stored.
 2. **`exportDocx` takes `documentId`; without one it writes a new UUID.** The
@@ -91,23 +92,20 @@ against a file signed in desktop Word before code relies on it.
    `onExported(result)` and `onImported(result)`, on the call or the
    extension's options, so a toolbar export doesn't make a file whose id no
    one knows. The toolbar button sends no options, so `DocxExport` also takes
-   `documentId: () => string | undefined`, asked at each export and
-   overridden by a call's own: a file imported, edited and exported from the
+   `documentId: () => string | undefined`, asked at each export the call
+   gives no id for: a file imported, edited and exported from the
    toolbar keeps its id. The host still owns the id.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
-   `documentId`. A file with no id gives `null`: a file made outside Scrivr
-   has none, and that is no warning. Bytes that aren't a ZIP package throw,
-   and so does a part it reads that won't inflate.
-   An id that can't be read gives `null` too, and `importDocx` warns
-   `document-id-unreadable`: the package's relationships, which point to
-   it, are there but aren't readable relationships, or point to custom
-   properties more than once; the properties that hold it aren't readable XML;
-   `ScrivrDocumentId` appears more than once; or it holds a number (Word's
-   property dialog lets a person switch its type), markup instead of plain
-   text, nothing, or a character a .docx cannot store. That file may be
-   Scrivr's, damaged, and a person has to look at it. `readDocumentId` never
-   throws over what the properties say, for a host deciding what a file is.
+   `documentId`. A file with no id gives `null`, with no warning. Bytes
+   that aren't a ZIP package throw, and so does a part it reads that won't
+   inflate. An id that can't be read gives `null` too, and `importDocx`
+   warns `document-id-unreadable`: any damage to what points to it or to
+   what holds it, from unreadable relationships to a number where the id's
+   text should be (Word's property dialog lets a person switch its type). The
+   warning's message names the case. That file may be Scrivr's, damaged, and
+   a person has to look at it. `readDocumentId` never throws over what the
+   properties say, for a host deciding what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is
    OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
    code. Measured in desktop Word 16, `"a\r\nb"` came back `"a_x000d_\nb"`
@@ -214,7 +212,7 @@ alone (`AGR-PROBE-1`), opened and saved, then read with `readDocumentId`:
 |---|---|
 | Desktop Word 16.111 (Mac): plain *Save As* | kept |
 | Desktop Word 16.111 (Mac): *Remove personal information from this file on save* on | kept; `docProps/custom.xml` is still in the file |
-| Desktop Word 16 (Windows): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` and the relationship to it are gone from the file, and `readDocumentId` gives `null` |
+| Desktop Word 16.0 (Windows; `AppVersion` 16.0000 in the saved file): *File → Info → Check for Issues → Inspect Document → Document Properties and Personal Information → Remove All* | removed; `docProps/custom.xml` and the relationship to it are gone from the file, and `readDocumentId` gives `null` |
 
 The reviewer measured the Mac rows on 2026-12-16, and the Windows row was
 measured on 2026-12-17 (Inspector is a Windows Word feature, and can't be
@@ -259,7 +257,7 @@ Decisions 8–10 leave three things open, and decision 8 is narrowed. They are s
   this RFC serves comes back signed in desktop Word, and Google Docs can't
   add a Word digital signature, so a round trip through it is off that path.
   A file that comes back from Google Docs without the id reads as `null`, as
-  one made elsewhere does, and the host matches it by hand.
+  any file with no id does, and the host matches it by hand.
 
 ## Alternatives considered
 
@@ -292,7 +290,7 @@ Written first in each phase; each fails before its fix unless named a guard.
 - **Phase 2.**
   - An export writes the given id, and a generated UUID when none is given.
   - `readDocumentId` and `importDocx` return it.
-  - A file from outside Scrivr gives `null`.
+  - A file with no id gives `null`.
   - The id survives a Scrivr export, import and export.
 - **Phase 3.** Against signed packages in Office's shape and one file signed
   by Apache POI (a file signed in desktop Word moved to phase 4; see What
@@ -395,9 +393,11 @@ Each phase records here what it shipped and where.
   `document-id-not-written`.
 - `readDocumentId(bytes)` follows the package's custom-properties
   relationship and inflates only that part and `_rels/.rels`
-  (`import/documentId.ts`). It reads them through the import's own seams:
-  `readRelationshipMap`, which now reads prefixed relationships and names
-  the custom-properties type, and `readPackagePart` in `opc.ts`.
+  (`import/documentId.ts`). It reads the relationship elements on the parsed
+  `.rels` root, so two sharing an `Id` or one with no `Target` are seen
+  rather than merged or dropped, and matches the custom-properties type with
+  `isCustomPropertiesRelationship`, which takes the transitional and Strict
+  OOXML URIs. Parts come through `readPackagePart` in `opc.ts`.
   `stripNamespace`, `childElements` and `childrenNamed` live in
   `import/xml.ts`.
 - **A damaged id warns.** `readDocumentId` gives `null` for it and never
@@ -458,12 +458,13 @@ Each phase records here what it shipped and where.
   read.
 - `fileHash` is core's `hashArtifact` of the imported bytes, computed only
   when the file holds a signature.
-- `relatedParts` (`import/opc.ts`) serves both the document id and the
-  signatures, on top of `readRelationshipMap`, the reader the walk uses, so
-  the import reads `.rels` one way. Export keeps its own `partRelsPath`
-  (`export/defaults.ts`), which writes rather than reads. Each relationship now carries
-  its `typeUri`, which `relatedParts` matches on, so the custom-properties
-  classification phase 2 added to `readRelationshipMap` is gone.
+- `relatedParts` (`import/opc.ts`) serves the signatures, on top of
+  `readRelationshipMap`, the reader the walk uses. Each relationship now
+  carries its `typeUri`, which `relatedParts` matches on. The document id
+  reads the relationship elements itself (see phase 2), since a map keyed by
+  `Id` can't see two that share one. Export keeps
+  its own `partRelsPath` (`export/defaults.ts`), which writes rather than
+  reads.
 - **Tests.** `packages/docx/src/wordSignatures.test.ts`, through the barrel,
   and `import/signatures/certificate.test.ts`.
 - **Signed by POI, not yet by Word.** Most signed packages in the tests are
