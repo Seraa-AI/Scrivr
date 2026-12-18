@@ -9,8 +9,8 @@ makes. Measured: the property survives two rounds of editing and saving in
 desktop Word and a round trip through LibreOffice. Windows Word's Document
 Inspector removes it; `readDocumentId` then gives `null`, with no warning.
 `readDocumentId(bytes)` reads it without importing the file, so a host can
-find its record before anything else. An import also reads each signature Word stored in
-`_xmlsignatures/`: which field was signed, what the signer typed, when, by
+find its record before anything else. An import also reads each signature
+Word stored in `_xmlsignatures/`: which field was signed, what the signer typed, when, by
 which certificate, and whether the parts it covers still match their digests.
 That is evidence, not a signature Scrivr vouches for. A broken signature is
 still returned, marked broken, and reported in the import's diagnostics. The
@@ -313,8 +313,8 @@ Office folder.
 | `packages/docx/src/export/defaults.ts` | Phase 2: `docProps/custom.xml`, its content type and relationship |
 | `packages/docx/src/export/export.ts` | Phase 2: `documentId` option and result |
 | `packages/docx/src/import/documentId.ts` | Phase 2: new, `readDocumentId` |
-| `packages/docx/src/customProperties.ts` | Phase 2: the part's names, `customPropertiesPart`, Word's `_xHHHH_` form |
-| `packages/docx/src/import/relationships.ts`, `opc.ts`, `xml.ts` | Phase 2: prefixed relationships, the custom-properties type, one part read alone |
+| `packages/docx/src/customProperties.ts` | Phase 2: the part's names, `customPropertiesPart`, Word's `_xHHHH_` form, `isCustomPropertiesRelationship` (transitional and Strict URIs) |
+| `packages/docx/src/import/relationships.ts`, `opc.ts`, `xml.ts` | Phase 2: prefixed relationships, one part read alone |
 | `packages/docx/src/export/DocxExport.ts`, `import/DocxImport.ts` | Phase 2: `onExported`, `onImported` |
 | `packages/docx/src/import/import.ts` | Phases 2–3: `documentId`, `wordSignatures` |
 | `packages/docx/src/import/signatures/` | Phases 3–4: new, reading, C14N, DER, verification |
@@ -365,9 +365,12 @@ Each phase records here what it shipped and where.
   relationship and inflates only that part and `_rels/.rels`
   (`import/documentId.ts`). It reads the relationship elements on the parsed
   `.rels` root, so two sharing an `Id` or one with no `Target` are seen
-  rather than merged or dropped, and matches the custom-properties type with
-  `isCustomPropertiesRelationship`, which takes the transitional and Strict
-  OOXML URIs. Parts come through `readPackagePart` in `opc.ts`.
+  rather than one replacing the other or being dropped, and matches the
+  custom-properties type with `isCustomPropertiesRelationship`, which takes
+  the transitional and Strict OOXML URIs. Parts come through
+  `readPackagePart` in `opc.ts`. `readRelationshipMap` now reads
+  relationships written with a namespace prefix, so a prefixed package's
+  images, headers and links are found too.
   `stripNamespace`, `childElements` and `childrenNamed` live in
   `import/xml.ts`.
 - **A damaged id warns.** `readDocumentId` gives `null` for it and never

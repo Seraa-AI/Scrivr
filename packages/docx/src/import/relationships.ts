@@ -1,7 +1,7 @@
 /**
  * Read a relationships part — `word/_rels/document.xml.rels` or a header's —
- * and resolve image relationships to
- * media filenames. The `<a:blip r:embed="rId5"/>` inside a drawing
+ * and resolve image relationships to media filenames. The
+ * `<a:blip r:embed="rId5"/>` inside a drawing
  * references a `<Relationship Id="rId5" Target="media/image1.png"/>`.
  *
  * Hyperlink rels (`Type="...hyperlink"`) are kept too, with their
