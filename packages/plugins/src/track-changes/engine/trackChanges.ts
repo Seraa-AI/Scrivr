@@ -1,5 +1,5 @@
 import { COLLAB_SYNC_META, NORMALIZATION_META } from "@scrivr/core";
-import { EditorState, Mapping, PluginKey, ReplaceStep, Selection, Slice, Transaction } from "@scrivr/core/pm";
+import { EditorState, PluginKey, ReplaceStep, Selection, Slice, Transaction } from "@scrivr/core/pm";
 
 import { getAction, TrackChangesAction } from "../actions";
 import {
@@ -13,10 +13,9 @@ import {
 } from "./transactionProcessing";
 import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
-import { composeGesture, splitAtInsertionEdges } from "./composeGesture";
-import type { ReplayedSelection } from "./carrySelectionThroughReplay";
-import type { ReplayedTransaction, RoundReplay } from "./replayBridge";
-import { roundEdges, roundTextAtStep, touchesRoundText, type RoundText } from "./roundText";
+import { composeGesture, splitAtEdges } from "./composeGesture";
+import { landing, type RoundReplay } from "./replayBridge";
+import { roundEdges, roundTextAtStep, roundTextBefore, touchesRoundText, type RoundText } from "./roundText";
 import type { PastedMove } from "../lib/cutAndPaste";
 import { TrackingRefusal, TrackingResult, TrTrackingContext } from "../types";
 import { trackTransaction } from "./trackTransaction";
@@ -62,7 +61,7 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
   let gesture = tx;
   let composition = composeGesture(gesture);
   for (let splits = 0; composition.straddle && splits < tx.steps.length; splits++) {
-    const split = splitAtInsertionEdges(gesture, composition.straddle, oldState);
+    const split = splitAtEdges(gesture, composition.straddle, oldState);
     if (!split) break;
     gesture = split;
     composition = composeGesture(gesture);
@@ -126,7 +125,7 @@ function splitAtTextOfThisRound(tx: Transaction, text: RoundText, oldState: Edit
     }
     const inside = roundEdges(atStep).filter(edge => step.from < edge && edge < step.to);
     if (!inside.length) continue;
-    const cut = splitAtInsertionEdges(split, { step: k, edges: inside }, oldState);
+    const cut = splitAtEdges(split, { step: k, edges: inside }, oldState);
     if (!cut) continue;
     // Past the pieces just made: each is already cut at every edge inside it.
     k += cut.steps.length - split.steps.length;
@@ -158,27 +157,27 @@ export function gestureRefusal(
   return refusal && !listMovesOnly(tx) ? refusal : null;
 }
 
+/** Records transaction `index` of the round into `createdTr`, where it landed. */
 export function trackChanges(
-  tx: Transaction,
+  round: RoundReplay,
+  index: number,
   createdTr: Transaction,
   oldState: EditorState,
   userID: string,
   skipTrsWithMetas: (PluginKey | string)[],
-  replayedSelection: ReplayedSelection,
-  landing: Mapping,
-  roundText: RoundText,
-  round: RoundReplay,
-  replayed: ReplayedTransaction,
   pastedMove?: PastedMove,
   operationId?: string,
 ): TrackingOutcome {
+  const tx = round.trs[index]!;
   if (untracked(tx, skipTrsWithMetas)) return { kind: "skipped" };
+  const replayBridge = landing(round, index, createdTr);
+  const replayed = round.transactions[index]!;
 
   // Moving blocks between lists changes where they sit, not what they say, so
   // it is recorded on the blocks rather than replayed step by step.
   const listMoves = listMovesOnly(tx);
   if (listMoves) {
-    const landed = listMoves.map(move => ({ ...move, pos: landing.map(move.pos) }));
+    const landed = listMoves.map(move => ({ ...move, pos: replayBridge.map(move.pos) }));
     recordListChange(landed, createdTr, createNewPendingAttrs(tx.time, userID, operationId));
     return {
       kind: "tracked",
@@ -187,18 +186,19 @@ export function trackChanges(
     };
   }
 
+  const roundText = roundTextBefore(round.trs, index, round.recorded);
   const { gesture, composition } = recordableGesture(splitAtTextOfThisRound(tx, roundText, oldState), oldState);
   const trContext: TrTrackingContext = {
     action: getAction(tx, TrackChangesAction.indentationAction)?.action,
     stepsByGroupIDMap: new Map(),
     textMoves: new Map(),
     ...(pastedMove ? { pastedMove } : {}),
-    replayBridge: landing,
+    replayBridge,
     roundText,
     round,
     replayed,
     composition,
-    replayedSelection,
+    replayedSelection: round.selection,
   };
 
   groupMoveSteps(gesture, trContext, ownerOf(userID, operationId));

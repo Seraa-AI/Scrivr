@@ -88,30 +88,30 @@ export function composeGesture(tr: Transaction): GestureComposition {
  * Splits a deletion, or an inline replacement within one block, at the given
  * edges, in any order, so each piece is recorded on its own: at an insertion's
  * edges it takes back one's own text inside and proposes deleting what was
- * there outside. Null when the step can't be split so, or `tr` does not start
+ * there outside; where the round took text out, it strikes each side on its own. Null when the step can't be split so, or `tr` does not start
  * from `state`.
  */
-export function splitAtInsertionEdges(
+export function splitAtEdges(
   tr: Transaction,
-  straddle: { step: number; edges: readonly number[] },
+  at: { step: number; edges: readonly number[] },
   state: EditorState,
 ): Transaction | null {
-  const step = tr.steps[straddle.step];
+  const step = tr.steps[at.step];
   if (!(step instanceof ReplaceStep) || !state.doc.eq(tr.docs[0]!)) return null;
   // A deletion cuts anywhere. Content replacing the range has to land in one
   // block for the cut to leave it where the original put it.
-  const doc = tr.docs[straddle.step]!;
+  const doc = tr.docs[at.step]!;
   const inlineInOneBlock = step.slice.openStart === 0 && step.slice.openEnd === 0 &&
     !!step.slice.content.firstChild?.isInline && doc.resolve(step.from).sameParent(doc.resolve(step.to));
   if (step.slice.size > 0 && !inlineInOneBlock) return null;
 
-  const edges = [...new Set(straddle.edges)].filter(edge => step.from < edge && edge < step.to).sort((a, b) => a - b);
+  const edges = [...new Set(at.edges)].filter(edge => step.from < edge && edge < step.to).sort((a, b) => a - b);
   // A cut between blocks would take an inserted block apart; only text cuts cleanly.
   if (edges.some(edge => !doc.resolve(edge).parent.inlineContent)) return null;
   const cuts = [step.from, ...edges, step.to];
   const split = state.tr.setTime(tr.time);
   for (let i = 0; i < tr.steps.length; i++) {
-    if (i !== straddle.step) {
+    if (i !== at.step) {
       if (split.maybeStep(tr.steps[i]!).failed) return null;
       continue;
     }

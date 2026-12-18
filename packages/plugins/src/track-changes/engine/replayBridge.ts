@@ -1,5 +1,7 @@
 import { Mapping, StepMap, type Step, type Transaction } from "@scrivr/core/pm";
 
+import type { ReplayedSelection } from "./carrySelectionThroughReplay";
+
 /**
  * Entering an iteration the bridge maps `docs[i+1]` into the replayed document;
  * leaving it, `docs[i]`. Every step kind advances it. The first replay map
@@ -124,29 +126,66 @@ export function pointsBeforeLaterEdits(bridge: Mapping): Mapping {
   return out;
 }
 
-/** A transaction of the round as the replay walked it. */
+/**
+ * A transaction of the round as the replay walked it. Tracking fills both in
+ * as it records the transaction; one it skips keeps its own maps and no undos.
+ */
 export type ReplayedTransaction = {
-  /** Its steps' maps, as tracking split them. */
+  /** Its steps' maps: its own, until tracking records it as split into pieces. */
   maps: readonly StepMap[];
   /** Per step, the index in the replay of the map that undid it, when one was written. */
-  readonly undos: (number | undefined)[];
+  undos: (number | undefined)[];
 };
 
 /**
- * What the replay of one round carries across its transactions: each one as
- * replayed, and the steps whose text had no place to go back to yet.
+ * One round as the replay walks it: its transactions as dispatched and as
+ * replayed, which of them tracking records, how the replay moved the
+ * selection, and the steps whose text had no place to go back to yet.
  */
 export type RoundReplay = {
+  readonly trs: readonly Transaction[];
+  readonly recorded: (tx: Transaction) => boolean;
+  readonly selection: ReplayedSelection;
   readonly transactions: readonly ReplayedTransaction[];
   readonly unplaced: { transaction: ReplayedTransaction; step: number; putBack: (bridge: Mapping) => void }[];
 };
+
+type EditAhead = { map: StepMap; later: boolean; undo?: number | undefined };
+
+/**
+ * Maps a document of the round into the replay: through the edits made after
+ * it, then the replay. An edit from a later transaction is marked as one, for
+ * `pointsBeforeLaterEdits`. Each pair is mirrored, an edit with the undo the
+ * replay wrote for it and a write-back with the undo it answers: through a
+ * pair, a position inside what was taken out comes back where it stood.
+ */
+function throughEditsAhead(ahead: readonly EditAhead[], round: RoundReplay, replay: Transaction): Mapping {
+  const kept = ahead.filter(({ map }) => map !== StepMap.empty);
+  const bridge = new Mapping();
+  kept.forEach(({ map, undo, later }) =>
+    bridge.appendMap(later ? new LaterEditMap(map) : map, undo === undefined ? undefined : kept.length + undo));
+  replay.mapping.maps.forEach((map, j) => {
+    const undo = round.selection.restamps.get(j);
+    bridge.appendMap(map, undo === undefined ? undefined : kept.length + undo);
+  });
+  return bridge;
+}
+
+/**
+ * Where transaction `index` of the round landed in the replay. Its steps are
+ * positions in the document it produced; the transactions after it in the
+ * round moved that text, and the replay so far moved it again. Replayed
+ * without this, a host's edit in front of the reader's shifts the reader's
+ * edit onto text they never touched.
+ */
+export const landing = (round: RoundReplay, index: number, replay: Transaction): Mapping =>
+  throughEditsAhead(round.transactions.slice(index + 1).flatMap(({ maps }) => maps.map(map => ({ map, later: true }))), round, replay);
 
 /**
  * Maps the document after `step` of `transaction` into the replay once the
  * whole round is replayed: through the transaction's later steps and the
  * round's later transactions, each paired with the undo the replay wrote for
- * it, then the replay. Through a pair, a position inside what a later step took
- * out comes back where it stood, so a block taken out there can go back.
+ * it, so a block a later step took out can go back where it stood.
  */
 export function bridgeAfterRound(round: RoundReplay, transaction: ReplayedTransaction, step: number, replay: Transaction): Mapping {
   const at = round.transactions.indexOf(transaction);
@@ -154,10 +193,6 @@ export function bridgeAfterRound(round: RoundReplay, transaction: ReplayedTransa
     ...transaction.maps.map((map, k) => ({ map, undo: transaction.undos[k], later: false })).slice(step + 1),
     ...round.transactions.slice(at + 1).flatMap(later =>
       later.maps.map((map, k) => ({ map, undo: later.undos[k], later: true }))),
-  ].filter(({ map }) => map !== StepMap.empty);
-  const bridge = new Mapping();
-  ahead.forEach(({ map, undo, later }) =>
-    bridge.appendMap(later ? new LaterEditMap(map) : map, undo === undefined ? undefined : ahead.length + undo));
-  replay.mapping.maps.forEach(map => bridge.appendMap(map));
-  return bridge;
+  ];
+  return throughEditsAhead(ahead, round, replay);
 }
