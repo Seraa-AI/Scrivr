@@ -8,7 +8,7 @@
  */
 
 import type { DocxDiagnostic, WordSignatureCertificate, WordSignatureEvidence, WordSignatureStatus } from "@scrivr/core";
-import { relatedParts } from "../opc";
+import { relatedParts, relationshipDamage } from "../opc";
 import { parseOoxmlOrNull, stripNamespace, textContent, type OoxmlElement } from "../xml";
 import { readCertificate } from "./certificate";
 import { utcInstant } from "./time";
@@ -32,7 +32,16 @@ export interface WordSignatureSources {
 export function readWordSignatures(sources: WordSignatureSources): WordSignatureReading[] {
   const readings: WordSignatureReading[] = [];
   const seen = new Set<string>();
+  // A damaged relationship hides a signature from the walk below, so it is reported, not passed over.
+  const damaged = (sourcePart: string, typeUri: string) => {
+    const damage = relationshipDamage(sources.readText, sourcePart, typeUri);
+    if (damage !== undefined) {
+      sources.warn({ code: "word-signature-unreadable", message: `A Word signature may be missing: ${damage}` });
+    }
+  };
+  damaged("", ORIGIN_RELATIONSHIP);
   for (const origin of relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP)) {
+    damaged(origin, SIGNATURE_RELATIONSHIP);
     for (const part of relatedParts(sources.readText, origin, SIGNATURE_RELATIONSHIP)) {
       if (seen.has(part)) continue;
       seen.add(part);
