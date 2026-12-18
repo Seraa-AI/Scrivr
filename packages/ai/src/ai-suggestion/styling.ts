@@ -22,15 +22,16 @@ export function agentAttrsOf(proposed: Record<string, unknown>): Record<string, 
 
 /**
  * The block `node` at `pos` can still take its proposed styling: it holds the
- * values the proposal was computed against, and the agent rule would write the
- * proposal there. Staleness and Apply give one answer, so a card never looks
- * live while Accept would write nothing — after the reader turns the block
- * into a code block, say, which takes no heading level.
+ * values the proposal was computed against, and the agent rule would change the
+ * block. Staleness and Apply give one answer, so a card never looks live while
+ * Accept would write nothing: after the reader turns the block into a code
+ * block, say, which takes no heading level, or for a stored proposal that
+ * changes nothing.
  */
 export function stylingApplies(doc: PmNode, pos: number, node: PmNode, styling: AiAttrsChange): boolean {
   return (
     stylingHolds(node, styling.accepted) &&
-    agentBlockMarkup(doc, pos, node, agentAttrsOf(styling.proposed)).kind !== "refused"
+    agentBlockMarkup(doc, pos, node, agentAttrsOf(styling.proposed)).kind === "changed"
   );
 }
 

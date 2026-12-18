@@ -254,6 +254,22 @@ describe("proposed block styling the agent rule would no longer write", () => {
     expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
   });
 
+  it.each([
+    ["proposes nothing", {}, {}],
+    ["proposes only a key the rule ignores", { hiddenMark: false }, { hiddenMark: true }],
+    ["proposes what the block already has", { align: "left" }, { align: "left" }],
+  ])("is stale when a stored proposal %s, so no card offers an Accept that writes nothing", (_, accepted, proposed) => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedAttrs: { align: "center" } });
+    if (!computed) throw new Error("expected a suggestion");
+    const stored = computed.blocks.map((b) =>
+      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, accepted, proposed } } : b);
+
+    editor.showSuggestion({ ...computed, blocks: stored });
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+  });
+
   // A guard: a list item may lead with a heading, as in Word, so a block the
   // reader wraps in a list still takes its proposed level.
   it("guards against counting a block wrapped in a list as stale", () => {
