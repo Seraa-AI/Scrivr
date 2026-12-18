@@ -22,8 +22,8 @@ import type { AiSuggestion } from "./types";
 /**
  * The nodeIds whose live accepted text, or the styling their proposal would
  * change, differs from what the proposal was computed against, and those whose
- * proposed styling the agent rule would not change them by: the rule refuses it,
- * or it is what they already have.
+ * proposed styling would not change them: the agent rule refuses it, or they
+ * already have it.
  *
  * A block that has left the document counts as drifted — there is nothing left
  * to apply its ops to.

@@ -38,7 +38,7 @@ export interface SuggestionGroupInfo {
   formattedText?: string;
   /** The suggestion this group belongs to (for apply/reject calls). */
   suggestion: AiSuggestion;
-  /** Whether this block's acceptedText has drifted from the live document. */
+  /** True when the proposal no longer describes the block, so Accept would be refused. */
   isStale: boolean;
 }
 

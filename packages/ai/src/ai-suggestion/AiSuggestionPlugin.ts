@@ -55,8 +55,8 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  * out, its words too when its styling is the bad part: they were proposed with
  * that styling, and writing them alone would accept half a proposal. One bad
  * block must not keep the reader from the rest; a suggestion with no block
- * left loads as no suggestion. An optional field stored as `null` is one left out, since
- * storage layers often write `null` for a missing field.
+ * left loads as no suggestion. An optional field stored as `null` is one left
+ * out, since storage layers often write `null` for a missing field.
  */
 function suggestionFrom(payload: unknown): AiSuggestion | null {
   // Kept as given when nothing needs leaving out, so a host can compare it by identity.
@@ -115,7 +115,10 @@ function isAiSuggestionBlock(value: unknown): value is AiSuggestionBlock {
   );
 }
 
-/** A diff of `acceptedText` keeps or deletes each of its characters, in order; ops that don't would write text the block never held. */
+/**
+ * Whether the ops' kept and deleted text spells `acceptedText`, as a diff of it
+ * would. Ops that don't would write text the block never held.
+ */
 function readsAs(ops: ReadonlyArray<AiOp>, acceptedText: string): boolean {
   return ops.filter((op) => op.type !== "insert").map((op) => op.text).join("") === acceptedText;
 }
@@ -128,7 +131,7 @@ function isAiOp(value: unknown): value is AiOp {
 
 function isMarks(value: unknown): boolean {
   return Array.isArray(value) && value.every((mark) =>
-    // A mark's attrs are optional too, and `null` is them left out.
+    // `null` attrs are none, as every reader of a mark treats them.
     isRecord(mark) && isString(mark["type"]) && (mark["attrs"] == null || isRecord(mark["attrs"])));
 }
 
