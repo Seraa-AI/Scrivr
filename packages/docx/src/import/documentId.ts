@@ -18,7 +18,7 @@ const TEXT_VALUE_TYPES = new Set(["lpwstr", "lpstr", "bstr"]);
 export interface DocumentIdReading {
   /** The id, or `null` when there is none or it can't be used. */
   id: string | null;
-  /** Why an id that is there can't be used; absent when the file has none. */
+  /** Why an id the file may hold can't be used; absent when the file has none. */
   unusable?: string;
   /** The names of the other custom properties, which an export does not write again. */
   otherProperties: string[];
@@ -27,9 +27,9 @@ export interface DocumentIdReading {
 }
 
 /**
- * The document id in `bytes`, or `null` when the file has none — a file made
- * outside Scrivr — or it can't be used. Only the package's relationships and
- * its custom properties are inflated, so a host can call this before deciding
+ * The document id in `bytes`, or `null` when the file has none or it can't be
+ * used. Only the package's relationships and its custom properties are
+ * inflated, so a host can call this before deciding
  * to import at all. It never throws over what the properties say:
  * `importDocx` says what was wrong with them.
  *
@@ -84,15 +84,14 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
  * Where the package's relationships say its custom properties are, `null`
  * when the package has none. Followed rather than assumed at
  * `docProps/custom.xml`, since a writer may put the part anywhere; an
- * external target is no part of this package. Every way the pointer can be
- * damaged makes the id unusable, not absent, since it may have led to
- * Scrivr's id: relationships that don't parse as relationships, a
- * custom-properties relationship with no `Id` or `Target`, more than one of
- * them (shared `Id`s included, which a relationship map would merge), or
- * custom properties at the usual place that nothing points to.
+ * external target is no part of this package. Read from the relationship
+ * elements themselves: a map keyed by `Id` merges two that share one and
+ * drops one with no `Target`. A damaged pointer makes the id unusable, not
+ * absent, since it may have led to Scrivr's id.
  */
 function customPropertiesPath(readText: (path: string) => string | undefined): { path: string | null } | { unusable: string } {
   const rootRels = readText(ROOT_RELATIONSHIPS);
+  // `undefined`: the package has no relationships part; `null`: it has one that won't parse.
   const root = rootRels === undefined ? undefined : parseOrNull(rootRels);
   if (root === null || (root && stripNamespace(root.name) !== "Relationships")) {
     return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable relationships` };

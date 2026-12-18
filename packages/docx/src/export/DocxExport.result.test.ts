@@ -36,7 +36,6 @@ async function downloaded(): Promise<Uint8Array> {
 }
 
 describe("the exportDocx command hands its result back", () => {
-
   it("with the id it made, which the downloaded file carries", async () => {
     const result = await new Promise<DocxExportResult>((onExported) => {
       editorWith(DocxExport).commands["exportDocx"]?.({ onExported });
@@ -84,7 +83,6 @@ describe("the exportDocx command hands its result back", () => {
 });
 
 describe("the toolbar button exports under the host's id", () => {
-
   /**
    * Click the export button an editor with `extension` shows, as a toolbar
    * does: `runCommand` with the item's command and its own args.

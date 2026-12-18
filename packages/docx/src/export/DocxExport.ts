@@ -169,9 +169,10 @@ declare module "@scrivr/core" {
 }
 
 /**
- * The export `run` starts, begun now, as the click asked, with a throw before
- * it returns (a host's `documentId` function failing) as a rejection: one
- * `.catch` then logs every failed export, never a throw out of the click.
+ * Runs `run` at once, since the export starts on the click, and turns a
+ * synchronous throw (a host's `documentId` function failing) into a
+ * rejection, so the one `.catch` logs every failed export and the click
+ * never throws.
  */
 function startExport<T>(run: () => Promise<T>): Promise<T> {
   try {

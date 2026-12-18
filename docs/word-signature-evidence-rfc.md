@@ -7,9 +7,9 @@ will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 document property, `ScrivrDocumentId`. The id is the host's, or a UUID Scrivr
 makes. Measured: the property survives two rounds of editing and saving in
 desktop Word and a round trip through LibreOffice. Windows Word's Document
-Inspector removes it, and such a file reads as one with no id. `readDocumentId(bytes)`
-reads it without importing the file, so a host can find its record before
-anything else. An import also reads each signature Word stored in
+Inspector removes it; `readDocumentId` then gives `null`, with no warning.
+`readDocumentId(bytes)` reads it without importing the file, so a host can
+find its record before anything else. An import also reads each signature Word stored in
 `_xmlsignatures/`: which field was signed, what the signer typed, when, by
 which certificate, and whether the parts it covers still match their digests.
 That is evidence, not a signature Scrivr vouches for. A broken signature is
@@ -97,18 +97,15 @@ against a file signed in desktop Word before code relies on it.
    toolbar keeps its id. The host still owns the id.
 3. **The id comes back first.** `readDocumentId(bytes): string | null` reads
    the property without importing. `importDocx` also returns it, as
-   `documentId`. A file with no id gives `null`: a file made outside Scrivr
-   has none, and that is no warning. Bytes that aren't a ZIP package throw,
-   and so does a part it reads that won't inflate.
-   An id that can't be read gives `null` too, and `importDocx` warns
-   `document-id-unreadable`: the package's relationships, which point to
-   it, are there but aren't readable relationships, or point to custom
-   properties more than once; the properties that hold it aren't readable XML;
-   `ScrivrDocumentId` appears more than once; or it holds a number (Word's
-   property dialog lets a person switch its type), markup instead of plain
-   text, nothing, or a character a .docx cannot store. That file may be
-   Scrivr's, damaged, and a person has to look at it. `readDocumentId` never
-   throws over what the properties say, for a host deciding what a file is.
+   `documentId`. A file with no id gives `null`, with no warning. Bytes
+   that aren't a ZIP package throw, and so does a part it reads that won't
+   inflate. An id that can't be read gives `null` too, and `importDocx`
+   warns `document-id-unreadable`: any damage to what points to it or to
+   what holds it, from unreadable relationships to a number where the id's
+   text should be (Word's property dialog lets a person switch its type). The
+   warning's message names the case. That file may be Scrivr's, damaged, and
+   a person has to look at it. `readDocumentId` never throws over what the
+   properties say, for a host deciding what a file is.
 3a. **The id is written as Word reads it.** A custom property's value is
    OOXML's `ST_Xstring`, where `_xHHHH_` stands for the character with that
    code. Measured in desktop Word 16, `"a\r\nb"` came back `"a_x000d_\nb"`
@@ -267,7 +264,7 @@ Written first in each phase; each fails before its fix unless named a guard.
 - **Phase 2.**
   - An export writes the given id, and a generated UUID when none is given.
   - `readDocumentId` and `importDocx` return it.
-  - A file from outside Scrivr gives `null`.
+  - A file with no id gives `null`.
   - The id survives a Scrivr export, import and export.
 - **Phase 3.** Against a file signed in desktop Word, committed as a fixture:
   - the signature maps to its field, with `signedAt`, `signerText` and the
@@ -366,9 +363,11 @@ Each phase records here what it shipped and where.
   `document-id-not-written`.
 - `readDocumentId(bytes)` follows the package's custom-properties
   relationship and inflates only that part and `_rels/.rels`
-  (`import/documentId.ts`). It reads them through the import's own seams:
-  `readRelationshipMap`, which now reads prefixed relationships and names
-  the custom-properties type, and `readPackagePart` in `opc.ts`.
+  (`import/documentId.ts`). It reads the relationship elements on the parsed
+  `.rels` root, so two sharing an `Id` or one with no `Target` are seen
+  rather than merged or dropped, and matches the custom-properties type with
+  `isCustomPropertiesRelationship`, which takes the transitional and Strict
+  OOXML URIs. Parts come through `readPackagePart` in `opc.ts`.
   `stripNamespace`, `childElements` and `childrenNamed` live in
   `import/xml.ts`.
 - **A damaged id warns.** `readDocumentId` gives `null` for it and never
