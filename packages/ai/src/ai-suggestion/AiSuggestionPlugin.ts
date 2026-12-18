@@ -3,8 +3,9 @@
  *
  * ProseMirror plugin that holds the AiSuggestionPluginState:
  *   - suggestion:    the active AiSuggestion (null when none)
- *   - staleBlockIds: nodeIds whose accepted text has changed since the
- *     proposal was computed. Recomputed here whenever the answer can change —
+ *   - staleBlockIds: nodeIds the proposal no longer describes (`driftedBlocks`):
+ *     their text or styling changed since it was computed, or the agent rule
+ *     would no longer change them. Recomputed here whenever the answer can change —
  *     a new or settled suggestion, or an edit to the document — so every
  *     reader gets it for the cost of a set lookup instead of walking the
  *     document per block per paint.

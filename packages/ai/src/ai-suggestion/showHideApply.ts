@@ -140,9 +140,9 @@ export function applyAiSuggestion(
   // the whole proposal pending.
   if (editor.getState().doc === before) return false;
 
-  // Everything not accepted stays — the blocks this call did not ask for, and
-  // the drifted ones, and those whose styling the agent rule now refuses.
-  // Clearing those too would lose a proposal the reader never settled.
+  // Everything not accepted stays: the blocks this call did not ask for, and
+  // the stale ones. Clearing those too would lose a proposal the reader never
+  // settled.
   const settled = new Set(written);
   const remaining = ps.suggestion.blocks.filter((b) => !settled.has(b.nodeId));
   showAiSuggestion(editor, remaining.length > 0 ? { ...ps.suggestion, blocks: remaining } : null);
@@ -299,9 +299,10 @@ function applyProposal(
 ): string[] {
   const state = editor.getState();
   const schema = state.schema;
-  // A stored suggestion is untrusted, so its styling passes the agent rule
-  // again. A block whose styling the rule refuses is left out whole, words
-  // too: writing half of it would retire a proposal the reader never saw land.
+  // A backstop: staleness already leaves out a block whose styling the agent
+  // rule refuses, but a host can set the stale set itself
+  // (`AI_SUGGESTION_SET_STALE`). Such a block is left out whole, words too:
+  // writing half of it would retire a proposal the reader never saw land.
   const resolved = resolveBlocks(state, blocks).flatMap(({ block, found }) => {
     const styling = block.attrsChange;
     const markup =
