@@ -1,7 +1,7 @@
-import { Fragment, Slice, type Node as PMNode } from "@scrivr/core/pm";
-import { EditorState, Transaction } from "@scrivr/core/pm";
+import { Fragment, Mark, Slice, type Node as PMNode } from "@scrivr/core/pm";
+import { EditorState, Mapping, Transaction } from "@scrivr/core/pm";
 import { ReplaceStep } from "@scrivr/core/pm";
-import { blockIdOf, planDuplicateIdAssignments } from "@scrivr/core";
+import { blockIdOf, planDuplicateIdAssignments, stableStringify } from "@scrivr/core";
 
 import { ChangeStep, TrTrackingContext } from "../types";
 import { getAction, TrackChangesAction } from "../actions";
@@ -25,7 +25,8 @@ import {
   withoutTakenIds,
 } from "../lib/fragments";
 import { mapChangeSteps } from "../engine/changeStep";
-import { advanceBridge } from "../engine/replayBridge";
+import { advanceBridge, pointsBeforeLaterEdits } from "../engine/replayBridge";
+import { isRoundText, roundTextAtStep, takenOutAt, type RoundText } from "../engine/roundText";
 
 export function trackReplaceStep(
   i: number,
@@ -35,31 +36,55 @@ export function trackReplaceStep(
   attrsTemplate: NewEmptyAttrs,
   tr: Transaction,
   trContext: TrTrackingContext,
-): [ChangeStep[], number | undefined] {
+): [ChangeStep[], number | undefined] | "unplaced" {
   const { replayBridge } = trContext;
   const moveID = trContext.stepsByGroupIDMap.get(step);
   const textMove = trContext.textMoves.get(step) ?? trContext.pastedMove?.id;
 
   const invertedStep = step.invert(tr.docs[i]!);
+  const roundText = roundTextAtStep(trContext.roundText, tr, i);
+  // Text the round wrote was never in the document the round started from, so
+  // there is nothing to strike: the replay already lacks it.
+  if (step.slice.size === 0 && isRoundText(roundText, step.from, step.to)) return [[], undefined];
 
-  // A pure insertion's undo is a point, and has to stay on the far side of work
-  // a later step put there. A real range must not swallow that work.
-  const newStep = new ReplaceStep(
-    replayBridge.map(invertedStep.from),
-    replayBridge.map(invertedStep.to, invertedStep.from === invertedStep.to ? 1 : -1),
-    invertedStep.slice,
-  );
-  // Later work inside this insertion is already in the replay, records and all.
-  const slice = trContext.composition.composed.has(step)
-    ? newTr.doc.slice(newStep.from, newStep.to)
+  // A deletion's undo is a point. It stays on the far side of work a later
+  // step of this transaction put there, but in front of what a later
+  // transaction of the round inserted. A real range must not swallow either.
+  const isPoint = invertedStep.from === invertedStep.to;
+  const bridge = isPoint ? pointsBeforeLaterEdits(replayBridge) : replayBridge;
+  const amongStruck = isPoint ? amongRoundStruckText(step, roundText, bridge, newTr.doc) : undefined;
+  const from = amongStruck ?? bridge.map(invertedStep.from);
+  let newStep = new ReplaceStep(from, isPoint ? from : bridge.map(invertedStep.to, -1), invertedStep.slice);
+  // Later work inside this insertion is already in the replay, records and
+  // all: a later step's, or a later transaction's in the round. Writing back
+  // the step's own slice would erase it. A block id given in the round is not
+  // such work: `UniqueId` re-keys a pasted block whose cut copy still holds its
+  // id, and the step's own id is what makes the paste the cut's move.
+  const landed = newTr.doc.slice(newStep.from, newStep.to);
+  const slice = trContext.composition.composed.has(step) || !sameButForBlockIds(landed.content, step.slice.content)
+    ? landed
     : step.slice;
+  // A later transaction of the round took out everything this step wrote, so
+  // there is nothing of it left to record, unless the step took text out too:
+  // that is put back, struck, where the written text was.
+  if (!isPoint && newStep.from >= newStep.to && invertedStep.slice.size === 0) return [[], undefined];
   const replayStart = newTr.mapping.maps.length;
-  const stepResult = newTr.maybeStep(newStep);
+  let stepResult = newTr.maybeStep(newStep);
+  // Put back once the round is replayed, a block can still find no gap where it
+  // stood: an edit tracking doesn't record joined the text around it. It goes
+  // after the block its place fell in, so it is still there to accept or reject.
+  const gap = stepResult.failed && isPoint && trContext.deferred ? blockGapAfter(newTr.doc, newStep.from) : undefined;
+  if (gap !== undefined) {
+    newStep = new ReplaceStep(gap, gap, newStep.slice);
+    stepResult = newTr.maybeStep(newStep);
+  }
 
   let selectionPos: number | undefined;
   const changeSteps: ChangeStep[] = [];
   if (stepResult.failed) {
-    return [changeSteps, undefined];
+    // Text taken out can't go back where a later transaction of the round
+    // took out what stood around it, such as a block inside joined text.
+    return isPoint && !trContext.deferred ? "unplaced" : [changeSteps, undefined];
   }
 
   const attrs = { ...attrsTemplate };
@@ -124,7 +149,7 @@ export function trackReplaceStep(
           const $at = tr.docs[i]?.resolve(step.from);
           const splitBlock = $at?.node($at.depth - depth + 1);
           fragment = setFragmentAsNodeSplit(
-            newTr.doc.resolve(step.from),
+            newTr.doc.resolve(newStep.from),
             depth,
             newTr,
             newSliceContent,
@@ -182,16 +207,82 @@ export function trackReplaceStep(
       }
     });
 
-  // Positions above are in the document before this step; advancing the bridge
-  // past the undo reaches the replay. A pure insertion's undo moves nothing, so
-  // its position stands.
-  const restored = step.from === step.to
+  // Positions above are in the document before this step. A pure insertion's
+  // undo moves nothing, so its position stands. Text put back among what the
+  // round struck keeps its offset: through the bridge its end would reach past
+  // the struck text after it and strike that again. A text point stays in front
+  // of what a later transaction of the round inserted at it; a block's
+  // position names the block, so it follows the block past such an insertion.
+  const throughBridge = advanceBridge(step, replayBridge, newTr, replayStart);
+  const restoredBy = (advanced: { map(pos: number): number }) => step.from === step.to
     ? { map: () => newStep.from }
-    : advanceBridge(step, replayBridge, newTr, replayStart);
+    : amongStruck !== undefined || gap !== undefined
+      ? { map: (pos: number) => (pos >= step.from && pos <= step.to ? newStep.from + pos - step.from : advanced.map(pos)) }
+      : advanced;
+  const restored = restoredBy(pointsBeforeLaterEdits(throughBridge));
+  const restoredBlocks = restoredBy(throughBridge);
   if (selectionPos !== undefined) selectionPos = restored.map(selectionPos);
-  const doneSteps = mapChangeSteps(changeSteps, restored);
+  const doneSteps = changeSteps.flatMap(changeStep =>
+    mapChangeSteps([changeStep], changeStep.type === "delete-node" || changeStep.type === "join-node" ? restoredBlocks : restored));
 
   return [doneSteps, selectionPos];
+}
+
+/**
+ * Where a deletion's text goes back when the round struck text at either end
+ * of it earlier. All of that struck text now sits at one point. The
+ * deletion's text stood after what was struck at its start and before what
+ * was struck at its end, so it goes back between the two. Undefined when
+ * nothing was struck at its ends, or the replay has no struck text of that
+ * length where its start maps.
+ */
+function amongRoundStruckText(
+  step: ReplaceStep,
+  roundText: RoundText,
+  bridge: Mapping,
+  replay: PMNode,
+): number | undefined {
+  const atStart = takenOutAt(roundText, step.from);
+  const atEnd = takenOutAt(roundText, step.to);
+  if (atStart === 0 && atEnd === 0) return undefined;
+  const front = bridge.map(step.from, -1);
+  return struck(replay, front, front + atStart) ? front + atStart : undefined;
+}
+
+/** The position after the textblock `pos` falls in, or undefined when it falls between blocks. */
+function blockGapAfter(doc: PMNode, pos: number): number | undefined {
+  const $pos = doc.resolve(pos);
+  return $pos.parent.inlineContent && $pos.depth > 0 ? $pos.after() : undefined;
+}
+
+function struck(doc: PMNode, from: number, to: number): boolean {
+  if (to > doc.content.size) return false;
+  let all = true;
+  doc.nodesBetween(from, to, node => {
+    if (node.isText && !node.marks.some(m => m.type === doc.type.schema.marks.trackedDelete)) all = false;
+  });
+  return all;
+}
+
+/**
+ * `a` and `b` hold the same nodes, marks and attrs, whatever block ids they
+ * carry. Unlike `nodeContentEquals`, tracking records count: a later
+ * transaction's records inside the landed text are the work this looks for.
+ */
+function sameButForBlockIds(a: Fragment, b: Fragment): boolean {
+  if (a.childCount !== b.childCount) return false;
+  for (let i = 0; i < a.childCount; i++) {
+    const [x, y] = [a.child(i), b.child(i)];
+    if (x.isText || y.isText) {
+      if (!x.eq(y)) return false;
+      continue;
+    }
+    const { nodeId: _x, ...xAttrs } = x.attrs;
+    const { nodeId: _y, ...yAttrs } = y.attrs;
+    if (x.type !== y.type || !Mark.sameSet(x.marks, y.marks) || stableStringify(xAttrs) !== stableStringify(yAttrs)) return false;
+    if (!sameButForBlockIds(x.content, y.content)) return false;
+  }
+  return true;
 }
 
 function sameThingBackSpaced(

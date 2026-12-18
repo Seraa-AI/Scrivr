@@ -80,3 +80,32 @@ describe("deleting already-deleted content", () => {
     expect(editor.pendingChanges).toEqual([]);
   });
 });
+
+describe("deleting text between two struck runs that are different records", () => {
+  /** Each letter, with the ids of the deletion records striking it. */
+  const strikes = (editor: TestEditor) => {
+    const out: string[] = [];
+    editor.state.doc.descendants(node => {
+      if (!node.isText) return;
+      const ids = node.marks.flatMap(m => {
+        const record: unknown = m.attrs.dataTracked;
+        return m.type.name === "trackedDelete" && typeof record === "object" && record !== null && "id" in record ? [String(record.id)] : [];
+      });
+      for (const letter of node.text ?? "") out.push(`${letter}:${ids.join(",")}`);
+    });
+    return out;
+  };
+
+  it("strikes each letter once, as one record, when it joins struck runs on both sides", () => {
+    const editor = new TestEditor(doc(p("abcyd")));
+    editor.deleteRange(1, 4);
+    editor.deleteRange(5, 6);
+
+    editor.deleteRange(4, 5);
+
+    const struck = strikes(editor);
+    const id = struck[0]!.split(":")[1]!;
+    expect(id).not.toContain(",");
+    expect(struck).toEqual(["a", "b", "c", "y", "d"].map(letter => `${letter}:${id}`));
+  });
+});

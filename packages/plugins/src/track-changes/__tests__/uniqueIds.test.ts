@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { ServerEditor, StarterKit } from "@scrivr/core";
 import { redo, Slice, splitBlock, splitListItem, TextSelection, undo, type Node as PMNode } from "@scrivr/core/pm";
-import { changeActs, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey } from "@scrivr/plugins";
+// From source, not the package: its built copy would test the last build.
+import { changeActs, reviewChanges, TrackChanges, TrackChangesStatus, trackChangesPluginKey } from "../../index";
 
 type DocNode = Record<string, unknown>;
 const para = (nodeId: string, text: string): DocNode => ({ type: "paragraph", attrs: { nodeId }, content: [{ type: "text", text }] });

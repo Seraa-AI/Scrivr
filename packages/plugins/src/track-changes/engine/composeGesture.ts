@@ -1,6 +1,7 @@
 import {
   AddMarkStep,
   type EditorState,
+  type Node as PMNode,
   RemoveMarkStep,
   ReplaceAroundStep,
   ReplaceStep,
@@ -84,46 +85,57 @@ export function composeGesture(tr: Transaction): GestureComposition {
   return { folded, composed };
 }
 
+/** Does `step` put inline content in place of a range within one block of `doc`? */
+export const inlineInOneBlock = (step: ReplaceStep, doc: PMNode): boolean =>
+  step.slice.openStart === 0 && step.slice.openEnd === 0 &&
+  !!step.slice.content.firstChild?.isInline && doc.resolve(step.from).sameParent(doc.resolve(step.to));
+
 /**
- * Splits a straddling deletion, or an inline replacement within one block, at
- * the insertion's edges: inside, it takes back one's own text; outside, it
- * proposes deleting what was there. Null when the step can't be split so, or
- * `tr` does not start from `state`.
+ * `tr` rebuilt from `state` with step `k` written as `pieces`, keeping its
+ * selection, time and metas. Null when a piece doesn't apply, or `tr` does
+ * not start from `state`.
  */
-export function splitAtInsertionEdges(
+export function withStepAs(tr: Transaction, k: number, pieces: readonly ReplaceStep[], state: EditorState): Transaction | null {
+  if (!state.doc.eq(tr.docs[0]!)) return null;
+  const rebuilt = state.tr.setTime(tr.time);
+  for (let i = 0; i < tr.steps.length; i++) {
+    for (const step of i === k ? pieces : [tr.steps[i]!]) {
+      if (rebuilt.maybeStep(step).failed) return null;
+    }
+  }
+  if (tr.selectionSet) rebuilt.setSelection(Selection.fromJSON(rebuilt.doc, tr.selection.toJSON()));
+  for (const action of Object.values(TrackChangesAction)) {
+    if (tr.getMeta(action) !== undefined) rebuilt.setMeta(action, tr.getMeta(action));
+  }
+  return passThroughMeta(tr, rebuilt);
+}
+
+/**
+ * Splits a deletion, or an inline replacement within one block, at
+ * `at.edges`, in any order, so each piece is recorded on its own. Null when
+ * the step can't be split so, or `tr` does not start from `state`.
+ */
+export function splitAtEdges(
   tr: Transaction,
-  straddle: NonNullable<GestureComposition["straddle"]>,
+  at: { step: number; edges: readonly number[] },
   state: EditorState,
 ): Transaction | null {
-  const step = tr.steps[straddle.step];
-  if (!(step instanceof ReplaceStep) || !state.doc.eq(tr.docs[0]!)) return null;
+  const step = tr.steps[at.step];
+  if (!(step instanceof ReplaceStep)) return null;
   // A deletion cuts anywhere. Content replacing the range has to land in one
   // block for the cut to leave it where the original put it.
-  const doc = tr.docs[straddle.step]!;
-  const inlineInOneBlock = step.slice.openStart === 0 && step.slice.openEnd === 0 &&
-    !!step.slice.content.firstChild?.isInline && doc.resolve(step.from).sameParent(doc.resolve(step.to));
-  if (step.slice.size > 0 && !inlineInOneBlock) return null;
+  const doc = tr.docs[at.step]!;
+  if (step.slice.size > 0 && !inlineInOneBlock(step, doc)) return null;
 
-  const edges = straddle.edges.filter(edge => step.from < edge && edge < step.to);
+  const edges = [...new Set(at.edges)].filter(edge => step.from < edge && edge < step.to).sort((a, b) => a - b);
   // A cut between blocks would take an inserted block apart; only text cuts cleanly.
   if (edges.some(edge => !doc.resolve(edge).parent.inlineContent)) return null;
   const cuts = [step.from, ...edges, step.to];
-  const split = state.tr.setTime(tr.time);
-  for (let i = 0; i < tr.steps.length; i++) {
-    if (i !== straddle.step) {
-      if (split.maybeStep(tr.steps[i]!).failed) return null;
-      continue;
-    }
-    // Right to left, so each cut still sits where it was measured; the new
-    // content goes where the original put it, at the start.
-    for (let c = cuts.length - 1; c > 0; c--) {
-      const piece = new ReplaceStep(cuts[c - 1]!, cuts[c]!, c === 1 ? step.slice : Slice.empty);
-      if (split.maybeStep(piece).failed) return null;
-    }
+  // Right to left, so each cut still sits where it was measured; the new
+  // content goes where the original put it, at the start.
+  const pieces: ReplaceStep[] = [];
+  for (let c = cuts.length - 1; c > 0; c--) {
+    pieces.push(new ReplaceStep(cuts[c - 1]!, cuts[c]!, c === 1 ? step.slice : Slice.empty));
   }
-  if (tr.selectionSet) split.setSelection(Selection.fromJSON(split.doc, tr.selection.toJSON()));
-  for (const action of Object.values(TrackChangesAction)) {
-    if (tr.getMeta(action) !== undefined) split.setMeta(action, tr.getMeta(action));
-  }
-  return passThroughMeta(tr, split);
+  return withStepAs(tr, at.step, pieces, state);
 }
