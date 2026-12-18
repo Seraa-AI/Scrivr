@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import { findWrapping } from "@scrivr/core/pm";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { acceptedTextMapFor, agentBlockMarkup, attrChanges, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import { AGENT_BLOCK_ATTRS, acceptedTextMapFor, agentBlockMarkup, attrChanges, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
 import type { AgentBlockMarkup, AttrChanges } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
@@ -500,6 +500,12 @@ describe("a stored suggestion that is malformed", () => {
 });
 
 describe("the agent rule, as a consumer imports it", () => {
+  // A guard: it fails if the barrel drops the allowlist, or a consumer could widen it.
+  it("gives an allowlist of the styling an agent may set that no consumer can change", () => {
+    expect(AGENT_BLOCK_ATTRS).toEqual(["align", "indentLeft", "indentRight", "textIndent"]);
+    expect(Object.isFrozen(AGENT_BLOCK_ATTRS)).toBe(true);
+  });
+
   // A guard: it fails if the plugins barrel drops the rule or its type.
   it("names a heading level as a change to a heading", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
