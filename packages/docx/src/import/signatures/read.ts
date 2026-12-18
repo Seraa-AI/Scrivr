@@ -53,7 +53,8 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
     }
   };
   reportDamage("", ORIGIN_RELATIONSHIP);
-  for (const origin of relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP)) {
+  // Two relationships may name one origin; its own relationships are read once.
+  for (const origin of new Set(relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP))) {
     reportDamage(origin, SIGNATURE_RELATIONSHIP);
     // The origin part holds nothing; its relationships are what point to the signatures.
     if (sources.readText(origin) === "") signatureParts.add(origin).add(relationshipsPartOf(origin));
