@@ -5,8 +5,9 @@
  * flex row — feels like part of the document, not a floating overlay.
  *
  * Cards are one-per-AiSuggestionBlock (per changed paragraph).
- * Collapsed by default; expands when cursor is inside the block or card is hovered.
- * Expanded body shows an inline colour-coded diff (keep / delete / insert).
+ * Collapsed by default; expands when the cursor enters the block or its header is clicked.
+ * Expanded body shows an inline colour-coded diff (keep / delete / insert),
+ * under the styling change the block proposes, if any.
  *
  * Built on top of `subscribeToAiSuggestions` — a vanilla JS API that works
  * in any framework. This file is the React reference implementation.
@@ -122,6 +123,7 @@ export interface AiSuggestionCardsPanelProps {
   itemClassName?: string | undefined;
   iconClassName?: string | undefined;
   titleClassName?: string | undefined;
+  /** Description lines: the stale notice and the styling change. */
   descriptionClassName?: string | undefined;
   /** Per-slot class name overrides — works with Tailwind, CSS modules, etc. */
   classNames?: AiSuggestionCardClassNames;
@@ -278,6 +280,16 @@ export function AiSuggestionCardsPanel({
                 }}
               >
                 <div className={cn.diff} style={sx.diff}>
+                  {/* The line TrackChanges' card reads once the styling is applied. */}
+                  {card.stylingDescription && (
+                    <div
+                      className={cx("scrivr-menu-description", descriptionClassName)}
+                      data-part="description"
+                      data-change-kind="styling"
+                    >
+                      {card.stylingDescription}
+                    </div>
+                  )}
                   <InlineDiff ops={card.block.ops} />
                 </div>
 
