@@ -61,7 +61,11 @@ function restampGlobalYFrom(
     const natural = naturalStartOf(flows, i, pageConfig, geometry);
     const start = startOf(i, natural);
     const pushed = start !== natural;
-    if (start === flow.globalY) break;
+    if (start === flow.globalY) {
+      // It stays put, but whether a float holds it there may have changed.
+      if (pushed !== (flow.solverPushedThisFlow ?? false)) flows[i] = { ...flow, solverPushedThisFlow: pushed };
+      break;
+    }
     flows[i] = { ...flow, globalY: start, solverPushedThisFlow: pushed };
     to = i + 1;
   }
@@ -353,9 +357,6 @@ export function resolveAnchoredObjects(
       return Math.min(Math.max(painted, pageStart), pageEnd);
     };
 
-    // Square stacking: a square float that would overlap one
-    // placed before it on the page moves down below it;
-    // its anchor paragraph stays where it is.
     // A square image clear of the square images placed before it on its page.
     const clearOfOthers = (painted: number, page: number): { x: number; globalY: number } => {
       if (wrapMode !== "square") return { x, globalY: painted };
@@ -371,23 +372,13 @@ export function resolveAnchoredObjects(
 
     const placeFresh = (anchorFlowStart: number): FloatPlace => {
       const from = wraps ? anchorFlowStart : textStartOf(flows[anchorFlowIndex], anchorFlowStart);
-      let anchorStart = nextRegionIfNoRoom(from) ?? from;
-      let page = barriers.pageForGlobalY(anchorStart);
-      let atOffset = clampToPage(anchorStart + yOffset, page);
-      let spot = clearOfOthers(atOffset, page);
-      // Stacking can push the image off its page; then the anchor moves on,
-      // when the next page can hold the image.
-      if (spot.globalY !== atOffset && clampToPage(spot.globalY, page) !== spot.globalY) {
-        const pushed = nextRegionHolding(anchorStart);
-        if (pushed !== undefined) {
-          anchorStart = pushed;
-          page = barriers.pageForGlobalY(anchorStart);
-          atOffset = clampToPage(anchorStart + yOffset, page);
-          spot = clearOfOthers(atOffset, page);
-        }
-        spot = { ...spot, globalY: clampToPage(spot.globalY, page) };
-      }
-      const painted = spot.globalY;
+      const anchorStart = nextRegionIfNoRoom(from) ?? from;
+      const page = barriers.pageForGlobalY(anchorStart);
+      const atOffset = clampToPage(anchorStart + yOffset, page);
+      // Floats that collide never move a paragraph, as in Word: one stacked
+      // past the page's foot stays on the page, over the one above.
+      const stacked = clearOfOthers(atOffset, page);
+      const painted = clampToPage(stacked.globalY, page);
       const clamped = atOffset !== anchorStart + yOffset;
       const stackOffset = painted - atOffset;
       return {
@@ -396,7 +387,7 @@ export function resolveAnchoredObjects(
         placement: {
           docPos: anchor.docPos,
           page,
-          x: spot.x,
+          x: stacked.x,
           y: barriers.localYForGlobalY(page, painted),
           width,
           height,

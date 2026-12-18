@@ -1,11 +1,11 @@
 /**
- * A chunk starts over from an earlier page when a float crosses the cutoff, and
- * from a page that starts with a block of its own.
+ * A chunk starts over from an earlier page when the page it stopped on holds a
+ * float, and from a page that starts with a block of its own no float moved there.
  */
 import { describe, expect, it } from "vitest";
 import type { Node } from "prosemirror-model";
 import {
-  cell, differencesFromWhole, doc, image, must, p, row, SHORT_PAGE as PAGE, SHORT_PAGE_TOP as PAGE_TOP, streamed, table, text, whole, words,
+  cell, chunksOf, differencesFromWhole, doc, image, must, p, row, SHORT_PAGE as PAGE, SHORT_PAGE_TOP as PAGE_TOP, streamed, table, text, whole, words,
 } from "../test/layoutOracle";
 
 const square = (height: number, yOffset = 0, margin?: number): Node =>
@@ -28,6 +28,29 @@ describe("a float that crosses the streaming cutoff", () => {
     ["which the table moves below and back", doc(...fillers(9), p([text(`anchor ${words(6)}`), image({ wrapMode: "top-bottom", width: 150, height: 150, yOffset: -20 })]), rows(2), p("end"))],
   ])("is wrapped on both sides of it: %s", (_name, node) => {
     expectStreamedAsWhole(node);
+  });
+});
+
+describe("a chunk that starts over below a paragraph its float carried on to the next page", () => {
+  it("lays that paragraph out again from where it starts on its own", () => {
+    expectStreamedAsWhole(doc(
+      p(`P0 ${words(22)}`),
+      p(`P1 ${words(9)}`),
+      p([text(`P2 ${words(1)}`), image({ wrapMode: "square", xAlign: "left", width: 260, height: 276, yOffset: -22 })]),
+      p([text(`P3 ${words(1)}`), image({ wrapMode: "square", xAlign: "right", width: 320, height: 20, yOffset: -142 })]),
+      p([text(`P4 ${words(1)}`), image({ wrapMode: "square", xAlign: "left", width: 256, height: 148, yOffset: -190 })]),
+    ));
+  });
+});
+
+describe("a paragraph an earlier chunk's float moved on to a page", () => {
+  it("stays a page no chunk after it can start over from", () => {
+    const node = doc(...fillers(9), p([text("Subject"), image({ wrapMode: "top-bottom", xAlign: "left", width: 100, height: 140 })]), p(words(40)), p(words(40)));
+    const subject = must(whole(node, PAGE).pages.flatMap((page) => page.blocks).find((block) => block.node.textContent === "Subject"), "the subject").nodePos;
+    const chunks = chunksOf(node, PAGE, 1).flatMap((chunk) => (chunk.resumption ? [chunk.resumption] : []));
+    const after = chunks.slice(chunks.findIndex((resumption) => resumption.movedByFloats.has(subject)));
+    expect(after.length).toBeGreaterThan(1);
+    expect(after.every((resumption) => resumption.movedByFloats.has(subject))).toBe(true);
   });
 });
 

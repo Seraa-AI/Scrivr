@@ -1672,11 +1672,9 @@ describe("runPipeline — float image wrapping", () => {
     }
   });
 
-  it("float stacking past page bottom: overflowed float moves to next page", () => {
-    // Regression: two square-left floats with height > half the page.
-    // After Fix 1 stacks float2 below float1, candidateY + height > pageBottom.
-    // The float must land on page 2 (page: 2) with y within page 2's bounds,
-    // NOT stay on page 1 with y > pageBottom (which made it invisible).
+  it("float stacking past page bottom: the float stays on its paragraph's page, as Word does", () => {
+    // Stacked, the second float would run past the bottom. Word never moves a
+    // paragraph because floats collide: the float stays on its page, over the first.
     const { schema, fontConfig } = buildStarterKitContext();
     const smallPage = {
       pageWidth: 300,
@@ -1703,41 +1701,12 @@ describe("runPipeline — float image wrapping", () => {
       expect(f.y + f.height).toBeLessThanOrEqual(pageBottom + 0.001);
     }
 
-    // The second float should have overflowed to page 2.
-    const f2 = floats[1]!;
-    expect(f2.page).toBe(2);
-    expect(f2.anchorPage).toBe(2);
-    expect(f2.y).toBeGreaterThanOrEqual(smallPage.margins.top - 0.001);
-  });
-
-  it("float page overflow: getFloatPosition uses float.page not anchor glyph page", () => {
-    // Regression for the scroll-to-page-1 bug:
-    // When a float overflows to page 2, its docPos is still in a paragraph on page 1.
-    // layout.anchoredObjects[].page must resolve to the visual page.
-    const { schema, fontConfig } = buildStarterKitContext();
-    const smallPage = {
-      pageWidth: 300,
-      pageHeight: 300,
-      margins: { top: 20, right: 20, bottom: 20, left: 20 },
-    };
-    const img1 = imageNode(schema, { src: "", width: 160, height: 160, wrappingMode: "square-left" });
-    const img2 = imageNode(schema, { src: "", width: 160, height: 160, wrappingMode: "square-left" });
-    const para1 = schema.node("paragraph", null, [img1, schema.text("first para")]);
-    const para2 = schema.node("paragraph", null, [img2, schema.text("second para")]);
-    const layout = runPipeline(
-      schema.node("doc", null, [para1, para2]),
-      { pageConfig: smallPage, fontConfig, measurer: createMeasurer() },
-    );
-
-    const floats = layout.anchoredObjects!;
-    const f2 = floats.find((f) => f.node === img2)!;
-
-    // Simulate getFloatPosition(sel.from) — sel.from = f2.docPos for a NodeSelection.
-    const resolved = floats.find((fl) => fl.docPos === f2.docPos);
-    expect(resolved).toBeDefined();
-    // The resolved page must be the anchored object's visual page.
-    expect(resolved!.page).toBe(2);
-    expect(resolved!.anchorPage).toBe(2);
+    const [f1, f2] = [floats[0]!, floats[1]!];
+    expect(f2.y).toBeLessThan(f1.y + f1.height);
+    const para2Page = layout.pages.find((page) => page.blocks.some((block) => block.node === para2))!.pageNumber;
+    expect(para2Page).toBe(1);
+    expect(f2.page).toBe(1);
+    expect(f2.anchorPage).toBe(1);
   });
 
   it("float overflow creates a new page when the anchor is on the last page", () => {

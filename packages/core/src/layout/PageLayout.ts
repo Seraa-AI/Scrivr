@@ -228,8 +228,8 @@ export interface DocumentLayout {
 /**
  * Saved cursor state from a partial layout pass.
  * Returned with isPartial:true; passed back as PageLayoutOptions.resumption to
- * go on from there. A float that crosses the cutoff, or a chrome change, makes
- * the next run lay some of it out again, so a flow pass must not mutate it.
+ * go on from there. A float on the page it stopped on, or a chrome change,
+ * makes the next run lay some of it out again, so a flow pass must not mutate it.
  */
 export interface LayoutResumption {
   /** The flat item list — cached to avoid re-walking the doc. */
@@ -246,6 +246,12 @@ export interface LayoutResumption {
   flowCursor?: FlowCursor;
   /** The floats placed so far, those in composite regions aside. */
   floats: readonly AnchoredObjectPlacement[];
+  /**
+   * The positions of the blocks floats moved from where they would start. A
+   * restart never begins at one: laid again from its page's top, it would
+   * start elsewhere.
+   */
+  movedByFloats: ReadonlySet<number>;
   /** Version of the pages so far. */
   version: number;
 }
@@ -547,9 +553,9 @@ export interface PageLayoutOptions {
   maxBlocks?: number;
   /**
    * Resume a chunked layout pass from a previous partial result. A chunk lays
-   * out only new blocks, unless a float crosses the cutoff (it starts again from
-   * an earlier page) or chrome changed the page geometry (from the document's
-   * start). The budget grows by what is laid out again, so every chunk advances
+   * out only new blocks, unless the page it stopped on holds a float (it starts
+   * again from an earlier page) or chrome changed the page geometry (from the
+   * document's start). The budget grows by what is laid out again, so every chunk advances
    * by a whole one.
    */
   resumption?: LayoutResumption;
@@ -670,14 +676,14 @@ function afterSnapshot(snapshot: LayoutResumption, flowCursor: FlowCursor): Flow
 
 /**
  * The last page the snapshot reached that a restart can begin: one that starts
- * with a block of its own, with no float anchored before that block on it or
- * after. The restart keeps earlier pages' floats and places only those
+ * with a block of its own that no float moved there, with no float anchored
+ * before that block on it or after. The restart keeps earlier pages' floats and places only those
  * anchored from this block on, so such a float would be lost.
  */
 function lastPageToRestartFrom(snapshot: LayoutResumption, geometry: PageGeometry, config: FlowConfig, ctx: MeasureContext): FlowStart {
   for (const page of [snapshot.currentPage, ...[...snapshot.completedPages].reverse()]) {
     const first = page.blocks[0];
-    if (!first || first.isContinuation) continue;
+    if (!first || first.isContinuation || snapshot.movedByFloats.has(first.nodePos)) continue;
     const itemIndex = snapshot.items.findIndex((item) => item.nodePos === first.nodePos);
     if (itemIndex < 0) continue;
     const reachesBack = (float: AnchoredObjectPlacement): boolean => float.page >= page.pageNumber && float.docPos < first.nodePos;
@@ -725,14 +731,24 @@ const wrapsText = (float: AnchoredObjectPlacement): boolean => float.wrapMode ==
 /** Where a float, with its distance below, ends in the flow. */
 const wrapEndOf = (float: AnchoredObjectPlacement): number => float.globalY + float.height + distanceOf(float).bottom;
 
-/** Whether a float on one side of the snapshot's cutoff reaches over it, to be wrapped on the other. */
-function floatCrossesCutoff(
+const anchoredIn = (float: AnchoredObjectPlacement, flow: FlowBlock): boolean =>
+  float.docPos > flow.nodePos && float.docPos < flow.nodePos + flow.node.nodeSize;
+
+/**
+ * Whether the page the snapshot stopped on has or gets a float, so a chunk
+ * cannot just append to it: one from before the cutoff reaches below it, or
+ * one is anchored in a block that starts on that page before any float moves
+ * it. Earlier pages are final, since a float wraps text only on its own page.
+ */
+function cutoffPageHoldsFloat(
   snapshot: LayoutResumption,
-  cutoffY: number,
+  cutoff: FlowCursor,
+  landed: readonly FlowBlock[],
   placed: readonly AnchoredObjectPlacement[],
 ): boolean {
-  return snapshot.floats.some((float) => wrapsText(float) && wrapEndOf(float) > cutoffY)
-    || placed.some((float) => wrapsText(float) && float.globalY < cutoffY);
+  if (snapshot.floats.some((float) => wrapsText(float) && wrapEndOf(float) > cutoff.y)) return true;
+  const onCutoffPage = landed.filter((flow) => (flow.globalY ?? 0) < cutoff.region.bottom);
+  return placed.some((float) => wrapsText(float) && onCutoffPage.some((flow) => anchoredIn(float, flow)));
 }
 
 /** A run that lays out again what the snapshot had still advances by a whole chunk. Boundaries are free. */
@@ -785,16 +801,16 @@ export function runFlowPipeline(
   // Stages 1-3: measure the blocks, land them, and place the anchored objects.
   const layFrom = (from: FlowStart) => {
     const measured = buildBlockFlow(items, from.itemIndex, flowConfig, measureCtx, blockBudget(from, snapshot, options.maxBlocks));
-    const placed = assignGlobalY(measured.flows, from.flowCursor, pageConfig, geometry);
-    return { flowResult: measured, anchoredFlow: resolveAnchoredObjects(placed, pageConfig, geometry, measureCtx) };
+    const landed = assignGlobalY(measured.flows, from.flowCursor, pageConfig, geometry);
+    return { flowResult: measured, landed, anchoredFlow: resolveAnchoredObjects(landed, pageConfig, geometry, measureCtx) };
   };
-  // A chunk appends to what is laid out, unless a float crosses its cutoff: then
-  // it lays out again from an earlier page. Without pages every restart would be
-  // from the start of the document.
+  // A chunk appends to what is laid out, unless the page it goes on from holds
+  // a float: then it lays out again from an earlier page. Without pages every
+  // restart would be from the start of the document.
   let start = resumed ?? startOfPage(1, 0, [], geometry, PAGE_TOP);
   let laid = layFrom(start);
   let restarted = false;
-  if (resumed && snapshot && !pageConfig.pageless && floatCrossesCutoff(snapshot, resumed.flowCursor.y, laid.anchoredFlow.placements)) {
+  if (resumed && snapshot && !pageConfig.pageless && cutoffPageHoldsFloat(snapshot, resumed.flowCursor, laid.landed, laid.anchoredFlow.placements)) {
     start = lastPageToRestartFrom(snapshot, geometry, flowConfig, measureCtx);
     laid = layFrom(start);
     restarted = true;
@@ -849,6 +865,12 @@ export function runFlowPipeline(
       // `globalY` is optional on the type; assignGlobalY above always sets it.
       ? flowCursorAfter(lastFlow, lastFlow.globalY ?? start.flowCursor.y, pageConfig, geometry)
       : snapshot?.flowCursor;
+    // Blocks before this run's start keep the snapshot's record; the rest are recorded afresh.
+    const firstLaidPos = items[start.itemIndex]?.nodePos ?? Infinity;
+    const movedByFloats = new Set([
+      ...[...(snapshot?.movedByFloats ?? [])].filter((nodePos) => nodePos < firstLaidPos),
+      ...anchoredFlow.flows.filter((flow) => flow.solverPushedThisFlow).map((flow) => flow.nodePos),
+    ]);
     const resumption: LayoutResumption = {
       items,
       ...(flowCursor ? { flowCursor } : {}),
@@ -857,6 +879,7 @@ export function runFlowPipeline(
       completedPages: pr.pages,
       currentPage: { ...pr.currentPage, blocks: [...pr.currentPage.blocks] },
       floats: mergedPlacements,
+      movedByFloats,
       version: chunkVersion,
     };
     const partialPages = [...pr.pages, pr.currentPage];
