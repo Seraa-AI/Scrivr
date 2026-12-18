@@ -113,12 +113,15 @@ export function renderLabelledCaret(
 /**
  * Draws colored highlight bands over glyphs for a tracked insertion.
  * Same two-pass structure as renderSelection but uses the author color.
+ * `dash` is the underline's line style, which tells apart authors who share
+ * a colour.
  */
 export function renderTrackedInsert(
   ctx: CanvasRenderingContext2D,
   glyphs: GlyphEntry[],
   lines: LineEntry[],
   color: string,
+  dash: readonly number[] = [],
 ): void {
   if (glyphs.length === 0 && lines.length === 0) return;
 
@@ -137,6 +140,7 @@ export function renderTrackedInsert(
   // Underline
   ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.8) : color;
   ctx.lineWidth = 1.5;
+  ctx.setLineDash([...dash]);
   for (const g of glyphs) {
     ctx.beginPath();
     ctx.moveTo(g.x, g.y + g.height - 1);
@@ -148,13 +152,15 @@ export function renderTrackedInsert(
 }
 
 /**
- * Draws colored bands with strikethrough over glyphs for a tracked deletion.
+ * Draws colored bands with strikethrough over glyphs for a tracked deletion,
+ * the strike in the line style `dash`.
  */
 export function renderTrackedDelete(
   ctx: CanvasRenderingContext2D,
   glyphs: GlyphEntry[],
   lines: LineEntry[],
   color: string,
+  dash: readonly number[] = [],
 ): void {
   if (glyphs.length === 0 && lines.length === 0) return;
 
@@ -198,6 +204,7 @@ export function renderTrackedDelete(
 
   ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
   ctx.lineWidth = 1.5;
+  ctx.setLineDash([...dash]);
   for (const { minX, maxX, midY } of runs) {
     ctx.beginPath();
     ctx.moveTo(minX, midY);
@@ -240,21 +247,30 @@ export function renderTrackedAttrChange(
 
 /**
  * Marks a whole table row a change added or removed: a wash across the row and
- * a frame around it, dashed when the row is removed.
+ * a frame around it, struck through its middle when the row is removed, as
+ * removed text and objects are. The lines are drawn in the line style `dash`.
  */
 export function renderTrackedRow(
   ctx: CanvasRenderingContext2D,
   rect: { x: number; y: number; width: number; height: number },
   color: string,
   removed: boolean,
+  dash: readonly number[] = [],
 ): void {
   ctx.save();
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.1) : color;
   snappedFillRect(ctx, rect.x, rect.y, rect.width, rect.height);
   ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
   ctx.lineWidth = 2;
-  ctx.setLineDash(removed ? [6, 4] : []);
+  ctx.setLineDash([...dash]);
   ctx.strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
+  if (removed) {
+    const middle = rect.y + rect.height / 2;
+    ctx.beginPath();
+    ctx.moveTo(rect.x, middle);
+    ctx.lineTo(rect.x + rect.width, middle);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -320,19 +336,22 @@ export function renderTrackedFormatting(
  * Frames an object with a tracked change — an image, a rule, a page break —
  * which has no text to underline or strike through. Added content gets a
  * coloured frame and wash; removed content is also struck through, corner to
- * corner, as Word marks a deleted object.
+ * corner, as Word marks a deleted object. The lines are drawn in the line
+ * style `dash`.
  */
 export function renderTrackedObject(
   ctx: CanvasRenderingContext2D,
   rect: { x: number; y: number; width: number; height: number },
   color: string,
   removed: boolean,
+  dash: readonly number[] = [],
 ): void {
   ctx.save();
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.12) : color;
   snappedFillRect(ctx, rect.x, rect.y, rect.width, rect.height);
   ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
   ctx.lineWidth = 2;
+  ctx.setLineDash([...dash]);
   ctx.strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
   if (removed) {
     ctx.beginPath();
