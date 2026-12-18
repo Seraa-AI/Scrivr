@@ -369,7 +369,7 @@ export async function importDocx(
 
     const customProperties = readDocumentIdFrom((path) => pkg.readText(path));
     // An id that can't be read is one a person has to look at: the file may be
-    // Scrivr's. One with no id at all was made elsewhere, which is no warning.
+    // Scrivr's. A file with no id has nothing damaged to report.
     if (customProperties.unusable !== undefined) {
       ctx.diagnostics.warn({
         code: DOCUMENT_ID_UNREADABLE,
