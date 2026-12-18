@@ -383,6 +383,21 @@ describe("a round where a host replaces what the reader just wrote", () => {
   });
 });
 
+describe("a round where a host deletes around the reader's replacement", () => {
+  it.each([
+    ["the letter before it", 2, 3],
+    ["the letter after it", 4, 5],
+    ["across it", 2, 5],
+  ])("keeps every letter when the host deletes %s", (_, from, to) => {
+    // The reader replaces the `a` with `X`; the host deletes next to it, or across it.
+    const state = suggesting(hostAnswering((tr) => tr.delete(from, to)));
+
+    const next = state.apply(state.tr.insertText("X", 3, 4));
+
+    expect(decided(next, "rejected")).toBe("start");
+  });
+});
+
 describe("a round where a host replaces text around the reader's deletion", () => {
   it.each([
     ["the whole word", 1, 5, "Q"],

@@ -12,37 +12,41 @@ type Span = { readonly from: number; readonly to: number };
 export type RoundText = {
   /** Text they wrote that is still there. It was never in the document the round started from. */
   readonly written: readonly Span[];
-  /** Points where they deleted text outright, each with how much: a replacement's text is not counted. */
+  /** Points where they took text out, each with how much: a replacement's at the end of what it wrote. */
   readonly takenOut: readonly { readonly at: number; readonly size: number }[];
 };
 
 export const NO_ROUND_TEXT: RoundText = { written: [], takenOut: [] };
 
 /**
- * The text of the round before transaction `i`: each map of a recorded earlier
- * transaction, carried forward through every later map of the round, recorded
- * or not.
+ * The text of the round before transaction `i`, carried map by map through
+ * the rest of the round. Each span is carried piece by piece: what any later
+ * map inserts inside it, recorded or not, is cut out of it, so text written
+ * into the round's text by an edit tracking doesn't record still counts
+ * as text that was there.
  */
 export function roundTextBefore(trs: readonly Transaction[], i: number, recorded: (tx: Transaction) => boolean): RoundText {
-  const maps = trs.slice(0, i).flatMap(tx => tx.mapping.maps.map(map => ({ map, recorded: recorded(tx) })));
-  const written: Span[] = [];
-  const foreign: Span[] = [];
-  const takenOut: { at: number; size: number }[] = [];
-  maps.forEach(({ map, recorded }, m) => {
-    const later = new Mapping(maps.slice(m + 1).map(entry => entry.map));
-    map.forEach((from, to, start, end) => {
-      if (end > start) {
-        const span = { from: later.map(start, 1), to: later.map(end, -1) };
-        if (span.to > span.from) (recorded ? written : foreign).push(span);
-      } else if (to > from && recorded) {
-        takenOut.push({ at: later.map(start, 1), size: to - from });
+  let written: Span[] = [];
+  let takenOut: { at: number; size: number }[] = [];
+  for (const tx of trs.slice(0, i)) {
+    const own = recorded(tx);
+    for (const map of tx.mapping.maps) {
+      const inserted: Span[] = [];
+      const removed: { at: number; size: number }[] = [];
+      map.forEach((from, to, start, end) => {
+        if (end > start) inserted.push({ from: start, to: end });
+        // A replacement's struck text goes back after what it inserted.
+        if (to > from) removed.push({ at: end, size: to - from });
+      });
+      written = written.flatMap(({ from, to }) => without({ from: map.map(from, 1), to: map.map(to, -1) }, inserted));
+      takenOut = takenOut.map(({ at, size }) => ({ at: map.map(at, 1), size }));
+      if (own) {
+        written.push(...inserted);
+        takenOut.push(...removed);
       }
-    });
-  });
-  // A span carried through a later insertion inside it stretches over that
-  // text; what an unrecorded transaction wrote there is not the round's.
-  const own = written.flatMap(span => without(span, foreign));
-  return own.length || takenOut.length ? { written: own, takenOut } : NO_ROUND_TEXT;
+    }
+  }
+  return written.length || takenOut.length ? { written, takenOut } : NO_ROUND_TEXT;
 }
 
 /** `span` with every one of `holes` cut out of it. */
@@ -51,9 +55,9 @@ function without(span: Span, holes: readonly Span[]): Span[] {
     (pieces, hole) => pieces.flatMap(piece =>
       hole.to <= piece.from || piece.to <= hole.from
         ? [piece]
-        : [{ from: piece.from, to: hole.from }, { from: hole.to, to: piece.to }].filter(({ from, to }) => to > from)),
+        : [{ from: piece.from, to: hole.from }, { from: hole.to, to: piece.to }]),
     [span],
-  );
+  ).filter(({ from, to }) => to > from);
 }
 
 /** The round's text as positions in the document before step `k` of `tx`: carried through its earlier steps. */
