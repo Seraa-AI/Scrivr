@@ -12,8 +12,8 @@ import { textblockIndent, WORD_INDENT_RANGE } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
 
 /**
- * The block styling an agent may set, besides `level`. Frozen: untrusted attrs
- * are checked against it.
+ * The block styling an agent may set, besides `level`. Frozen: it is exported,
+ * and a consumer that pushed to it would widen what an agent may set.
  */
 export const AGENT_BLOCK_ATTRS: ReadonlyArray<string> = Object.freeze([
   "align", "indentLeft", "indentRight", "textIndent",

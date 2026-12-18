@@ -299,10 +299,10 @@ function applyProposal(
 ): string[] {
   const state = editor.getState();
   const schema = state.schema;
-  // A backstop: a host can set the stale set itself (`AI_SUGGESTION_SET_STALE`),
-  // so styling Apply would write is asked staleness's question again. A block
-  // that fails it is left out whole, words too: writing half of it would
-  // retire a proposal the reader never saw land.
+  // A backstop: a host can clear the stale set itself (`AI_SUGGESTION_SET_STALE`),
+  // so in-scope styling is checked again with `stylingApplies`, staleness's own
+  // test. A block that fails is left out whole, words too: writing half of it
+  // would retire a proposal the reader never saw land.
   const resolved = resolveBlocks(state, blocks).flatMap(({ block, found }) => {
     const styling = block.attrsChange && inScope(scope, block.attrsChange.groupId) ? block.attrsChange : undefined;
     if (styling && !stylingApplies(state.doc, found.pos, found.node, styling)) return [];
