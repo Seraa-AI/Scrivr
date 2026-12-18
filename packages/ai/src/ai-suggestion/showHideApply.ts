@@ -16,7 +16,7 @@ import type { InlineMark, InlineSpan } from "@scrivr/core";
 import type { EditorState, Node as PmNode, Schema, Transaction } from "@scrivr/core/pm";
 import { agentBlockMarkup, findLiveNodeById } from "@scrivr/plugins";
 import { rebaseAfterSettle } from "./rebase";
-import { agentAttrsOf } from "./styling";
+import { agentAttrsOf, stylingApplies } from "./styling";
 import { groupsWithin, withAcceptedOffsets, type AcceptedSpan } from "./groupSpans";
 import type { AiOp, AiSuggestion, AiSuggestionBlock, ApplyAiSuggestionOptions, RejectAiSuggestionOptions } from "./types";
 import {
@@ -299,17 +299,14 @@ function applyProposal(
 ): string[] {
   const state = editor.getState();
   const schema = state.schema;
-  // A backstop: staleness already leaves out a block whose styling the agent
-  // rule refuses, but a host can set the stale set itself
-  // (`AI_SUGGESTION_SET_STALE`). Such a block is left out whole, words too:
-  // writing half of it would retire a proposal the reader never saw land.
+  // A backstop: a host can set the stale set itself (`AI_SUGGESTION_SET_STALE`),
+  // so styling Apply would write is asked staleness's question again. A block
+  // that fails it is left out whole, words too: writing half of it would
+  // retire a proposal the reader never saw land.
   const resolved = resolveBlocks(state, blocks).flatMap(({ block, found }) => {
-    const styling = block.attrsChange;
-    const markup =
-      styling && inScope(scope, styling.groupId)
-        ? agentBlockMarkup(state.doc, found.pos, found.node, agentAttrsOf(styling.proposed))
-        : undefined;
-    if (markup?.kind === "refused") return [];
+    const styling = block.attrsChange && inScope(scope, block.attrsChange.groupId) ? block.attrsChange : undefined;
+    if (styling && !stylingApplies(state.doc, found.pos, found.node, styling)) return [];
+    const markup = styling ? agentBlockMarkup(state.doc, found.pos, found.node, agentAttrsOf(styling.proposed)) : undefined;
     return [{ block, found, markup, map: buildAcceptedTextMap(found.node, found.pos, schema).map }];
   });
   const tr = state.tr;

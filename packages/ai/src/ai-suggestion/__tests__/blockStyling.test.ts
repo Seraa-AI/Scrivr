@@ -11,7 +11,7 @@ import { AGENT_BLOCK_ATTRS, acceptedTextMapFor, agentBlockMarkup, attrChanges, d
 import type { AgentBlockMarkup, AttrChanges } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
-import { AI_SUGGESTION_SET } from "../AiSuggestionPlugin";
+import { AI_SUGGESTION_SET, AI_SUGGESTION_SET_STALE } from "../AiSuggestionPlugin";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
 import type { AiAttrsChange } from "../../index";
@@ -286,6 +286,49 @@ describe("proposed block styling the agent rule would no longer write", () => {
     expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(false);
     expect(editor.apply({ mode: "tracked" })).toBe(true);
     expect(block(editor).type.name).toBe("heading");
+  });
+});
+
+describe("Apply on a block a host has cleared the stale mark of", () => {
+  /** The host overrides staleness, as AI_SUGGESTION_SET_STALE lets it. */
+  const clearStale = (editor: AiTestEditor) =>
+    editor.applyTransaction(editor.getState().tr.setMeta(AI_SUGGESTION_SET_STALE, new Set<string>()));
+
+  it("refuses a stored styling proposal that changes nothing, words included", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedText: "Our purpose", proposedAttrs: { align: "center" } });
+    if (!computed) throw new Error("expected a suggestion");
+    editor.showSuggestion({
+      ...computed,
+      blocks: computed.blocks.map((b) => b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, accepted: { align: "left" }, proposed: { align: "left" } } } : b),
+    });
+    clearStale(editor);
+
+    expect(editor.apply({ mode: "direct" })).toBe(false);
+    expect(readsAs(editor)).toBe("Purpose");
+    expect(editor.suggestionState?.suggestion?.blocks).toHaveLength(1);
+  });
+
+  it("refuses styling the reader has changed since, rather than overwrite theirs", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")), "user1", { trackChanges: false });
+    shown(editor, { proposedAttrs: { align: "center" } });
+    editor.applyTransaction(editor.getState().tr.setNodeAttribute(0, "align", "right"));
+    clearStale(editor);
+
+    expect(editor.apply({ mode: "direct" })).toBe(false);
+    expect(block(editor).attrs["align"]).toBe("right");
+  });
+
+  it("guards that accepting only its words still writes them", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")), "user1", { trackChanges: false });
+    const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { align: "center" } });
+    editor.applyTransaction(editor.getState().tr.setNodeAttribute(0, "align", "right"));
+    clearStale(editor);
+
+    editor.apply({ mode: "direct", groupId: wordGroup(suggestion) });
+
+    expect(readsAs(editor)).toBe("Our purpose");
+    expect(block(editor).attrs["align"]).toBe("right");
   });
 });
 
