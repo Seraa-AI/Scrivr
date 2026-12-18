@@ -202,15 +202,36 @@ describe("applyRichDiffAsSuggestion — block attrs", () => {
     expect(changes(ed)).toHaveLength(0);
   });
 
-  it("ignores the legacy step indent and an indent that is not a length", () => {
+  it("refuses the legacy step indent and an indent that is not a length", () => {
     const ed = editor(para("p", [{ type: "text", text: "x" }]));
     expect(apply(ed, [{ nodeId: "p", attrs: { indent: 3, indentLeft: Number.NaN } }]).applied).toBe(false);
   });
 
-  it("ignores an invalid align value (untrusted attr)", () => {
+  it("refuses an invalid align value (untrusted attr)", () => {
     const ed = editor(para("p", [{ type: "text", text: "x" }]));
     const res = apply(ed, [{ nodeId: "p", attrs: { align: "diagonal" } }]);
     expect(res.applied).toBe(false);
+  });
+
+  // An edit is taken whole or not at all: styling the block can't take refuses its words too.
+  it("refuses an edit whose alignment the block can't show, words included", () => {
+    const ed = editor({ type: "doc", content: [{ type: "codeBlock", attrs: { nodeId: "c" }, content: [{ type: "text", text: "const x" }] }] });
+
+    const res = apply(ed, [{ nodeId: "c", attrs: { align: "center" }, spans: [{ text: "const y", marks: [] }] }]);
+
+    expect(res).toMatchObject({ applied: false, rejected: ["c"] });
+    expect(ed.getState().doc.textContent).toBe("const x");
+    expect(changes(ed)).toHaveLength(0);
+  });
+
+  it("refuses an edit whose indent reaches past what layout draws, words included", () => {
+    const ed = editor(para("p", [{ type: "text", text: "Original" }]));
+
+    const res = apply(ed, [{ nodeId: "p", attrs: { indentLeft: -5000 }, spans: [{ text: "Changed", marks: [] }] }]);
+
+    expect(res).toMatchObject({ applied: false, rejected: ["p"] });
+    expect(ed.getState().doc.textContent).toBe("Original");
+    expect(changes(ed)).toHaveLength(0);
   });
 
   it("preserves the author's pending text suggestion during an attrs-only edit", () => {

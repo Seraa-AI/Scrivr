@@ -3,8 +3,9 @@
  *
  * ProseMirror plugin that holds the AiSuggestionPluginState:
  *   - suggestion:    the active AiSuggestion (null when none)
- *   - staleBlockIds: nodeIds whose accepted text has changed since the
- *     proposal was computed. Recomputed here whenever the answer can change —
+ *   - staleBlockIds: nodeIds the proposal no longer describes (`driftedBlocks`):
+ *     their text or styling changed since it was computed, or the agent rule
+ *     would not change them. Recomputed here whenever the answer can change —
  *     a new or settled suggestion, or an edit to the document — so every
  *     reader gets it for the cost of a set lookup instead of walking the
  *     document per block per paint.
@@ -21,7 +22,7 @@
 import { Plugin, PluginKey } from "@scrivr/core/pm";
 import type { EditorState, Transaction } from "@scrivr/core/pm";
 import { driftedBlocks } from "./drift";
-import type { AiSuggestionPluginState } from "./types";
+import type { AiAttrsChange, AiOp, AiSuggestion, AiSuggestionBlock, AiSuggestionPluginState } from "./types";
 
 export const aiSuggestionPluginKey = new PluginKey<AiSuggestionPluginState>("aiSuggestion");
 
@@ -46,6 +47,107 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return true;
 }
 
+/**
+ * The suggestion an `AI_SUGGESTION_SET` payload holds, or `null` for none.
+ *
+ * A stored suggestion's shape is whatever was saved, so it is checked here, at
+ * load, rather than throwing wherever it is read. A malformed block is left
+ * out, its words too when its styling is the bad part: they were proposed with
+ * that styling, and writing them alone would accept half a proposal. One bad
+ * block must not keep the reader from the rest; a suggestion with no block
+ * left loads as no suggestion. An optional field stored as `null` is one left
+ * out, since storage layers often write `null` for a missing field.
+ */
+function suggestionFrom(payload: unknown): AiSuggestion | null {
+  // Kept as given when nothing needs leaving out, so a host can compare it by identity.
+  if (isAiSuggestion(payload) && payload.blocks.length > 0) return payload;
+  if (!isRecord(payload) || !Array.isArray(payload["blocks"])) return null;
+  const blocks = payload["blocks"].flatMap((stored: unknown) => {
+    const block = isRecord(stored) ? blockFrom(stored) : null;
+    return block ? [block] : [];
+  });
+  if (blocks.length === 0) return null;
+  const suggestion = { ...withoutNullFields(payload, SUGGESTION_OPTIONAL), blocks };
+  return isAiSuggestion(suggestion) ? suggestion : null;
+}
+
+function blockFrom(stored: Record<string, unknown>): AiSuggestionBlock | null {
+  const block = withoutNullFields(stored, BLOCK_OPTIONAL);
+  const ops = block["ops"];
+  const read = Array.isArray(ops)
+    ? { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNullFields(op, OP_OPTIONAL) : op)) }
+    : block;
+  return isAiSuggestionBlock(read) ? read : null;
+}
+
+/** The optional fields of each stored shape, and what a present one must be. */
+const SUGGESTION_OPTIONAL = { label: isString, author: isString };
+const BLOCK_OPTIONAL = { attrsChange: isAttrsChange, summary: isString };
+const OP_OPTIONAL = { groupId: isString, marks: isMarks };
+type OptionalFields = Readonly<Record<string, (value: unknown) => boolean>>;
+
+function withoutNullFields(record: Record<string, unknown>, optional: OptionalFields): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([key, value]) => !(value === null && key in optional)));
+}
+
+/** Every optional field of `record` is absent or what it must be. */
+function hasOptionalFields(record: Record<string, unknown>, optional: OptionalFields): boolean {
+  return Object.entries(optional).every(([key, is]) => record[key] === undefined || is(record[key]));
+}
+
+function isAiSuggestion(value: unknown): value is AiSuggestion {
+  return (
+    isRecord(value) &&
+    hasOptionalFields(value, SUGGESTION_OPTIONAL) &&
+    Array.isArray(value["blocks"]) && value["blocks"].every(isAiSuggestionBlock)
+  );
+}
+
+function isAiSuggestionBlock(value: unknown): value is AiSuggestionBlock {
+  if (!isRecord(value)) return false;
+  const { acceptedText, ops } = value;
+  return (
+    isString(value["nodeId"]) &&
+    isString(acceptedText) &&
+    Array.isArray(ops) && ops.every(isAiOp) &&
+    readsAs(ops, acceptedText) &&
+    hasOptionalFields(value, BLOCK_OPTIONAL)
+  );
+}
+
+/**
+ * Whether the ops' kept and deleted text spells `acceptedText`, as a diff of it
+ * would. Ops that don't would write text the block never held.
+ */
+function readsAs(ops: ReadonlyArray<AiOp>, acceptedText: string): boolean {
+  return ops.filter((op) => op.type !== "insert").map((op) => op.text).join("") === acceptedText;
+}
+
+const OP_TYPES: ReadonlyArray<unknown> = ["keep", "insert", "delete"];
+
+function isAiOp(value: unknown): value is AiOp {
+  return isRecord(value) && OP_TYPES.includes(value["type"]) && isString(value["text"]) && hasOptionalFields(value, OP_OPTIONAL);
+}
+
+function isMarks(value: unknown): boolean {
+  return Array.isArray(value) && value.every((mark) =>
+    // `null` attrs are none, as every reader of a mark treats them.
+    isRecord(mark) && isString(mark["type"]) && (mark["attrs"] == null || isRecord(mark["attrs"])));
+}
+
+/** Whether a stored block's styling has the shape apply and drift read. */
+function isAttrsChange(value: unknown): value is AiAttrsChange {
+  return isRecord(value) && isString(value["groupId"]) && isRecord(value["accepted"]) && isRecord(value["proposed"]);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 const EMPTY_STATE: AiSuggestionPluginState = {
   suggestion:    null,
   staleBlockIds: new Set(),
@@ -66,16 +168,15 @@ export const aiSuggestionPlugin = new Plugin<AiSuggestionPluginState>({
       newState: EditorState,
     ) {
       // Handle AI_SUGGESTION_SET
-      const newSuggestion = tr.getMeta(AI_SUGGESTION_SET) as
-        | { payload: AiSuggestionPluginState["suggestion"] }
-        | undefined;
+      const newSuggestion: unknown = tr.getMeta(AI_SUGGESTION_SET);
       if (newSuggestion !== undefined) {
         // Computed, not assumed empty: a host can hand us a proposal that was
         // already out of date when it arrived.
+        const suggestion = isRecord(newSuggestion) ? suggestionFrom(newSuggestion["payload"]) : null;
         return {
           ...prev,
-          suggestion:    newSuggestion.payload,
-          staleBlockIds: driftedBlocks(newState, newSuggestion.payload),
+          suggestion,
+          staleBlockIds: driftedBlocks(newState, suggestion),
           hoverBlockId:  null,
           activeBlockId: null,
         };
