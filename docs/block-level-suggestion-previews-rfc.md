@@ -196,9 +196,12 @@ without it, except those named as guards:
   the rule ignores, or what the block already has. Guard: a block wrapped in a
   list since is not stale, since a list item may lead with a heading.
 - Load: an optional field stored as `null` (a mark's `attrs` included) is
-  one left out. A payload that is no suggestion, a suggestion with no blocks,
-  a block whose ops don't spell its accepted text, and a mark whose `attrs`
-  aren't a record load none.
+  one left out. A payload that is no suggestion, or one with no block left,
+  loads none. A block whose ops don't spell its accepted text, or a mark whose
+  `attrs` are neither `null` nor a record, is left out with its words.
+- Apply, with the stale mark a host cleared: a stored proposal that changes
+  nothing, and styling the reader changed since, are refused; accepting only
+  the words still writes them.
 - `insertBlock`: an indent past `WORD_INDENT_RANGE` is dropped and the rest of
   the block's styling kept.
 - Apply, tracked: one pending `set_attrs` change, the block a heading, and its
@@ -282,8 +285,8 @@ on `main` too. Beyond the plan:
   than a card whose Accept does nothing; Apply's backstop gives the same
   answer. The load guard checks a block's kept and deleted text spells its
   `acceptedText` (a stored `keep "Pu", insert "ZZ"` for "Purpose" would write
-  "PuZZrpose"; main has the same gap), loads a suggestion with no blocks as
-  none, and checks a mark's `attrs`, with each optional field named once.
+  "PuZZrpose"), loads a suggestion with no blocks as none, and checks a
+  mark's `attrs`.
   `AGENT_BLOCK_ATTRS` is frozen. `stylingDescription` is optional, so the
   card type only gains a field.
 
