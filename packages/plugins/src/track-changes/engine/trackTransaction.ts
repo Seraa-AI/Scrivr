@@ -206,11 +206,11 @@ function trackOneStep(
       newTr,
       { ...stepAttrs, ...(moveNodeId ? { moveNodeId } : {}), ...(moveId ? { moveId } : {}) },
       oldState.schema,
-      trContext.replayedSelection.restamps,
+      trContext.round.selection.restamps,
     );
 
     const placeCaret = (pos: number) => {
-      trContext.replayedSelection.caretAfterStep = { pos, replayedMaps: newTr.mapping.maps.length };
+      trContext.round.selection.caretAfterStep = { pos, replayedMaps: newTr.mapping.maps.length };
     };
     const fromEnd = caretBeforeStepEnd(tr, i, step);
     if (fromEnd !== null) {
@@ -230,11 +230,11 @@ function trackOneStep(
   } else if (step instanceof ReplaceAroundStep) {
     if (isSetNodeMarkupStep(step)) {
       const steps = trackSetNodeMarkupStep(step, newTr, baseAttrs, tr.docs[i]!, replayBridge);
-      if (steps.length > 0) processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.replayedSelection.restamps);
+      if (steps.length > 0) processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.round.selection.restamps);
     } else {
       let steps = trackReplaceAroundStep(step, oldState, tr, newTr, baseAttrs, tr.docs[i]!, trContext);
       steps = diffChangeSteps(steps);
-      processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.replayedSelection.restamps);
+      processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.round.selection.restamps);
     }
   } else if (step instanceof AttrStep) {
     const changeSteps = trackAttrsChangeStep(
@@ -251,7 +251,7 @@ function trackOneStep(
       newTr,
       baseAttrs,
       oldState.schema,
-      trContext.replayedSelection.restamps,
+      trContext.round.selection.restamps,
     );
   } else if (step instanceof AddMarkStep) {
     // Mark steps shift nothing, so the source step's positions are already

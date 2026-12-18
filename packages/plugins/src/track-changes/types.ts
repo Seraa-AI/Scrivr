@@ -1,5 +1,4 @@
 import type { GestureComposition } from "./engine/composeGesture";
-import type { ReplayedSelection } from "./engine/carrySelectionThroughReplay";
 import type { ReplayedTransaction, RoundReplay } from "./engine/replayBridge";
 import type { RoundText } from "./engine/roundText";
 import type { PastedMove } from "./lib/cutAndPaste";
@@ -359,7 +358,6 @@ export type TrTrackingContext = {
   textMoves: Map<ReplaceStep, string>;
   /** The move a paste completes: what it inserts is that move's destination. */
   pastedMove?: PastedMove;
-  replayedSelection: ReplayedSelection;
   composition: GestureComposition;
   /**
    * Maps the source document the replay has reached into the replayed one. The

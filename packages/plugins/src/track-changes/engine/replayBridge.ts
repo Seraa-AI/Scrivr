@@ -144,20 +144,21 @@ export type ReplayedTransaction = {
  */
 export type RoundReplay = {
   readonly trs: readonly Transaction[];
-  readonly recorded: (tx: Transaction) => boolean;
+  /** The transactions tracking has recorded so far: what any other wrote was there to be struck. */
+  readonly recorded: Set<Transaction>;
   readonly selection: ReplayedSelection;
   readonly transactions: readonly ReplayedTransaction[];
   readonly unplaced: { transaction: ReplayedTransaction; step: number; putBack: (bridge: Mapping) => void }[];
 };
 
-type EditAhead = { map: StepMap; later: boolean; undo?: number | undefined };
+type EditAhead = { map: StepMap; later: boolean; undo: number | undefined };
 
 /**
  * Maps a document of the round into the replay: through the edits made after
  * it, then the replay. An edit from a later transaction is marked as one, for
- * `pointsBeforeLaterEdits`. Each pair is mirrored, an edit with the undo the
- * replay wrote for it and a write-back with the undo it answers: through a
- * pair, a position inside what was taken out comes back where it stood.
+ * `pointsBeforeLaterEdits`. Each edit is mirrored with the undo the replay
+ * wrote for it, and each write-back in the replay with the undo it answers,
+ * so a position inside text that was taken out comes back where it stood.
  */
 function throughEditsAhead(ahead: readonly EditAhead[], round: RoundReplay, replay: Transaction): Mapping {
   const kept = ahead.filter(({ map }) => map !== StepMap.empty);
@@ -179,7 +180,7 @@ function throughEditsAhead(ahead: readonly EditAhead[], round: RoundReplay, repl
  * edit onto text they never touched.
  */
 export const landing = (round: RoundReplay, index: number, replay: Transaction): Mapping =>
-  throughEditsAhead(round.transactions.slice(index + 1).flatMap(({ maps }) => maps.map(map => ({ map, later: true }))), round, replay);
+  throughEditsAhead(round.transactions.slice(index + 1).flatMap(({ maps }) => maps.map(map => ({ map, later: true, undo: undefined }))), round, replay);
 
 /**
  * Maps the document after `step` of `transaction` into the replay once the

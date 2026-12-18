@@ -93,12 +93,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       let cut: { tx: Transaction; authorID: string } | undefined;
       const round: RoundReplay = {
         trs,
-        // The transactions tracking records, as the loop below decides: what any
-        // other wrote was there to be struck, as text the round started with.
-        recorded: tx =>
-          tx.getMeta("origin") !== trackChangesPluginKey && tx.getMeta("rebase") === undefined && !fromCollaborator(tx) &&
-          !getAction(tx, TrackChangesAction.setChangeStatuses) && (!shouldSkipTracking || !!suggestionIntent(tx)) &&
-          !untracked(tx, skipTrsWithMetas),
+        recorded: new Set(),
         selection: { restamps: new Map() },
         transactions: trs.map(tx => ({ maps: tx.mapping.maps, undos: [] })),
         unplaced: [],
@@ -164,7 +159,10 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // A refusal is the outcome a host has to act on, so it outranks a
           // sibling success in the same round: one dispatch can carry several
           // transactions, and the last of them must not speak for all.
-          if (outcome.kind !== "skipped") verdicts.tracking = reportedTracking(verdicts.tracking, outcome.result);
+          if (outcome.kind !== "skipped") {
+            round.recorded.add(tx);
+            verdicts.tracking = reportedTracking(verdicts.tracking, outcome.result);
+          }
         }
         docChanged = docChanged || tx.docChanged;
       });

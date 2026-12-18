@@ -1,5 +1,5 @@
 import { COLLAB_SYNC_META, NORMALIZATION_META } from "@scrivr/core";
-import { EditorState, PluginKey, ReplaceStep, Selection, Slice, Transaction } from "@scrivr/core/pm";
+import { EditorState, PluginKey, ReplaceStep, Slice, Transaction } from "@scrivr/core/pm";
 
 import { getAction, TrackChangesAction } from "../actions";
 import {
@@ -13,7 +13,7 @@ import {
 } from "./transactionProcessing";
 import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
-import { composeGesture, splitAtEdges } from "./composeGesture";
+import { composeGesture, inlineInOneBlock, splitAtEdges, withStepAs } from "./composeGesture";
 import { landing, type RoundReplay } from "./replayBridge";
 import { roundEdges, roundTextAtStep, roundTextBefore, touchesRoundText, type RoundText } from "./roundText";
 import type { PastedMove } from "../lib/cutAndPaste";
@@ -76,21 +76,8 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
  */
 function deletionThenInsertion(tr: Transaction, k: number, state: EditorState): Transaction | null {
   const step = tr.steps[k];
-  if (!(step instanceof ReplaceStep) || step.from >= step.to || step.slice.size === 0 || !state.doc.eq(tr.docs[0]!)) return null;
-  const doc = tr.docs[k]!;
-  const inlineInOneBlock = step.slice.openStart === 0 && step.slice.openEnd === 0 &&
-    !!step.slice.content.firstChild?.isInline && doc.resolve(step.from).sameParent(doc.resolve(step.to));
-  if (!inlineInOneBlock) return null;
-  const split = state.tr.setTime(tr.time);
-  for (let i = 0; i < tr.steps.length; i++) {
-    const pieces = i === k ? [new ReplaceStep(step.from, step.to, Slice.empty), new ReplaceStep(step.from, step.from, step.slice)] : [tr.steps[i]!];
-    for (const piece of pieces) if (split.maybeStep(piece).failed) return null;
-  }
-  if (tr.selectionSet) split.setSelection(Selection.fromJSON(split.doc, tr.selection.toJSON()));
-  for (const action of Object.values(TrackChangesAction)) {
-    if (tr.getMeta(action) !== undefined) split.setMeta(action, tr.getMeta(action));
-  }
-  return passThroughMeta(tr, split);
+  if (!(step instanceof ReplaceStep) || step.from >= step.to || step.slice.size === 0 || !inlineInOneBlock(step, tr.docs[k]!)) return null;
+  return withStepAs(tr, k, [new ReplaceStep(step.from, step.to, Slice.empty), new ReplaceStep(step.from, step.from, step.slice)], state);
 }
 
 /**
@@ -98,11 +85,10 @@ function deletionThenInsertion(tr: Transaction, k: number, state: EditorState): 
  * wrote is never struck and what was there before is struck in its place:
  *
  * - A replacement that takes out any of the round's text, or reaches a point
- *   where the round took text out, is
- *   written as its deletion then its insertion. Its deletion is then recorded
- *   as any deletion is: nothing for the round's own text, and text that was
- *   there before struck in the order the letters stood. Its insertion is
- *   recorded where it landed.
+ *   where the round took text out, is written as its deletion then its
+ *   insertion. Its deletion is then recorded as any deletion is: nothing for
+ *   the round's own text, and text that was there before struck in the order
+ *   the letters stood. Its insertion is recorded where it landed.
  * - A deletion is split at the round's edges inside it, and where the round
  *   took text out inside it: each piece is struck, or not, on its own.
  *
@@ -119,9 +105,9 @@ function splitAtTextOfThisRound(tx: Transaction, text: RoundText, oldState: Edit
     if (step.slice.size > 0) {
       if (!touchesRoundText(atStep, step.from, step.to)) continue;
       const cut = deletionThenInsertion(split, k, oldState);
-      // The deletion, now step k, is cut at the round's edges next.
-      if (cut) { split = cut; k--; }
-      continue;
+      if (!cut) continue;
+      // Step k is now the deletion, over the same range: it is cut below.
+      split = cut;
     }
     const inside = roundEdges(atStep).filter(edge => step.from < edge && edge < step.to);
     if (!inside.length) continue;
@@ -186,7 +172,7 @@ export function trackChanges(
     };
   }
 
-  const roundText = roundTextBefore(round.trs, index, round.recorded);
+  const roundText = roundTextBefore(round.trs, index, earlier => round.recorded.has(earlier));
   const { gesture, composition } = recordableGesture(splitAtTextOfThisRound(tx, roundText, oldState), oldState);
   const trContext: TrTrackingContext = {
     action: getAction(tx, TrackChangesAction.indentationAction)?.action,
@@ -198,7 +184,6 @@ export function trackChanges(
     round,
     replayed,
     composition,
-    replayedSelection: round.selection,
   };
 
   groupMoveSteps(gesture, trContext, ownerOf(userID, operationId));
