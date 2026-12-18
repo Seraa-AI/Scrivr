@@ -405,8 +405,9 @@ describe("exportDocx — determinism", () => {
         paragraph: (_n, children) => xml("w:p", undefined, children),
       },
     };
-    const a = await exportDocxBytes(editor, { overrides });
-    const b = await exportDocxBytes(editor, { overrides });
+    // The id is part of the input: without one, each export makes a new one.
+    const a = await exportDocxBytes(editor, { overrides, documentId: "doc-1" });
+    const b = await exportDocxBytes(editor, { overrides, documentId: "doc-1" });
     expect(a).toEqual(b);
   });
 });
