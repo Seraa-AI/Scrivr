@@ -315,6 +315,23 @@ describe("a round where an edit tracking doesn't record comes first", () => {
     expect(decided(next, "rejected")).toBe("stXYart");
   });
 
+  it("strikes what a skipped host wrote inside the reader's typing when a later host deletes across both", () => {
+    const state = EditorState.create({
+      doc: doc(p("start")),
+      plugins: [
+        hostAnswering((tr) => tr.insertText("QQ", 4).setMeta(HOST_SKIP, true)),
+        hostAnswering((tr) => tr.delete(3, 8)),
+        trackChangesPlugin({ userID: "alice", skipTrsWithMetas: [HOST_SKIP] }),
+      ],
+    });
+
+    const next = state.apply(state.tr.insertText("xyz", 3));
+
+    // The reader's typing is gone with nothing to record; the skipped host's text was there, so it is struck.
+    expect(runs(next)).toEqual(["st", "QQ-", "art"]);
+    expect(decided(next, "rejected")).toBe("stQQart");
+  });
+
   it("keeps a paragraph the reader deleted when a skipped host deletion runs across its place", () => {
     const state = suggesting(hostAnswering((tr) => tr.delete(2, 6).setMeta(HOST_SKIP, true)), doc(p("ab"), p("cd"), p("ef")));
 

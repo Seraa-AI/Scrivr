@@ -12,7 +12,7 @@ type Span = { readonly from: number; readonly to: number };
 export type RoundText = {
   /** Text they wrote that is still there. It was never in the document the round started from. */
   readonly written: readonly Span[];
-  /** Points where they took text out, each with how much. */
+  /** Points where they deleted text outright, each with how much: a replacement's text is not counted. */
   readonly takenOut: readonly { readonly at: number; readonly size: number }[];
 };
 
@@ -26,20 +26,34 @@ export const NO_ROUND_TEXT: RoundText = { written: [], takenOut: [] };
 export function roundTextBefore(trs: readonly Transaction[], i: number, recorded: (tx: Transaction) => boolean): RoundText {
   const maps = trs.slice(0, i).flatMap(tx => tx.mapping.maps.map(map => ({ map, recorded: recorded(tx) })));
   const written: Span[] = [];
+  const foreign: Span[] = [];
   const takenOut: { at: number; size: number }[] = [];
   maps.forEach(({ map, recorded }, m) => {
-    if (!recorded) return;
     const later = new Mapping(maps.slice(m + 1).map(entry => entry.map));
     map.forEach((from, to, start, end) => {
       if (end > start) {
         const span = { from: later.map(start, 1), to: later.map(end, -1) };
-        if (span.to > span.from) written.push(span);
-      } else if (to > from) {
+        if (span.to > span.from) (recorded ? written : foreign).push(span);
+      } else if (to > from && recorded) {
         takenOut.push({ at: later.map(start, 1), size: to - from });
       }
     });
   });
-  return written.length || takenOut.length ? { written, takenOut } : NO_ROUND_TEXT;
+  // A span carried through a later insertion inside it stretches over that
+  // text; what an unrecorded transaction wrote there is not the round's.
+  const own = written.flatMap(span => without(span, foreign));
+  return own.length || takenOut.length ? { written: own, takenOut } : NO_ROUND_TEXT;
+}
+
+/** `span` with every one of `holes` cut out of it. */
+function without(span: Span, holes: readonly Span[]): Span[] {
+  return holes.reduce<Span[]>(
+    (pieces, hole) => pieces.flatMap(piece =>
+      hole.to <= piece.from || piece.to <= hole.from
+        ? [piece]
+        : [{ from: piece.from, to: hole.from }, { from: hole.to, to: piece.to }].filter(({ from, to }) => to > from)),
+    [span],
+  );
 }
 
 /** The round's text as positions in the document before step `k` of `tx`: carried through its earlier steps. */
