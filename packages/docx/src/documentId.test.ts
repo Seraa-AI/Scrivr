@@ -234,6 +234,24 @@ describe("a document id travels with the file", () => {
     expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("gives null without a warning for custom properties nothing points to that hold no id, as another writer's may", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(/<Relationship [^>]*custom-properties"[^>]*\/>/, "");
+    files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace('name="ScrivrDocumentId"', 'name="Department"');
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).not.toContainEqual(UNREADABLE);
+  });
+
+  it("warns when custom properties nothing points to won't parse, as they may hold the id", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(/<Relationship [^>]*custom-properties"[^>]*\/>/, "");
+    files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("</Properties>", "");
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+  });
+
   it("reads the id through the Strict OOXML relationship type, as Word's Strict Open XML format writes it", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-strict" })).bytes);
     files["_rels/.rels"] = files["_rels/.rels"]!.replace(

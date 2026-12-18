@@ -104,13 +104,21 @@ function customPropertiesPath(readText: (path: string) => string | undefined): {
   if (rels.length > 1) return { unusable: `${ROOT_RELATIONSHIPS} points to custom properties ${rels.length} times` };
   const [rel] = rels;
   if (!rel) {
-    return readText(CUSTOM_PROPERTIES_PART.path) === undefined
-      ? { path: null }
-      : { unusable: `${CUSTOM_PROPERTIES_PART.path} is there, but nothing in ${ROOT_RELATIONSHIPS} points to it` };
+    // Unreferenced custom properties are another writer's business, unless
+    // they may hold Scrivr's id: they name it, or won't parse to say.
+    return mayHoldDocumentId(readText(CUSTOM_PROPERTIES_PART.path))
+      ? { unusable: `${CUSTOM_PROPERTIES_PART.path} is there, but nothing in ${ROOT_RELATIONSHIPS} points to it` }
+      : { path: null };
   }
   const target = attr(rel, "Target");
   if (!attr(rel, "Id") || !target) return { unusable: `the relationship to custom properties in ${ROOT_RELATIONSHIPS} has no Id or Target` };
   return { path: resolveOpcTarget("", target) };
+}
+
+function mayHoldDocumentId(xml: string | undefined): boolean {
+  if (xml === undefined) return false;
+  const root = parseOrNull(xml);
+  return !root || childrenNamed(root, "property").some((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
 }
 
 function parseOrNull(xml: string | undefined): OoxmlElement | null {
