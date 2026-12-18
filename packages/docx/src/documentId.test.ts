@@ -234,6 +234,17 @@ describe("a document id travels with the file", () => {
     expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("reads the id through the Strict OOXML relationship type, as Word's Strict Open XML format writes it", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-strict" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(
+      "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties",
+      "http://purl.oclc.org/ooxml/officeDocument/relationships/customProperties",
+    );
+
+    expect(readDocumentId(zip(files))).toBe("AGR-strict");
+    expect((await importDocx(editor(), zip(files))).diagnostics).not.toContainEqual(UNREADABLE);
+  });
+
   it.each([
     ["no Target", (rel: string) => rel.replace(/ Target="[^"]*"/, "")],
     ["no Id", (rel: string) => rel.replace(/ Id="[^"]*"/, "")],

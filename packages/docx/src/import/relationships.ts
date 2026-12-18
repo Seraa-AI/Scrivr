@@ -1,6 +1,6 @@
 /**
- * Read a relationships part — `word/_rels/document.xml.rels`, a header's, or
- * the package's own `_rels/.rels` — and resolve image relationships to
+ * Read a relationships part — `word/_rels/document.xml.rels` or a header's —
+ * and resolve image relationships to
  * media filenames. The `<a:blip r:embed="rId5"/>` inside a drawing
  * references a `<Relationship Id="rId5" Target="media/image1.png"/>`.
  *
@@ -14,11 +14,10 @@ const REL_TYPE_IMAGE_SUFFIX = "/relationships/image";
 const REL_TYPE_HYPERLINK_SUFFIX = "/relationships/hyperlink";
 const REL_TYPE_HEADER_SUFFIX = "/relationships/header";
 const REL_TYPE_FOOTER_SUFFIX = "/relationships/footer";
-const REL_TYPE_CUSTOM_PROPERTIES_SUFFIX = "/relationships/custom-properties";
 
 export interface RelationshipEntry {
   id: string;
-  type: "image" | "hyperlink" | "header" | "footer" | "customProperties" | "other";
+  type: "image" | "hyperlink" | "header" | "footer" | "other";
   /** Path inside the package — for images, usually `media/imageN.png`. */
   target: string;
   /** `"External"` for hyperlinks; absent for internal refs. */
@@ -46,7 +45,7 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
     if (!id || !type || !target) continue;
     entries.set(id, {
       id,
-      type: relationshipKind(type),
+      type: classify(type),
       target,
       ...(attr(rel, "TargetMode") ? { targetMode: attr(rel, "TargetMode")! } : {}),
     });
@@ -58,13 +57,11 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
   };
 }
 
-/** What a relationship's `Type` names, by its suffix, so a strict or transitional URI reads the same. */
-export function relationshipKind(typeUri: string): RelationshipEntry["type"] {
+function classify(typeUri: string): RelationshipEntry["type"] {
   if (typeUri.endsWith(REL_TYPE_IMAGE_SUFFIX)) return "image";
   if (typeUri.endsWith(REL_TYPE_HYPERLINK_SUFFIX)) return "hyperlink";
   if (typeUri.endsWith(REL_TYPE_HEADER_SUFFIX)) return "header";
   if (typeUri.endsWith(REL_TYPE_FOOTER_SUFFIX)) return "footer";
-  if (typeUri.endsWith(REL_TYPE_CUSTOM_PROPERTIES_SUFFIX)) return "customProperties";
   return "other";
 }
 

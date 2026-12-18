@@ -4,10 +4,9 @@
  * document property (`../customProperties`).
  */
 
-import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY, usableDocumentId } from "../customProperties";
+import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY, isCustomPropertiesRelationship, usableDocumentId } from "../customProperties";
 import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
-import { relationshipKind } from "./relationships";
 import { attr, childElements, childrenNamed, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
 
 const ROOT_RELATIONSHIPS = "_rels/.rels";
@@ -99,7 +98,7 @@ function customPropertiesPath(readText: (path: string) => string | undefined): {
     return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable relationships` };
   }
   const rels = root
-    ? childrenNamed(root, "Relationship").filter((rel) => isCustomProperties(attr(rel, "Type")) && attr(rel, "TargetMode") !== "External")
+    ? childrenNamed(root, "Relationship").filter((rel) => isCustomPropertiesRelationship(attr(rel, "Type")) && attr(rel, "TargetMode") !== "External")
     : [];
   // As with an id written twice, reading one of several parts could route the file to the wrong record.
   if (rels.length > 1) return { unusable: `${ROOT_RELATIONSHIPS} points to custom properties ${rels.length} times` };
@@ -112,10 +111,6 @@ function customPropertiesPath(readText: (path: string) => string | undefined): {
   const target = attr(rel, "Target");
   if (!attr(rel, "Id") || !target) return { unusable: `the relationship to custom properties in ${ROOT_RELATIONSHIPS} has no Id or Target` };
   return { path: resolveOpcTarget("", target) };
-}
-
-function isCustomProperties(type: string | undefined): boolean {
-  return type !== undefined && relationshipKind(type) === "customProperties";
 }
 
 function parseOrNull(xml: string | undefined): OoxmlElement | null {

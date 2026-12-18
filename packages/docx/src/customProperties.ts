@@ -41,6 +41,16 @@ export const CUSTOM_PROPERTIES_PART = {
   relationshipType: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties",
 } as const;
 
+const STRICT_CUSTOM_PROPERTIES_RELATIONSHIP = "http://purl.oclc.org/ooxml/officeDocument/relationships/customProperties";
+
+/**
+ * Whether a relationship `Type` points to custom properties. Strict OOXML,
+ * which Word saves as "Strict Open XML Document", names it otherwise.
+ */
+export function isCustomPropertiesRelationship(type: string | undefined): boolean {
+  return type === CUSTOM_PROPERTIES_PART.relationshipType || type === STRICT_CUSTOM_PROPERTIES_RELATIONSHIP;
+}
+
 const CUSTOM_PROPERTIES_NS = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
 const VT_NS = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
 /** The format id every user-defined custom property carries, as Word writes it. */
