@@ -361,7 +361,7 @@ describe("a card's styling description", () => {
     expect(cardsFor(editor)[0]?.stylingDescription).toBe(describeAttrChanges(accepted, proposed));
   });
 
-  // A guard: it passes before the field exists too; a card about words must never carry one.
+  // A guard: a card about words must never carry a styling line.
   it("guards against a styling description on a card about words alone", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     shown(editor, { proposedText: "Our purpose" });
@@ -369,7 +369,7 @@ describe("a card's styling description", () => {
     expect(cardsFor(editor)[0]?.stylingDescription).toBeUndefined();
   });
 
-  // A guard: it passes before the field exists too; an empty line must never be shown.
+  // A guard: an empty styling line must never be shown.
   it("guards against a styling description for styling that changes nothing", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
     const suggestion = propose(editor, { proposedText: "Our purpose" });
