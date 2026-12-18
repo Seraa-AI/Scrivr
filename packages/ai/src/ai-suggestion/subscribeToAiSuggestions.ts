@@ -48,7 +48,7 @@ export interface AiSuggestionCardData {
    * or changes how it reads without touching a word.
    */
   kind: "rewrite" | "insert" | "delete" | "format";
-  /** True when the document has changed since the suggestion was set. */
+  /** True when the proposal no longer describes the block, so Accept would be refused (`driftedBlocks`). */
   isStale: boolean;
   /** True when the cursor is inside this block. */
   isActive: boolean;

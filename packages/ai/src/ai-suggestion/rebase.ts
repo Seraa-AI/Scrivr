@@ -168,7 +168,7 @@ export function rebaseAfterSettle(
   const { acceptedText: liveText } = buildAcceptedTextMap(found.node, found.pos, state.schema);
   // The same holds for styling still proposed: rebuilt now, it would read the
   // reader's new styling as the starting point and offer to overwrite it.
-  // Styling the agent rule would no longer write is spent too, by the same
+  // Styling the agent rule would not change the block by is spent too, by the same
   // answer `driftedBlocks` gives.
   const styling = block.attrsChange && !settledGroupIds.has(block.attrsChange.groupId) ? block.attrsChange : null;
   if (

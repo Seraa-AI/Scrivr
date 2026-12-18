@@ -5,7 +5,7 @@
  *   - suggestion:    the active AiSuggestion (null when none)
  *   - staleBlockIds: nodeIds the proposal no longer describes (`driftedBlocks`):
  *     their text or styling changed since it was computed, or the agent rule
- *     would no longer change them. Recomputed here whenever the answer can change —
+ *     would not change them. Recomputed here whenever the answer can change —
  *     a new or settled suggestion, or an edit to the document — so every
  *     reader gets it for the cost of a set lookup instead of walking the
  *     document per block per paint.
@@ -55,7 +55,7 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  * out, its words too when its styling is the bad part: they were proposed with
  * that styling, and writing them alone would accept half a proposal. One bad
  * block must not keep the reader from the rest; a suggestion with no block
- * left is none. An optional field stored as `null` is one left out, since
+ * left loads as no suggestion. An optional field stored as `null` is one left out, since
  * storage layers often write `null` for a missing field.
  */
 function suggestionFrom(payload: unknown): AiSuggestion | null {
@@ -115,7 +115,7 @@ function isAiSuggestionBlock(value: unknown): value is AiSuggestionBlock {
   );
 }
 
-/** The ops a diff of `acceptedText` would give: their kept and deleted text is it, in order. */
+/** A diff of `acceptedText` keeps or deletes each of its characters, in order; ops that don't would write text the block never held. */
 function readsAs(ops: ReadonlyArray<AiOp>, acceptedText: string): boolean {
   return ops.filter((op) => op.type !== "insert").map((op) => op.text).join("") === acceptedText;
 }
