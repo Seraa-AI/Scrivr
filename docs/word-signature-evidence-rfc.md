@@ -450,8 +450,10 @@ Each phase records here what it shipped and where.
 - **Missing pieces stay null.** A time that is not Word's form or names no
   real day, or a certificate that is not readable DER, is `null`, and the
   signature is still returned. A part that is missing or is not a signature
-  is left out and warned as `word-signature-unreadable`. A part listed twice
-  is returned once.
+  is left out and warned as `word-signature-unreadable`, and so is a
+  relationship to one with no `Id` or `Target`, or sharing its `Id` with
+  another, which `relatedParts` would drop or merge. A part listed twice is
+  returned once.
 - **The certificate.** A small DER reader reads subject, issuer, serial,
   validity and the DER bytes (`import/signatures/certificate.ts`). Names are
   written as RFC 4514 writes them, and both UTCTime and GeneralizedTime are

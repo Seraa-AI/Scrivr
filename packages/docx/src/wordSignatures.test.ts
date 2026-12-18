@@ -245,6 +245,30 @@ describe("Word signatures as evidence", () => {
     expect(wordSignatures.map((s) => s.part)).toEqual(["_xmlsignatures/sig1.xml"]);
   });
 
+  it("reports two signature relationships that share one Id, rather than return one of them unseen", async () => {
+    const exported = await exportedContract();
+    const line = signatureLineIds(exported)[NAMED_FIELD]!;
+    const files = unzipSync(signed(exported, [{ setupId: line }, { setupId: line }]));
+    const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+    files[rels] = strToU8(strFromU8(files[rels]!).replace(/Id="[^"]*"/g, 'Id="rIdSame"'));
+
+    const { diagnostics } = await importFresh(zipSync(files));
+
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+  });
+
+  it("reports a signature relationship with no Target, rather than drop the signature unseen", async () => {
+    const exported = await exportedContract();
+    const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+    const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+    files[rels] = strToU8(strFromU8(files[rels]!).replace(/ Target="[^"]*"/, ""));
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+  });
+
   it("reports a signature part the package lists but does not hold", async () => {
     const exported = await exportedContract();
     const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
