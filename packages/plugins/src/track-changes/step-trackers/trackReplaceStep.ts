@@ -229,11 +229,11 @@ export function trackReplaceStep(
 }
 
 /**
- * Where a deletion's text goes back when the round's earlier transactions
- * took text out at either end of it, all of that now struck at one point: past
- * what was taken out at its start, which stood before it, and in front of what
- * was taken out at its end. Undefined when the step touches no such text, or
- * the struck text isn't where the bridge puts the point.
+ * Where a deletion's text goes back when the reader struck text at either end
+ * of it earlier in the round. All of that struck text now sits at one point.
+ * The deletion's text stood after what was struck at its start and before
+ * what was struck at its end, so it goes back between the two. Undefined when
+ * nothing was struck at its ends, or the struck text isn't where expected.
  */
 function amongRoundStruckText(
   step: ReplaceStep,
@@ -254,7 +254,6 @@ function blockGapAfter(doc: PMNode, pos: number): number | undefined {
   return $pos.parent.inlineContent && $pos.depth > 0 ? $pos.after() : undefined;
 }
 
-/** Is all the text from `from` to `to` struck? */
 function struck(doc: PMNode, from: number, to: number): boolean {
   if (to > doc.content.size) return false;
   let all = true;

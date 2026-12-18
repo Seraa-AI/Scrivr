@@ -66,7 +66,6 @@ function removeDeletionRecord(newTr: Transaction, from: number, to: number, node
   if (mark) newTr.removeMark(from, to, mark);
 }
 
-/** The id of the deletion record a mark carries, when it carries one. */
 function recordIdOf(record: unknown): string | undefined {
   return typeof record === "object" && record !== null && "id" in record && typeof record.id === "string" ? record.id : undefined;
 }

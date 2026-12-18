@@ -372,6 +372,7 @@ export type TrTrackingContext = {
   roundText: RoundText;
   /** The round's replay so far, and this transaction's place in it. */
   round: RoundReplay;
+  /** This transaction's entry in `round`: tracking writes its maps and undos as it records it. */
   replayed: ReplayedTransaction;
   /** Set when a step is put back once the round is replayed: it is not queued again. */
   deferred?: boolean;
