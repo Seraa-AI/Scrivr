@@ -44,5 +44,5 @@ export function stylingApplies(doc: PmNode, pos: number, node: PmNode, styling: 
  * would undo.
  */
 function stylingHolds(node: PmNode, accepted: Record<string, unknown>): boolean {
-  return attrChanges(accepted, node.attrs).keys.every((key) => !(key in accepted));
+  return !attrChanges(accepted, node.attrs).keys.some((key) => key in accepted);
 }
