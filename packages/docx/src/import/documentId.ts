@@ -29,8 +29,7 @@ export interface DocumentIdReading {
 /**
  * The document id in `bytes`, or `null` when the file has none or it can't be
  * used. Only the package's relationships and its custom properties are
- * inflated, so a host can call this before deciding
- * to import at all. It never throws over what the properties say:
+ * inflated, so a host can call this before deciding to import at all. It never throws over what the properties say:
  * `importDocx` says what was wrong with them.
  *
  * @throws DocxImportError when `bytes` is not a ZIP package, or a part this
@@ -85,8 +84,8 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
  * when the package has none. Followed rather than assumed at
  * `docProps/custom.xml`, since a writer may put the part anywhere; an
  * external target is no part of this package. Read from the relationship
- * elements themselves: a map keyed by `Id` merges two that share one and
- * drops one with no `Target`. A damaged pointer makes the id unusable, not
+ * elements themselves: a map keyed by `Id` keeps only the later of two that
+ * share one, and drops one with no `Target`. A damaged pointer makes the id unusable, not
  * absent, since it may have led to Scrivr's id.
  */
 function customPropertiesPath(readText: (path: string) => string | undefined): { path: string | null } | { unusable: string } {
