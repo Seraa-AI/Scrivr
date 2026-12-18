@@ -168,9 +168,12 @@ Line numbers are `main` at `cbadac7c`, before this work.
   attribute change over a pending one is folded into the first author's
   record. Alice's "Alignment: Left → Center" becomes "Left → Right" under her
   name, and the second author gets no record. A person editing by hand gets
-  the same result, so it is a track-changes bug, not one this work adds: #356,
-  which PR #369 (the #340 stack: a second author's styling change is their own)
-  closes. No test here pins the wrong behaviour.
+  the same result, so it is a track-changes bug, not one this work adds: #356.
+  PR #369 (the #340 stack: a second author's styling change is their own) is
+  meant to close it, but both are open, so the problem stands until #369
+  merges. This feature is a new way to reach it: an AI styling change accepted
+  over a person's pending styling change is folded into that person's record.
+  No test here pins the wrong behaviour.
 - **Does `applyRichEdit` change?** Yes, where the shared rule is stricter
   (Decision 1): styling the block's type lacks, or an indent past what layout
   draws, now refuses the whole edit, words included, and reports the block in
@@ -189,10 +192,18 @@ without it, except those named as guards:
 - Staleness: a block whose level changed since is stale, and Accept is refused.
   So is one whose styling the agent rule now refuses (the block turned into a
   code block, or a stored level `"2"`), on Accept and on accepting one of its
-  word groups. Guard: a block wrapped in a list since is not stale, since a
-  list item may lead with a heading.
-- Load: styling stored as `null` is no styling, and a payload that is no
-  suggestion loads none.
+  word groups. So is a stored proposal that changes nothing: `{}`, only a key
+  the rule ignores, or what the block already has. Guard: a block wrapped in a
+  list since is not stale, since a list item may lead with a heading.
+- Load: an optional field stored as `null` (a mark's `attrs` included) is
+  one left out. A payload that is no suggestion, or one with no block left,
+  loads none. A block whose ops don't spell its accepted text, or a mark whose
+  `attrs` are neither `null` nor a record, is left out with its words.
+- Apply, with the stale mark a host cleared: a stored proposal that changes
+  nothing, and styling the reader changed since, are refused; accepting only
+  the words still writes them.
+- `insertBlock`: an indent past `WORD_INDENT_RANGE` is dropped and the rest of
+  the block's styling kept.
 - Apply, tracked: one pending `set_attrs` change, the block a heading, and its
   card reading the line the suggestion's card read. Scoped by the styling
   group: styling only. Scoped by a text group or a range: no styling.
@@ -212,7 +223,7 @@ without it, except those named as guards:
 |---|---|---|---|---|
 | 1 | `block-level-suggestion-previews-252-phase-1` | `main` | This RFC | `no-release` |
 | 2 | `block-level-suggestion-previews-252-phase-2` | phase-1 | Tests, then `agentBlockMarkup`, `proposedAttrs` through compute, staleness, overlay, apply and settle | `patch` (core, plugins, ai) |
-| 3 | `block-level-suggestion-previews-252-phase-3` | phase-2 | Test, then the card line | `patch` (react) |
+| 3 | `block-level-suggestion-previews-252-phase-3` | phase-2 | Test, then the card line | `patch` (ai, react) |
 
 ## What shipped
 
@@ -269,6 +280,15 @@ on `main` too. Beyond the plan:
 - From the second review: `stylingHolds` calls `attrChanges` on the node's
   attrs directly, so `withStepIndentFolded` is no longer exported, and the
   result of `attrChanges` is the exported type `AttrChanges`.
+- From the third review: a block counts as live only when the agent rule
+  would change it, so a stored proposal that changes nothing is stale rather
+  than a card whose Accept does nothing; Apply's backstop gives the same
+  answer. The load guard checks a block's kept and deleted text spells its
+  `acceptedText` (a stored `keep "Pu", insert "ZZ"` for "Purpose" would write
+  "PuZZrpose"), loads a suggestion with no blocks as none, and checks a
+  mark's `attrs`.
+  `AGENT_BLOCK_ATTRS` is frozen. `stylingDescription` is optional, so the
+  card type only gains a field.
 
 Phase 3, as decided above: an open card shows `describeAttrChanges(accepted,
 proposed)` above its inline diff, as a `data-change-kind="styling"`
@@ -286,12 +306,15 @@ named as guards pass without the code.
 Patch for `@scrivr/core` (the shared colour, `WORD_INDENT_RANGE`),
 `@scrivr/plugins` (`agentBlockMarkup`, `AGENT_BLOCK_ATTRS`, `attrChanges`,
 `AttrChanges`), `@scrivr/ai` (`proposedAttrs`, `attrsChange`) in phase 2,
-and `@scrivr/react` (the card) in phase 3. The exports are additions, and no
-existing type changes shape. Two behaviours change, each named in its
-changeset: `applyRichEdit` refuses an edit whose styling the shared rule
-refuses, words included (Decision 1), and `changedAttrKeys` and
-`describeAttrChanges` no longer list an attribute only one of two types has
-while it is empty.
+and `@scrivr/ai` (`stylingDescription`) and `@scrivr/react` (the card) in
+phase 3. The exports are additions; `stylingDescription` is an optional field
+of `AiSuggestionCardData`, so a host that builds card objects still compiles.
+Three behaviours change, each named in its changeset: `applyRichEdit`
+refuses an edit whose styling the shared rule refuses, words included
+(Decision 1); `changedAttrKeys` and `describeAttrChanges` no longer list an
+attribute only one of two types has while it is empty; and a stored
+suggestion is checked at load, so a block whose ops don't spell its accepted
+text, among other malformed shapes, is left out.
 
 ## Files to create / modify
 

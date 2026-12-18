@@ -134,7 +134,8 @@ export function ChatPanel({ editor, hideBorder }: ChatPanelProps) {
     if (toolType === "edit_paragraph") {
       const { nodeId, proposedText, proposedAttrs } = output;
       if (typeof nodeId !== "string") return;
-      // Empty text is no text: a model sending "" with styling means "styling only", not "empty the block".
+      // The route refuses "", but the panel reads whatever output reaches it, so it
+      // reads "" as no text too: "styling only", never "empty the block".
       const text = typeof proposedText === "string" && proposedText !== "" ? proposedText : undefined;
       const attrs = isRecord(proposedAttrs) ? proposedAttrs : undefined;
       if (text === undefined && attrs === undefined) return;

@@ -7,11 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import { findWrapping } from "@scrivr/core/pm";
 import type { Node as PmNode } from "@scrivr/core/pm";
-import { acceptedTextMapFor, agentBlockMarkup, attrChanges, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
+import { AGENT_BLOCK_ATTRS, acceptedTextMapFor, agentBlockMarkup, attrChanges, describeAttrChanges, findLiveNodeById, trackChangesPluginKey } from "@scrivr/plugins";
 import type { AgentBlockMarkup, AttrChanges } from "@scrivr/plugins";
 import { computeAiSuggestion, type ComputeAiSuggestionOptions } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
-import { AI_SUGGESTION_SET } from "../AiSuggestionPlugin";
+import { AI_SUGGESTION_SET, AI_SUGGESTION_SET_STALE } from "../AiSuggestionPlugin";
 import { subscribeToAiSuggestions, type AiSuggestionCardData } from "../subscribeToAiSuggestions";
 import type { AiSuggestion } from "../types";
 import type { AiAttrsChange } from "../../index";
@@ -254,6 +254,22 @@ describe("proposed block styling the agent rule would no longer write", () => {
     expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
   });
 
+  it.each([
+    ["proposes nothing", {}, {}],
+    ["proposes only a key the rule ignores", { hiddenMark: false }, { hiddenMark: true }],
+    ["proposes what the block already has", { align: "left" }, { align: "left" }],
+  ])("is stale when a stored proposal %s, so no card offers an Accept that writes nothing", (_, accepted, proposed) => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedAttrs: { align: "center" } });
+    if (!computed) throw new Error("expected a suggestion");
+    const stored = computed.blocks.map((b) =>
+      b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, accepted, proposed } } : b);
+
+    editor.showSuggestion({ ...computed, blocks: stored });
+
+    expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(true);
+  });
+
   // A guard: a list item may lead with a heading, as in Word, so a block the
   // reader wraps in a list still takes its proposed level.
   it("guards against counting a block wrapped in a list as stale", () => {
@@ -270,6 +286,49 @@ describe("proposed block styling the agent rule would no longer write", () => {
     expect(editor.suggestionState?.staleBlockIds.has("b")).toBe(false);
     expect(editor.apply({ mode: "tracked" })).toBe(true);
     expect(block(editor).type.name).toBe("heading");
+  });
+});
+
+describe("Apply on a block a host has cleared the stale mark of", () => {
+  /** The host overrides staleness, as AI_SUGGESTION_SET_STALE lets it. */
+  const clearStale = (editor: AiTestEditor) =>
+    editor.applyTransaction(editor.getState().tr.setMeta(AI_SUGGESTION_SET_STALE, new Set<string>()));
+
+  it("refuses a stored styling proposal that changes nothing, words included", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const computed = propose(editor, { proposedText: "Our purpose", proposedAttrs: { align: "center" } });
+    if (!computed) throw new Error("expected a suggestion");
+    editor.showSuggestion({
+      ...computed,
+      blocks: computed.blocks.map((b) => b.attrsChange ? { ...b, attrsChange: { ...b.attrsChange, accepted: { align: "left" }, proposed: { align: "left" } } } : b),
+    });
+    clearStale(editor);
+
+    expect(editor.apply({ mode: "direct" })).toBe(false);
+    expect(readsAs(editor)).toBe("Purpose");
+    expect(editor.suggestionState?.suggestion?.blocks).toHaveLength(1);
+  });
+
+  it("refuses styling the reader has changed since, rather than overwrite theirs", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")), "user1", { trackChanges: false });
+    shown(editor, { proposedAttrs: { align: "center" } });
+    editor.applyTransaction(editor.getState().tr.setNodeAttribute(0, "align", "right"));
+    clearStale(editor);
+
+    expect(editor.apply({ mode: "direct" })).toBe(false);
+    expect(block(editor).attrs["align"]).toBe("right");
+  });
+
+  it("guards that accepting only its words still writes them", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")), "user1", { trackChanges: false });
+    const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { align: "center" } });
+    editor.applyTransaction(editor.getState().tr.setNodeAttribute(0, "align", "right"));
+    clearStale(editor);
+
+    editor.apply({ mode: "direct", groupId: wordGroup(suggestion) });
+
+    expect(readsAs(editor)).toBe("Our purpose");
+    expect(block(editor).attrs["align"]).toBe("right");
   });
 });
 
@@ -500,9 +559,28 @@ describe("a stored suggestion that is malformed", () => {
     expect(readsAs(editor)).toBe("Our purpose");
   });
 
+  it("keeps a block whose stored mark has null attrs, as a mark with none", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const stored: unknown = {
+      blocks: [{ nodeId: "b", acceptedText: "Purpose", ops: [{ type: "keep", text: "Purpose", groupId: "fmt_b_0", marks: [{ type: "bold", attrs: null }] }] }],
+    };
+
+    showRaw(editor, stored);
+
+    expect(editor.suggestionState?.suggestion?.blocks.map((b) => b.nodeId)).toEqual(["b"]);
+  });
+
   it.each([
     ["a payload that is not a suggestion", "nonsense"],
     ["a block with no ops", { blocks: [{ nodeId: "b", acceptedText: "Purpose" }] }],
+    ["a suggestion with no blocks", { blocks: [] }],
+    // Applied, these ops would write "PuZZrpose": text the block never held.
+    ["a block whose ops don't read as its accepted text", {
+      blocks: [{ nodeId: "b", acceptedText: "Purpose", ops: [{ type: "keep", text: "Pu" }, { type: "insert", text: "ZZ" }] }],
+    }],
+    ["an op whose mark's attrs are not a record", {
+      blocks: [{ nodeId: "b", acceptedText: "Purpose", ops: [{ type: "keep", text: "Purpose" }, { type: "insert", text: "!", marks: [{ type: "bold", attrs: 5 }] }] }],
+    }],
   ])("loads no suggestion from %s, rather than throwing when it is read", (_, payload) => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
 
@@ -513,6 +591,12 @@ describe("a stored suggestion that is malformed", () => {
 });
 
 describe("the agent rule, as a consumer imports it", () => {
+  // A guard: it fails if the barrel drops the allowlist, or a consumer could widen it.
+  it("gives an allowlist of the styling an agent may set that no consumer can change", () => {
+    expect(AGENT_BLOCK_ATTRS).toEqual(["align", "indentLeft", "indentRight", "textIndent"]);
+    expect(Object.isFrozen(AGENT_BLOCK_ATTRS)).toBe(true);
+  });
+
   // A guard: it fails if the plugins barrel drops the rule or its type.
   it("names a heading level as a change to a heading", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));

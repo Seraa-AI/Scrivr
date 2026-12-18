@@ -11,8 +11,13 @@
 import { textblockIndent, WORD_INDENT_RANGE } from "@scrivr/core";
 import type { NodeType, Node as PMNode } from "@scrivr/core/pm";
 
-/** The block styling an agent may set, besides `level`. */
-export const AGENT_BLOCK_ATTRS: ReadonlyArray<string> = ["align", "indentLeft", "indentRight", "textIndent"];
+/**
+ * The block styling an agent may set, besides `level`. Frozen: untrusted attrs
+ * are checked against it.
+ */
+export const AGENT_BLOCK_ATTRS: ReadonlyArray<string> = Object.freeze([
+  "align", "indentLeft", "indentRight", "textIndent",
+]);
 const VALID_ALIGN = new Set(["left", "center", "right", "justify"]);
 
 /**
@@ -29,9 +34,9 @@ export type AgentBlockMarkup =
  * The block attrs an agent is allowed to set, keeping only well-formed values.
  *
  * Agent output is untrusted and its `attrs` is an open record, so only these
- * keys reach a node, and a `level` validated where it is read: by
- * `agentBlockMarkup` for a restyled block, by `SemanticBlockInputSchema` for
- * an inserted one. Identity and review bookkeeping (`nodeId`, `dataTracked`)
+ * keys reach a node. A `level` reaches it too, checked where it is read:
+ * `agentBlockMarkup` checks it for a restyled block, and
+ * `SemanticBlockInputSchema` for an inserted one. Identity and review bookkeeping (`nodeId`, `dataTracked`)
  * are not on the list and cannot be: a forged `nodeId` collides with the ids
  * the protocol addresses by, and forged `dataTracked` invents a review history.
  */

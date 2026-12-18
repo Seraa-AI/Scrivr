@@ -8,9 +8,8 @@
  * "slowk".
  *
  * One owner for the question, computed when the answer can change and read
- * cheaply everywhere else. It used to be answered in three places: inline in
- * the popover, and from plugin state that nothing ever wrote — which is what
- * the card and the canvas overlay both read, so both were permanently false.
+ * cheaply everywhere else, so the card, the canvas overlay and Apply all give
+ * the same answer.
  */
 import type { EditorState } from "@scrivr/core/pm";
 import { findLiveNodeById } from "@scrivr/plugins";
@@ -23,7 +22,8 @@ import type { AiSuggestion } from "./types";
 /**
  * The nodeIds whose live accepted text, or the styling their proposal would
  * change, differs from what the proposal was computed against, and those whose
- * proposed styling the agent rule would no longer write.
+ * proposed styling would not change them: the agent rule refuses it, or they
+ * already have it.
  *
  * A block that has left the document counts as drifted — there is nothing left
  * to apply its ops to.

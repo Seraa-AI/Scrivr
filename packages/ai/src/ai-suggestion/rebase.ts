@@ -167,9 +167,9 @@ export function rebaseAfterSettle(
   // the honest answer is that this proposal is spent. The reader asks again.
   const { acceptedText: liveText } = buildAcceptedTextMap(found.node, found.pos, state.schema);
   // The same holds for styling still proposed: rebuilt now, it would read the
-  // reader's new styling as the starting point and offer to overwrite it. And
-  // styling the agent rule would no longer write is as spent: the block is
-  // stale, by the same answer `driftedBlocks` gives.
+  // reader's new styling as the starting point and offer to overwrite it.
+  // Styling that would no longer change the block is spent too, as
+  // `driftedBlocks` decides.
   const styling = block.attrsChange && !settledGroupIds.has(block.attrsChange.groupId) ? block.attrsChange : null;
   if (
     liveText !== expectedAfterSettle(block, settledGroupIds, accepted) ||
