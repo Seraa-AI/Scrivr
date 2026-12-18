@@ -164,7 +164,7 @@ describe("AiSuggestionPlugin — staleBlockIds is computed", () => {
     const state = makeState().apply(
       makeState().tr.setMeta(AI_SUGGESTION_SET, {
         payload: {
-          blocks: [{ nodeId: "node-1", acceptedText: "something else", ops: [] }],
+          blocks: [{ nodeId: "node-1", acceptedText: "something else", ops: [{ type: "keep", text: "something else" }] }],
         },
       }),
     );
@@ -175,7 +175,7 @@ describe("AiSuggestionPlugin — staleBlockIds is computed", () => {
   it("marks a block the document no longer holds", () => {
     const state = makeState().apply(
       makeState().tr.setMeta(AI_SUGGESTION_SET, {
-        payload: { blocks: [{ nodeId: "gone", acceptedText: "hello", ops: [] }] },
+        payload: { blocks: [{ nodeId: "gone", acceptedText: "hello", ops: [{ type: "keep", text: "hello" }] }] },
       }),
     );
 

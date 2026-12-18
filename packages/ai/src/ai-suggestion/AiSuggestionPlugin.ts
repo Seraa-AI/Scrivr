@@ -53,73 +53,86 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  * load, rather than throwing wherever it is read. A malformed block is left
  * out, its words too when its styling is the bad part: they were proposed with
  * that styling, and writing them alone would accept half a proposal. One bad
- * block must not keep the reader from the rest; a stored suggestion with none
- * left is no suggestion. An optional field stored as `null` is one left out,
- * since storage layers often write `null` for a missing field.
+ * block must not keep the reader from the rest; a suggestion with no block
+ * left is none. An optional field stored as `null` is one left out, since
+ * storage layers often write `null` for a missing field.
  */
 function suggestionFrom(payload: unknown): AiSuggestion | null {
-  if (isAiSuggestion(payload)) return payload;
+  // Kept as given when nothing needs leaving out, so a host can compare it by identity.
+  if (isAiSuggestion(payload) && payload.blocks.length > 0) return payload;
   if (!isRecord(payload) || !Array.isArray(payload["blocks"])) return null;
   const blocks = payload["blocks"].flatMap((stored: unknown) => {
-    const block = blockWithoutNulls(stored);
-    return isAiSuggestionBlock(block) ? [block] : [];
+    const block = isRecord(stored) ? blockFrom(stored) : null;
+    return block ? [block] : [];
   });
   if (blocks.length === 0) return null;
-  const suggestion = { ...withoutNullFields(payload, ["label", "author"]), blocks };
+  const suggestion = { ...withoutNullFields(payload, SUGGESTION_OPTIONAL), blocks };
   return isAiSuggestion(suggestion) ? suggestion : null;
 }
 
-function blockWithoutNulls(stored: unknown): unknown {
-  if (!isRecord(stored)) return stored;
-  const block = withoutNullFields(stored, ["attrsChange", "summary"]);
+function blockFrom(stored: Record<string, unknown>): AiSuggestionBlock | null {
+  const block = withoutNullFields(stored, BLOCK_OPTIONAL);
   const ops = block["ops"];
-  if (!Array.isArray(ops)) return block;
-  return { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNullFields(op, ["groupId", "marks"]) : op)) };
+  const read = Array.isArray(ops)
+    ? { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNullFields(op, OP_OPTIONAL) : op)) }
+    : block;
+  return isAiSuggestionBlock(read) ? read : null;
 }
 
-function withoutNullFields(record: Record<string, unknown>, optionalKeys: ReadonlyArray<string>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(record).filter(([key, value]) => !(value === null && optionalKeys.includes(key))));
+/** The optional fields of each stored shape, and what a present one must be. */
+const SUGGESTION_OPTIONAL = { label: isString, author: isString };
+const BLOCK_OPTIONAL = { attrsChange: isAttrsChange, summary: isString };
+const OP_OPTIONAL = { groupId: isString, marks: isMarks };
+type OptionalFields = Readonly<Record<string, (value: unknown) => boolean>>;
+
+function withoutNullFields(record: Record<string, unknown>, optional: OptionalFields): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([key, value]) => !(value === null && key in optional)));
+}
+
+/** Every optional field of `record` is absent or what it must be. */
+function hasOptionalFields(record: Record<string, unknown>, optional: OptionalFields): boolean {
+  return Object.entries(optional).every(([key, is]) => record[key] === undefined || is(record[key]));
 }
 
 function isAiSuggestion(value: unknown): value is AiSuggestion {
   return (
     isRecord(value) &&
-    optional(value["label"], isString) &&
-    optional(value["author"], isString) &&
+    hasOptionalFields(value, SUGGESTION_OPTIONAL) &&
     Array.isArray(value["blocks"]) && value["blocks"].every(isAiSuggestionBlock)
   );
 }
 
 function isAiSuggestionBlock(value: unknown): value is AiSuggestionBlock {
+  if (!isRecord(value)) return false;
+  const { acceptedText, ops } = value;
   return (
-    isRecord(value) &&
     isString(value["nodeId"]) &&
-    isString(value["acceptedText"]) &&
-    Array.isArray(value["ops"]) && value["ops"].every(isAiOp) &&
-    optional(value["attrsChange"], isAttrsChange) &&
-    optional(value["summary"], isString)
+    isString(acceptedText) &&
+    Array.isArray(ops) && ops.every(isAiOp) &&
+    readsAs(ops, acceptedText) &&
+    hasOptionalFields(value, BLOCK_OPTIONAL)
   );
+}
+
+/** The ops a diff of `acceptedText` would give: their kept and deleted text is it, in order. */
+function readsAs(ops: ReadonlyArray<AiOp>, acceptedText: string): boolean {
+  return ops.filter((op) => op.type !== "insert").map((op) => op.text).join("") === acceptedText;
 }
 
 const OP_TYPES: ReadonlyArray<unknown> = ["keep", "insert", "delete"];
 
 function isAiOp(value: unknown): value is AiOp {
-  return (
-    isRecord(value) &&
-    OP_TYPES.includes(value["type"]) &&
-    isString(value["text"]) &&
-    optional(value["groupId"], isString) &&
-    optional(value["marks"], (marks) => Array.isArray(marks) && marks.every((mark) => isRecord(mark) && isString(mark["type"])))
-  );
+  return isRecord(value) && OP_TYPES.includes(value["type"]) && isString(value["text"]) && hasOptionalFields(value, OP_OPTIONAL);
+}
+
+function isMarks(value: unknown): boolean {
+  return Array.isArray(value) && value.every((mark) =>
+    isRecord(mark) && isString(mark["type"]) && (mark["attrs"] === undefined || isRecord(mark["attrs"])));
 }
 
 /** Whether a stored block's styling has the shape apply and drift read. */
 function isAttrsChange(value: unknown): value is AiAttrsChange {
   return isRecord(value) && isString(value["groupId"]) && isRecord(value["accepted"]) && isRecord(value["proposed"]);
-}
-
-function optional(value: unknown, is: (value: unknown) => boolean): boolean {
-  return value === undefined || is(value);
 }
 
 function isString(value: unknown): value is string {

@@ -482,6 +482,14 @@ describe("a stored suggestion that is malformed", () => {
   it.each([
     ["a payload that is not a suggestion", "nonsense"],
     ["a block with no ops", { blocks: [{ nodeId: "b", acceptedText: "Purpose" }] }],
+    ["a suggestion with no blocks", { blocks: [] }],
+    // Applied, these ops would write "PuZZrpose": text the block never held.
+    ["a block whose ops don't read as its accepted text", {
+      blocks: [{ nodeId: "b", acceptedText: "Purpose", ops: [{ type: "keep", text: "Pu" }, { type: "insert", text: "ZZ" }] }],
+    }],
+    ["an op whose mark's attrs are not a record", {
+      blocks: [{ nodeId: "b", acceptedText: "Purpose", ops: [{ type: "keep", text: "Purpose" }, { type: "insert", text: "!", marks: [{ type: "bold", attrs: 5 }] }] }],
+    }],
   ])("loads no suggestion from %s, rather than throwing when it is read", (_, payload) => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")));
 
