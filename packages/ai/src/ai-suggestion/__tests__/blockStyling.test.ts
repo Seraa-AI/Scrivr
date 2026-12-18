@@ -479,6 +479,17 @@ describe("a stored suggestion that is malformed", () => {
     expect(readsAs(editor)).toBe("Our purpose");
   });
 
+  it("keeps a block whose stored mark has null attrs, as a mark with none", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    const stored: unknown = {
+      blocks: [{ nodeId: "b", acceptedText: "Purpose", ops: [{ type: "keep", text: "Purpose", groupId: "fmt_b_0", marks: [{ type: "bold", attrs: null }] }] }],
+    };
+
+    showRaw(editor, stored);
+
+    expect(editor.suggestionState?.suggestion?.blocks.map((b) => b.nodeId)).toEqual(["b"]);
+  });
+
   it.each([
     ["a payload that is not a suggestion", "nonsense"],
     ["a block with no ops", { blocks: [{ nodeId: "b", acceptedText: "Purpose" }] }],

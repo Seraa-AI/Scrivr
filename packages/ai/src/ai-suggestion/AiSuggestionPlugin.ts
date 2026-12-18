@@ -128,7 +128,8 @@ function isAiOp(value: unknown): value is AiOp {
 
 function isMarks(value: unknown): boolean {
   return Array.isArray(value) && value.every((mark) =>
-    isRecord(mark) && isString(mark["type"]) && (mark["attrs"] === undefined || isRecord(mark["attrs"])));
+    // A mark's attrs are optional too, and `null` is them left out.
+    isRecord(mark) && isString(mark["type"]) && (mark["attrs"] == null || isRecord(mark["attrs"])));
 }
 
 /** Whether a stored block's styling has the shape apply and drift read. */
