@@ -91,16 +91,7 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
             const filename =
               callOptions?.filename ?? this.options.filename ?? "document";
             const onExported = callOptions?.onExported ?? this.options.onExported;
-            let opts: DocxExportOptions;
-            try {
-              opts = resolveOptions(callOptions, this.options);
-            } catch (err) {
-              // A host's `documentId` function threw: a failed export, logged as one, not a throw out of the click.
-              console.error("[DocxExport] export failed:", err);
-              return true;
-            }
-
-            runExportDocx(editor, opts)
+            startExport(() => runExportDocx(editor, resolveOptions(callOptions, this.options)))
               .then((result) => {
                 const { bytes, diagnostics } = result;
                 for (const d of diagnostics) {
@@ -174,5 +165,18 @@ declare module "@scrivr/core" {
        */
       exportDocx: (options?: ExportDocxCallOptions) => ReturnType;
     };
+  }
+}
+
+/**
+ * The export `run` starts, begun now, as the click asked, with a throw before
+ * it returns (a host's `documentId` function failing) as a rejection: one
+ * `.catch` then logs every failed export, never a throw out of the click.
+ */
+function startExport<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return run();
+  } catch (err) {
+    return Promise.reject(err);
   }
 }
