@@ -216,12 +216,16 @@ function trackOneStep(
     if (fromEnd !== null) {
       // The step's own caret predates what recording wrote, such as joining a break back.
       const stepCaret = newSelectionPos === undefined ? undefined : newTr.mapping.slice(recordedFrom).map(newSelectionPos);
-      const end = updatedSelectionPos ?? stepCaret ?? tr.selection.head;
-      // An end already inside text is where the caret was; one between blocks
-      // is past the content the caret was left in, or, when the step only
-      // removed a boundary there, before the text the caret went on into.
-      const $end = newTr.doc.resolve(end);
-      placeCaret($end.parent.inlineContent ? end : fromEnd === 0 ? Selection.near($end).head : end - fromEnd);
+      // Nothing to place otherwise: the transaction's own selection is in its own
+      // document, not the replay's, and is carried through the replay later.
+      const end = updatedSelectionPos ?? stepCaret;
+      if (end !== undefined) {
+        // An end already inside text is where the caret was; one between blocks
+        // is past the content the caret was left in, or, when the step only
+        // removed a boundary there, before the text the caret went on into.
+        const $end = newTr.doc.resolve(end);
+        placeCaret($end.parent.inlineContent ? end : fromEnd === 0 ? Selection.near($end).head : end - fromEnd);
+      }
     }
   } else if (step instanceof ReplaceAroundStep) {
     if (isSetNodeMarkupStep(step)) {
