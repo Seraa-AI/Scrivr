@@ -318,7 +318,7 @@ Office folder.
 | `packages/docx/src/export/export.ts` | Phase 2: `documentId` option and result |
 | `packages/docx/src/import/documentId.ts` | Phase 2: new, `readDocumentId` |
 | `packages/docx/src/customProperties.ts` | Phase 2: the part's names, `customPropertiesPart`, Word's `_xHHHH_` form, `isCustomPropertiesRelationship` (transitional and Strict URIs) |
-| `packages/docx/src/import/relationships.ts`, `opc.ts`, `xml.ts` | Phase 2: prefixed relationships, one part read alone |
+| `packages/docx/src/import/relationships.ts`, `opc.ts`, `xml.ts` | Phase 2: prefixed relationships, one part read alone. Phase 3: `typeUri`, `relatedParts`, `relationshipDamage` |
 | `packages/docx/src/export/DocxExport.ts`, `import/DocxImport.ts` | Phase 2: `onExported`, `onImported` |
 | `packages/docx/src/import/import.ts` | Phases 2–3: `documentId`, `wordSignatures` |
 | `packages/docx/src/import/signatures/` | Phases 3–4: new, reading, C14N, DER, verification |
@@ -430,7 +430,7 @@ Each phase records here what it shipped and where.
   is left out and warned as `word-signature-unreadable`, and so is a
   relationships part that won't parse, or a relationship to one with no `Id`
   or `Target`, or sharing its `Id` with another, which `relatedParts` would
-  read as none, drop or merge. A part listed twice is
+  read as none, drop or let the later one replace. A part listed twice is
   returned once.
 - **The certificate.** A small DER reader reads subject, issuer, serial,
   validity and the DER bytes (`import/signatures/certificate.ts`). Names are

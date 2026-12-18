@@ -33,15 +33,15 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
   const readings: WordSignatureReading[] = [];
   const seen = new Set<string>();
   // A damaged relationship hides a signature from the walk below, so it is reported, not passed over.
-  const damaged = (sourcePart: string, typeUri: string) => {
+  const reportDamage = (sourcePart: string, typeUri: string) => {
     const damage = relationshipDamage(sources.readText, sourcePart, typeUri);
     if (damage !== undefined) {
       sources.warn({ code: "word-signature-unreadable", message: `A Word signature may be missing: ${damage}` });
     }
   };
-  damaged("", ORIGIN_RELATIONSHIP);
+  reportDamage("", ORIGIN_RELATIONSHIP);
   for (const origin of relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP)) {
-    damaged(origin, SIGNATURE_RELATIONSHIP);
+    reportDamage(origin, SIGNATURE_RELATIONSHIP);
     for (const part of relatedParts(sources.readText, origin, SIGNATURE_RELATIONSHIP)) {
       if (seen.has(part)) continue;
       seen.add(part);

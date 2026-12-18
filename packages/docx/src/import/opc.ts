@@ -79,7 +79,7 @@ export function relatedParts(
  * or `undefined` when they can. Read from the elements themselves, which
  * `relatedParts` can't show: a relationships part that won't parse gives it
  * none, one with no `Id` or `Target` is dropped there, and one sharing its
- * `Id` with another is merged into it.
+ * `Id` with another is replaced by the later one.
  */
 export function relationshipDamage(
   readText: (path: string) => string | undefined,
