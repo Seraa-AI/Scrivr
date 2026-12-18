@@ -250,6 +250,16 @@ describe("Word signatures as evidence", () => {
     expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
   });
 
+  it("reports package relationships that won't parse, since they are the only way to a signature", async () => {
+    const files = unzipSync(await exportedContract());
+    files["_rels/.rels"] = strToU8("<Relationships");
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+  });
+
   it("reports an origin relationship with no Target, rather than drop every signature unseen", async () => {
     const exported = await exportedContract();
     const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));

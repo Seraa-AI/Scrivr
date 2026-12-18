@@ -40,7 +40,8 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
     }
   };
   reportDamage("", ORIGIN_RELATIONSHIP);
-  for (const origin of relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP)) {
+  // Two relationships may name one origin; its own relationships are read once.
+  for (const origin of new Set(relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP))) {
     reportDamage(origin, SIGNATURE_RELATIONSHIP);
     for (const part of relatedParts(sources.readText, origin, SIGNATURE_RELATIONSHIP)) {
       if (seen.has(part)) continue;
