@@ -211,6 +211,21 @@ describe("a paragraph whose second float pushes it on to the next page", () => {
   });
 });
 
+describe("a paragraph whose two floats can't stack on its page", () => {
+  it("keeps both on the page of its text, as Word does", () => {
+    const layout = whole(
+      doc(
+        p([text("Subject"), float("square", "center", 204, 148, -270), float("square", "right", 232, 276, -194)]),
+        p([text("P1"), float("square", "center", 216, 84, 298)]),
+        p([text("P2"), float("square", "center", 224, 84, 166)]),
+      ),
+      PAGE,
+    );
+    const subject = textPartOf(layout, "Subject");
+    expect(floatsAnchoredIn(layout, subject.block).map((placed) => placed.page)).toEqual([subject.page, subject.page]);
+  });
+});
+
 describe("a streamed document of floats in every wrap", () => {
   /** Seed 118 restarts a chunk below a float its paragraph took on to a later page. */
   it("lays out as the whole document does", () => {
@@ -225,7 +240,7 @@ describe("a streamed document of floats in every wrap", () => {
       paragraphs.push(p(content));
     }
     const node = doc(...paragraphs);
-    expect(differencesFromWhole(streamed(node, PAGE, 2), node, PAGE)).toEqual([]);
+    for (const blocks of [1, 2, 3]) expect(differencesFromWhole(streamed(node, PAGE, blocks), node, PAGE)).toEqual([]);
   });
 });
 
