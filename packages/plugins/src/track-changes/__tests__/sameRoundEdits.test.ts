@@ -28,7 +28,10 @@ const hostAnswering = (edit: (tr: Transaction) => Transaction, host = { armed: t
   });
 
 const suggesting = (host: Plugin, content = doc(p("start"))) =>
-  EditorState.create({ doc: content, plugins: [host, trackChangesPlugin({ userID: "alice" })] });
+  EditorState.create({ doc: content, plugins: [host, trackChangesPlugin({ userID: "alice", skipTrsWithMetas: [HOST_SKIP] })] });
+
+/** The meta a host marks an edit with for tracking to skip. */
+const HOST_SKIP = "hostSkip";
 
 /** The paragraph's text as runs: `+` marks a tracked insertion, `-` a tracked deletion. */
 const runs = (state: EditorState): string[] => {
@@ -72,6 +75,15 @@ const clockTicking = () => {
 const rejectedBlocks = (state: EditorState): string[] => {
   const ids = pending(state).map((c) => c.id);
   const after = state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, { accepted: [], rejected: ids })).doc;
+  const out: string[] = [];
+  after.forEach((block) => out.push(block.textContent));
+  return out;
+};
+
+/** Each block's text once every pending change is accepted. */
+const acceptedBlocks = (state: EditorState): string[] => {
+  const ids = pending(state).map((c) => c.id);
+  const after = state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, { accepted: ids, rejected: [] })).doc;
   const out: string[] = [];
   after.forEach((block) => out.push(block.textContent));
   return out;
@@ -192,7 +204,7 @@ describe("a round where a host edit lands inside or over the reader's", () => {
     expect(decided(next, "rejected")).toBe("start");
   });
 
-  it("strikes the host's deletion around the reader's in the order the letters stood (#357)", () => {
+  it("strikes the host's deletion around the reader's in the order the letters stood", () => {
     // The reader takes out the `a`; the host takes out the `t` and `r` either side of it.
     const state = suggesting(hostAnswering((tr) => tr.delete(2, 4)));
 
@@ -203,7 +215,7 @@ describe("a round where a host edit lands inside or over the reader's", () => {
     expect(decided(next, "rejected")).toBe("start");
   });
 
-  it("strikes a host deletion right before the reader's in the order the letters stood (#357)", () => {
+  it("strikes a host deletion right before the reader's in the order the letters stood", () => {
     // The reader takes out the `a`; the host takes out the `t` right before it.
     const state = suggesting(hostAnswering((tr) => tr.delete(2, 3)));
 
@@ -281,6 +293,201 @@ describe("a round where a host edit lands inside or over the reader's", () => {
       expect(runs(next)).toEqual(["st", "ar-", "t"]);
       expect(deletionMarks(next)).toEqual([0, 1, 0]);
     });
+  });
+});
+
+describe("a round where an edit tracking doesn't record comes first", () => {
+  it("strikes a host deletion of text a collaborator wrote in the round, as text that was there", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(3, 4)));
+
+    const next = state.apply(state.tr.insertText("XY", 3).setMeta("isRemote", true));
+
+    expect(runs(next)).toEqual(["st", "X-", "Yart"]);
+    expect(decided(next, "rejected")).toBe("stXYart");
+  });
+
+  it("strikes what a host replaces of text a collaborator wrote in the round", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Q", 3, 4)));
+
+    const next = state.apply(state.tr.insertText("XY", 3).setMeta("isRemote", true));
+
+    expect(runs(next)).toEqual(["st", "Q+", "X-", "Yart"]);
+    expect(decided(next, "rejected")).toBe("stXYart");
+  });
+
+  it("keeps a paragraph the reader deleted when a skipped host deletion runs across its place", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 6).setMeta(HOST_SKIP, true)), doc(p("ab"), p("cd"), p("ef")));
+
+    const next = state.apply(state.tr.delete(4, 8));
+
+    // The host's deletion is real; the reader's is still a suggestion.
+    expect(rejectedBlocks(next)).toEqual(["af", "cd"]);
+    expect(acceptedBlocks(next)).toEqual(["af"]);
+  });
+});
+
+describe("a round where a host replaces what the reader just wrote", () => {
+  it("records only the curled quote when the host curls the one the reader typed", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("\u201c", 3, 4)));
+
+    const next = state.apply(state.tr.insertText('"', 3));
+
+    expect(runs(next)).toEqual(["st", "\u201c+", "art"]);
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("keeps the letter the reader replaced when the host deletes what replaced it", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(3, 4)));
+
+    const next = state.apply(state.tr.insertText("X", 3, 4));
+
+    expect(runs(next)).toEqual(["st", "a-", "rt"]);
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("records the host's word in place of the reader's when the host corrects a replacement", () => {
+    // Autocorrect: the reader replaces `ar` with `teh`, and the host makes it `the`.
+    const state = suggesting(hostAnswering((tr) => tr.insertText("the", 3, 6)));
+
+    const next = state.apply(state.tr.insertText("teh", 3, 5));
+
+    expect(runs(next)).toEqual(["st", "the+", "ar-", "t"]);
+    expect(decided(next, "accepted")).toBe("stthet");
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("records nothing of a letter the host replaced inside the reader's typing", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Y", 4, 5)));
+
+    const next = state.apply(state.tr.insertText("xyz", 3));
+
+    expect(runs(next)).toEqual(["st", "xYz+", "art"]);
+    expect(decided(next, "rejected")).toBe("start");
+  });
+});
+
+describe("a round where a host replaces text around the reader's deletion", () => {
+  it.each([
+    ["the whole word", 1, 5, "Q"],
+    ["across it", 2, 5, "sQ"],
+    ["from where it was", 3, 5, "stQ"],
+    ["up to where it was", 1, 3, "Qrt"],
+  ])("keeps every letter when the host replaces %s", (_, from, to, accepted) => {
+    // The reader takes out the `a`; the host replaces text that ran up to it, or across it.
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Q", from, to)));
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(decided(next, "rejected")).toBe("start");
+    expect(decided(next, "accepted")).toBe(accepted);
+  });
+});
+
+describe("a round in an editor with StarterKit", () => {
+  /** A StarterKit editor whose host plugin answers the reader's next edit with `edit`. */
+  function editorWith(edit: (tr: Transaction) => Transaction, blocks: string[]) {
+    const host = { armed: false };
+    const editor = new ServerEditor({
+      extensions: [
+        StarterKit,
+        Extension.create({ name: "host", addProseMirrorPlugins: () => [hostAnswering(edit, host)] }),
+        TrackChanges.configure({ userID: "alice", initialStatus: TrackChangesStatus.enabled, canAcceptReject: true }),
+      ],
+      content: { type: "doc", content: blocks.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })) },
+    });
+    host.armed = true;
+    return editor;
+  }
+  const blocksOf = (editor: ServerEditor, decision: "accepted" | "rejected") => {
+    const state = editor.getState();
+    const ids = pending(state).map((c) => c.id);
+    const statuses = decision === "accepted" ? { accepted: ids, rejected: [] } : { accepted: [], rejected: ids };
+    const out: string[] = [];
+    state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, statuses)).doc.forEach((block) => out.push(block.textContent));
+    return out.filter(Boolean);
+  };
+
+  it("records the reader's typing where it was typed, behind a host's insertion", () => {
+    const editor = editorWith((tr) => tr.insertText("Z", 1), ["start"]);
+
+    editor.applyTransaction(editor.getState().tr.insertText("x", 3));
+
+    expect(editor.getState().doc.textContent).toBe("Zstxart");
+    expect(blocksOf(editor, "rejected")).toEqual(["start"]);
+  });
+
+  it("strikes a host deletion across the reader's in the order the letters stood", () => {
+    const editor = editorWith((tr) => tr.delete(2, 4), ["start"]);
+
+    editor.applyTransaction(editor.getState().tr.delete(3, 4));
+
+    expect(blocksOf(editor, "rejected")).toEqual(["start"]);
+    expect(blocksOf(editor, "accepted")).toEqual(["st"]);
+  });
+
+  it("keeps a paragraph the reader deleted when the host's deletion runs across its place", () => {
+    const editor = editorWith((tr) => tr.delete(2, 6), ["ab", "cd", "ef"]);
+
+    editor.applyTransaction(editor.getState().tr.delete(4, 8));
+
+    expect(blocksOf(editor, "rejected")).toEqual(["ab", "cd", "ef"]);
+    expect(blocksOf(editor, "accepted")).toEqual(["af"]);
+  });
+
+  it("records Enter in the reader's paragraph when the host adds one in front", () => {
+    const editor = editorWith((tr) => tr.insert(0, tr.doc.type.schema.nodes["paragraph"]!.create(null, tr.doc.type.schema.text("H"))), ["one", "start"]);
+
+    editor.applyTransaction(editor.getState().tr.split(8));
+
+    expect(blocksOf(editor, "rejected")).toEqual(["one", "start"]);
+    expect(blocksOf(editor, "accepted")).toEqual(["H", "one", "st", "art"]);
+  });
+
+  it("records Backspace joining the reader's paragraphs when the host adds one in front", () => {
+    const editor = editorWith((tr) => tr.insert(0, tr.doc.type.schema.nodes["paragraph"]!.create(null, tr.doc.type.schema.text("H"))), ["one", "start"]);
+
+    editor.applyTransaction(editor.getState().tr.join(5));
+
+    expect(blocksOf(editor, "rejected")).toEqual(["one", "start"]);
+    expect(blocksOf(editor, "accepted")).toEqual(["H", "onestart"]);
+  });
+
+  it("records only the curled quote when the host curls the one the reader typed", () => {
+    const editor = editorWith((tr) => tr.insertText("\u201c", 3, 4), ["start"]);
+
+    editor.applyTransaction(editor.getState().tr.insertText('"', 3));
+
+    expect(blocksOf(editor, "accepted")).toEqual(["st\u201cart"]);
+    expect(blocksOf(editor, "rejected")).toEqual(["start"]);
+  });
+});
+
+describe("a round where a host edit lands in front of a split or a join", () => {
+  it("records Enter in the reader's paragraph when the host types in the one before", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("ZZZ", 1)), doc(p("one"), p("start")));
+
+    const next = state.apply(state.tr.split(8));
+
+    expect(rejectedBlocks(next)).toEqual(["one", "start"]);
+  });
+
+  it("records Enter in the reader's paragraph when the host adds one in front", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insert(0, p("H"))), doc(p("one"), p("start")));
+
+    const next = state.apply(state.tr.split(8));
+
+    expect(rejectedBlocks(next)).toEqual(["one", "start"]);
+    expect(acceptedBlocks(next)).toEqual(["H", "one", "st", "art"]);
+  });
+
+  it("records Backspace joining the reader's paragraphs when the host adds one in front", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insert(0, p("H"))), doc(p("one"), p("start")));
+
+    const next = state.apply(state.tr.join(5));
+
+    expect(pendingOps(next)).toContain("node_join");
+    expect(acceptedBlocks(next)).toEqual(["H", "onestart"]);
+    expect(rejectedBlocks(next)).toEqual(["one", "start"]);
   });
 });
 

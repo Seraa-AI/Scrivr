@@ -1,5 +1,5 @@
 import { COLLAB_SYNC_META, NORMALIZATION_META } from "@scrivr/core";
-import { EditorState, Mapping, PluginKey, ReplaceStep, Transaction } from "@scrivr/core/pm";
+import { EditorState, Mapping, PluginKey, ReplaceStep, Selection, Slice, Transaction } from "@scrivr/core/pm";
 
 import { getAction, TrackChangesAction } from "../actions";
 import {
@@ -16,6 +16,7 @@ import { listMovesOnly, recordListChange } from "../lib/listChange";
 import { composeGesture, splitAtInsertionEdges } from "./composeGesture";
 import type { ReplayedSelection } from "./carrySelectionThroughReplay";
 import type { ReplayedTransaction, RoundReplay } from "./replayBridge";
+import { roundEdges, roundTextAtStep, touchesRoundText, type RoundText } from "./roundText";
 import type { PastedMove } from "../lib/cutAndPaste";
 import { TrackingRefusal, TrackingResult, TrTrackingContext } from "../types";
 import { trackTransaction } from "./trackTransaction";
@@ -70,41 +71,63 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
 }
 
 /**
- * The edges, in the document before step `k`, of text the round's earlier
- * transactions wrote, and the points where they took text out.
+ * The transaction with step `k`, a replacement of inline text within one
+ * block, written as its deletion and then its insertion. Null when it is not
+ * such a step, or `tr` does not start from `state`.
  */
-function edgesOfThisRound(tx: Transaction, k: number, earlier: Mapping): number[] {
-  const own = new Mapping(tx.mapping.maps.slice(0, k));
-  const edges: number[] = [];
-  earlier.maps.forEach((map, j) => {
-    const rest = new Mapping(earlier.maps.slice(j + 1));
-    map.forEach((from, to, start, end) => {
-      if (end > start) edges.push(own.map(rest.map(start, 1), 1), own.map(rest.map(end, -1), -1));
-      else if (to > from) edges.push(own.map(rest.map(start, 1), 1));
-    });
-  });
-  return edges;
+function deletionThenInsertion(tr: Transaction, k: number, state: EditorState): Transaction | null {
+  const step = tr.steps[k];
+  if (!(step instanceof ReplaceStep) || step.from >= step.to || step.slice.size === 0 || !state.doc.eq(tr.docs[0]!)) return null;
+  const doc = tr.docs[k]!;
+  const inlineInOneBlock = step.slice.openStart === 0 && step.slice.openEnd === 0 &&
+    !!step.slice.content.firstChild?.isInline && doc.resolve(step.from).sameParent(doc.resolve(step.to));
+  if (!inlineInOneBlock) return null;
+  const split = state.tr.setTime(tr.time);
+  for (let i = 0; i < tr.steps.length; i++) {
+    const pieces = i === k ? [new ReplaceStep(step.from, step.to, Slice.empty), new ReplaceStep(step.from, step.from, step.slice)] : [tr.steps[i]!];
+    for (const piece of pieces) if (split.maybeStep(piece).failed) return null;
+  }
+  if (tr.selectionSet) split.setSelection(Selection.fromJSON(split.doc, tr.selection.toJSON()));
+  for (const action of Object.values(TrackChangesAction)) {
+    if (tr.getMeta(action) !== undefined) split.setMeta(action, tr.getMeta(action));
+  }
+  return passThroughMeta(tr, split);
 }
 
 /**
- * The transaction with each step that takes out text the round's earlier
- * transactions wrote, together with text that was there before, split at that
- * text's edges. Only the part that was there before is struck; the rest was
- * never in the document. A step is split, too, where an earlier transaction
- * took text out inside it: each piece is struck on its own side of that text.
+ * The transaction cut where it meets the round's text, so that what the round
+ * wrote is never struck and what was there before is struck in its place:
+ *
+ * - A replacement that takes out any of the round's text, or reaches a point
+ *   where the round took text out, is
+ *   written as its deletion then its insertion. Its deletion is then recorded
+ *   as any deletion is: nothing for the round's own text, and text that was
+ *   there before struck in the order the letters stood. Its insertion is
+ *   recorded where it landed.
+ * - A deletion is split at the round's edges inside it, and where the round
+ *   took text out inside it: each piece is struck, or not, on its own.
+ *
+ * A step that can't be cut so, such as one across blocks, is recorded whole.
+ * The steps after it still line up, so they are still cut.
  */
-function splitAtTextOfThisRound(tx: Transaction, earlier: Mapping, oldState: EditorState): Transaction {
-  if (earlier.maps.length === 0) return tx;
+function splitAtTextOfThisRound(tx: Transaction, text: RoundText, oldState: EditorState): Transaction {
+  if (roundEdges(text).length === 0) return tx;
   let split = tx;
   for (let k = 0; k < split.steps.length; k++) {
     const step = split.steps[k];
     if (!(step instanceof ReplaceStep) || step.from >= step.to) continue;
-    const edges = edgesOfThisRound(split, k, earlier).filter(edge => step.from < edge && edge < step.to);
-    if (!edges.length) continue;
-    const cut = splitAtInsertionEdges(split, { step: k, edges }, oldState);
-    // A step that can't be cut, such as one across blocks, is recorded whole,
-    // and so is the rest: the pieces' positions would no longer line up.
-    if (!cut) return split;
+    const atStep = roundTextAtStep(text, split, k);
+    if (step.slice.size > 0) {
+      if (!touchesRoundText(atStep, step.from, step.to)) continue;
+      const cut = deletionThenInsertion(split, k, oldState);
+      // The deletion, now step k, is cut at the round's edges next.
+      if (cut) { split = cut; k--; }
+      continue;
+    }
+    const inside = roundEdges(atStep).filter(edge => step.from < edge && edge < step.to);
+    if (!inside.length) continue;
+    const cut = splitAtInsertionEdges(split, { step: k, edges: inside }, oldState);
+    if (!cut) continue;
     // Past the pieces just made: each is already cut at every edge inside it.
     k += cut.steps.length - split.steps.length;
     split = cut;
@@ -143,7 +166,7 @@ export function trackChanges(
   skipTrsWithMetas: (PluginKey | string)[],
   replayedSelection: ReplayedSelection,
   landing: Mapping,
-  earlierInRound: Mapping,
+  roundText: RoundText,
   round: RoundReplay,
   replayed: ReplayedTransaction,
   pastedMove?: PastedMove,
@@ -164,14 +187,14 @@ export function trackChanges(
     };
   }
 
-  const { gesture, composition } = recordableGesture(splitAtTextOfThisRound(tx, earlierInRound, oldState), oldState);
+  const { gesture, composition } = recordableGesture(splitAtTextOfThisRound(tx, roundText, oldState), oldState);
   const trContext: TrTrackingContext = {
     action: getAction(tx, TrackChangesAction.indentationAction)?.action,
     stepsByGroupIDMap: new Map(),
     textMoves: new Map(),
     ...(pastedMove ? { pastedMove } : {}),
     replayBridge: landing,
-    roundStart: earlierInRound.invert(),
+    roundText,
     round,
     replayed,
     composition,
