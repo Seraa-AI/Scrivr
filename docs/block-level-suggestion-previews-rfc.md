@@ -96,7 +96,7 @@ Line numbers are `main` at `cbadac7c`, before this work.
    like any other group.
 4. **Staleness covers it.** `driftedBlocks` also marks a block whose live
    values for those attributes differ from `accepted`, and one whose proposed
-   styling the agent rule would no longer write: a block the reader turned
+   styling would not change it: a block the reader turned
    into a code block, or a stored value such as level `"2"`. Both ask
    `stylingApplies`, as the rebase does, so staleness and Apply give one
    answer. A reader who changes the heading since sees the card go stale, and
@@ -195,8 +195,8 @@ without it, except those named as guards:
   word groups. So is a stored proposal that changes nothing: `{}`, only a key
   the rule ignores, or what the block already has. Guard: a block wrapped in a
   list since is not stale, since a list item may lead with a heading.
-- Load: an optional field stored as `null` (a mark's `attrs` included) is
-  one left out. A payload that is no suggestion, or one with no block left,
+- Load: an optional field stored as `null` (a mark's `attrs` included)
+  reads as absent. A payload that is no suggestion, or one with no block left,
   loads none. A block whose ops don't spell its accepted text, or a mark whose
   `attrs` are neither `null` nor a record, is left out with its words.
 - Apply, with the stale mark a host cleared: a stored proposal that changes
@@ -261,7 +261,7 @@ on `main` too. Beyond the plan:
   bounded as the rule bounds them, and logs a refused proposal.
 - From the second review: `driftedBlocks` and the rebase ask
   `stylingApplies` (`styling.ts`), which also asks the agent rule, so a
-  block whose styling the rule would no longer write is stale rather than a
+  block whose styling would not change it is stale rather than a
   live card whose Accept writes nothing. The review's case, a block wrapped
   in a list, is not one: a list item may lead with a heading
   (`listItem`'s `(paragraph | listItemLead) block*`), and Accept writes it
@@ -285,10 +285,8 @@ on `main` too. Beyond the plan:
   than a card whose Accept does nothing; Apply's backstop gives the same
   answer. The load guard checks a block's kept and deleted text spells its
   `acceptedText` (a stored `keep "Pu", insert "ZZ"` for "Purpose" would write
-  "PuZZrpose"), loads a suggestion with no blocks as none, and checks a
-  mark's `attrs`.
-  `AGENT_BLOCK_ATTRS` is frozen. `stylingDescription` is optional, so the
-  card type only gains a field.
+  "PuZZrpose"), loads a suggestion with no block left as none, and checks a
+  mark's `attrs`. `AGENT_BLOCK_ATTRS` is frozen.
 
 Phase 3, as decided above: an open card shows `describeAttrChanges(accepted,
 proposed)` above its inline diff, as a `data-change-kind="styling"`
