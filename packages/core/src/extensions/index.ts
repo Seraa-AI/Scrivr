@@ -24,7 +24,7 @@ export {
   valuesOnRecord,
   valuesOnRecordOf,
 } from "./built-in/Field";
-export { importedFieldValues } from "./built-in/fieldDocx";
+export { importedFieldValues, importedSignatureLines } from "./built-in/fieldDocx";
 export type { FieldFill, FieldValues, InsertFieldOptions, PrintedFieldValue, SignerFieldDescriptor } from "./built-in/Field";
 export {
   BUILT_IN_FIELD_KINDS,

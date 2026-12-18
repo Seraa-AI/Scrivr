@@ -1,6 +1,6 @@
 # Word Signature Evidence RFC — a signature made in Word comes back as evidence, and a document id travels with the file
 
-Status: proposed, 2026-12-07; phase 2 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
+Status: proposed, 2026-12-07; phases 2 and 3 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
 will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 
 **Answer:** an export writes a document id into the `.docx` as a custom
@@ -266,7 +266,9 @@ Written first in each phase; each fails before its fix unless named a guard.
   - `readDocumentId` and `importDocx` return it.
   - A file with no id gives `null`.
   - The id survives a Scrivr export, import and export.
-- **Phase 3.** Against a file signed in desktop Word, committed as a fixture:
+- **Phase 3.** Against signed packages in Office's shape and one file signed
+  by Apache POI (a file signed in desktop Word moved to phase 4; see What
+  shipped):
   - the signature maps to its field, with `signedAt`, `signerText` and the
     certificate's subject and issuer;
   - a signature on no field is reported;
@@ -292,7 +294,9 @@ Written first in each phase; each fails before its fix unless named a guard.
 | 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx) |
 | 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
 
-Phase 3 cannot start without a signed fixture.
+Phase 4 verifies against the POI-signed fixture first. A file signed in
+desktop Word is still owed before claiming Word compatibility (see What
+shipped).
 
 ## Before claiming Word compatibility
 
@@ -314,7 +318,7 @@ Office folder.
 | `packages/docx/src/export/export.ts` | Phase 2: `documentId` option and result |
 | `packages/docx/src/import/documentId.ts` | Phase 2: new, `readDocumentId` |
 | `packages/docx/src/customProperties.ts` | Phase 2: the part's names, `customPropertiesPart`, Word's `_xHHHH_` form, `isCustomPropertiesRelationship` (transitional and Strict URIs) |
-| `packages/docx/src/import/relationships.ts`, `opc.ts`, `xml.ts` | Phase 2: prefixed relationships, one part read alone |
+| `packages/docx/src/import/relationships.ts`, `opc.ts`, `xml.ts` | Phase 2: prefixed relationships, one part read alone. Phase 3: `typeUri`, `relatedParts`, `relationshipDamage` |
 | `packages/docx/src/export/DocxExport.ts`, `import/DocxImport.ts` | Phase 2: `onExported`, `onImported` |
 | `packages/docx/src/import/import.ts` | Phases 2–3: `documentId`, `wordSignatures` |
 | `packages/docx/src/import/signatures/` | Phases 3–4: new, reading, C14N, DER, verification |
@@ -398,3 +402,67 @@ Each phase records here what it shipped and where.
   measured in desktop Word 16.111 on the Mac. Document Inspector's *Remove
   All* in Windows Word strips it, and the guide and decision 1 say what a
   host matches such a file on.
+
+**Phase 3: each signature as evidence** (`word-signature-evidence-263-phase-3`).
+
+- `importDocx` returns `wordSignatures`
+  (`packages/docx/src/import/signatures/read.ts`). It follows the package's
+  digital-signature origin relationship to each signature part, in the
+  order the origin lists them. Element names are matched without their
+  prefixes.
+- **The field comes through its line's GUID, read back on import.** The
+  parser reads the `o:signatureline` id inside a content control as
+  `DocxSdtInline.signatureLineId` (`@scrivr/core`). The field's import
+  handler records it against the field id, and `importedSignatureLines(ctx)`
+  hands the map over, as `importedFieldValues` does. Matching ignores case.
+  Two fields on one line are warned as `field-signature-line-shared`; the
+  last one read holds it.
+  A field whose id is not a UUID is found the same way, through its random
+  GUID.
+- **The shape, as built.** Each piece of evidence carries `part`, the
+  signature part it came from. `status` is an object: `{ kind, reason }`,
+  where `reason` is present for `"broken"` and `"unchecked"`. Every status
+  is `"unchecked"` in this phase. `uncoveredParts` comes with phase 4, which
+  reads the manifest.
+- **Missing pieces stay null.** A time that is not Word's form or names no
+  real day, or a certificate that is not readable DER, is `null`, and the
+  signature is still returned. A part that is missing or is not a signature
+  is left out and warned as `word-signature-unreadable`, and so is a
+  relationships part that won't parse, or a relationship to one with no `Id`
+  or `Target`, or sharing its `Id` with another, which `relatedParts` would
+  read as none, drop or let the later one replace. A part listed twice is
+  returned once.
+- **The certificate.** A small DER reader reads subject, issuer, serial,
+  validity and the DER bytes (`import/signatures/certificate.ts`). Names are
+  written as RFC 4514 writes them, and both UTCTime and GeneralizedTime are
+  read.
+- `fileHash` is core's `hashArtifact` of the imported bytes, computed only
+  when the file holds a signature.
+- `relatedParts` (`import/opc.ts`) serves the signatures, on top of
+  `readRelationshipMap`, the reader the walk uses. Each relationship now
+  carries its `typeUri`, which `relatedParts` matches on. The document id
+  reads the relationship elements itself (see phase 2), since a map keyed by
+  `Id` can't see two that share one. Export keeps
+  its own `partRelsPath` (`export/defaults.ts`), which writes rather than
+  reads.
+- **Tests.** `packages/docx/src/wordSignatures.test.ts`, through the barrel,
+  and `import/signatures/certificate.test.ts`.
+- **Signed by POI, not yet by Word.** Most signed packages in the tests are
+  built in the shape ECMA-376 Part 2 §13 and Office give one: an origin
+  part, one XML-DSig part per signature, and `SignatureInfoV1`. They use a
+  real `keytool` certificate. One is a real signed file,
+  `packages/docx/src/__tests__/signatures/poi-signed.docx`:
+  - It is Scrivr's export of the two-field contract, with the client's line
+    signed by Apache POI 5.4.1 (`SignatureInfo`, xmlsec 3.0.5) using the same
+    certificate. POI verifies it.
+  - POI's `XWPFSignatureLine.parse` does not find a line inside a content
+    control, so the signer took the line's `SetupID` from the GUID in
+    `document.xml`.
+  - POI draws a signature image and writes no `SignatureText`, so
+    `signerText` is `null` there.
+  - The import ties it to `client-signature` and reads the certificate, with
+    no warnings.
+
+  A file signed in desktop Word is still owed: Word's Sign button on the
+  machine used offered to install WPS rather than sign. Phase 4 verifies
+  against the POI file first.

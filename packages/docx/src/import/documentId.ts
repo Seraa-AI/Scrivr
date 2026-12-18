@@ -7,7 +7,7 @@
 import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY, isCustomPropertiesRelationship, usableDocumentId } from "../customProperties";
 import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
-import { attr, childElements, childrenNamed, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
+import { attr, childElements, childrenNamed, parseOoxmlOrNull, stripNamespace, textContent } from "./xml";
 
 const ROOT_RELATIONSHIPS = "_rels/.rels";
 
@@ -51,7 +51,7 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
   if ("unusable" in located) return { id: null, unusable: located.unusable, otherProperties: [] };
   const { path } = located;
   if (path === null) return { id: null, otherProperties: [] };
-  const root = parseOrNull(readText(path));
+  const root = parseOoxmlOrNull(readText(path));
   if (!root || stripNamespace(root.name) !== "Properties") {
     return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
   }
@@ -91,7 +91,7 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
 function customPropertiesPath(readText: (path: string) => string | undefined): { path: string | null } | { unusable: string } {
   const rootRels = readText(ROOT_RELATIONSHIPS);
   // `undefined`: the package has no relationships part; `null`: it has one that won't parse.
-  const root = rootRels === undefined ? undefined : parseOrNull(rootRels);
+  const root = rootRels === undefined ? undefined : parseOoxmlOrNull(rootRels);
   if (root === null || (root && stripNamespace(root.name) !== "Relationships")) {
     return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable relationships` };
   }
@@ -115,15 +115,6 @@ function customPropertiesPath(readText: (path: string) => string | undefined): {
 
 function mayHoldDocumentId(xml: string | undefined): boolean {
   if (xml === undefined) return false;
-  const root = parseOrNull(xml);
+  const root = parseOoxmlOrNull(xml);
   return !root || childrenNamed(root, "property").some((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
-}
-
-function parseOrNull(xml: string | undefined): OoxmlElement | null {
-  if (xml === undefined) return null;
-  try {
-    return parseOoxml(xml);
-  } catch {
-    return null;
-  }
 }
