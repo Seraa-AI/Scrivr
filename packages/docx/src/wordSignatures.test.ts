@@ -223,10 +223,33 @@ describe("Word signatures as evidence", () => {
     expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
   });
 
-  it("returns no signatures for a file nobody signed", async () => {
-    const { wordSignatures } = await importFresh(await exportedContract());
+  it("returns no signatures for a file nobody signed, and warns of none", async () => {
+    const { wordSignatures, diagnostics } = await importFresh(await exportedContract());
 
     expect(wordSignatures satisfies WordSignatureEvidence[]).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).not.toContain("word-signature-unreadable");
+  });
+
+  it("reports signature relationships that won't parse, rather than drop every signature unseen", async () => {
+    const exported = await exportedContract();
+    const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+    files["_xmlsignatures/_rels/origin.sigs.rels"] = strToU8("<Relationships");
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+  });
+
+  it("reports an origin relationship with no Target, rather than drop every signature unseen", async () => {
+    const exported = await exportedContract();
+    const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+    files["_rels/.rels"] = strToU8(strFromU8(files["_rels/.rels"]!).replace(' Target="_xmlsignatures/origin.sigs"', ""));
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
   });
 
   it("returns a signature the package lists twice once", async () => {
