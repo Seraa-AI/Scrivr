@@ -168,9 +168,12 @@ Line numbers are `main` at `cbadac7c`, before this work.
   attribute change over a pending one is folded into the first author's
   record. Alice's "Alignment: Left → Center" becomes "Left → Right" under her
   name, and the second author gets no record. A person editing by hand gets
-  the same result, so it is a track-changes bug, not one this work adds: #356,
-  which PR #369 (the #340 stack: a second author's styling change is their own)
-  closes. No test here pins the wrong behaviour.
+  the same result, so it is a track-changes bug, not one this work adds: #356.
+  PR #369 (the #340 stack: a second author's styling change is their own) is
+  meant to close it, but both are open, so the problem stands until #369
+  merges. This feature is a new way to reach it: an AI styling change accepted
+  over a person's pending styling change is folded into that person's record.
+  No test here pins the wrong behaviour.
 - **Does `applyRichEdit` change?** Yes, where the shared rule is stricter
   (Decision 1): styling the block's type lacks, or an indent past what layout
   draws, now refuses the whole edit, words included, and reports the block in
@@ -212,7 +215,7 @@ without it, except those named as guards:
 |---|---|---|---|---|
 | 1 | `block-level-suggestion-previews-252-phase-1` | `main` | This RFC | `no-release` |
 | 2 | `block-level-suggestion-previews-252-phase-2` | phase-1 | Tests, then `agentBlockMarkup`, `proposedAttrs` through compute, staleness, overlay, apply and settle | `patch` (core, plugins, ai) |
-| 3 | `block-level-suggestion-previews-252-phase-3` | phase-2 | Test, then the card line | `patch` (react) |
+| 3 | `block-level-suggestion-previews-252-phase-3` | phase-2 | Test, then the card line | `patch` (ai, react) |
 
 ## What shipped
 
@@ -286,8 +289,10 @@ named as guards pass without the code.
 Patch for `@scrivr/core` (the shared colour, `WORD_INDENT_RANGE`),
 `@scrivr/plugins` (`agentBlockMarkup`, `AGENT_BLOCK_ATTRS`, `attrChanges`,
 `AttrChanges`), `@scrivr/ai` (`proposedAttrs`, `attrsChange`) in phase 2,
-and `@scrivr/react` (the card) in phase 3. The exports are additions, and no
-existing type changes shape. Two behaviours change, each named in its
+and `@scrivr/ai` (`stylingDescription`) and `@scrivr/react` (the card) in
+phase 3. The exports are additions, with one shape change: phase 3 adds a
+required field, `stylingDescription`, to the exported `AiSuggestionCardData`,
+so a host that builds card objects itself must add it. Two behaviours change, each named in its
 changeset: `applyRichEdit` refuses an edit whose styling the shared rule
 refuses, words included (Decision 1), and `changedAttrKeys` and
 `describeAttrChanges` no longer list an attribute only one of two types has
