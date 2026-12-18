@@ -17,24 +17,25 @@ const editorWith = (extension: typeof DocxExport) =>
     content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Agreement." }] }] },
   });
 
-describe("the exportDocx command hands its result back", () => {
-  let downloads: Blob[];
-  beforeEach(() => {
-    downloads = [];
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
-      if (blob instanceof Blob) downloads.push(blob);
-      return "blob:scrivr-test";
-    });
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+// Each export downloads through an object URL; the spies keep the file.
+let downloads: Blob[];
+beforeEach(() => {
+  downloads = [];
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    if (blob instanceof Blob) downloads.push(blob);
+    return "blob:scrivr-test";
   });
-  afterEach(() => vi.restoreAllMocks());
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
 
-  /** The bytes of the one file the command downloaded. */
-  async function downloaded(): Promise<Uint8Array> {
-    expect(downloads).toHaveLength(1);
-    return new Uint8Array(await downloads[0]!.arrayBuffer());
-  }
+/** The bytes of the one file the command downloaded. */
+async function downloaded(): Promise<Uint8Array> {
+  expect(downloads).toHaveLength(1);
+  return new Uint8Array(await downloads[0]!.arrayBuffer());
+}
 
+describe("the exportDocx command hands its result back", () => {
   it("with the id it made, which the downloaded file carries", async () => {
     const result = await new Promise<DocxExportResult>((onExported) => {
       editorWith(DocxExport).commands["exportDocx"]?.({ onExported });
@@ -82,17 +83,6 @@ describe("the exportDocx command hands its result back", () => {
 });
 
 describe("the toolbar button exports under the host's id", () => {
-  let downloads: Blob[];
-  beforeEach(() => {
-    downloads = [];
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
-      if (blob instanceof Blob) downloads.push(blob);
-      return "blob:scrivr-test";
-    });
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-  });
-  afterEach(() => vi.restoreAllMocks());
-
   /**
    * Click the export button an editor with `extension` shows, as a toolbar
    * does: `runCommand` with the item's command and its own args.
@@ -110,7 +100,7 @@ describe("the toolbar button exports under the host's id", () => {
     });
 
     expect(result.documentId).toBe("AGR-1");
-    expect(readDocumentId(new Uint8Array(await downloads[0]!.arrayBuffer()))).toBe("AGR-1");
+    expect(readDocumentId(await downloaded())).toBe("AGR-1");
   });
 
   it("asks for the id at each export, so it follows the document the editor holds", async () => {
@@ -137,21 +127,18 @@ describe("the toolbar button exports under the host's id", () => {
   it("refuses a call's null id rather than swap in the extension's", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const onExported = vi.fn();
-    const failed = new Promise<void>((resolve) => errors.mockImplementation(() => resolve()));
     // A host's untyped record that lost its id.
     const options: ExportDocxCallOptions = JSON.parse('{ "documentId": null }');
 
     editorWith(DocxExport.configure({ documentId: () => "AGR-1", onExported })).commands["exportDocx"]?.(options);
-    await failed;
 
-    expect(errors).toHaveBeenCalledWith("[DocxExport] export failed:", expect.any(Error));
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledWith("[DocxExport] export failed:", expect.any(Error)));
     expect(onExported).not.toHaveBeenCalled();
     expect(downloads).toHaveLength(0);
   });
 
   it("reports a host's id function that throws as a failed export, not a throw from the click", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const failed = new Promise<void>((resolve) => errors.mockImplementation(() => resolve()));
     const extension = DocxExport.configure({
       documentId: () => {
         throw new Error("no record loaded");
@@ -159,9 +146,8 @@ describe("the toolbar button exports under the host's id", () => {
     });
 
     expect(() => clickExport(extension)).not.toThrow();
-    await failed;
 
-    expect(errors).toHaveBeenCalledWith("[DocxExport] export failed:", expect.any(Error));
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledWith("[DocxExport] export failed:", expect.any(Error)));
     expect(downloads).toHaveLength(0);
   });
 

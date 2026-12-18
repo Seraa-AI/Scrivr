@@ -35,10 +35,10 @@ export interface DocxExportExtensionOptions {
   fidelity?: DocxExportOptions["fidelity"];
   /**
    * The id for an export that passes none, such as the toolbar button's.
-   * Asked at each export, so a document the host already knows (one it
-   * imported with `onImported`, say) keeps its id. Return `undefined` for none
-   * yet: a UUID is made and handed to `onExported`. A call's own `documentId`
-   * takes its place.
+   * Asked at each export the call gives no id for, so a document the host
+   * already knows (one it imported with `onImported`, say) keeps its id.
+   * Return `undefined` for none yet: a UUID is made and handed to
+   * `onExported`.
    */
   documentId?: () => string | undefined;
   /**
@@ -54,7 +54,7 @@ export interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
-  /** The id the exported file carries. Without one a UUID is made, and handed back to `onExported`. */
+  /** The id the exported file carries. Without one, the extension's `documentId` is asked; with neither, a UUID is made and handed to `onExported`. */
   documentId?: DocxExportOptions["documentId"];
   /** Told of this export once its download has started, with the id it carries. */
   onExported?: (result: DocxExportResult) => void;
@@ -91,16 +91,7 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
             const filename =
               callOptions?.filename ?? this.options.filename ?? "document";
             const onExported = callOptions?.onExported ?? this.options.onExported;
-            let opts: DocxExportOptions;
-            try {
-              opts = resolveOptions(callOptions, this.options);
-            } catch (err) {
-              // A host's `documentId` function threw: a failed export, logged as one, not a throw out of the click.
-              console.error("[DocxExport] export failed:", err);
-              return true;
-            }
-
-            runExportDocx(editor, opts)
+            startExport(() => runExportDocx(editor, resolveOptions(callOptions, this.options)))
               .then((result) => {
                 const { bytes, diagnostics } = result;
                 for (const d of diagnostics) {
@@ -174,5 +165,19 @@ declare module "@scrivr/core" {
        */
       exportDocx: (options?: ExportDocxCallOptions) => ReturnType;
     };
+  }
+}
+
+/**
+ * Runs `run` at once, since the export starts on the click, and turns a
+ * synchronous throw (a host's `documentId` function failing) into a
+ * rejection, so the one `.catch` logs every failed export and the click
+ * never throws.
+ */
+function startExport<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return run();
+  } catch (err) {
+    return Promise.reject(err);
   }
 }
