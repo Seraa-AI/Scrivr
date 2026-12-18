@@ -4,10 +4,10 @@
  * document property (`../customProperties`).
  */
 
-import { decodeXstring, DOCUMENT_ID_PROPERTY, usableDocumentId } from "../customProperties";
+import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY, usableDocumentId } from "../customProperties";
 import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
-import { readRelationshipMap } from "./relationships";
+import { relationshipKind } from "./relationships";
 import { attr, childElements, childrenNamed, parseOoxml, stripNamespace, textContent, type OoxmlElement } from "./xml";
 
 const ROOT_RELATIONSHIPS = "_rels/.rels";
@@ -56,7 +56,7 @@ export function readDocumentId(bytes: Uint8Array): string | null {
 
 /** What a package's custom properties say about its document id, read part by part; see `readDocumentId`. */
 export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
-  const located = customPropertiesPath(readText(ROOT_RELATIONSHIPS));
+  const located = customPropertiesPath(readText);
   if ("unusable" in located) return { id: null, unusable: located.unusable, otherProperties: [] };
   const { path } = located;
   if (path === null) return { id: null, otherProperties: [] };
@@ -90,23 +90,39 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
 
 /**
  * Where the package's relationships say its custom properties are, `null`
- * when they point to none. Followed rather than assumed at
+ * when the package has none. Followed rather than assumed at
  * `docProps/custom.xml`, since a writer may put the part anywhere; an
- * external target is no part of this package. Relationships that are there
- * but don't parse as relationships (empty, not XML, another root) may have
- * pointed to Scrivr's id, so they make it unusable, not absent.
+ * external target is no part of this package. Every way the pointer can be
+ * damaged makes the id unusable, not absent, since it may have led to
+ * Scrivr's id: relationships that don't parse as relationships, a
+ * custom-properties relationship with no `Id` or `Target`, more than one of
+ * them (shared `Id`s included, which a relationship map would merge), or
+ * custom properties at the usual place that nothing points to.
  */
-function customPropertiesPath(rootRels: string | undefined): { path: string | null } | { unusable: string } {
-  if (rootRels === undefined) return { path: null };
-  const root = parseOrNull(rootRels);
-  if (!root || stripNamespace(root.name) !== "Relationships") {
+function customPropertiesPath(readText: (path: string) => string | undefined): { path: string | null } | { unusable: string } {
+  const rootRels = readText(ROOT_RELATIONSHIPS);
+  const root = rootRels === undefined ? undefined : parseOrNull(rootRels);
+  if (root === null || (root && stripNamespace(root.name) !== "Relationships")) {
     return { unusable: `${ROOT_RELATIONSHIPS}, which would point to it, is not readable relationships` };
   }
-  const rels = readRelationshipMap(rootRels).list().filter((entry) => entry.type === "customProperties" && entry.targetMode !== "External");
+  const rels = root
+    ? childrenNamed(root, "Relationship").filter((rel) => isCustomProperties(attr(rel, "Type")) && attr(rel, "TargetMode") !== "External")
+    : [];
   // As with an id written twice, reading one of several parts could route the file to the wrong record.
   if (rels.length > 1) return { unusable: `${ROOT_RELATIONSHIPS} points to custom properties ${rels.length} times` };
   const [rel] = rels;
-  return { path: rel ? resolveOpcTarget("", rel.target) : null };
+  if (!rel) {
+    return readText(CUSTOM_PROPERTIES_PART.path) === undefined
+      ? { path: null }
+      : { unusable: `${CUSTOM_PROPERTIES_PART.path} is there, but nothing in ${ROOT_RELATIONSHIPS} points to it` };
+  }
+  const target = attr(rel, "Target");
+  if (!attr(rel, "Id") || !target) return { unusable: `the relationship to custom properties in ${ROOT_RELATIONSHIPS} has no Id or Target` };
+  return { path: resolveOpcTarget("", target) };
+}
+
+function isCustomProperties(type: string | undefined): boolean {
+  return type !== undefined && relationshipKind(type) === "customProperties";
 }
 
 function parseOrNull(xml: string | undefined): OoxmlElement | null {

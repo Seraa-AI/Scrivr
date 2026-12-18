@@ -46,7 +46,7 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
     if (!id || !type || !target) continue;
     entries.set(id, {
       id,
-      type: classify(type),
+      type: relationshipKind(type),
       target,
       ...(attr(rel, "TargetMode") ? { targetMode: attr(rel, "TargetMode")! } : {}),
     });
@@ -58,7 +58,8 @@ export function readRelationshipMap(xml: string | undefined): RelationshipMap {
   };
 }
 
-function classify(typeUri: string): RelationshipEntry["type"] {
+/** What a relationship's `Type` names, by its suffix, so a strict or transitional URI reads the same. */
+export function relationshipKind(typeUri: string): RelationshipEntry["type"] {
   if (typeUri.endsWith(REL_TYPE_IMAGE_SUFFIX)) return "image";
   if (typeUri.endsWith(REL_TYPE_HYPERLINK_SUFFIX)) return "hyperlink";
   if (typeUri.endsWith(REL_TYPE_HEADER_SUFFIX)) return "header";

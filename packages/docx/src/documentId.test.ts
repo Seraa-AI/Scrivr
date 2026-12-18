@@ -218,6 +218,44 @@ describe("a document id travels with the file", () => {
     expect(imported.diagnostics).toContainEqual(UNREADABLE);
   });
 
+  it("warns when the package's relationships are missing but its custom properties hold an id", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    delete files["_rels/.rels"];
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+  });
+
+  it("warns when nothing points to custom properties the package holds", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(/<Relationship [^>]*custom-properties"[^>]*\/>/, "");
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+  });
+
+  it.each([
+    ["no Target", (rel: string) => rel.replace(/ Target="[^"]*"/, "")],
+    ["no Id", (rel: string) => rel.replace(/ Id="[^"]*"/, "")],
+  ])("warns when the custom-properties relationship has %s", async (_, damage) => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(/<Relationship [^>]*custom-properties"[^>]*\/>/, damage);
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+  });
+
+  it("warns when two custom-properties relationships share one Id, rather than read the later", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["docProps/other.xml"] = files["docProps/custom.xml"]!.replace("AGR-1", "AGR-2");
+    const rel = files["_rels/.rels"]!.match(/<Relationship [^>]*custom-properties"[^>]*\/>/)?.[0];
+    if (!rel) throw new Error("expected the custom properties relationship");
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace("</Relationships>", `${rel.replace("docProps/custom.xml", "docProps/other.xml")}</Relationships>`);
+
+    expect(readDocumentId(zip(files))).toBeNull();
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+  });
+
   it("reads relationships written with a namespace prefix", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-prefixed" })).bytes);
     files["_rels/.rels"] = files["_rels/.rels"]!
