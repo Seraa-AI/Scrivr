@@ -12,14 +12,23 @@ export const isRowAddedOrRemoved = (change: TrackedChange) =>
 
 /**
  * Is `a` the inner of the two? An order on every record, not a containment
- * test: the narrower range is inner. Records on one range were stacked by a
- * sync, so the later one is inner, and the greater id settles the rest: the
- * answer never depends on the order records are given in.
+ * test: the narrower range is inner. On one range, a formatting change yields
+ * to the text it formats, so the text keeps its card. Otherwise records on one
+ * range were stacked by a sync, so the later one is inner, and the greater id
+ * settles the rest: the answer never depends on the order records are given in.
+ *
+ * "Later" is the `createdAt` the record holds now. A record without one,
+ * which a stored document can carry, counts as 0, the oldest;
+ * `fixInconsistentChanges` stamps one on it at the next edit, and from then
+ * on that is its time.
  */
 function isInnerThan(a: TrackedChange, b: TrackedChange): boolean {
   const width = (a.to - a.from) - (b.to - b.from);
   if (width !== 0) return width < 0;
-  if (a.dataTracked.createdAt !== b.dataTracked.createdAt) return a.dataTracked.createdAt > b.dataTracked.createdAt;
+  const formatting = Number(a.type === "mark-change") - Number(b.type === "mark-change");
+  if (formatting !== 0) return formatting < 0;
+  const age = (a.dataTracked.createdAt ?? 0) - (b.dataTracked.createdAt ?? 0);
+  if (age !== 0) return age > 0;
   return a.id > b.id;
 }
 
@@ -57,12 +66,15 @@ export interface Tint {
   change: TrackedChange;
 }
 
-/** Inserted text: not moved content (`moveId`, `moveNodeId`), drawn as a move, nor an object, which is framed. */
-const isInsertedText = (record: TrackedChange) =>
+/**
+ * Inserted content: not moved content (`moveId`, `moveNodeId`), which is
+ * drawn as a move. A leaf is kept: the painter leaves one to its frame only
+ * where it draws one, and a line break has none.
+ */
+const isInsertion = (record: TrackedChange) =>
   (record.dataTracked.operation === CHANGE_OPERATION.insert || record.dataTracked.operation === CHANGE_OPERATION.move) &&
   record.type !== "mark-change" &&
-  !record.dataTracked.moveNodeId && !record.dataTracked.moveId &&
-  !(record.type === "node-change" && record.node.isLeaf);
+  !record.dataTracked.moveNodeId && !record.dataTracked.moveId;
 
 /**
  * Every pending insertion's tint, innermost first, so the first that covers a
@@ -74,18 +86,7 @@ const isInsertedText = (record: TrackedChange) =>
 export function insertionTints(pending: readonly TrackedChange[], view: ReplacementView = "paired"): Tint[] {
   const shownBy = primaries(pending, view);
   return pending
-    .filter(isInsertedText)
+    .filter(isInsertion)
     .sort((a, b) => (isInnerThan(a, b) ? -1 : isInnerThan(b, a) ? 1 : 0))
     .map((record) => ({ record, change: shownBy.get(record) ?? record }));
-}
-
-/**
- * The change the letter at `pos` is coloured by: null where no insertion
- * covers it, or where it is part of a row added or removed, whose box shows
- * it. The painter's rule, read without a canvas; the canvas test holds the
- * painter to it.
- */
-export function tintAt(pending: readonly TrackedChange[], pos: number, view: ReplacementView = "paired"): TrackedChange | null {
-  const change = insertionTints(pending, view).find(({ record }) => record.from <= pos && record.to >= pos + 1)?.change;
-  return change && !isRowAddedOrRemoved(change) ? change : null;
 }

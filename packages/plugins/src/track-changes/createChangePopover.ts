@@ -155,13 +155,23 @@ export function conflictAt(
   return { group, parties: changeActs(group, view).map((act) => act.primary) };
 }
 
-/** The change a popover offers at the caret: the one `changeCovering` names there. */
+/**
+ * The change a popover offers at the caret: the one `changeCovering` names for
+ * the letter before it, as Word's insertion point reads it, so where two
+ * changes meet the card is the one just typed. At the start of a block
+ * (`atBlockStart`), where the position before is the block's own, it reads the
+ * letter after first. Either way, with no change on the first letter read, it
+ * reads the other.
+ */
 export function changeAtCaret(
   pending: readonly TrackedChange[],
   head: number,
   view: ReplacementView = "paired",
+  atBlockStart = false,
 ): TrackedChange | undefined {
-  return changeCovering(pending, head, head, view);
+  const before = () => changeCovering(pending, head - 1, head, view);
+  const after = () => changeCovering(pending, head, head + 1, view);
+  return atBlockStart ? after() ?? before() : before() ?? after();
 }
 
 /**
@@ -257,14 +267,14 @@ export function createChangePopover(
       return;
     }
 
-    const { head } = state.selection;
+    const { head, $head } = state.selection;
     const { changes } = pluginState.changeSet;
     const pending = changes.filter(
       (c) => c.dataTracked.status === CHANGE_STATUS.pending,
     );
 
     const view = pluginState.replacementView;
-    const primary = changeAtCaret(pending, head, view);
+    const primary = changeAtCaret(pending, head, view, $head.parentOffset === 0);
 
     if (!primary) {
       if (visible) {
