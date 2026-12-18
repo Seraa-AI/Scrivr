@@ -46,9 +46,10 @@ export interface AiSuggestionCardData {
   /**
    * The styling change the block proposes, as TrackChanges' card reads it once
    * applied: "Alignment: Left → Center · Heading level: Paragraph → Heading 2".
-   * Whole, where `label` may be cut short. Undefined when no styling is proposed.
+   * Whole, where `label` may be cut short. Absent when no styling is proposed;
+   * optional, so a host that builds card objects itself need not add it.
    */
-  stylingDescription: string | undefined;
+  stylingDescription?: string;
   /**
    * What the proposal does: rewrites the wording, adds to it, removes from it,
    * or changes how it reads without touching a word.
@@ -168,7 +169,7 @@ function deriveCard(
     block,
     label,
     summary: block.summary,
-    stylingDescription,
+    ...(stylingDescription === undefined ? {} : { stylingDescription }),
     kind,
     isStale,
     isActive,
