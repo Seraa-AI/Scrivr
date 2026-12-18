@@ -5,6 +5,7 @@ import type { Node as PMNode } from "@scrivr/core/pm";
 import { trackChangesPluginKey } from "./engine/trackChangesPlugin";
 import { describeAttrChanges } from "./attrChanges";
 import { changeActs } from "./reviewPlan";
+import { changeCovering, isHeld } from "./changeCovering";
 import { marksToRestore, toReplacedMark } from "./formatSuggestions";
 import {
   CHANGE_OPERATION,
@@ -125,9 +126,6 @@ export interface ChangePopoverCallbacks {
   getPopoverElement?: () => HTMLElement | null;
 }
 
-/** A suggestion held by another change rather than standing on the text itself. */
-const isHeld = (change: TrackedChange) => change.type === "mark-change" && change.within !== undefined;
-
 /**
  * The conflict at the caret, if any: every pending change overlapping a change
  * flagged as a conflict, or, unflagged, opposing changes by different authors
@@ -158,24 +156,22 @@ export function conflictAt(
 }
 
 /**
- * The change a popover offers at the caret: the act that owns the innermost
- * pending record there, shown by that act's primary. Inside a row someone
- * added, that is the row — its words are part of adding it — while an edit
- * someone else made inside the row is its own act and shows as itself.
+ * The change a popover offers at the caret: the one `changeCovering` names for
+ * the letter before it, as Word's insertion point reads it, so where two
+ * changes meet the card is the one just typed. At the start of a block
+ * (`atBlockStart`), where the position before is the block's own, it reads the
+ * letter after first. Either way, with no change on the first letter read, it
+ * reads the other.
  */
 export function changeAtCaret(
   pending: readonly TrackedChange[],
   head: number,
   view: ReplacementView = "paired",
+  atBlockStart = false,
 ): TrackedChange | undefined {
-  // A held suggestion is not on the text: its holder is, and shows it.
-  const atCaret = pending.filter((c) => head >= c.from && head <= c.to && !isHeld(c));
-  const innermost = atCaret.reduce<TrackedChange | undefined>(
-    (best, c) => (!best || c.to - c.from < best.to - best.from ? c : best),
-    undefined,
-  );
-  if (!innermost) return undefined;
-  return changeActs(pending, view).find((act) => act.records.includes(innermost))?.primary ?? innermost;
+  const before = () => changeCovering(pending, head - 1, head, view);
+  const after = () => changeCovering(pending, head, head + 1, view);
+  return atBlockStart ? after() ?? before() : before() ?? after();
 }
 
 /**
@@ -271,14 +267,14 @@ export function createChangePopover(
       return;
     }
 
-    const { head } = state.selection;
+    const { head, $head } = state.selection;
     const { changes } = pluginState.changeSet;
     const pending = changes.filter(
       (c) => c.dataTracked.status === CHANGE_STATUS.pending,
     );
 
     const view = pluginState.replacementView;
-    const primary = changeAtCaret(pending, head, view);
+    const primary = changeAtCaret(pending, head, view, $head.parentOffset === 0);
 
     if (!primary) {
       if (visible) {

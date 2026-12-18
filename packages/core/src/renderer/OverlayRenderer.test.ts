@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { snapRect, setActiveDpr, clearOverlay, renderAiCaret, renderAnchoredDragCaret, renderAnchoredDragGhost, renderAnchoredDragSource, renderCursor, renderLabelledCaret, renderTrackedFormatting, renderTrackedInsert, renderTrackedMove, renderTrackedObject, renderTrackedRow } from "./OverlayRenderer";
+import { snapRect, setActiveDpr, clearOverlay, renderAiCaret, renderAnchoredDragCaret, renderAnchoredDragGhost, renderAnchoredDragSource, renderCursor, renderLabelledCaret, renderTrackedDelete, renderTrackedFormatting, renderTrackedInsert, renderTrackedMove, renderTrackedObject, renderTrackedRow } from "./OverlayRenderer";
 import type { GlyphEntry, LineEntry } from "../layout/CharacterMap";
 
 describe("snapRect — pixel-grid snapping", () => {
@@ -135,11 +135,10 @@ describe("moved content", () => {
 describe("a table row added or removed", () => {
   const painted = (removed: boolean) => {
     const calls: string[] = [];
-    let dashed = false;
     const ctx = context();
     ctx.fillRect = () => { calls.push("wash"); };
-    ctx.strokeRect = () => { calls.push(dashed ? "dashed frame" : "frame"); };
-    ctx.setLineDash = (segments: number[]) => { dashed = segments.length > 0; };
+    ctx.strokeRect = () => { calls.push("frame"); };
+    ctx.stroke = () => { calls.push("strike"); };
     renderTrackedRow(ctx, { x: 10, y: 10, width: 400, height: 38 }, "#16a34a", removed);
     return calls;
   };
@@ -148,8 +147,38 @@ describe("a table row added or removed", () => {
     expect(painted(false)).toEqual(["wash", "frame"]);
   });
 
-  it("is framed with a dashed line when removed", () => {
-    expect(painted(true)).toEqual(["wash", "dashed frame"]);
+  it("is also struck through when removed, as removed text and objects are", () => {
+    expect(painted(true)).toEqual(["wash", "frame", "strike"]);
+  });
+});
+
+describe("a tracked change's line style", () => {
+  const glyph: GlyphEntry = { docPos: 1, x: 0, y: 0, lineY: 0, width: 8, height: 16, page: 1, lineIndex: 0 };
+  const rect = { x: 10, y: 10, width: 120, height: 80 };
+  /** The dash each line is drawn with, as the context holds it at the stroke. */
+  const dashes = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+    const drawn: number[][] = [];
+    const ctx = context();
+    ctx.stroke = () => { drawn.push(ctx.getLineDash()); };
+    ctx.strokeRect = () => { drawn.push(ctx.getLineDash()); };
+    draw(ctx);
+    return drawn;
+  };
+
+  it.each([
+    ["an insertion's underline", (ctx: CanvasRenderingContext2D, dash: readonly number[]) => renderTrackedInsert(ctx, [glyph], [], "#16a34a", dash)],
+    ["a deletion's strike", (ctx: CanvasRenderingContext2D, dash: readonly number[]) => renderTrackedDelete(ctx, [glyph], [], "#16a34a", dash)],
+    ["an added row's frame", (ctx: CanvasRenderingContext2D, dash: readonly number[]) => renderTrackedRow(ctx, rect, "#16a34a", false, dash)],
+    ["a removed row's frame and strike", (ctx: CanvasRenderingContext2D, dash: readonly number[]) => renderTrackedRow(ctx, rect, "#16a34a", true, dash)],
+    ["an added object's frame", (ctx: CanvasRenderingContext2D, dash: readonly number[]) => renderTrackedObject(ctx, rect, "#16a34a", false, dash)],
+    ["a removed object's frame and strike", (ctx: CanvasRenderingContext2D, dash: readonly number[]) => renderTrackedObject(ctx, rect, "#16a34a", true, dash)],
+  ])("draws %s in the line style it is given, and solid by default", (_, draw) => {
+    const dashed = dashes((ctx) => draw(ctx, [4, 2]));
+    const solid = dashes((ctx) => draw(ctx, []));
+
+    expect(dashed.length).toBeGreaterThan(0);
+    expect(dashed.every((dash) => dash.join() === "4,2")).toBe(true);
+    expect(solid.every((dash) => dash.length === 0)).toBe(true);
   });
 });
 
