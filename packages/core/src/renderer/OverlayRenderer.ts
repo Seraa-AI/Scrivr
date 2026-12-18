@@ -220,8 +220,8 @@ export function renderTrackedDelete(
  * attributes were changed (e.g. heading level, alignment).
  *
  * Mirrors Word / Google Docs "formatting changed" bar in the left gutter.
- * Uses a distinct amber palette to avoid confusion with insert (green) and
- * delete (red).
+ * Uses amber, a colour no author is drawn in, so it is never taken for an
+ * insertion or deletion.
  */
 export function renderTrackedAttrChange(
   ctx: CanvasRenderingContext2D,
@@ -365,9 +365,9 @@ export function renderTrackedObject(
 /**
  * Draws an amber conflict indicator over glyphs where two authors' marks
  * overlap on the same segment. Rendered on top of the normal insert/delete
- * colour — the underlying green/red is still visible through the amber wash.
+ * colour — the author's colour is still visible through the amber wash.
  *
- * A dashed amber underline distinguishes this from a normal tracked change.
+ * Its amber, a colour no author is drawn in, tells it from a normal tracked change.
  */
 export function renderTrackedConflict(
   ctx: CanvasRenderingContext2D,
@@ -387,7 +387,7 @@ export function renderTrackedConflict(
   }
   fillEmptyLines(ctx, glyphs, lines);
 
-  // Dashed amber underline — visually distinct from the solid insert underline
+  // Dashed amber underline over the author's own
   ctx.strokeStyle = hexToRgba(AMBER, 0.9);
   ctx.lineWidth = 1.5;
   ctx.setLineDash([3, 3]);

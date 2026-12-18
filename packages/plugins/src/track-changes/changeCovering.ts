@@ -27,10 +27,20 @@ function isInnerThan(a: TrackedChange, b: TrackedChange): boolean {
   if (width !== 0) return width < 0;
   const formatting = Number(a.type === "mark-change") - Number(b.type === "mark-change");
   if (formatting !== 0) return formatting < 0;
-  const age = (a.dataTracked.createdAt ?? 0) - (b.dataTracked.createdAt ?? 0);
+  const age = createdAtOf(a) - createdAtOf(b);
   if (age !== 0) return age > 0;
   return a.id > b.id;
 }
+
+/** When a record was made, 0 for one a stored document holds without a time, though its type says it has one. */
+export function createdAtOf({ dataTracked }: TrackedChange): number {
+  const { createdAt }: { createdAt?: number } = dataTracked;
+  return createdAt ?? 0;
+}
+
+/** `items`, innermost record first, by `isInnerThan`. */
+export const innermostFirst = <T,>(items: readonly T[], recordOf: (item: T) => TrackedChange): T[] =>
+  [...items].sort((a, b) => (isInnerThan(recordOf(a), recordOf(b)) ? -1 : isInnerThan(recordOf(b), recordOf(a)) ? 1 : 0));
 
 /** The change an act is shown by, for each of its records. */
 function primaries(records: readonly TrackedChange[], view: ReplacementView): Map<TrackedChange, TrackedChange> {
@@ -67,9 +77,9 @@ export interface Tint {
 }
 
 /**
- * Inserted content: not moved content (`moveId`, `moveNodeId`), which is
- * drawn as a move. A leaf is kept: the painter leaves one to its frame only
- * where it draws one, and a line break has none.
+ * Inserted content, leaves included, but not moved content (`moveId`,
+ * `moveNodeId`), which is drawn as a move. The painter skips a leaf's tint
+ * where it frames the leaf instead; a line break has no frame, so it keeps it.
  */
 const isInsertion = (record: TrackedChange) =>
   (record.dataTracked.operation === CHANGE_OPERATION.insert || record.dataTracked.operation === CHANGE_OPERATION.move) &&
@@ -85,8 +95,6 @@ const isInsertion = (record: TrackedChange) =>
  */
 export function insertionTints(pending: readonly TrackedChange[], view: ReplacementView = "paired"): Tint[] {
   const shownBy = primaries(pending, view);
-  return pending
-    .filter(isInsertion)
-    .sort((a, b) => (isInnerThan(a, b) ? -1 : isInnerThan(b, a) ? 1 : 0))
+  return innermostFirst(pending.filter(isInsertion), (record) => record)
     .map((record) => ({ record, change: shownBy.get(record) ?? record }));
 }

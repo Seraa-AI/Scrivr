@@ -8,10 +8,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as scrivrCore from "@scrivr/core";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table } from "@scrivr/core";
-import { findChanges, TrackChanges, TrackChangesStatus } from "../index";
+import { findChanges, TrackChanges, TrackChangesStatus, trackAsSuggestion } from "../index";
 import { changeAtCaret } from "../createChangePopover";
 import { changeCovering } from "../changeCovering";
-import { ATTR_CHANGE_COLOR, AUTHOR_COLORS, MOVE_COLOR, authorStyles, trackedChangesOverlay } from "../TrackChanges";
+import { ATTR_CHANGE_COLOR, AUTHOR_COLORS, MOVE_COLOR, authorArrivals, authorStyles, trackedChangesOverlay } from "../TrackChanges";
+import type { Transaction } from "@scrivr/core/pm";
 import type { TrackedChange } from "../types";
 
 type DocNode = Record<string, unknown>;
@@ -118,13 +119,13 @@ function paint(editor: ServerEditor, rowBoxes = true, objectBoxes = false): Pain
 }
 
 const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",");
-/** The author a painted fill is in, among the document's authors, or `null` for no fill or another colour. */
-function authorOfFill(fill: string | undefined, authors: readonly string[]): string | null {
+/** The author a painted fill is in, among the document's authors and when each arrived, or `null` for no fill or another colour. */
+function authorOfFill(fill: string | undefined, arrivals: ReadonlyMap<string, number>): string | null {
   if (!fill) return null;
-  const styles = authorStyles(authors);
-  return authors.find((author) => fill.startsWith(`rgba(${rgbOf(styles.get(author)!.color)},`)) ?? null;
+  const styles = authorStyles(arrivals);
+  return [...arrivals.keys()].find((author) => fill.startsWith(`rgba(${rgbOf(styles.get(author)!.color)},`)) ?? null;
 }
-const authorsOf = (editor: ServerEditor) => [...new Set(findChanges(editor.getState()).changes.map((c) => c.dataTracked.authorID ?? "unknown"))];
+const authorsOf = (editor: ServerEditor) => authorArrivals(findChanges(editor.getState()).changes);
 
 /** Whose colour each letter of `text` is painted in, in order, or `null` where nothing is painted. */
 const colouredBy = (editor: ServerEditor, text: string, rowBoxes = true): Array<string | null> => {
@@ -159,7 +160,7 @@ describe("a suggestion inside another author's", () => {
     expect(colouredBy(editor, "a1")).toEqual(all("a1", "alice"));
   });
 
-  it("leaves text in a row demo-user added to Alice's table to the row's box", () => {
+  it("guards that text in a row demo-user added to Alice's table is left to the row's box", () => {
     const editor = editorFor(aliceSuggestions(), "demo-user");
     typeKeys(editor, addRow(editor), "new");
 
@@ -195,7 +196,7 @@ describe("a suggestion inside another author's", () => {
     expect(colouredBy(editor, "before")).toEqual(all("before", null));
   });
 
-  it("marks the words of an added row with no box on the page, as in a nested table, in the row author's colour", () => {
+  it("guards that the words of an added row with no box on the page, as in a nested table, are marked in the row author's colour", () => {
     const editor = editorFor(aliceSuggestions(), "demo-user");
     typeKeys(editor, addRow(editor), "new");
 
@@ -211,15 +212,15 @@ describe("a tracked inline object with no frame on the page", () => {
     expect(leaves).toContain("hardBreak");
   });
 
-  it.each(leaves)("is marked, as an inserted %s", (name) => {
+  it.each(leaves)("guards that an inserted %s is marked in its author's colour", (name) => {
     const editor = editorFor([p("before after")], "alice");
     const node = editor.getState().schema.nodes[name]!.createAndFill();
     if (!node) throw new Error(`${name} can't be made without attrs`);
     editor.applyTransaction(editor.getState().tr.insert(textAt(editor, " after"), node));
 
     expect(pending(editor)).toHaveLength(1);
-    const { fills, strokes } = paint(editor);
-    expect(fills.size + strokes.length).toBeGreaterThan(0);
+    const painted = [...paint(editor).fills.values()].map((fill) => authorOfFill(fill, authorsOf(editor)));
+    expect(painted).toContain("alice");
   });
 
   it("is framed where the page draws it, with no underline of its own as well", () => {
@@ -351,14 +352,15 @@ describe("an author's colour", () => {
     const { fills } = paintWith(editor);
     return authors.map((author) => fills.get(textAt(editor, author)) ?? null);
   }
-  /** One word per author, each that author's pending insertion. */
-  const wordsBy = (...authors: string[]) => [{
+  /** One word per author, each that author's pending insertion, made at the time given or all at once. */
+  const wordsAt = (...words: Array<[author: string, createdAt: number]>) => [{
     type: "paragraph",
-    content: authors.flatMap((author, i) => [
-      { type: "text", text: author, marks: [{ type: "trackedInsert", attrs: { dataTracked: { id: `r${i}`, authorID: author, operation: "insert", status: "pending", createdAt: i } } }] },
+    content: words.flatMap(([author, createdAt]) => [
+      { type: "text", text: author, marks: [{ type: "trackedInsert", attrs: { dataTracked: { id: `r-${author}`, authorID: author, operation: "insert", status: "pending", createdAt } } }] },
       { type: "text", text: " " },
     ]),
   }];
+  const wordsBy = (...authors: string[]) => wordsAt(...authors.map((author): [string, number] => [author, 1]));
 
   it("is the same on every client and after a reload, whatever another editor on the page painted first", async () => {
     const doc = wordsBy("ann", "ben");
@@ -378,9 +380,18 @@ describe("an author's colour", () => {
     expect(backward).toEqual(forward);
   });
 
+  it("stays when an author whose preferred colour it shares joins the document later", async () => {
+    // "bob" and "demo-user" prefer the same colour.
+    const alone = await client(wordsAt(["demo-user", 1]), ["demo-user"]);
+    const joined = await client(wordsAt(["demo-user", 1], ["bob", 2]), ["demo-user", "bob"]);
+
+    expect(joined[0]).toBe(alone[0]);
+    expect(joined[1]).not.toBe(joined[0]);
+  });
+
   it("tells any two of 40 authors apart, by colour or by line style", () => {
     const authors = Array.from({ length: 40 }, (_, i) => `author-${i}`);
-    const styles = authorStyles(authors);
+    const styles = authorStyles(new Map(authors.map((author, i) => [author, i])));
     const looks = authors.map((author) => `${styles.get(author)!.color} ${styles.get(author)!.dash.join(",")}`);
 
     expect(new Set(looks).size).toBe(authors.length);
@@ -392,6 +403,24 @@ describe("an author's colour", () => {
     const dashed = paint(editor).strokes.filter((stroke) => stroke.dash.length > 0);
 
     expect(dashed.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["alice", "bob"],
+    ["bob", "alice"],
+  ])("strikes a word two authors struck in the colour its card names, the later strike, with %s's mark first", (first, second) => {
+    // Two strikes of one word, as a sync can stack them: Bob's is the later.
+    const struck = (authorID: string) =>
+      ({ type: "trackedDelete", attrs: { dataTracked: { id: `d-${authorID}`, authorID, operation: "delete", status: "pending", createdAt: authorID === "bob" ? 2 : 1 } } });
+    const editor = editorFor([{ type: "paragraph", content: [{ type: "text", text: "word", marks: [struck(first), struck(second)] }] }], "reader");
+    const records = pending(editor);
+    expect(records).toHaveLength(2);
+    const { fills } = paint(editor);
+
+    for (let at = 1; at < 5; at++) {
+      expect(authorOfFill(fills.get(at), authorsOf(editor))).toBe(changeCovering(records, at, at + 1)?.dataTracked.authorID);
+      expect(authorOfFill(fills.get(at), authorsOf(editor))).toBe("bob");
+    }
   });
 
   it("is one colour for what the author added and what they struck", () => {
@@ -410,13 +439,38 @@ describe("an author's colour", () => {
 });
 
 describe("a conflict", () => {
+  const amber = `rgba(${rgbOf("#f59e0b")},`;
+
+  it("is marked in amber between two suggestions by one agent, as between two authors", () => {
+    const editor = editorFor([p("alpha")], "reader");
+    const as = (operationId: string, build: (tr: Transaction) => Transaction) =>
+      editor.applyTransaction(trackAsSuggestion(build(editor.getState().tr), "ai", { operationId }));
+    as("A", (tr) => tr.insertText(" gamma", textAt(editor, "alpha") + 5));
+    as("B", (tr) => tr.delete(textAt(editor, "gamma"), textAt(editor, "gamma") + 5));
+    expect(pending(editor).filter((c) => c.dataTracked.isConflict)).not.toHaveLength(0);
+    const { fills } = paint(editor);
+
+    expect([..."gamma"].map((_, i) => fills.get(textAt(editor, "gamma") + i)?.startsWith(amber))).toEqual(all("gamma", true));
+  });
+
+  it("is marked in amber where someone strikes words in a row another author added", () => {
+    const alice = editorFor([{ type: "table", content: [row("x1", "x2")] }, p("after")], "alice");
+    typeKeys(alice, addRow(alice), "new");
+    const bob = editorFor(alice.getState().doc.toJSON().content, "bob");
+    const word = textAt(bob, "new");
+    bob.applyTransaction(bob.getState().tr.delete(word, word + 2));
+    expect(pending(bob).some((c) => c.dataTracked.authorID === "bob" && c.dataTracked.isConflict)).toBe(true);
+    const { fills } = paint(bob);
+
+    expect([..."new"].map((_, i) => fills.get(word + i)?.startsWith(amber) ?? false)).toEqual([true, true, false]);
+  });
+
   it("is marked in amber only where the two changes overlap, not over the whole of either", () => {
     const editor = editorFor(aliceSuggestions(), "demo-user");
     const word = textAt(editor, "Alice para");
     editor.applyTransaction(editor.getState().tr.delete(word, word + "Alice".length));
     expect(pending(editor).some((c) => c.dataTracked.isConflict)).toBe(true);
     const { fills } = paint(editor);
-    const amber = `rgba(${rgbOf("#f59e0b")},`;
 
     expect([..."Alice"].map((_, i) => fills.get(word + i)?.startsWith(amber))).toEqual(all("Alice", true));
     expect([..." para"].map((_, i) => fills.get(word + 5 + i)?.startsWith(amber))).toEqual(all(" para", false));
