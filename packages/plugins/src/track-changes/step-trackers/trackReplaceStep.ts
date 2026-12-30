@@ -67,7 +67,12 @@ export function trackReplaceStep(
   // A later transaction of the round took out everything this step wrote, so
   // there is nothing of it left to record, unless the step took text out too:
   // that is put back, struck, where the written text was.
-  if (!isPoint && newStep.from >= newStep.to && invertedStep.slice.size === 0) return [[], undefined];
+  if (!isPoint && newStep.from >= newStep.to) {
+    if (invertedStep.slice.size === 0) return [[], undefined];
+    // Taken out by an edit reaching past it on both sides, its ends cross in
+    // the replay: a range from one to the other would write what is between twice.
+    newStep = new ReplaceStep(newStep.to, newStep.to, newStep.slice);
+  }
   const replayStart = newTr.mapping.maps.length;
   let stepResult = newTr.maybeStep(newStep);
   // Put back once the round is replayed, a block can still find no gap where it
@@ -82,9 +87,9 @@ export function trackReplaceStep(
   let selectionPos: number | undefined;
   const changeSteps: ChangeStep[] = [];
   if (stepResult.failed) {
-    // Text taken out can't go back where a later transaction of the round
-    // took out what stood around it, such as a block inside joined text.
-    return isPoint && !trContext.deferred ? "unplaced" : [changeSteps, undefined];
+    // A later transaction of the round took out what stood around it, such as
+    // the break after a block this step wrote, or before one it took out.
+    return trContext.deferred ? [changeSteps, undefined] : "unplaced";
   }
 
   const attrs = { ...attrsTemplate };
@@ -119,12 +124,13 @@ export function trackReplaceStep(
 
       if (!backSpacedText && newSliceContent.size > 0) {
         const stepDoc = tr.docs[i];
-        const splits = !!stepDoc && !isStructuralChange(tr) && isSplitStep(step, stepDoc, tr.getMeta("uiEvent"));
+        const inline = newSliceContent.firstChild?.isInline ?? false;
+        // Text a later transaction of the round wrote over the whole break is typing, not a break.
+        const splits = !inline && !!stepDoc && !isStructuralChange(tr) && isSplitStep(step, stepDoc, tr.getMeta("uiEvent"));
         // Which half of a split keeps the ids is core's rule: the half holding
         // the block's first words. Enter at a block's start leaves them to the
         // half written here, and the half already in place is the new one.
         const writtenHalfKeepsIds = !!stepDoc && splits && splitKeepsSecondHalf(step, stepDoc, tr.docs[i + 1] ?? tr.doc);
-        const inline = newSliceContent.firstChild?.isInline ?? false;
         let fragment = (inline ? setInlineFragmentAsInserted : setFragmentAsInserted)(
           newSliceContent,
           createNewInsertAttrs(attrs),
@@ -222,8 +228,13 @@ export function trackReplaceStep(
   const restored = restoredBy(pointsBeforeLaterEdits(throughBridge));
   const restoredBlocks = restoredBy(throughBridge);
   if (selectionPos !== undefined) selectionPos = restored.map(selectionPos);
-  const doneSteps = changeSteps.flatMap(changeStep =>
-    mapChangeSteps([changeStep], changeStep.type === "delete-node" || changeStep.type === "join-node" ? restoredBlocks : restored));
+  const doneSteps = changeSteps.flatMap((changeStep) => {
+    if (changeStep.type === "join-node") {
+      const pos = blockAround(newTr.doc, newStep.from, tr.docs[i]!.resolve(changeStep.pos).depth);
+      if (pos !== undefined) return [{ ...changeStep, pos }];
+    }
+    return mapChangeSteps([changeStep], changeStep.type === "delete-node" || changeStep.type === "join-node" ? restoredBlocks : restored);
+  });
 
   return [doneSteps, selectionPos];
 }
@@ -247,6 +258,16 @@ function amongRoundStruckText(
   if (atStart === 0 && atEnd === 0) return undefined;
   const front = bridge.map(step.from, -1);
   return struck(replay, front, front + atStart) ? front + atStart : undefined;
+}
+
+/**
+ * The block around `pos` that sits in `depth` others: the one whose break a
+ * deletion starting at `pos` takes out. The block it was in the round may be
+ * gone, split off and deleted before anyone saw it.
+ */
+function blockAround(doc: PMNode, pos: number, depth: number): number | undefined {
+  const $pos = doc.resolve(pos);
+  return $pos.depth > depth ? $pos.before(depth + 1) : undefined;
 }
 
 /** The position after the textblock `pos` falls in, or undefined when it falls between blocks. */

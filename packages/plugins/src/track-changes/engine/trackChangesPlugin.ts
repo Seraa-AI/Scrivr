@@ -92,10 +92,10 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       const verdicts: Verdicts = {};
       let cut: { tx: Transaction; authorID: string } | undefined;
       const round: RoundReplay = {
-        trs,
+        dispatched: trs,
         recorded: new Set(),
         selection: { restamps: new Map() },
-        transactions: trs.map(tx => ({ maps: tx.mapping.maps, undos: [] })),
+        replayed: trs.map(tx => ({ maps: tx.mapping.maps, undos: [] })),
         unplaced: [],
       };
 
@@ -150,6 +150,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           );
           if (outcome.kind === "tracked") {
             createdTr = outcome.tr;
+            round.recorded.add(tx);
             if (uiEvent === "cut") {
               cut = { tx, authorID };
             } else if (pastedMove) {
@@ -160,7 +161,6 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
           // sibling success in the same round: one dispatch can carry several
           // transactions, and the last of them must not speak for all.
           if (outcome.kind !== "skipped") {
-            round.recorded.add(tx);
             verdicts.tracking = reportedTracking(verdicts.tracking, outcome.result);
           }
         }

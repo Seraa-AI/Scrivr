@@ -143,11 +143,11 @@ export type ReplayedTransaction = {
  * selection, and the steps whose text had no place to go back to yet.
  */
 export type RoundReplay = {
-  readonly trs: readonly Transaction[];
+  readonly dispatched: readonly Transaction[];
   /** The transactions tracking has recorded so far: what any other wrote was there to be struck. */
   readonly recorded: Set<Transaction>;
   readonly selection: ReplayedSelection;
-  readonly transactions: readonly ReplayedTransaction[];
+  readonly replayed: readonly ReplayedTransaction[];
   readonly unplaced: { transaction: ReplayedTransaction; step: number; putBack: (bridge: Mapping) => void }[];
 };
 
@@ -179,8 +179,12 @@ function throughEditsAhead(ahead: readonly EditAhead[], round: RoundReplay, repl
  * without this, a host's edit in front of the reader's shifts the reader's
  * edit onto text they never touched.
  */
-export const landing = (round: RoundReplay, index: number, replay: Transaction): Mapping =>
-  throughEditsAhead(round.transactions.slice(index + 1).flatMap(({ maps }) => maps.map(map => ({ map, later: true, undo: undefined }))), round, replay);
+export function landing(round: RoundReplay, index: number, replay: Transaction): Mapping {
+  const ahead = round.replayed.slice(index + 1).flatMap(({ maps }) =>
+    // Not replayed yet, so none has an undo to pair with.
+    maps.map(map => ({ map, undo: undefined, later: true })));
+  return throughEditsAhead(ahead, round, replay);
+}
 
 /**
  * Maps the document after `step` of `transaction` into the replay once the
@@ -189,10 +193,10 @@ export const landing = (round: RoundReplay, index: number, replay: Transaction):
  * it, so a block a later step took out can go back where it stood.
  */
 export function bridgeAfterRound(round: RoundReplay, transaction: ReplayedTransaction, step: number, replay: Transaction): Mapping {
-  const at = round.transactions.indexOf(transaction);
+  const at = round.replayed.indexOf(transaction);
   const ahead = [
     ...transaction.maps.map((map, k) => ({ map, undo: transaction.undos[k], later: false })).slice(step + 1),
-    ...round.transactions.slice(at + 1).flatMap(later =>
+    ...round.replayed.slice(at + 1).flatMap(later =>
       later.maps.map((map, k) => ({ map, undo: later.undos[k], later: true }))),
   ];
   return throughEditsAhead(ahead, round, replay);

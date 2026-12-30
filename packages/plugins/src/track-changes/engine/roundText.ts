@@ -25,11 +25,11 @@ export const NO_ROUND_TEXT: RoundText = { written: [], takenOut: [] };
  * into the round's text by an edit tracking doesn't record still counts
  * as text that was there.
  */
-export function roundTextBefore(trs: readonly Transaction[], i: number, recorded: (tx: Transaction) => boolean): RoundText {
+export function roundTextBefore(trs: readonly Transaction[], i: number, recorded: ReadonlySet<Transaction>): RoundText {
   let written: Span[] = [];
   let takenOut: { at: number; size: number }[] = [];
   for (const tx of trs.slice(0, i)) {
-    const own = recorded(tx);
+    const own = recorded.has(tx);
     for (const map of tx.mapping.maps) {
       const inserted: Span[] = [];
       const removed: { at: number; size: number }[] = [];
@@ -60,13 +60,17 @@ function without(span: Span, holes: readonly Span[]): Span[] {
   ).filter(({ from, to }) => to > from);
 }
 
-/** The round's text as positions in the document before step `k` of `tx`: carried through its earlier steps. */
+/**
+ * The round's text as positions in the document before step `k` of `tx`:
+ * carried through its earlier steps. Where text was taken out stays in front of
+ * what those steps inserted there, so a deletion ending at it still meets it.
+ */
 export function roundTextAtStep(text: RoundText, tx: Transaction, k: number): RoundText {
   if (text === NO_ROUND_TEXT || k === 0) return text;
   const own = new Mapping(tx.mapping.maps.slice(0, k));
   return {
     written: text.written.map(({ from, to }) => ({ from: own.map(from, 1), to: own.map(to, -1) })).filter(({ from, to }) => to > from),
-    takenOut: text.takenOut.map(({ at, size }) => ({ at: own.map(at, 1), size })),
+    takenOut: text.takenOut.map(({ at, size }) => ({ at: own.map(at, -1), size })),
   };
 }
 

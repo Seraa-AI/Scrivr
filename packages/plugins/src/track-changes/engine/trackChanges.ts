@@ -13,7 +13,7 @@ import {
 } from "./transactionProcessing";
 import { createNewPendingAttrs, ownerOf } from "../helpers";
 import { listMovesOnly, recordListChange } from "../lib/listChange";
-import { composeGesture, inlineInOneBlock, splitAtEdges, withStepAs } from "./composeGesture";
+import { composeGesture, splitAtEdges, withStepAs } from "./composeGesture";
 import { landing, type RoundReplay } from "./replayBridge";
 import { roundEdges, roundTextAtStep, roundTextBefore, touchesRoundText, type RoundText } from "./roundText";
 import type { PastedMove } from "../lib/cutAndPaste";
@@ -70,14 +70,34 @@ function recordableGesture(tx: Transaction, oldState: EditorState) {
 }
 
 /**
- * The transaction with step `k`, a replacement of inline text within one
- * block, written as its deletion and then its insertion. Null when it is not
- * such a step, or `tr` does not start from `state`.
+ * The transaction with step `k`, a replacement by inline text, written as its
+ * deletion and then its insertion. Null when it brings blocks, or `tr` does not
+ * start from `state`.
  */
-function deletionThenInsertion(tr: Transaction, k: number, state: EditorState): Transaction | null {
-  const step = tr.steps[k];
-  if (!(step instanceof ReplaceStep) || step.from >= step.to || step.slice.size === 0 || !inlineInOneBlock(step, tr.docs[k]!)) return null;
+function deletionThenInsertion(tr: Transaction, k: number, step: ReplaceStep, state: EditorState): Transaction | null {
+  if (step.slice.openStart > 0 || step.slice.openEnd > 0 || !step.slice.content.firstChild?.isInline) return null;
   return withStepAs(tr, k, [new ReplaceStep(step.from, step.to, Slice.empty), new ReplaceStep(step.from, step.from, step.slice)], state);
+}
+
+/**
+ * The transaction with step `k`, a deletion, written as one deletion for each
+ * run of blocks the round wrote inside it, then one for the rest. A cut between
+ * blocks can't leave both sides whole, so such blocks are taken out first. Null
+ * when it takes out no such blocks.
+ */
+function roundBlocksThenRest(tr: Transaction, k: number, step: ReplaceStep, text: RoundText, state: EditorState): Transaction | null {
+  const doc = tr.docs[k]!;
+  const blocks = text.written
+    .filter(({ from, to }) => step.from <= from && to <= step.to && to - from < step.to - step.from)
+    .filter(({ from, to }) => !doc.resolve(from).parent.inlineContent && doc.resolve(from).sameParent(doc.resolve(to)))
+    .sort((a, b) => b.from - a.from);
+  if (!blocks.length) return null;
+  const taken = blocks.reduce((size, { from, to }) => size + to - from, 0);
+  const pieces = [
+    ...blocks.map(({ from, to }) => new ReplaceStep(from, to, Slice.empty)),
+    new ReplaceStep(step.from, step.to - taken, Slice.empty),
+  ];
+  return withStepAs(tr, k, pieces, state);
 }
 
 /**
@@ -89,8 +109,9 @@ function deletionThenInsertion(tr: Transaction, k: number, state: EditorState): 
  *   insertion. Its deletion is then recorded as any deletion is: nothing for
  *   the round's own text, and text that was there before struck in the order
  *   the letters stood. Its insertion is recorded where it landed.
- * - A deletion is split at the round's edges inside it, and where the round
- *   took text out inside it: each piece is struck, or not, on its own.
+ * - A deletion takes out whole blocks the round wrote on their own first. The
+ *   rest is split at the round's edges inside it, and where the round took text
+ *   out inside it: each piece is struck, or not, on its own.
  *
  * A step that can't be cut so, such as one across blocks, is recorded whole.
  * The steps after it still line up, so they are still cut.
@@ -104,10 +125,17 @@ function splitAtTextOfThisRound(tx: Transaction, text: RoundText, oldState: Edit
     const atStep = roundTextAtStep(text, split, k);
     if (step.slice.size > 0) {
       if (!touchesRoundText(atStep, step.from, step.to)) continue;
-      const cut = deletionThenInsertion(split, k, oldState);
+      const cut = deletionThenInsertion(split, k, step, oldState);
       if (!cut) continue;
       // Step k is now the deletion, over the same range: it is cut below.
       split = cut;
+    }
+    const blocksOut = roundBlocksThenRest(split, k, step, atStep, oldState);
+    if (blocksOut) {
+      // On to the rest, past the deletions of the round's own blocks.
+      k += blocksOut.steps.length - split.steps.length - 1;
+      split = blocksOut;
+      continue;
     }
     const inside = roundEdges(atStep).filter(edge => step.from < edge && edge < step.to);
     if (!inside.length) continue;
@@ -154,10 +182,10 @@ export function trackChanges(
   pastedMove?: PastedMove,
   operationId?: string,
 ): TrackingOutcome {
-  const tx = round.trs[index]!;
+  const tx = round.dispatched[index]!;
   if (untracked(tx, skipTrsWithMetas)) return { kind: "skipped" };
   const replayBridge = landing(round, index, createdTr);
-  const replayed = round.transactions[index]!;
+  const replayed = round.replayed[index]!;
 
   // Moving blocks between lists changes where they sit, not what they say, so
   // it is recorded on the blocks rather than replayed step by step.
@@ -172,7 +200,7 @@ export function trackChanges(
     };
   }
 
-  const roundText = roundTextBefore(round.trs, index, earlier => round.recorded.has(earlier));
+  const roundText = roundTextBefore(round.dispatched, index, round.recorded);
   const { gesture, composition } = recordableGesture(splitAtTextOfThisRound(tx, roundText, oldState), oldState);
   const trContext: TrTrackingContext = {
     action: getAction(tx, TrackChangesAction.indentationAction)?.action,

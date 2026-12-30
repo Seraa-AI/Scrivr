@@ -5,7 +5,7 @@
  * it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EditorState, Plugin, TextSelection, sinkListItem } from "@scrivr/core/pm";
+import { EditorState, Plugin, TextSelection, history, sinkListItem, undo } from "@scrivr/core/pm";
 import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
 import { Extension, ServerEditor, StarterKit } from "@scrivr/core";
 import { doc, p } from "./helpers";
@@ -71,30 +71,24 @@ const clockTicking = () => {
   vi.spyOn(Date, "now").mockImplementation(() => ++now);
 };
 
-/** Each block's text once every pending change is rejected. */
-const rejectedBlocks = (state: EditorState): string[] => {
-  const ids = pending(state).map((c) => c.id);
-  const after = state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, { accepted: [], rejected: ids })).doc;
-  const out: string[] = [];
-  after.forEach((block) => out.push(block.textContent));
-  return out;
-};
+type Decision = "accepted" | "rejected";
 
-/** Each block's text once every pending change is accepted. */
-const acceptedBlocks = (state: EditorState): string[] => {
-  const ids = pending(state).map((c) => c.id);
-  const after = state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, { accepted: ids, rejected: [] })).doc;
-  const out: string[] = [];
-  after.forEach((block) => out.push(block.textContent));
-  return out;
-};
-
-/** The text once every pending change is accepted, or every one rejected. */
-const decided = (state: EditorState, decision: "accepted" | "rejected") => {
+/** Each block's text once every pending change is accepted, or every one rejected. */
+const blocksOnce = (decision: Decision, state: EditorState): string[] => {
   const ids = pending(state).map((c) => c.id);
   const statuses = decision === "accepted" ? { accepted: ids, rejected: [] } : { accepted: [], rejected: ids };
-  return state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, statuses)).doc.textContent;
+  return blockTexts(state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, statuses)).doc);
 };
+
+const blockTexts = (d: PmNode): string[] => {
+  const out: string[] = [];
+  d.forEach((block) => out.push(block.textContent));
+  return out;
+};
+
+const rejectedBlocks = (state: EditorState) => blocksOnce("rejected", state);
+const acceptedBlocks = (state: EditorState) => blocksOnce("accepted", state);
+const decided = (state: EditorState, decision: Decision) => blocksOnce(decision, state).join("");
 
 describe("a round where a host edit lands in front of the reader's", () => {
   it("records the reader's typing where it was typed, and touches nothing else", () => {
@@ -415,6 +409,129 @@ describe("a round where a host replaces text around the reader's deletion", () =
   });
 });
 
+describe("a round where a host replaces more than the reader's replacement, on both sides", () => {
+  const undone = (state: EditorState, edit: (tr: Transaction) => Transaction) => {
+    let current = state.apply(edit(state.tr));
+    undo(current, (tr) => { current = current.apply(tr); });
+    return current.doc.textContent;
+  };
+  const withHistory = (host: Plugin) =>
+    EditorState.create({ doc: doc(p("start")), plugins: [history(), host, trackChangesPlugin({ userID: "alice" })] });
+
+  it.each<[string, (tr: Transaction) => Transaction, (tr: Transaction) => Transaction, string]>([
+    ["a letter, and a host the word around it", (tr) => tr.insertText("X", 3, 4), (tr) => tr.insertText("Q", 2, 5), "sQt"],
+    ["two letters, and a host both and more", (tr) => tr.insertText("XY", 3, 5), (tr) => tr.insertText("Q", 1, 6), "Q"],
+    ["a letter, and a host two and types again", (tr) => tr.insertText("X", 3, 4), (tr) => tr.insertText("Q", 2, 4).insertText("Z", 3), "sQZrt"],
+  ])("writes each letter once when the reader replaces %s", (_, reader, host, accepted) => {
+    const state = suggesting(hostAnswering(host));
+    const round = state.apply(reader(state.tr));
+
+    expect(decided(round, "accepted")).toBe(accepted);
+    expect(decided(round, "rejected")).toBe("start");
+    expect(undone(withHistory(hostAnswering(host)), reader)).toBe("start");
+  });
+});
+
+describe("a round where a host types where the reader deleted, then deletes in front of it", () => {
+  it.each<[string, (tr: Transaction) => Transaction, (tr: Transaction) => Transaction, string]>([
+    ["one letter", (tr) => tr.delete(3, 4), (tr) => tr.insertText("Z", 3).delete(2, 3), "sZrt"],
+    ["two letters", (tr) => tr.delete(3, 5), (tr) => tr.insertText("Z", 3).delete(2, 3), "sZt"],
+    ["one letter, the host typing twice", (tr) => tr.delete(3, 4), (tr) => tr.insertText("Z", 3).insertText("W", 4).delete(2, 3), "sZWrt"],
+  ])("strikes both in the order the letters stood, the reader deleting %s", (_, reader, host, accepted) => {
+    const state = suggesting(hostAnswering(host));
+
+    const next = state.apply(reader(state.tr));
+
+    expect(decided(next, "rejected")).toBe("start");
+    expect(decided(next, "accepted")).toBe(accepted);
+  });
+
+  it("does so when two hosts make the edits, a transaction each", () => {
+    const hosts = [hostAnswering((tr) => tr.insertText("Z", 3)), hostAnswering((tr) => tr.delete(2, 3))];
+    const state = EditorState.create({ doc: doc(p("start")), plugins: [...hosts, trackChangesPlugin({ userID: "alice" })] });
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(decided(next, "rejected")).toBe("start");
+    expect(decided(next, "accepted")).toBe("sZrt");
+  });
+    const state = suggesting(host);
+
+    const next = state.apply(state.tr.delete(3, 4));
+
+    expect(decided(next, "rejected")).toBe("start");
+    expect(decided(next, "accepted")).toBe("sZrt");
+  });
+});
+
+describe("a round where a host edits across paragraphs the reader's edit touched", () => {
+  type Edit = (tr: Transaction) => Transaction;
+  const para = (text: string) => (tr: Transaction, at: number) => tr.insert(at, p(text));
+  it.each<[string, Edit, Edit]>([
+    ["types at a paragraph's end, and a host replaces from inside it into the next", (tr) => tr.insertText("XY", 3), (tr) => tr.insertText("Q", 4, 8)],
+    ["replaces a letter, and a host replaces from inside it into the next paragraph", (tr) => tr.insertText("XY", 2, 3), (tr) => tr.insertText("Q", 3, 7)],
+    ["adds a paragraph, and a host deletes it with text on both sides", (tr) => para("XY")(tr, 4), (tr) => tr.delete(2, 10)],
+    ["presses Enter, and a host deletes that break and the next", (tr) => tr.split(3), (tr) => tr.delete(3, 7)],
+    ["presses Enter, and a host types over the break", (tr) => tr.split(5), (tr) => tr.insertText("Q", 5, 7)],
+  ])("reads as each made in turn when the reader %s", (_, reader, host) => {
+    const state = suggesting(hostAnswering(host), doc(p("ab"), p("cd")));
+
+    const next = state.apply(reader(state.tr));
+
+    expect(rejectedBlocks(next)).toEqual(["ab", "cd"]);
+    expect(acceptedBlocks(next)).toEqual(blockTexts(host(EditorState.create({ doc: reader(state.tr).doc }).tr).doc));
+  });
+
+  it("still takes the reader's new paragraph back on Reject when a host joins it to the next", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(3, 5)), doc(p("ab"), p("cd")));
+
+    const next = state.apply(para("XY")(state.tr, 0));
+
+    expect(rejectedBlocks(next)).toEqual(["ab", "cd"]);
+  });
+});
+
+it("cuts every step of a host's transaction at the round's text, not only the first it can", () => {
+  const state = suggesting(hostAnswering((tr) => tr.insertText("Q", 2, 6).insertText("Z", 1, 4)));
+
+  const next = state.apply(state.tr.insertText("XY", 2, 3));
+
+  expect(decided(next, "rejected")).toBe("start");
+  expect(decided(next, "accepted")).toBe("Z");
+});
+
+describe("any one edit by the reader and any one by a host, within one paragraph", () => {
+  /** Every insertion, deletion and replacement of `d`'s one paragraph. */
+  const everyEdit = (d: PmNode, text: string) => {
+    const end = d.content.size - 1;
+    const edits: { name: string; run: (tr: Transaction) => Transaction }[] = [];
+    for (let from = 1; from <= end; from++) {
+      edits.push({ name: `insert at ${from}`, run: (tr) => tr.insertText(text, from) });
+      for (let to = from + 1; to <= end; to++) {
+        edits.push({ name: `delete ${from}-${to}`, run: (tr) => tr.delete(from, to) });
+        edits.push({ name: `replace ${from}-${to}`, run: (tr) => tr.insertText(text, from, to) });
+      }
+    }
+    return edits;
+  };
+
+  it("is rejected to the text before both, and accepted to the text after both", () => {
+    const before = doc(p("abcd"));
+    const wrong: string[] = [];
+    for (const reader of everyEdit(before, "XY")) {
+      const afterReader = reader.run(EditorState.create({ doc: before }).tr).doc;
+      for (const host of everyEdit(afterReader, "Q")) {
+        const state = suggesting(hostAnswering(host.run), before);
+        const next = state.apply(reader.run(state.tr));
+        const after = host.run(EditorState.create({ doc: afterReader }).tr).doc.textContent;
+        if (decided(next, "rejected") !== "abcd" || decided(next, "accepted") !== after) wrong.push(`reader: ${reader.name}, host: ${host.name}`);
+      }
+    }
+
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe("a round in an editor with StarterKit", () => {
   /** A StarterKit editor whose host plugin answers the reader's next edit with `edit`. */
   function editorWith(edit: (tr: Transaction) => Transaction, blocks: string[]) {
@@ -430,14 +547,8 @@ describe("a round in an editor with StarterKit", () => {
     host.armed = true;
     return editor;
   }
-  const blocksOf = (editor: ServerEditor, decision: "accepted" | "rejected") => {
-    const state = editor.getState();
-    const ids = pending(state).map((c) => c.id);
-    const statuses = decision === "accepted" ? { accepted: ids, rejected: [] } : { accepted: [], rejected: ids };
-    const out: string[] = [];
-    state.apply(setAction(state.tr, TrackChangesAction.setChangeStatuses, statuses)).doc.forEach((block) => out.push(block.textContent));
-    return out.filter(Boolean);
-  };
+  /** Without the empty paragraph StarterKit keeps at the document's end. */
+  const blocksOf = (editor: ServerEditor, decision: Decision) => blocksOnce(decision, editor.getState()).filter(Boolean);
 
   it("records the reader's typing where it was typed, behind a host's insertion", () => {
     const editor = editorWith((tr) => tr.insertText("Z", 1), ["start"]);
