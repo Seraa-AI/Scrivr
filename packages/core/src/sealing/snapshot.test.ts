@@ -301,8 +301,11 @@ describe("createSnapshot with what an imported file showed", () => {
     expect(sealedSignature?.uncoveredParts).toEqual(["docProps/custom.xml"]);
   });
 
-  it("takes the empty line an editor keeps after the last block as no change, and any other line as one", async () => {
-    const blocks = contract.children.map((block) => block.toJSON());
+  it("takes the empty line an editor keeps after a last block that is no paragraph as no change, and any other line as one", async () => {
+    const terms = contract.children.map((block) => block.toJSON());
+    const blocks = [...terms, { type: "horizontalRule" }];
+    const contentHash = await contentHashOf(docOf(blocks));
+    const evidence = { documentId: null, wordSignatures: [{ ...intact, contentHash }] };
     const sealedAfter = async (...added: unknown[]) => (await createSnapshot(docOf([...blocks, ...added]), { ...options, evidence })).ok;
 
     expect(await sealedAfter({ type: "paragraph", attrs: { nodeId: "added" } })).toBe(true);
@@ -311,7 +314,9 @@ describe("createSnapshot with what an imported file showed", () => {
     expect(await sealedAfter(para("And more."))).toBe(false);
     expect(await sealedAfter({ type: "horizontalRule" })).toBe(false);
 
-    const mixed = { ...evidence, wordSignatures: [intact, { ...intact, contentHash: "sha256:other" }] };
+    const afterParagraph = { documentId: null, wordSignatures: [intact] };
+    expect((await createSnapshot(docOf([...terms, { type: "paragraph" }]), { ...options, evidence: afterParagraph })).ok).toBe(false);
+    const mixed = { ...evidence, wordSignatures: [{ ...intact, contentHash }, { ...intact, contentHash: "sha256:other" }] };
     expect((await createSnapshot(docOf([...blocks, { type: "paragraph" }]), { ...options, evidence: mixed })).ok).toBe(false);
   });
 

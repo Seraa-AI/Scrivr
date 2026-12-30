@@ -19,7 +19,7 @@ import type { Node as PmNode } from "@scrivr/core/pm";
 import type { DocumentContent } from "../contentReads";
 import type { DocxPackageReader } from "../opc";
 import { readWordSignatures, type WordSignatureReading } from "./read";
-import { checkWordSignature, signedFile } from "./verify";
+import { checkWordSignature, inProse, signedFile } from "./verify";
 
 type Warn = (diagnostic: Omit<DocxDiagnostic, "level">) => void;
 
@@ -157,7 +157,7 @@ function coverageGap(pkg: DocxPackageReader, content: DocumentContent, uncovered
   if (documentPart === null) return "does not sign which part of the file is its document";
   if (documentPart !== pkg.entryOf(IMPORTED_DOCUMENT)) return `is about ${documentPart}, not ${IMPORTED_DOCUMENT}, which was imported`;
   const uncovered = uncoveredParts.filter((part) => content.parts.has(part));
-  if (uncovered.length > 0) return `does not cover ${uncovered.join(", ")}, which the document was imported from; a change there would not break it`;
-  if (content.missing.length > 0) return `does not show what became of ${content.missing.join(", ")}: the document names it, and the file does not hold it`;
+  if (uncovered.length > 0) return `does not cover ${inProse(uncovered)}, which the document was imported from; a change there would not break it`;
+  if (content.missing.length > 0) return `does not show what became of ${inProse(content.missing)}: the document names it, and the file does not hold it`;
   return null;
 }

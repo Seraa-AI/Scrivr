@@ -523,7 +523,8 @@ Each phase records here what it shipped and where.
   digest the signature signs (XAdES `SigningCertificate`, which Office and POI
   write), wherever the file lists it. None matching is broken; a signature
   that signs no such digest is unchecked. Office 2007 wrote none.
-- **Limits.** Past 16 references of its own a signature is unchecked, and past
+- **Limits.** Past 16 references of its own, or 16 certificates, a signature
+  is unchecked, as is one whose manifest names a part twice, and past
   50 signatures in a file the rest are: a small file could otherwise hold up
   its import for minutes.
 - **Broken** names everything that no longer matches, at once, and warns

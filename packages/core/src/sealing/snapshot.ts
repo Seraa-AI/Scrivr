@@ -278,7 +278,8 @@ async function cameWith(evidence: SealedEvidence, doc: PmNode, contentHash: stri
   if (others.length === 0) return true;
   const last = doc.lastChild;
   const isPlainEmptyLine = last?.type.name === "paragraph" && last.eq(last.type.create({ nodeId: last.attrs["nodeId"] }));
-  if (!last || !isPlainEmptyLine) return false;
+  const before = doc.childCount > 1 ? doc.child(doc.childCount - 2) : null;
+  if (!last || !before || !isPlainEmptyLine || before.type === last.type) return false;
   const without = await contentHashOf(doc.copy(doc.content.cut(0, doc.content.size - last.nodeSize)));
   return others.every((signature) => signature.contentHash === without);
 }

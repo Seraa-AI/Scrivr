@@ -14,7 +14,8 @@ import { cellGridSpan, cellVMerge, tableGrid } from "./attrs";
  *     from it: its floor, and at least 1.
  *   - `vMerge: "continue"` cells with no preceding restart → reset to "none".
  *   - `table.grid` shorter than the widest row → extend with default widths.
- *   - Rows narrower than `table.grid` → pad with empty cells.
+ *   - Rows narrower than `table.grid` → pad with empty cells, or one wide
+ *     one past `MAX_PADDING_CELLS`.
  *
  * Pure trim/shrink rules are deliberately NOT included — extending the grid
  * to fit content is preferred over discarding cells the user authored.
@@ -26,6 +27,12 @@ import { cellGridSpan, cellVMerge, tableGrid } from "./attrs";
  */
 const MAX_ITERATIONS = 8;
 const DEFAULT_COLUMN_WIDTH = 100;
+/**
+ * Empty cells one repair may add. Short rows under a very wide one multiply:
+ * a small file could ask for millions. A row past this gets one cell as wide
+ * as all it lacks, so it still fills the grid.
+ */
+const MAX_PADDING_CELLS = 10_000;
 
 /**
  * Doc-level wrapper around `normalizeTables`. Returns the same Node
@@ -172,6 +179,7 @@ function extendGridToMaxRow(tr: Transaction): Transaction {
 function padRowsToGrid(tr: Transaction): Transaction {
   interface PadFix { rowEndPos: number; cells: Node[] }
   const fixes: PadFix[] = [];
+  let added = 0;
 
   tr.doc.descendants((tableNode, tablePos) => {
     if (tableNode.type.name !== "table") return true;
@@ -189,9 +197,9 @@ function padRowsToGrid(tr: Transaction): Transaction {
       if (rowWidth >= grid.length) return;
 
       const need = grid.length - rowWidth;
-      const newCells = Array.from({ length: need }, () =>
-        cellType.create({ gridSpan: 1, vMerge: "none" }, paragraphType.create()),
-      );
+      const emptyCell = (gridSpan: number) => cellType.create({ gridSpan, vMerge: "none" }, paragraphType.create());
+      const newCells = added + need > MAX_PADDING_CELLS ? [emptyCell(need)] : Array.from({ length: need }, () => emptyCell(1));
+      added += newCells.length;
       const rowEndPos = tablePos + 1 + rowOffset + rowNode.nodeSize - 1;
       fixes.push({ rowEndPos, cells: newCells });
     });

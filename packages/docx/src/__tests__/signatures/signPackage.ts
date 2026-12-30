@@ -55,6 +55,8 @@ export interface SignOptions {
   readonly signatureImage?: string;
   /** Changes each object before it is signed; the result must still be in canonical form. */
   readonly beforeSigning?: (object: string) => string;
+  /** How many times the signer's certificate is named as its own; once by default. */
+  readonly signingCertificates?: number;
   /** Changes the finished signature part, after signing. */
   readonly afterSigning?: (xml: string) => string;
 }
@@ -117,7 +119,7 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
   const certificate = Uint8Array.from(atob(TEST_SIGNER_CERTIFICATE), (c) => c.charCodeAt(0));
   const signedProperties =
     `<xd:SignedProperties xmlns="${DSIG}" xmlns:xd="${XADES}" Id="idSignedProperties"><xd:SignedSignatureProperties><xd:SigningCertificate>` +
-    `<xd:Cert><xd:CertDigest>${digest(SHA256, await hash(SHA256, certificate))}</xd:CertDigest></xd:Cert>` +
+    `<xd:Cert><xd:CertDigest>${digest(SHA256, await hash(SHA256, certificate))}</xd:CertDigest></xd:Cert>`.repeat(options.signingCertificates ?? 1) +
     `</xd:SigningCertificate></xd:SignedSignatureProperties></xd:SignedProperties>`;
   const objects = { idPackageObject: packageObject, idOfficeObject: officeObject, idSignedProperties: signedProperties };
 
