@@ -1159,6 +1159,7 @@ export function populateCharMap(
         height: line.cursorHeight,
         page,
         lineIndex: globalLineIndex,
+        isLineBreak: true,
       });
     }
 

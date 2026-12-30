@@ -721,6 +721,31 @@ describe("YBinding — undo manager covers doc-attr changes", () => {
   });
 });
 
+describe("YBinding — a bookkeeping attribute", () => {
+  it("reaches every peer, and no undo takes it back with the edit it was made in", () => {
+    const Order = Extension.create({ name: "order", addDocAttrs: () => ({ order: { default: null, bookkeeping: true } }) });
+    const a = makePeer({ extensions: [StarterKit, Order] });
+    const b = makePeer({ extensions: [StarterKit, Order] });
+    const unpair = pairDocs(a.ydoc, b.ydoc);
+    a.binding.markSynced();
+    b.binding.markSynced();
+    a.editor.applyTransaction(a.editor.getState().tr.insertText("base", 1));
+    a.binding.undoManager.stopCapturing();
+
+    a.editor.applyTransaction(a.editor.getState().tr.insertText("hi", 1).setDocAttribute("order", ["carol"]));
+    expect(b.editor.getState().doc.attrs["order"]).toEqual(["carol"]);
+    a.binding.undoManager.undo();
+
+    for (const { editor } of [a, b]) {
+      expect(editor.getState().doc.textContent).toBe("base");
+      expect(editor.getState().doc.attrs["order"]).toEqual(["carol"]);
+    }
+    unpair();
+    a.binding.destroy();
+    b.binding.destroy();
+  });
+});
+
 describe("YBinding — a document's page", () => {
   const LETTER = { pageWidth: 816, pageHeight: 1056, margins: { top: 96, right: 96, bottom: 96, left: 96 } };
 

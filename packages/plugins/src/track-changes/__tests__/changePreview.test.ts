@@ -80,7 +80,7 @@ describe("the change a popover shows at the caret", () => {
     return at;
   };
   const named = (editor: ServerEditor, text: string) => {
-    const change = changeAtCaret(findChanges(editor.getState()).pending, caretIn(editor, text));
+    const change = changeAtCaret(findChanges(editor.getState()).pending, editor.getState().doc.resolve(caretIn(editor, text)));
     return change && change.type === "node-change" ? change.node.type.name : change?.type;
   };
 
@@ -105,20 +105,25 @@ describe("the card at the caret, in each replacement view", () => {
       content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The cat sat" }] }] },
     });
     editor.applyTransaction(editor.getState().tr.insertText("dog", 5, 8));
-    return findChanges(editor.getState()).pending;
+    return editor.getState();
   };
-  const at = (pending: ReturnType<typeof typedOver>, operation: string) =>
-    pending.find((change) => change.dataTracked.operation === operation)!.from + 1;
+  /** The card with the caret inside the half made by `operation`. */
+  const cardIn = (state: ReturnType<typeof typedOver>, operation: string, view?: "paired" | "split") => {
+    const { pending } = findChanges(state);
+    const half = pending.find((change) => change.dataTracked.operation === operation)!;
+    return changeAtCaret(pending, state.doc.resolve(half.from + 1), view)?.dataTracked.operation;
+  };
 
   it("is the whole replacement when paired", () => {
-    const pending = typedOver();
-    expect(changeAtCaret(pending, at(pending, "insert"))).toBe(changeAtCaret(pending, at(pending, "delete")));
+    const state = typedOver();
+    expect(cardIn(state, "insert")).toBeDefined();
+    expect(cardIn(state, "insert")).toBe(cardIn(state, "delete"));
   });
 
   it("is the half under the caret when split", () => {
-    const pending = typedOver();
-    expect(changeAtCaret(pending, at(pending, "insert"), "split")?.dataTracked.operation).toBe("insert");
-    expect(changeAtCaret(pending, at(pending, "delete"), "split")?.dataTracked.operation).toBe("delete");
+    const state = typedOver();
+    expect(cardIn(state, "insert", "split")).toBe("insert");
+    expect(cardIn(state, "delete", "split")).toBe("delete");
   });
 });
 

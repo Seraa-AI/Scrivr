@@ -9,7 +9,7 @@ import { Extension } from "../extensions/Extension";
 import { StarterKit } from "../extensions/StarterKit";
 import { Field } from "../extensions/built-in/Field";
 import { BUILT_IN_FIELD_KINDS, type FieldKinds } from "../extensions/built-in/fieldKinds";
-import { createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
+import { contentHashOf, createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
 
 const para = (text: string, marks?: Array<{ type: string; attrs?: Record<string, unknown> }>) => ({
   type: "paragraph",
@@ -48,6 +48,22 @@ describe("createSnapshot", () => {
     ]);
 
     expect((await sealed(shuffled)).contentHash).toBe((await sealed()).contentHash);
+  });
+
+  it("leaves out an attribute that is an editor's bookkeeping, and only that one", async () => {
+    const Kept = Extension.create({
+      name: "kept",
+      addDocAttrs: () => ({ order: { default: null, bookkeeping: true }, watermark: { default: null } }),
+    });
+    const content = { type: "doc", content: [para("Terms.")] };
+    const plain = new ServerEditor({ extensions: [StarterKit, Field, Kept], content }).getState();
+    const ordered = plain.tr.setDocAttribute("order", ["carol"]).doc;
+    const marked = plain.tr.setDocAttribute("watermark", "Draft").doc;
+
+    expect((await sealed(ordered, [])).content).not.toContain("carol");
+    expect((await sealed(ordered, [])).content).not.toContain('"order"');
+    expect(await contentHashOf(ordered)).toBe(await contentHashOf(plain.doc));
+    expect(await contentHashOf(marked)).not.toBe(await contentHashOf(plain.doc));
   });
 
   it("tells formatting apart — a bold word is a different agreement", async () => {
