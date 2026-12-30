@@ -42,7 +42,23 @@ Word for Mac 16.111, Letter page, 1in margins, Arial 12 at exactly 20pt, widow c
 | A table row that does not fit in column 1 | Splits into column 2 |
 | A row whose second cell cannot start | Moves whole |
 
-ECMA-376 agrees on the default: "Typically, column balancing is automatically performed on the contents of sections with multiple columns" (`noColumnBalance`). Not measured: the arrow keys (Word's scripting has no command for them), unequal widths, and widow control, which is on by default in Word and can move one line between balanced columns.
+Measured again on 2026-12-30, drawn positions read from the PDF Word saves (probes in `packages/docx/src/import/columnProbes`):
+
+| Case | Word |
+|---|---|
+| 12 columns on a 468pt page, 36pt gaps | 12 columns, 6pt each: there is no least width |
+| `w:num="50"` | 45 columns, Word's most ([MS-OE376] 2.1.212) |
+| `w:space` left out | 36pt |
+| 3 columns with 360pt gaps, more than the page | 3 columns 0.7pt wide, two of them past the content area. We drop the ones with no width instead, so the text stays on the page |
+| `equalWidth="0"`, 288pt and 162pt | Each column its own width; a paragraph split between them is broken afresh to each |
+| `equalWidth="0"`, `num="3"`, two `w:col` | The two given |
+| A page break inside a section | Goes on in the first column of the next page |
+| Widow control on, 4-line paragraph with one line of room | Moves whole to the next column; three lines leave two and take two |
+| A table wider than its column | Keeps its width |
+
+How real files write them (three of the files here use columns): `w:cols` in the `sectPr` of the section's last paragraph, often an empty one; `w:type` continuous on the section it starts; one of the three has unequal widths with `w:space="0"`.
+
+ECMA-376 agrees on the default: "Typically, column balancing is automatically performed on the contents of sections with multiple columns" (`noColumnBalance`). Not measured: the arrow keys (Word's scripting has no command for them), and what widow control, which is on by default in Word, does to a balanced section.
 
 ## Non-goals (v1)
 

@@ -110,19 +110,58 @@ export interface PageGeometry {
   bottomOf(pageNumber: number): number;
   /** The page whose content range contains `globalY`. */
   pageAt(globalY: number): number;
-  /** The region holding `globalY`. */
+  /** The full-width region of the page holding `globalY`. */
   regionAt(globalY: number): FlowRegion;
-  /** The region after `region`, the only way layout moves on to more space. A break names the page it starts. */
-  regionAfter(region: FlowRegion, pageStart?: PageStart): FlowRegion;
+  /** The first region of a page whose content is laid out in `boxes`. */
+  regionOn(pageNumber: number, boxes: readonly RegionBox[]): FlowRegion;
+  /**
+   * The region after `region`, the only way layout moves on to more space: the
+   * next box beside it, then the next page. A break goes straight to the page
+   * it starts, laid out in `boxes`.
+   */
+  regionAfter(region: FlowRegion, pageStart?: PageStart, boxes?: readonly RegionBox[]): FlowRegion;
+  /** The first region of `boxes` opened at `y` on `region`'s page, below what is there; on the next page when nothing is left of it. */
+  regionBelow(region: FlowRegion, y: number, boxes: readonly RegionBox[]): FlowRegion;
 }
 
-/** The space a flow fills, in flow coordinates: a page's content area. */
+/** One of the boxes, side by side, a run fills in order. `x` is from the content area's left edge. */
+export interface RegionBox {
+  readonly x: number;
+  readonly width: number;
+}
+
+/**
+ * The space a flow fills: one box of a page's content area, from `top` to
+ * `bottom` in flow coordinates. The regions of one group share both, so a
+ * later region is not a lower one.
+ */
 export interface FlowRegion {
   readonly page: number;
   readonly top: number;
   /** Infinity when nothing bounds it. */
   readonly bottom: number;
+  /** The group's boxes, and which of them this is. */
+  readonly boxes: readonly RegionBox[];
+  readonly box: number;
+  /** Its left edge on the page. */
+  readonly x: number;
+  readonly width: number;
+  /** The page's first space: what fits nowhere is laid here. */
+  readonly opensPage: boolean;
 }
+
+export const sameBoxes = (a: readonly RegionBox[], b: readonly RegionBox[]): boolean =>
+  a === b || (a.length === b.length && a.every((box, i) => box.x === b[i]?.x && box.width === b[i]?.width));
+
+/** Whether two regions are filled together: the same boxes, opened at the same place. */
+export const sameGroup = (a: FlowRegion, b: FlowRegion): boolean =>
+  a.page === b.page && a.top === b.top && sameBoxes(a.boxes, b.boxes);
+
+export const sameRegion = (a: FlowRegion, b: FlowRegion): boolean => a === b || (a.box === b.box && sameGroup(a, b));
+
+/** Whether `a` is filled before `b`. */
+export const comesBefore = (a: FlowRegion, b: FlowRegion): boolean =>
+  a.page !== b.page ? a.page < b.page : a.top !== b.top ? a.top < b.top : a.box < b.box;
 
 function pageAfter(page: number, pageStart: PageStart | undefined): number {
   let target = page + 1;
@@ -169,8 +208,16 @@ export function createPageGeometry(
   };
 
   const bottomOf = (pageNumber: number): number => startOf(pageNumber) + metricsFor(pageNumber).contentHeight;
-  const regionOf = (page: number): FlowRegion =>
-    ({ page, top: startOf(page), bottom: pageConfig.pageless ? Infinity : bottomOf(page) });
+  const fullWidth: readonly RegionBox[] = [{ x: 0, width: pageConfig.pageWidth - pageConfig.margins.left - pageConfig.margins.right }];
+  const regionOf = (page: number, boxes: readonly RegionBox[], box = 0, top = startOf(page)): FlowRegion => {
+    const at = boxes[box];
+    if (!at) throw new Error(`a group of ${boxes.length} boxes has no box ${box}`);
+    return {
+      page, top, bottom: pageConfig.pageless ? Infinity : bottomOf(page),
+      boxes, box, x: pageConfig.margins.left + at.x, width: at.width,
+      opensPage: box === 0 && top === startOf(page),
+    };
+  };
 
   const pageAt = (globalY: number): number => {
     if (pageConfig.pageless) return 1;
@@ -198,8 +245,15 @@ export function createPageGeometry(
     startOf,
     bottomOf,
     pageAt,
-    regionAt: (globalY) => regionOf(pageAt(globalY)),
-    regionAfter: (region, pageStart) => pageConfig.pageless ? region : regionOf(pageAfter(region.page, pageStart)),
+    regionAt: (globalY) => regionOf(pageAt(globalY), fullWidth),
+    regionOn: regionOf,
+    regionAfter: (region, pageStart, boxes = region.boxes) => {
+      if (pageConfig.pageless) return region;
+      if (!pageStart && region.box + 1 < region.boxes.length) return regionOf(region.page, region.boxes, region.box + 1, region.top);
+      return regionOf(pageAfter(region.page, pageStart), boxes);
+    },
+    regionBelow: (region, y, boxes) =>
+      y < region.bottom ? regionOf(region.page, boxes, 0, y) : regionOf(region.page + 1, boxes),
   };
 }
 

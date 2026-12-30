@@ -93,9 +93,17 @@ function metricLookups(blocks: number): { calls: number; perBlock: number } {
       calls++;
       return inner.regionAt(y);
     },
-    regionAfter: (region, pageStart) => {
+    regionOn: (page, boxes) => {
       calls++;
-      return inner.regionAfter(region, pageStart);
+      return inner.regionOn(page, boxes);
+    },
+    regionAfter: (region, pageStart, boxes) => {
+      calls++;
+      return inner.regionAfter(region, pageStart, boxes);
+    },
+    regionBelow: (region, y, boxes) => {
+      calls++;
+      return inner.regionBelow(region, y, boxes);
     },
   };
 

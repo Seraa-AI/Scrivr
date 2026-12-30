@@ -5,10 +5,10 @@ import type { LayoutPage } from "./PageLayout";
 
 /**
  * Every painted fragment of the block-level node at `docPos`, one rect per
- * page, in page order — what a popover anchors to when the node it serves
+ * page, and per column on a page in columns, in reading order — what a popover anchors to when the node it serves
  * is not an image.
  *
- * Per page, the first of these that matches wins:
+ * Per page or column, the first of these that matches wins:
  *   1. Blocks laid out for the node itself (`sourceNodePos ?? nodePos`) — a
  *      paragraph, or each part of one split across pages.
  *   2. A region of a composite block — a table cell — at that `pos`.
@@ -32,11 +32,13 @@ export function nodeFragmentRects(
   const rects: ObjectRectEntry[] = [];
 
   for (const page of pages) {
-    const found: Found = { own: [], cell: null, inner: null };
-    collect(page.blocks, 0, page.pageNumber, docPos, end, found);
-    if (found.own.length) rects.push(...found.own);
-    else if (found.cell) rects.push(found.cell);
-    else if (found.inner) rects.push(found.inner);
+    for (let index = 0; index < (page.regions?.length ?? 1); index++) {
+      const found: Found = { own: [], cell: null, inner: null };
+      collect(page.blocks.filter((block) => (block.regionIndex ?? 0) === index), 0, page.pageNumber, docPos, end, found);
+      if (found.own.length) rects.push(...found.own);
+      else if (found.cell) rects.push(found.cell);
+      else if (found.inner) rects.push(found.inner);
+    }
   }
   return rects;
 }
@@ -48,7 +50,7 @@ interface Found {
 }
 
 /**
- * One page's blocks, and the blocks inside each of their regions — a table
+ * The blocks of a page's region, and the blocks inside each of their regions — a table
  * nested in a cell is laid out there, not on the page. A region's blocks sit
  * at `y` relative to their unit's top, so `top` carries that unit's y down.
  */

@@ -20,6 +20,7 @@ import type {
 } from "../../selection/types";
 import type { SemanticNodeHandler } from "../../exports/semantic";
 import type { LayoutBlock } from "../../layout/BlockLayout";
+import { contentRegionsOf } from "../../layout/pageRegions";
 import { DOCX_TAG_MAX_LENGTH, xml, type DocxNodeHandler, type DocxBlockTransform } from "../../exports/docx";
 
 export type SourceCapability =
@@ -816,7 +817,7 @@ export const SourcedBlockExtension = Extension.create<SourcedBlockOptions>({
 
 	onViewReady(editor: IEditor) {
 		const unregister = editor.addOverlayRenderHandler(
-			(ctx, pageNumber, pageConfig, _charMap, theme) => {
+			(ctx, pageNumber, _pageConfig, _charMap, theme) => {
 				const state = editor.getState();
 				const divergenceState =
 					sourcedBlockDivergenceKey.getState(state);
@@ -836,19 +837,21 @@ export const SourcedBlockExtension = Extension.create<SourcedBlockOptions>({
 					// Layout blocks, not charMap lines: the caret positions of a rule or
 					// image next to the block fall inside its range, so its lines would
 					// stretch the bar over them.
-					const extents = blockExtents(page.blocks).filter(
-						extent => extent.nodePos > pos && extent.nodePos < pos + node.nodeSize,
-					);
-					if (extents.length === 0) return false;
+					// One bar in each region the block is in: its columns are as high.
+					for (const [index, region] of contentRegionsOf(editor.layout, pageNumber).entries()) {
+						const extents = blockExtents(page.blocks.filter(block => (block.regionIndex ?? 0) === index)).filter(
+							extent => extent.nodePos > pos && extent.nodePos < pos + node.nodeSize,
+						);
+						if (extents.length === 0) continue;
 
-					const top = Math.min(...extents.map(extent => extent.top));
-					const bottom = Math.max(...extents.map(extent => extent.bottom));
-					const gutterX = pageConfig.margins.left - DIVERGED_GUTTER_INSET;
+						const top = Math.min(...extents.map(extent => extent.top));
+						const bottom = Math.max(...extents.map(extent => extent.bottom));
 
-					ctx.save();
-					ctx.fillStyle = theme.divergedGutter;
-					ctx.fillRect(gutterX, top, DIVERGED_GUTTER_WIDTH, bottom - top);
-					ctx.restore();
+						ctx.save();
+						ctx.fillStyle = theme.divergedGutter;
+						ctx.fillRect(region.x - DIVERGED_GUTTER_INSET, top, DIVERGED_GUTTER_WIDTH, bottom - top);
+						ctx.restore();
+					}
 					return false;
 				});
 			},

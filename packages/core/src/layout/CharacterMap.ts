@@ -10,6 +10,9 @@
  * This is the bridge between pixel space and ProseMirror position space.
  */
 
+import type { ContentRegion } from "./PageLayout";
+import { regionIndexAt } from "./pageRegions";
+
 export interface GlyphEntry {
   /** ProseMirror integer position — what you pass to EditorState for selection */
   docPos: number;
@@ -109,6 +112,8 @@ export const UNOWNED_GENERATION = 0;
 export class CharacterMap {
   private glyphs: GlyphEntry[] = [];
   private lines: LineEntry[] = [];
+  /** Each page's regions, in reading order. A page without any is one region. */
+  private pageRegions = new Map<number, readonly ContentRegion[]>();
   private objectRects = new Map<number, ObjectRectEntry>();
   /**
    * Horizontal run of painted glyphs per line, keyed `page:lineIndex`.
@@ -143,6 +148,7 @@ export class CharacterMap {
   clear(): void {
     this.glyphs = [];
     this.lines = [];
+    this.pageRegions.clear();
     this.objectRects.clear();
     this.lineExtents.clear();
     this.lineGlyphs.clear();
@@ -155,6 +161,7 @@ export class CharacterMap {
   clearPage(pageNumber: number): void {
     this.glyphs = this.glyphs.filter(g => g.page !== pageNumber);
     this.lines  = this.lines.filter(l  => l.page  !== pageNumber);
+    this.pageRegions.delete(pageNumber);
     for (const [pos, rect] of this.objectRects) {
       if (rect.page === pageNumber) this.objectRects.delete(pos);
     }
@@ -188,6 +195,20 @@ export class CharacterMap {
 
   registerLine(entry: LineEntry): void {
     this.lines.push(entry);
+  }
+
+  /** Declare the regions a page's lines are laid in, in reading order. */
+  registerRegions(page: number, regions: readonly ContentRegion[]): void {
+    this.pageRegions.set(page, regions);
+  }
+
+  /** The region `line` is laid in, or null on a page that declared none. */
+  regionOfLine(line: LineEntry): ContentRegion | null {
+    return this.pageRegions.get(line.page)?.[this.regionIndexOf(line)] ?? null;
+  }
+
+  private regionIndexOf(line: LineEntry): number {
+    return regionIndexAt(this.pageRegions.get(line.page) ?? [], line.x, line.y);
   }
 
   /** Register the full visual bounding rect of an inline object (image, widget). */
@@ -340,6 +361,8 @@ export class CharacterMap {
    * navigate correctly — ↑ from any cell in a table row moves to the row
    * above, not to a sibling cell.
    *
+   * The top line of a column goes on to the foot of the one before it.
+   *
    * Returns null if no line above is registered (top of document, or the
    * page above hasn't been rendered yet by the virtual page system).
    */
@@ -351,29 +374,9 @@ export class CharacterMap {
       this.nearestLineAtPoint(coords.x, coords.y, coords.page);
     if (!currentLine) return null;
 
-    // Find the highest line on this page that is strictly above currentLine.y
-    const above = this.lines
-      .filter((l) => l.page === currentLine.page && l.y < currentLine.y && !isEmptyLine(l))
-      .reduce<
-        LineEntry | undefined
-      >((best, l) => (best === undefined || l.y > best.y ? l : best), undefined);
-
-    if (above)
-      return this.posAtCoords(x, above.y + above.height / 2, above.page);
-
-    // First visual row on this page — jump to the last line of the previous page
-    const prevPageLines = this.lines.filter(
-      (l) => l.page === currentLine.page - 1 && !isEmptyLine(l),
-    );
-    if (!prevPageLines.length) return null;
-    const lastOnPrev = prevPageLines.reduce((max, l) =>
-      l.y > max.y ? l : max,
-    );
-    return this.posAtCoords(
-      x,
-      lastOnPrev.y + lastOnPrev.height / 2,
-      lastOnPrev.page,
-    );
+    const above = this.linesBeside(currentLine).filter((l) => l.y < currentLine.y);
+    if (above.length > 0) return this.posOnRow(lowest(above), x);
+    return this.posInRegionPast(currentLine, x, -1);
   }
 
   /**
@@ -381,6 +384,8 @@ export class CharacterMap {
    *
    * Uses y-coordinate comparison (mirrors posAbove) so table row navigation
    * works correctly.
+   *
+   * The last line of a column goes on to the top of the next.
    *
    * Returns null if no line below is registered (bottom of document, or the
    * next page hasn't been rendered yet).
@@ -393,30 +398,56 @@ export class CharacterMap {
       this.nearestLineAtPoint(coords.x, coords.y, coords.page);
     if (!currentLine) return null;
 
-    // Find the lowest line on this page that starts strictly below currentLine's bottom
     const currentBottom = currentLine.y + currentLine.height;
-    const below = this.lines
-      .filter((l) => l.page === currentLine.page && l.y >= currentBottom && !isEmptyLine(l))
-      .reduce<
-        LineEntry | undefined
-      >((best, l) => (best === undefined || l.y < best.y ? l : best), undefined);
+    const below = this.linesBeside(currentLine).filter((l) => l.y >= currentBottom);
+    if (below.length > 0) return this.posOnRow(highest(below), x);
+    return this.posInRegionPast(currentLine, x, 1);
+  }
 
-    if (below)
-      return this.posAtCoords(x, below.y + below.height / 2, below.page);
+  /** The lines of `line`'s region that hold a position. */
+  private linesBeside(line: LineEntry): LineEntry[] {
+    const region = this.regionIndexOf(line);
+    return this.lines.filter((l) => l.page === line.page && !isEmptyLine(l) && this.regionIndexOf(l) === region);
+  }
 
-    // Last visual row on this page — jump to the first line of the next page
-    const nextPageLines = this.lines.filter(
-      (l) => l.page === currentLine.page + 1 && !isEmptyLine(l),
-    );
-    if (!nextPageLines.length) return null;
-    const firstOnNext = nextPageLines.reduce((min, l) =>
-      l.y < min.y ? l : min,
-    );
-    return this.posAtCoords(
-      x,
-      firstOnNext.y + firstOnNext.height / 2,
-      firstOnNext.page,
-    );
+  private posOnRow(row: LineEntry, x: number): number {
+    return this.posAtCoords(x, row.y + row.height / 2, row.page);
+  }
+
+  /**
+   * The position in the region read after `line`'s (`step` 1) or before it
+   * (-1), on this page or the one past it, on the row nearest `line`. From one
+   * column to another, `x` keeps its place in the column; into columns from
+   * full width, or out of them, it stays where it is on the page.
+   */
+  private posInRegionPast(line: LineEntry, x: number, step: 1 | -1): number | null {
+    const here = this.regionIndexOf(line);
+    const regionsOn = (page: number): readonly ContentRegion[] => this.pageRegions.get(page) ?? [];
+
+    for (const page of [line.page, line.page + step]) {
+      const lines = this.lines
+        .filter((l) => l.page === page && !isEmptyLine(l))
+        .map((l) => ({ line: l, region: this.regionIndexOf(l) }))
+        .filter(({ region }) => page !== line.page || (region - here) * step > 0);
+      if (lines.length === 0) continue;
+
+      let index = lines.reduce((best, { region }) => ((region - best) * step < 0 ? region : best), lines[0]!.region);
+      const from = regionsOn(line.page)[here];
+      const next = regionsOn(page)[index];
+      let atX = x;
+      if (from && next && from.width === next.width) {
+        atX = x - from.x + next.x;
+      } else if (next) {
+        const under = regionIndexAt(regionsOn(page), x, next.y);
+        if (lines.some(({ region }) => region === under)) index = under;
+      }
+      const region = regionsOn(page)[index];
+      // A caret past a line's end would otherwise land in the column beside it.
+      if (region && regionsOn(page).length > 1) atX = Math.min(Math.max(atX, region.x), region.x + region.width - 1);
+      const inRegion = lines.filter((l) => l.region === index).map((l) => l.line);
+      return this.posOnRow(step > 0 ? highest(inRegion) : lowest(inRegion), atX);
+    }
+    return null;
   }
 
   /**
@@ -524,13 +555,13 @@ export class CharacterMap {
   }
 
   /**
-   * One rect per line the range `[from, to)` paints on, in page and line
+   * One rect per line the range `[from, to)` paints on, in reading
    * order, each spanning that line's glyphs in the range. A link wrapped onto
    * two lines, or across a page, has a rect on each. Text only: a floating
    * image is painted off its line, and its box is its layout placement's.
    */
   rangeRects(from: number, to: number): RangeRect[] {
-    const rects: RangeRect[] = [];
+    const rects: (RangeRect & { region: number })[] = [];
     for (const line of this.linesInRange(from, to)) {
       let left = Infinity;
       let right = -Infinity;
@@ -539,9 +570,11 @@ export class CharacterMap {
         left = Math.min(left, g.x);
         right = Math.max(right, g.x + g.width);
       }
-      if (right > left) rects.push({ page: line.page, x: left, y: line.y, width: right - left, height: line.height });
+      if (right > left) rects.push({ page: line.page, x: left, y: line.y, width: right - left, height: line.height, region: this.regionIndexOf(line) });
     }
-    return rects.sort((a, b) => a.page - b.page || a.y - b.y);
+    return rects
+      .sort((a, b) => a.page - b.page || a.region - b.region || a.y - b.y)
+      .map(({ region: _, ...rect }) => rect);
   }
 
   /**
@@ -590,6 +623,9 @@ export class CharacterMap {
   // Internal — find the closest line when y is outside all line ranges.
   // Click above first line → first line. Click below last line → last line.
 }
+
+const lowest = (lines: readonly LineEntry[]): LineEntry => lines.reduce((best, l) => (l.y > best.y ? l : best));
+const highest = (lines: readonly LineEntry[]): LineEntry => lines.reduce((best, l) => (l.y < best.y ? l : best));
 
 /** A line that holds no position: its start is its end, where the text after it starts. */
 function isEmptyLine(line: LineEntry): boolean {

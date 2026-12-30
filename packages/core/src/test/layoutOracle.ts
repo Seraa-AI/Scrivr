@@ -294,7 +294,7 @@ export function recordLayout(layout: DocumentLayout, docSize: number, glyphs: Te
   return {
     height: layout.totalContentHeight,
     pageStarts: layout.pageStarts,
-    pages: layout.pages.map((page) => ({ page: page.pageNumber, blocks: page.blocks.map(recordBlock) })),
+    pages: layout.pages.map((page) => ({ page: page.pageNumber, regions: page.regions, regionOf: page.blocks.map((block) => block.regionIndex ?? 0), blocks: page.blocks.map(recordBlock) })),
     fragments: (layout.fragments ?? []).map(({ fragmentIndex, fragmentCount, sourceNodePos, page, y, lineCount }) => ({ fragmentIndex, fragmentCount, sourceNodePos, page, y, lineCount })),
     floats: (layout.anchoredObjects ?? []).map(({ docPos, page, x, y, width, height, anchorPage, globalY }) => ({ docPos, page, x, y, width, height, anchorPage, globalY })),
     caret: recordCaret(layout, docSize, glyphs),

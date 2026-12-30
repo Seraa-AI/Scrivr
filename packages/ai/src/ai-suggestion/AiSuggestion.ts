@@ -97,18 +97,23 @@ export function createSuggestionOverlayHandler(
         ctx.save();
         if (isStale) ctx.globalAlpha = 0.35;
 
-        const top    = Math.min(...lines.map((l) => l.y));
-        const bottom = Math.max(...lines.map((l) => l.y + l.height));
-
         // ── Indigo left-border stripe (Notion/Linear style) ────────────────
-        const stripeX = pageConfig.margins.left - 5;
+        // One beside each column the block is in, at its left edge.
+        const linesFrom = new Map<number, typeof lines>();
+        for (const line of lines) {
+          const left = charMap.regionOfLine(line)?.x ?? pageConfig.margins.left;
+          linesFrom.set(left, [...(linesFrom.get(left) ?? []), line]);
+        }
         ctx.strokeStyle = "rgba(99, 102, 241, 0.7)";
         ctx.lineWidth   = 2.5;
         ctx.lineCap     = "round";
-        ctx.beginPath();
-        ctx.moveTo(stripeX, top + 3);
-        ctx.lineTo(stripeX, bottom - 3);
-        ctx.stroke();
+        for (const [left, inColumn] of linesFrom) {
+          const stripeX = left - 5;
+          ctx.beginPath();
+          ctx.moveTo(stripeX, Math.min(...inColumn.map((l) => l.y)) + 3);
+          ctx.lineTo(stripeX, Math.max(...inColumn.map((l) => l.y + l.height)) - 3);
+          ctx.stroke();
+        }
 
         // ── Per-run decoration: deletions, and formatting on retained text ──
         // Asking for the instructions unconditionally is the point: the builder

@@ -3,7 +3,7 @@
  * decided; any other is split here, line by line. The solver asks it where a
  * flow ends, and pagination emits what it decides.
  */
-import type { FlowRegion, PageGeometry } from "./PageMetrics";
+import { sameGroup, sameRegion, type FlowRegion, type PageGeometry } from "./PageMetrics";
 import type { FlowBlock, PageConfig } from "./PageLayout";
 import { isSpacerLine, type LayoutLine } from "./LineBreaker";
 import { paragraphSpacing } from "../model/paragraphSpacing";
@@ -18,13 +18,49 @@ export interface FlowPart {
   height: number;
 }
 
+/** How far down its group's content reaches, and how much of that is the last block's space after. */
+export interface GroupReach {
+  readonly y: number;
+  readonly spaceAfter: number;
+}
+
+/** Where a flow starts. */
+export interface FlowPosition {
+  readonly region: FlowRegion;
+  /** In flow coordinates, which the regions of a page share. */
+  readonly y: number;
+  /** What the group holds before the flow, in whichever region. Absent when nothing. */
+  readonly reach?: GroupReach | undefined;
+}
+
+export const sameSpot = (a: FlowPosition, b: FlowPosition): boolean => a.y === b.y && sameRegion(a.region, b.region);
+
+/** Whether what follows a flow goes on from either position alike: only side by side does the reach say more than the spot. */
+export const samePosition = (a: FlowPosition, b: FlowPosition): boolean =>
+  sameSpot(a, b) && (a.region.boxes.length === 1 || (a.reach?.y === b.reach?.y && a.reach?.spaceAfter === b.reach?.spaceAfter));
+
+/** Where a landed flow starts. */
+export function positionOf(flow: FlowBlock): FlowPosition {
+  if (flow.globalY === undefined || !flow.region) throw new Error("a flow that was never landed has no position");
+  return { region: flow.region, y: flow.globalY, reach: flow.reach };
+}
+
+/** `flow`, starting at `position`. */
+export const startingAt = (flow: FlowBlock, { region, y, reach }: FlowPosition): FlowBlock => ({ ...flow, globalY: y, region, reach });
+
+/** The lower of two reaches; the first when they are level. */
+const lower = (a: GroupReach | undefined, b: GroupReach): GroupReach => (a && a.y >= b.y ? a : b);
+
+/** `reach` seen from `region`: nothing of it when a new group started since `from`. */
+const reachIn = (region: FlowRegion, from: FlowPosition): GroupReach | undefined => (sameGroup(region, from.region) ? from.reach : undefined);
+
 /**
  * A flow filled region by region from `start`, around the floats there: the
  * lines each region holds were decided as they were broken, so landing takes
  * them as they are.
  */
 export interface FilledFlow {
-  readonly start: number;
+  readonly start: FlowPosition;
   readonly parts: readonly FlowPart[];
   /** The exclusions' revision on each page it was filled against. */
   readonly revisions: ReadonlyMap<number, number>;
@@ -32,20 +68,23 @@ export interface FilledFlow {
 
 /** Where a flow lands: its parts in region order, and where the flow after it goes on from. */
 export interface FlowLanding {
-  /** Its first part's top, or where a break lands. */
-  top: number;
+  /** Where its first part starts, or where a break lands. */
+  start: FlowPosition;
   parts: readonly FlowPart[];
   /** Never past the bottom of the region it ends in: what overflows still ends that region. */
   end: number;
   endRegion: FlowRegion;
 }
 
+/** What starts a page goes there whether it fits or not: no later region has more room. */
+const mustFit = (region: FlowRegion, y: number): boolean => region.opensPage && y === region.top;
+
 /**
  * Whether a line `height` tall starting at `y` fits in `region`: always at the
- * region's top, and a flow's first line within half a pixel.
+ * page's top, and a flow's first line within half a pixel.
  */
 export function lineFits(region: FlowRegion, y: number, height: number, firstOfFlow: boolean): boolean {
-  return y === region.top || y + height <= region.bottom || (firstOfFlow && region.bottom - y >= height - 0.5);
+  return mustFit(region, y) || y + height <= region.bottom || (firstOfFlow && region.bottom - y >= height - 0.5);
 }
 
 /**
@@ -54,41 +93,48 @@ export function lineFits(region: FlowRegion, y: number, height: number, firstOfF
  * clearance below a float that opens the next region does, goes on like a line.
  */
 function fitsIn(region: FlowRegion, y: number, line: LayoutLine, firstOfFlow: boolean): boolean {
-  return isSpacerLine(line) ? y < region.bottom : lineFits(region, y, line.lineHeight, firstOfFlow);
+  return isSpacerLine(line) ? mustFit(region, y) || y < region.bottom : lineFits(region, y, line.lineHeight, firstOfFlow);
 }
+
+/** Whether a block that cannot split fits in `region` at `y`. */
+const blockFits = (region: FlowRegion, y: number, height: number): boolean => mustFit(region, y) || y + height <= region.bottom;
+
+/** The boundaries of a run, which hold no content of their own. */
+const isBoundary = (flow: Pick<FlowBlock, "pageStart" | "opensRun">, pageConfig: PageConfig): boolean =>
+  !pageConfig.pageless && (flow.pageStart !== undefined || flow.opensRun !== undefined);
 
 /**
  * Where a flow placed from `start` lands. A flow filled from `start` lands as
- * its fill decided. Otherwise a line that does not fit starts the next region,
- * and a block that cannot split moves whole, unless it starts its region already.
+ * its fill decided. Otherwise a line that does not fit starts the next region
+ * it fits in, and a block that cannot split moves whole.
  */
-export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig, geometry: PageGeometry): FlowLanding {
-  const startRegion = geometry.regionAt(start);
-  // A break was landed on the page it starts.
-  if (flow.pageStart && !pageConfig.pageless) return { top: start, parts: [], end: start, endRegion: startRegion };
-  const filled = flow.filled?.start === start ? flow.filled.parts : [];
+export function landFrom(flow: FlowBlock, start: FlowPosition, pageConfig: PageConfig, geometry: PageGeometry): FlowLanding {
+  // A boundary was landed where what follows it starts.
+  if (isBoundary(flow, pageConfig)) return { start, parts: [], end: start.y, endRegion: start.region };
+  const startOfPart = (part: FlowPart): FlowPosition => ({ region: part.region, y: part.top, reach: reachIn(part.region, start) });
+  const filled = flow.filled && sameSpot(flow.filled.start, start) ? flow.filled.parts : [];
   const lastFilled = filled.at(-1);
   if (filled[0] && lastFilled) {
     const end = Math.min(lastFilled.top + lastFilled.height, lastFilled.region.bottom);
-    return { top: filled[0].top, parts: filled, end, endRegion: lastFilled.region };
+    return { start: startOfPart(filled[0]), parts: filled, end, endRegion: lastFilled.region };
   }
 
+  let { region, y: top } = start;
   const splits = flow.kind === "text" && flow.lines.length > 0;
   if (!splits) {
-    const moves = start !== startRegion.top && start + flow.height > startRegion.bottom;
-    const region = moves ? geometry.regionAfter(startRegion) : startRegion;
-    const top = moves ? region.top : start;
+    while (!blockFits(region, top, flow.height)) {
+      region = geometry.regionAfter(region);
+      top = region.top;
+    }
     const part = { region, top, from: 0, to: flow.lines.length, height: flow.height };
-    return { top, parts: [part], end: Math.min(top + flow.height, region.bottom), endRegion: region };
+    return { start: startOfPart(part), parts: [part], end: Math.min(top + flow.height, region.bottom), endRegion: region };
   }
 
   const parts: FlowPart[] = [];
-  let region = startRegion;
-  let top = start;
   let from = 0;
   let height = 0;
   flow.lines.forEach((line, index) => {
-    if (!fitsIn(region, top + height, line, index === 0)) {
+    while (!fitsIn(region, top + height, line, index === 0)) {
       if (index > from) parts.push({ region, top, from, to: index, height });
       region = geometry.regionAfter(region);
       top = region.top;
@@ -98,7 +144,7 @@ export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig,
     height += line.lineHeight;
   });
   parts.push({ region, top, from, to: flow.lines.length, height });
-  return { top: parts[0]!.top, parts, end: Math.min(top + height, region.bottom), endRegion: region };
+  return { start: startOfPart(parts[0]!), parts, end: Math.min(top + height, region.bottom), endRegion: region };
 }
 
 /**
@@ -106,11 +152,13 @@ export function landFrom(flow: FlowBlock, start: number, pageConfig: PageConfig,
  * or a page top that keeps a space the block sets itself — the document's
  * start, or past a page or section break, less what the block before a
  * section break already took — or a page top an overflow reached, where the
- * space is dropped.
+ * space is dropped, or where a run opens part-way down a page, below the space
+ * after the run above it.
  */
 export type SpaceAbove =
   | { kind: "block"; after: number; contextual: boolean; style: string }
   | { kind: "pageTop"; taken: number }
+  | { kind: "runTop"; taken: number }
   | { kind: "overflowTop" };
 
 export const OVERFLOW_TOP: SpaceAbove = { kind: "overflowTop" };
@@ -140,6 +188,8 @@ export function gapAbove(above: SpaceAbove, flow: Pick<FlowBlock, "node" | "spac
   switch (above.kind) {
     case "overflowTop":
       return 0;
+    case "runTop":
+      return Math.max(0, flow.spaceBefore - above.taken);
     case "pageTop":
       // Only a space the block sets itself, as a Word document's paragraphs do:
       // a document that never set one keeps the page tops it was laid out with.
@@ -154,11 +204,15 @@ export function gapAbove(above: SpaceAbove, flow: Pick<FlowBlock, "node" | "spac
 }
 
 /** Where the flow after this one continues from. */
-export interface FlowCursor {
-  y: number;
+export interface FlowCursor extends FlowPosition {
   above: SpaceAbove;
-  /** The region it ended in. A `y` at a region's top does not say whether it filled the region above. */
-  region: FlowRegion;
+}
+
+/** What a boundary landed at `position` leaves the block past it to collapse against. */
+function spaceAbovePast(flow: FlowBlock, position: FlowPosition, pageless: boolean | undefined): SpaceAbove {
+  if (pageless || !flow.opensRun || flow.pageStart) return spaceAboveAfter(flow, pageless);
+  if (!position.reach) return PAGE_TOP;
+  return position.region.opensPage ? OVERFLOW_TOP : { kind: "runTop", taken: position.reach.spaceAfter };
 }
 
 /**
@@ -167,42 +221,65 @@ export interface FlowCursor {
  */
 export function flowCursorAfter(
   flow: FlowBlock,
-  startGlobalY: number,
+  position: FlowPosition,
   pageConfig: PageConfig,
   geometry: PageGeometry,
 ): FlowCursor {
-  const { end, endRegion } = landFrom(flow, startGlobalY, pageConfig, geometry);
-  return { y: end, above: spaceAboveAfter(flow, pageConfig.pageless), region: endRegion };
+  const { parts, end, endRegion } = landFrom(flow, position, pageConfig, geometry);
+  const above = spaceAbovePast(flow, position, pageConfig.pageless);
+  if (parts.length === 0) return { y: end, region: endRegion, above };
+  let reach = reachIn(endRegion, position);
+  for (const part of parts.slice(0, -1)) {
+    if (sameGroup(part.region, endRegion)) reach = lower(reach, { y: part.top + part.height, spaceAfter: 0 });
+  }
+  return { y: end, region: endRegion, above, reach: lower(reach, { y: end + flow.spaceAfter, spaceAfter: flow.spaceAfter }) };
 }
 
 /**
  * Where a flow starts when its predecessor left `prev` and the collapsed gap
  * before it is `gap`. As in Word, the gap is never given up to fit a line: a
- * first line that does not fit after it starts the next region, where the gap
- * is dropped. It is landed by its measured first line, never one laid out
- * around a float.
+ * first line that does not fit after it starts the next region it fits in.
+ * The gap is dropped at a page's top; beside a region lower on the page, what
+ * the space after the block above did not cover of it is kept. The flow is
+ * landed by its measured first line, never one laid out around a float.
  */
 export function landingAfter(
   flow: FlowBlock,
-  prev: Pick<FlowCursor, "y" | "region">,
+  prev: FlowCursor,
   gap: number,
   pageConfig: PageConfig,
   geometry: PageGeometry,
-): number {
-  const start = prev.y + gap;
-  if (pageConfig.pageless) return start;
-  const { region } = prev;
-  if (flow.pageStart) return geometry.regionAfter(region, flow.pageStart).top;
-  if (start >= region.bottom) return geometry.regionAfter(region).top;
+): FlowPosition {
+  const here: FlowPosition = { region: prev.region, y: prev.y + gap, reach: prev.reach };
+  if (pageConfig.pageless) return here;
+  if (flow.pageStart) {
+    const region = geometry.regionAfter(prev.region, flow.pageStart, flow.opensRun);
+    return { region, y: region.top };
+  }
+  if (flow.opensRun) {
+    // A run closes where its deepest region ends, space after included.
+    const reach = prev.reach;
+    const region = geometry.regionBelow(prev.region, reach?.y ?? prev.region.top, flow.opensRun);
+    return { region, y: region.top, reach: reach && { y: region.top, spaceAfter: reach.spaceAfter } };
+  }
 
   // The measured line: one laid out around a float holds only where it was laid.
   const firstLine = flow.kind === "text" ? (flow.measuredLines ?? flow.lines)[0] : undefined;
-  if (!firstLine) return landFrom(flow, start, pageConfig, geometry).top;
-  return lineFits(region, start, firstLine.lineHeight, true) ? start : geometry.regionAfter(region).top;
+  const fits = (region: FlowRegion, y: number): boolean =>
+    y < region.bottom && (firstLine ? lineFits(region, y, firstLine.lineHeight, true) : blockFits(region, y, flow.height));
+  if (fits(here.region, here.y)) return here;
+  const kept = Math.max(0, gap - (prev.above.kind === "block" ? prev.above.after : 0));
+  let region = prev.region;
+  for (;;) {
+    region = geometry.regionAfter(region);
+    if (region.opensPage) return { region, y: region.top };
+    const y = region.top === geometry.startOf(region.page) ? region.top : region.top + kept;
+    if (fits(region, y)) return { region, y, reach: prev.reach };
+  }
 }
 
 /**
- * Stamp each flow with its continuous-flow Y, going on from `from`.
+ * Stamp each flow with where it starts, going on from `from`.
  */
 export function assignGlobalY(
   flows: FlowBlock[],
@@ -213,10 +290,9 @@ export function assignGlobalY(
   let cursor = from;
 
   return flows.map((flow) => {
-    const gap = gapAbove(cursor.above, flow);
-    const startGlobalY = landingAfter(flow, cursor, gap, pageConfig, geometry);
-    cursor = flowCursorAfter(flow, startGlobalY, pageConfig, geometry);
-    return { ...flow, globalY: startGlobalY, originalGlobalY: startGlobalY };
+    const position = landingAfter(flow, cursor, gapAbove(cursor.above, flow), pageConfig, geometry);
+    cursor = flowCursorAfter(flow, position, pageConfig, geometry);
+    return { ...startingAt(flow, position), measuredAt: position };
   });
 }
 

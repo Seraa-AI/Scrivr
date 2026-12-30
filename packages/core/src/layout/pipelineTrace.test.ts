@@ -278,7 +278,9 @@ function pressurePagination(blocks: number): {
     bottomOf: (p) => count(() => inner.bottomOf(p)),
     pageAt: (y) => count(() => inner.pageAt(y)),
     regionAt: (y) => count(() => inner.regionAt(y)),
-    regionAfter: (region, pageStart) => count(() => inner.regionAfter(region, pageStart)),
+    regionOn: (page, boxes) => count(() => inner.regionOn(page, boxes)),
+    regionAfter: (region, pageStart, boxes) => count(() => inner.regionAfter(region, pageStart, boxes)),
+    regionBelow: (region, y, boxes) => count(() => inner.regionBelow(region, y, boxes)),
   };
 
   const seedY = inner.metricsFor(1).contentTop;

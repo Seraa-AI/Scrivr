@@ -1,3 +1,4 @@
+import { contentRegionsOf } from "./pageRegions";
 import { samePageConfig } from "../model/pageSettings";
 import type { Node } from "prosemirror-model";
 import { createLayoutFontResolver } from "../fonts/layoutResolver";
@@ -543,6 +544,7 @@ export class LayoutCoordinator {
     if (!page) return; // don't mark as populated — layout may grow later
     this.populatedPages.add(pageNumber);
     const doc = this.opts.getDoc();
+    this.charMap.registerRegions(pageNumber, contentRegionsOf(this.layout, pageNumber));
     let lineOffset = 0;
     for (const block of page.blocks) {
       if (block.kind === "leaf") {

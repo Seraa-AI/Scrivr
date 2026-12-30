@@ -153,12 +153,12 @@ export interface LayoutBlock {
   /** The marker a wrapper hangs before the block, on the part that carries its first visible line. */
   marker?: LaidMarker;
   /**
-   * True on the 2nd, 3rd, … visual parts of a block split across pages.
+   * True on the 2nd, 3rd, … visual parts of a block split across pages or columns.
    * Suppresses the marker and sets spaceBefore = 0 for continuation parts.
    */
   isContinuation?: boolean;
   /**
-   * True on the 1st and middle parts of a split block (the block continues on the next page).
+   * True on the 1st and middle parts of a split block (the block continues on the next page or in the next column).
    * Sets spaceAfter = 0 and tells the renderer that the last rendered line here is NOT the
    * last line of the block (relevant for justify alignment's last-line exception).
    */
@@ -178,6 +178,8 @@ export interface LayoutBlock {
    * Same as nodePos on every part; groups the parts of a split back to their origin.
    */
   sourceNodePos?: number;
+  /** Which of the page's `regions` it is laid in; absent for the first. */
+  regionIndex?: number;
   /** A composite unit's regions, laid out. */
   regions?: LaidRegion[];
   /** A composite unit's own data (`CompositeUnit.data`). */

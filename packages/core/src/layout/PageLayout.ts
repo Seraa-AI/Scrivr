@@ -31,12 +31,17 @@ import {
   buildPageStarts,
   createPageGeometry,
   EMPTY_RESOLVED_CHROME,
+  sameBoxes,
+  type FlowRegion,
   type PageGeometry,
   type PageMetrics,
   type ResolvedChrome,
   type PageChromeContribution,
   type PageChromeMeasureInput,
+  type RegionBox,
 } from "./PageMetrics";
+import { enterRegion, regionOfBlock } from "./pageRegions";
+import { boxesAt, layoutRunsOf, type LayoutRun } from "../model/sectionFlow";
 import {
   collectLayoutItems,
   itemSpacing,
@@ -56,9 +61,12 @@ import {
   flowCursorAfter,
   landFrom,
   pageLocalYForGlobalY,
+  positionOf,
   type FilledFlow,
   type FlowCursor,
   type FlowPart,
+  type FlowPosition,
+  type GroupReach,
   type SpaceAbove,
 } from "./FlowPlacement";
 export { collapseMargins } from "./FlowPlacement";
@@ -86,7 +94,21 @@ export interface PageConfig {
 
 export interface LayoutPage {
   pageNumber: number;
+  /** In reading order, which side by side regions make another than top to bottom. */
   blocks: LayoutBlock[];
+  /**
+   * The spaces its blocks fill, in reading order, when they are not one
+   * full-width space: columns, and what is above or below them.
+   */
+  regions?: ContentRegion[];
+}
+
+/** One of a page's spaces, in page coordinates. Regions beside each other share `y` and `height`. */
+export interface ContentRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /**
@@ -95,8 +117,8 @@ export interface LayoutPage {
  * Unsplit blocks produce a single fragment (fragmentCount = 1).
  * Blocks split across pages produce N fragments (one per page they span).
  *
- * Sorted by page ascending, then y ascending within each page. This ordering
- * enables O(log N) binary search in pageless mode and O(1) page lookup in
+ * In reading order, page by page. Pageless has no regions side by side, so
+ * there it is also top to bottom, which enables O(log N) binary search and O(1) page lookup in
  * paged mode via DocumentLayout.fragmentsByPage.
  */
 export interface LayoutFragment {
@@ -223,6 +245,8 @@ export interface DocumentLayout {
    * (streaming) layouts.
    */
   items?: readonly LayoutItem[];
+  /** @internal The boxes each run of `items` filled; a tail is reused only where these are the same. */
+  runs?: readonly LayoutRun[];
 }
 
 /**
@@ -303,6 +327,8 @@ export interface MeasureCacheEntry {
 export interface FlowConfig {
   margins: PageConfig["margins"];
   contentWidth: number;
+  /** The boxes each run of blocks fills. Absent: one, the content's width. */
+  runs?: readonly LayoutRun[];
 }
 
 /**
@@ -349,13 +375,18 @@ export interface FlowBlock {
    * the block past it keeps only the rest of its space before beyond.
    */
   startsSection?: { taken: number };
+  /** Set on a boundary past which other boxes are filled, or the same ones afresh: those boxes. */
+  opensRun?: readonly RegionBox[];
   /** True when the block measurement was a cache hit. */
   wasCacheHit: boolean;
   partKind?: "block" | "fragment";
-  /** Continuous document-flow Y before page projection. */
+  /** Where it starts, set by landing: its y in flow coordinates, in `region`. */
   globalY?: number;
-  /** Initial continuous Y before anchored-object solver pushes. */
-  originalGlobalY?: number;
+  region?: FlowRegion;
+  /** What its group holds before it (`FlowPosition.reach`). */
+  reach?: GroupReach | undefined;
+  /** Where it landed before any float moved it. */
+  measuredAt?: FlowPosition;
   /** True when Stage 3 intentionally moved this flow's globalY. */
   solverPushedThisFlow?: boolean;
   /** How Stage 3 last filled this flow around floats, region by region. Absent when it did not. */
@@ -468,7 +499,7 @@ interface ReusableTail {
  * compared because it sets only spacing, which is not measured; a changed
  * marker or width is a cache miss.
  */
-function findReusableTail(items: readonly LayoutItem[], layout: DocumentLayout): ReusableTail | undefined {
+function findReusableTail(items: readonly LayoutItem[], runs: readonly LayoutRun[], layout: DocumentLayout): ReusableTail | undefined {
   const previous = layout.items ?? [];
   let tail: ReusableTail | undefined;
   for (let back = 1; back <= Math.min(items.length, previous.length); back++) {
@@ -476,6 +507,7 @@ function findReusableTail(items: readonly LayoutItem[], layout: DocumentLayout):
     const before = previous[previous.length - back]!;
     const shift = item.nodePos - before.nodePos;
     if (item.node !== before.node || item.styleKey !== before.styleKey || (tail && tail.shift !== shift)) break;
+    if (!sameBoxes(boxesAt(runs, item.nodePos), boxesAt(layout.runs ?? runs, before.nodePos))) break;
     tail = { layout, fromPos: item.nodePos, shift };
   }
   return tail;
@@ -659,17 +691,23 @@ interface FlowStart {
   flowCursor: FlowCursor;
 }
 
-function startOfPage(pageNumber: number, itemIndex: number, pages: LayoutPage[], geometry: PageGeometry, above: SpaceAbove): FlowStart {
-  const region = geometry.regionAt(geometry.startOf(pageNumber));
+function startOfPage(pageNumber: number, itemIndex: number, pages: LayoutPage[], geometry: PageGeometry, boxes: readonly RegionBox[], above: SpaceAbove): FlowStart {
+  const region = geometry.regionOn(pageNumber, boxes);
   return { itemIndex, pages, page: newPage(pageNumber), flowCursor: { y: region.top, region, above } };
 }
+
+const copyOfPage = (page: LayoutPage): LayoutPage => ({
+  ...page,
+  blocks: [...page.blocks],
+  ...(page.regions ? { regions: [...page.regions] } : {}),
+});
 
 /** Where the snapshot stopped. */
 function afterSnapshot(snapshot: LayoutResumption, flowCursor: FlowCursor): FlowStart {
   return {
     itemIndex: snapshot.nextItemIndex,
     pages: [...snapshot.completedPages],
-    page: { ...snapshot.currentPage, blocks: [...snapshot.currentPage.blocks] },
+    page: copyOfPage(snapshot.currentPage),
     flowCursor,
   };
 }
@@ -689,9 +727,20 @@ function lastPageToRestartFrom(snapshot: LayoutResumption, geometry: PageGeometr
     const reachesBack = (float: AnchoredObjectPlacement): boolean => float.page >= page.pageNumber && float.docPos < first.nodePos;
     if (snapshot.floats.some(reachesBack)) continue;
     const pagesBefore = snapshot.completedPages.slice(0, page.pageNumber - 1);
-    return startOfPage(page.pageNumber, itemIndex, pagesBefore, geometry, spaceAboveFirstOnPage(snapshot.items, itemIndex, config, ctx));
+    return startOfPage(page.pageNumber, itemIndex, pagesBefore, geometry, boxesOf(config, first.nodePos), spaceAboveFirstOnPage(snapshot.items, itemIndex, config, ctx));
   }
-  return startOfPage(1, 0, [], geometry, PAGE_TOP);
+  return startOfPage(1, 0, [], geometry, boxesOf(config, 0), PAGE_TOP);
+}
+
+/** The boxes the block at `pos` fills. */
+const boxesOf = (config: FlowConfig, pos: number): readonly RegionBox[] =>
+  config.runs ? boxesAt(config.runs, pos) : [{ x: 0, width: config.contentWidth }];
+
+/** The box a block is measured in: its run's first, which the others are as wide as. */
+function measuringBox(config: FlowConfig, pos: number): { x: number; width: number } {
+  const first = boxesOf(config, pos)[0];
+  if (!first) throw new Error("a run with no box");
+  return { x: config.margins.left + first.x, width: first.width };
 }
 
 /**
@@ -719,7 +768,7 @@ function spaceAfterBefore(items: readonly LayoutItem[], index: number, config: F
       if (pageStartPast(item.boundary) === null) continue;
       return 0;
     }
-    const resolved = resolveItem(item, { x: config.margins.left, width: config.contentWidth }, ctx.fontConfig);
+    const resolved = resolveItem(item, measuringBox(config, item.nodePos), ctx.fontConfig);
     const entry = resolveBlockEntry(item, resolved, ctx);
     return itemSpacing(resolved, entry).spaceAfter;
   }
@@ -746,7 +795,9 @@ function cutoffPageHoldsFloat(
   landed: readonly FlowBlock[],
   placed: readonly AnchoredObjectPlacement[],
 ): boolean {
-  if (snapshot.floats.some((float) => wrapsText(float) && wrapEndOf(float) > cutoff.y)) return true;
+  // A later region beside the cutoff's starts higher up than the cutoff.
+  const goesOnFrom = cutoff.region.boxes.length > 1 ? cutoff.region.top : cutoff.y;
+  if (snapshot.floats.some((float) => wrapsText(float) && wrapEndOf(float) > goesOnFrom)) return true;
   const onCutoffPage = landed.filter((flow) => (flow.globalY ?? 0) < cutoff.region.bottom);
   return placed.some((float) => wrapsText(float) && onCutoffPage.some((flow) => anchoredIn(float, flow)));
 }
@@ -789,7 +840,8 @@ export function runFlowPipeline(
     ? afterSnapshot(snapshot, snapshot.flowCursor)
     : undefined;
 
-  const flowConfig: FlowConfig = { margins, contentWidth };
+  const runs = layoutRunsOf(doc, contentWidth, pageConfig.pageless ?? false);
+  const flowConfig: FlowConfig = { margins, contentWidth, runs };
   const measureCtx: MeasureContext = {
     measurer,
     fontConfig,
@@ -807,7 +859,7 @@ export function runFlowPipeline(
   // A chunk appends to what is laid out, unless the page it goes on from holds
   // a float: then it lays out again from an earlier page. Without pages every
   // restart would be from the start of the document.
-  let start = resumed ?? startOfPage(1, 0, [], geometry, PAGE_TOP);
+  let start = resumed ?? startOfPage(1, 0, [], geometry, boxesOf(flowConfig, 0), PAGE_TOP);
   let laid = layFrom(start);
   let restarted = false;
   if (resumed && snapshot && !pageConfig.pageless && cutoffPageHoldsFloat(snapshot, resumed.flowCursor, laid.landed, laid.anchoredFlow.placements)) {
@@ -843,7 +895,7 @@ export function runFlowPipeline(
     pageRectsDigest(previousBodyPlacements) === pageRectsDigest(mergedPlacements);
 
   const pr = paginateFlow(anchoredFlow.flows, pageConfig, geometry, {
-    tail: canReuseTail ? findReusableTail(items, previousLayout) : undefined,
+    tail: canReuseTail ? findReusableTail(items, runs, previousLayout) : undefined,
     init: {
       pages: start.pages,
       page: start.page,
@@ -862,8 +914,7 @@ export function runFlowPipeline(
     // it actually landed.
     const lastFlow = anchoredFlow.flows.at(-1);
     const flowCursor = lastFlow
-      // `globalY` is optional on the type; assignGlobalY above always sets it.
-      ? flowCursorAfter(lastFlow, lastFlow.globalY ?? start.flowCursor.y, pageConfig, geometry)
+      ? flowCursorAfter(lastFlow, positionOf(lastFlow), pageConfig, geometry)
       : snapshot?.flowCursor;
     // Blocks before this run's start keep the snapshot's record; the rest are recorded afresh.
     const firstLaidPos = items[start.itemIndex]?.nodePos ?? Infinity;
@@ -877,7 +928,7 @@ export function runFlowPipeline(
       metrics: pr.metrics,
       nextItemIndex: flowResult.cutoffIndex,
       completedPages: pr.pages,
-      currentPage: { ...pr.currentPage, blocks: [...pr.currentPage.blocks] },
+      currentPage: copyOfPage(pr.currentPage),
       floats: mergedPlacements,
       movedByFloats,
       version: chunkVersion,
@@ -917,6 +968,7 @@ export function runFlowPipeline(
     metrics: pr.metrics,
     pageStarts: buildPageStarts(pageConfig, pr.metrics),
     items,
+    runs,
     runId,
     convergence: "stable",
     iterationCount: 1,
@@ -1039,16 +1091,18 @@ export function paginateFlow(
   };
   // The tail is reused only past every block measured anew: a block that
   // missed the cache, a changed marker or width included, is not the block the
-  // previous layout placed.
+  // previous layout placed. A boundary is always a miss, so the tail lies in
+  // the last run.
   const lastMiss = flows.findLastIndex((flow) => !flow.wasCacheHit);
   let earlyTerminated = false;
 
   for (const [index, flow] of flows.entries()) {
-    if (flow.globalY === undefined) throw new Error("[paginateFlow] a flow that was never landed");
-    const landing = landFrom(flow, flow.globalY, pageConfig, geometry);
+    const start = positionOf(flow);
+    const landing = landFrom(flow, start, pageConfig, geometry);
     for (const [k, part] of landing.parts.entries()) {
       reachPage(part.region.page);
-      currentPage.blocks.push(blockOf(flow, landing.parts, k));
+      const regionIndex = enterRegion(currentPage, onPage(part.region), metricsFor(part.region.page), pageConfig.margins.left);
+      currentPage.blocks.push({ ...blockOf(flow, landing.parts, k), ...(regionIndex > 0 ? { regionIndex } : {}) });
     }
     // A break's landing is the page it starts, with nothing on it yet.
     reachPage(landing.endRegion.page);
@@ -1066,17 +1120,26 @@ export function paginateFlow(
     const prevCurPage = prevPages[curPageIdx]!;
     // The block itself has to match: a node the document holds twice has two places.
     const triggerIdx = prevCurPage.blocks.findIndex(
-      (b) => b.nodePos === flow.nodePos - tail.shift && b.y === last.y && b.height === last.height,
+      (b) => b.nodePos === flow.nodePos - tail.shift && b.x === last.x && b.y === last.y && b.height === last.height,
     );
     if (triggerIdx < 0) continue;
+    // Its region has to match too where another is beside it, which starts as high.
+    const trigger = prevCurPage.blocks[triggerIdx]!;
+    if (landing.endRegion.boxes.length > 1 && regionOfBlock(currentPage, last)?.y !== regionOfBlock(prevCurPage, trigger)?.y) continue;
+    const triggerRegion = trigger.regionIndex ?? 0;
+    for (const region of prevCurPage.regions?.slice(triggerRegion + 1) ?? []) {
+      enterRegion(currentPage, region, metricsFor(currentPage.pageNumber), pageConfig.margins.left);
+    }
+    const regionShift = (last.regionIndex ?? 0) - triggerRegion;
 
     for (let bi = triggerIdx + 1; bi < prevCurPage.blocks.length; bi++) {
-      currentPage.blocks.push(shiftBlock(prevCurPage.blocks[bi]!, tail.shift));
+      const block = shiftBlock(prevCurPage.blocks[bi]!, tail.shift);
+      currentPage.blocks.push(regionShift === 0 ? block : { ...block, regionIndex: (block.regionIndex ?? 0) + regionShift });
     }
     pages.push(currentPage);
     for (let pi = curPageIdx + 1; pi < prevPages.length; pi++) {
       const prevPage = prevPages[pi]!;
-      pages.push({ pageNumber: prevPage.pageNumber, blocks: prevPage.blocks.map((b) => shiftBlock(b, tail.shift)) });
+      pages.push({ ...prevPage, blocks: prevPage.blocks.map((b) => shiftBlock(b, tail.shift)) });
       metrics.push(metricsFor(prevPage.pageNumber));
     }
     const lastCopied = pages.at(-1)?.blocks.at(-1);
@@ -1087,13 +1150,22 @@ export function paginateFlow(
 
   return { pages, currentPage, y, earlyTerminated, metrics };
 
+  /** A region in page coordinates. */
+  function onPage(region: FlowRegion): ContentRegion {
+    const y = pageLocalYForGlobalY(geometry, region.page, region.top);
+    return { x: region.x, y, width: region.width, height: region.bottom - region.top };
+  }
+
   /** Part `k` of a landed flow as a block. A flow in one part is the block it was measured as. */
   function blockOf(flow: FlowBlock, parts: readonly FlowPart[], k: number): LayoutBlock {
     const part = parts[k]!;
+    // Its marker and its regions were laid in the run's first box.
+    const dx = part.region.x - pageConfig.margins.left - (part.region.boxes[0]?.x ?? 0);
+    const marker = flow.marker ? { marker: dx === 0 ? flow.marker : { ...flow.marker, x: flow.marker.x + dx } } : {};
     const placed = {
       node: flow.node,
       nodePos: flow.nodePos,
-      x: pageConfig.margins.left + flow.indentLeft,
+      x: part.region.x + flow.indentLeft,
       y: pageLocalYForGlobalY(geometry, part.region.page, part.top),
       width: flow.availableWidth,
       blockType: flow.blockType,
@@ -1108,9 +1180,9 @@ export function paginateFlow(
         lines: flow.lines,
         spaceBefore: flow.spaceBefore,
         spaceAfter: flow.spaceAfter,
-        ...(flow.kind === "composite" ? { regions: flow.regions ?? [], unitData: flow.unitData } : {}),
+        ...(flow.kind === "composite" ? { regions: shiftRegions(flow.regions ?? [], dx), unitData: flow.unitData } : {}),
         ...(flow.lastUnit ? { lastUnit: true } : {}),
-        ...markerFields(flow),
+        ...marker,
       };
     }
     const isCont = k > 0;
@@ -1128,7 +1200,7 @@ export function paginateFlow(
       ...(!isLastPart ? { continuesOnNextPage: true as const } : {}),
       fragmentIndex: k,
       sourceNodePos: flow.nodePos,
-      ...(k === markerPart ? markerFields(flow) : {}),
+      ...(k === markerPart ? marker : {}),
     };
   }
 }
@@ -1202,10 +1274,13 @@ export function buildBlockFlow(
     const item = items[itemIdx]!;
 
     if (item.boundary) {
-      // A continuous section boundary does not move the flow, so it is not a
-      // flow of its own: the next block collapses its margin against the last.
+      // A continuous section boundary between full-width runs does not move the
+      // flow, so it is not a flow of its own: the next block collapses its
+      // margin against the last.
       const pageStart = pageStartPast(item.boundary);
-      if (pageStart === null) continue;
+      const before = boxesOf(config, item.nodePos);
+      const after = boxesOf(config, item.nodePos + item.node.nodeSize);
+      if (pageStart === null && before.length === 1 && after.length === 1) continue;
       flows.push({
         node: item.node,
         nodePos: item.nodePos,
@@ -1220,7 +1295,8 @@ export function buildBlockFlow(
         indentLeft: 0,
         hasAnchoredObject: false,
         inputHash: 0,
-        pageStart,
+        ...(pageStart !== null ? { pageStart } : {}),
+        opensRun: after,
         ...(item.boundary.kind === "section" ? { startsSection: { taken: spaceAfterBefore(items, itemIdx, config, ctx) } } : {}),
         wasCacheHit: false,
       });
@@ -1233,7 +1309,7 @@ export function buildBlockFlow(
     }
 
     const { node, nodePos } = item;
-    const resolved = resolveItem(item, { x: config.margins.left, width: config.contentWidth }, fontConfig);
+    const resolved = resolveItem(item, measuringBox(config, nodePos), fontConfig);
     const { indentLeft, marker, x: blockX, width: blockWidth } = resolved;
 
     // Read before resolveBlockEntry may update it.
@@ -1302,9 +1378,20 @@ function shiftBlock(block: LayoutBlock, delta: number): LayoutBlock {
   };
 }
 
-/** A flow's marker, as the block that carries its first line takes it. */
-function markerFields(flow: FlowBlock): Pick<LayoutBlock, "marker"> {
-  return flow.marker ? { marker: flow.marker } : {};
+/** A composite unit's regions moved `dx` across the page, with all they hold. */
+function shiftRegions(regions: LaidRegion[], dx: number): LaidRegion[] {
+  if (dx === 0) return regions;
+  return regions.map((region) => ({
+    ...region,
+    x: region.x + dx,
+    blocks: region.blocks.map((block) => ({
+      ...block,
+      x: block.x + dx,
+      ...(block.marker ? { marker: { ...block.marker, x: block.marker.x + dx } } : {}),
+      ...(block.regions ? { regions: shiftRegions(block.regions, dx) } : {}),
+    })),
+    ...(region.floats ? { floats: region.floats.map((float) => ({ ...float, x: float.x + dx })) } : {}),
+  }));
 }
 
 /**
@@ -1412,8 +1499,9 @@ function resolveBlockEntry(item: LayoutItem, resolved: ResolvedItem, ctx: Measur
  * Split blocks (fragmentCount > 1) produce multiple fragments — one per
  * page-slice — with incrementing fragmentIndex values.
  *
- * The returned array is sorted by page ascending, then by y ascending within
- * each page (natural iteration order over pages[].blocks[]).
+ * The returned array is in reading order, page by page: the order of
+ * pages[].blocks[], which is top to bottom only where no regions are side by
+ * side.
  *
  * Also builds fragmentsByPage: a parallel array indexed by (pageNumber - 1)
  * for O(1) lookup in paged-mode tile rendering.

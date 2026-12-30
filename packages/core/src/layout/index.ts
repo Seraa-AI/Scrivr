@@ -21,7 +21,7 @@ export { layoutBlock, resolveLeafBlockDimensions, computeAlignmentOffset, comput
 export { chromeBlocks } from "./chromeBlocks";
 export type { LayoutBlock, LayoutBlockKind, BlockLayoutOptions, MarkerLine, LaidRegion, RegionFloat } from "./BlockLayout";
 export { runPipeline, buildFragments, defaultPageConfig, defaultPagelessConfig, collapseMargins } from "./PageLayout";
-export type { PageConfig, LayoutPage, DocumentLayout, PageLayoutOptions, LayoutFragment } from "./PageLayout";
+export type { PageConfig, ContentRegion, LayoutPage, DocumentLayout, PageLayoutOptions, LayoutFragment } from "./PageLayout";
 export type {
   WrapMode,
   PositionMode,
