@@ -4,15 +4,11 @@
  */
 
 import { hashArtifact, type DocxDiagnostic, type WordSignatureEvidence } from "@scrivr/core";
-import { relatedParts, type DocxPackageReader } from "../opc";
+import type { DocumentContent } from "../contentReads";
+import type { DocxPackageReader } from "../opc";
 import { readWordSignatures } from "./read";
-import { checkWordSignature } from "./verify";
+import { checkWordSignature, signedFile } from "./verify";
 
-/** What the package calls its main document, in the transitional form Word writes and the strict one. */
-const MAIN_DOCUMENT_RELATIONSHIPS = [
-  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
-  "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
-];
 /** The part the import reads as the main document, whatever the package names. */
 const IMPORTED_DOCUMENT = "word/document.xml";
 
@@ -21,8 +17,8 @@ export interface WordSignatureEvidenceSources {
   readonly pkg: DocxPackageReader;
   /** Field ids by their signature line's GUID, in upper case (`importedSignatureLines`). */
   readonly fieldIdsBySignatureLine: ReadonlyMap<string, string>;
-  /** The parts the import built the document from, so a signature that leaves one out is reported. */
-  readonly contentParts: ReadonlySet<string>;
+  /** What the import built the document from, so a signature that leaves any of it out is reported. */
+  readonly content: DocumentContent;
   readonly warn: (diagnostic: Omit<DocxDiagnostic, "level">) => void;
 }
 
@@ -38,28 +34,33 @@ export async function wordSignatureEvidence(sources: WordSignatureEvidenceSource
   // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
   const fileHash = await hashArtifact(sources.bytes);
   const evidence: WordSignatureEvidence[] = [];
-  // A signer is shown the document the package names: were that another part, no signature is about this one.
-  const otherDocuments = MAIN_DOCUMENT_RELATIONSHIPS.flatMap((type) => relatedParts((path) => pkg.readText(path), "", type).parts).filter(
-    (part) => part.toLowerCase() !== IMPORTED_DOCUMENT,
-  );
-  for (const { element, ...reading } of signatures) {
-    const { status, uncoveredParts } = await checkWordSignature(element, pkg, signatureParts);
+  // A part the document was built from is never one of the signatures' own, whatever it also passes as.
+  const file = signedFile(pkg, new Set([...signatureParts].filter((part) => !sources.content.parts.has(part))));
+  for (const [index, { element, ...reading }] of signatures.entries()) {
+    const { status, uncoveredParts, certificate, documentPart } = await checkWordSignature(element, file, index);
     if (status.kind === "broken") {
-      warn({ code: "word-signature-broken", message: `The Word signature in ${reading.part} is broken: ${status.reason}` });
+      const unread = certificate === null ? "; no certificate it carries can be read" : "";
+      warn({ code: "word-signature-broken", message: `The Word signature in ${reading.part} is broken: ${status.reason}${unread}` });
     } else if (status.kind === "unchecked") {
       warn({ code: "word-signature-unchecked", message: `The Word signature in ${reading.part} was not checked: ${status.reason}` });
     }
-    const uncoveredContent = uncoveredParts.filter((part) => sources.contentParts.has(part));
-    const coversDocument = uncoveredContent.length === 0 && otherDocuments.length === 0;
+    const gap = coverageGap(pkg, sources.content, uncoveredParts, documentPart);
     // Only an intact signature misleads by what it leaves out: any other is warned about above.
-    if (status.kind === "intact" && !coversDocument) {
-      const why =
-        otherDocuments.length > 0
-          ? `is about ${otherDocuments.join(", ")}, which the package names as its document, not ${IMPORTED_DOCUMENT}, which was imported`
-          : `does not cover ${uncoveredContent.join(", ")}, which the document was imported from; a change there would not break it`;
-      warn({ code: "word-signature-uncovered-parts", message: `The Word signature in ${reading.part} ${why}` });
+    if (status.kind === "intact" && gap !== null) {
+      warn({ code: "word-signature-uncovered-parts", message: `The Word signature in ${reading.part} ${gap}` });
     }
-    evidence.push({ ...reading, status, uncoveredParts, coversDocument, fileHash });
+    evidence.push({ ...reading, certificate, status, uncoveredParts, coversDocument: gap === null, fileHash });
   }
   return evidence;
+}
+
+/** What a signature leaves out of the document as it was imported, or `null` when it covers it all. */
+function coverageGap(pkg: DocxPackageReader, content: DocumentContent, uncoveredParts: readonly string[], documentPart: string | null): string | null {
+  // A signer is shown the document the package names: were that another part, the signature is not about this one.
+  if (documentPart === null) return "does not sign which part of the file is its document";
+  if (documentPart !== pkg.entryOf(IMPORTED_DOCUMENT)) return `is about ${documentPart}, not ${IMPORTED_DOCUMENT}, which was imported`;
+  const uncovered = uncoveredParts.filter((part) => content.parts.has(part));
+  if (uncovered.length > 0) return `does not cover ${uncovered.join(", ")}, which the document was imported from; a change there would not break it`;
+  if (content.missing.length > 0) return `does not show what became of ${content.missing.join(", ")}: the document names it, and the file does not hold it`;
+  return null;
 }

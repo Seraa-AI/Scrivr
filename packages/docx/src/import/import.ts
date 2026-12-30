@@ -40,7 +40,7 @@ import type {
   DocxReport,
   DocxReporter,
 } from "@scrivr/core";
-import { readDocxPackage, relationshipsPartOf, resolveOpcTarget, type DocxPackageReader } from "./opc";
+import { readDocxPackage, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
 import { wordSignatureEvidence } from "./signatures/evidence";
 import { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_UNREADABLE } from "../customProperties";
@@ -57,7 +57,7 @@ import { readNumberingMap } from "./numbering";
 import { readStyleSheet } from "./styles";
 import { reconstructLists } from "./lists";
 import { paragraphDefaultsOf, resolveSpacing } from "./spacing";
-import { readRelationshipMap } from "./relationships";
+import { ContentReads } from "./contentReads";
 import { buildImageResolver } from "./media";
 import {
   createBlockWalker,
@@ -152,10 +152,10 @@ export async function importDocx(
   };
 
   try {
-    const partsRead = new Set<string>();
     const unrecorded = readDocxPackage(bytes);
-    const pkg = recordingReads(unrecorded, partsRead);
-    const rels = readRelationshipMap(pkg.readText(relationshipsPartOf("word/document.xml")));
+    const reads = new ContentReads(unrecorded);
+    const { pkg } = reads;
+    const rels = reads.relationshipsOf("word/document.xml");
     ctx.media.resolveImage = buildImageResolver(
       rels,
       pkg,
@@ -280,7 +280,7 @@ export async function importDocx(
       // against word/_rels/header1.xml.rels, never the document's. Always
       // install a part-scoped map for the walk — an empty one when the part
       // has no .rels — so a missing file can't leak document-level rels.
-      const partRels = readRelationshipMap(pkg.readText(relationshipsPartOf(path)));
+      const partRels = reads.relationshipsOf(path);
       const savedResolveImage = ctx.media.resolveImage;
       const savedResolveHyperlink = ctx.rels.resolveHyperlink;
       ctx.media.resolveImage = buildImageResolver(
@@ -365,7 +365,7 @@ export async function importDocx(
       pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
       // Taken before the signatures and the document id are read: those parts are not the document's content.
-      contentParts: new Set(partsRead),
+      content: reads.taken(),
       warn: (d) => ctx.diagnostics.warn(d),
     });
 
@@ -571,21 +571,6 @@ function describeFace(face: FontKey): string {
   const weight = face.weight >= 600 ? " Bold" : face.weight <= 300 ? " Light" : "";
   const style = face.style === "italic" ? " Italic" : "";
   return `${face.family}${weight}${style}`;
-}
-
-/** `pkg`, noting in `into` each part read through it, whether or not the package holds it. */
-function recordingReads(pkg: DocxPackageReader, into: Set<string>): DocxPackageReader {
-  return {
-    list: () => pkg.list(),
-    readBytes(path) {
-      into.add(path);
-      return pkg.readBytes(path);
-    },
-    readText(path) {
-      into.add(path);
-      return pkg.readText(path);
-    },
-  };
 }
 
 /** What the document's one page leaves out of the file's sections. */

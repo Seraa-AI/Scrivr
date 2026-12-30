@@ -48,20 +48,27 @@ export interface WordSignatureEvidence {
   readonly signedAt: string | null;
   /** What the signer typed on the signature line, or `null`. */
   readonly signerText: string | null;
-  /** The signer's certificate, or `null` when the file carries none that can be read. */
+  /**
+   * The signer's certificate, or `null` when the file carries none that can
+   * be read. Only an `"intact"` signature is known to be this one's: under
+   * any other status it is just the first the file lists.
+   */
   readonly certificate: WordSignatureCertificate | null;
   readonly status: WordSignatureStatus;
   /**
-   * Whether the signature covers every part the document was imported from.
-   * When it does not, the text or pictures imported may not be what was
+   * Whether the signature covers everything the document was imported from:
+   * it signs `word/document.xml` as the file's document and covers every part
+   * and relationship read, and none the document names is missing. When it
+   * does not, the text or pictures imported may not be what was
    * signed, even under an `"intact"` signature.
    */
   readonly coversDocument: boolean;
   /**
    * The package parts the signature does not cover, sorted: a change to one
-   * would not break it. A relationships part it signs only some
-   * relationships of is listed too. The signature's own parts and
-   * `[Content_Types].xml` are not listed. When Scrivr can't read which parts it covers, as for an
+   * would not break it. A relationships part is listed too when the import
+   * reads from it anything but the relationships signed, the ones to the
+   * signatures aside. The signature's own parts and `[Content_Types].xml` are
+   * not listed. When Scrivr can't read which parts it covers, as for an
    * `"unchecked"` signature it stopped reading, every part is listed.
    */
   readonly uncoveredParts: readonly string[];
