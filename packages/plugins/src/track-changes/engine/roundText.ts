@@ -1,3 +1,4 @@
+import { NORMALIZATION_META } from "@scrivr/core";
 import { Mapping, type StepMap, type Transaction } from "@scrivr/core/pm";
 
 /** A range of the document. */
@@ -38,7 +39,7 @@ export function roundTextBefore(trs: readonly Transaction[], i: number, recorded
         // A replacement's struck text goes back after what it inserted.
         if (to > from) removed.push({ at: end, size: to - from });
       });
-      written = written.flatMap(({ from, to }) => without({ from: map.map(from, 1), to: map.map(to, -1) }, inserted));
+      written = carried(written, map, inserted);
       takenOut = takenOut.map(({ at, size }) => ({ at: pointThrough([map], at), size }));
       if (own) {
         written.push(...inserted);
@@ -48,6 +49,33 @@ export function roundTextBefore(trs: readonly Transaction[], i: number, recorded
   }
   return written.length || takenOut.length ? { written, takenOut } : NO_ROUND_TEXT;
 }
+
+/**
+ * What transactions of the round that tracking didn't record inserted and is
+ * still there, as positions in the document the round ended in. Text written
+ * over the reader's own, or by a repair such as a block's new id, is still the
+ * reader's.
+ */
+export function untrackedWriting(trs: readonly Transaction[], recorded: ReadonlySet<Transaction>): readonly Span[] {
+  let written: Span[] = [];
+  for (const tx of trs) {
+    const others = !recorded.has(tx) && !tx.getMeta(NORMALIZATION_META);
+    for (const map of tx.mapping.maps) {
+      const inserted: Span[] = [];
+      const added: Span[] = [];
+      map.forEach((from, to, start, end) => {
+        if (end > start) inserted.push({ from: start, to: end });
+        if (end > start && from === to && others) added.push({ from: start, to: end });
+      });
+      written = [...carried(written, map, inserted), ...added];
+    }
+  }
+  return written;
+}
+
+/** `spans` after `map`, without what it `inserted` inside them. */
+const carried = (spans: readonly Span[], map: StepMap, inserted: readonly Span[]): Span[] =>
+  spans.flatMap(({ from, to }) => without({ from: map.map(from, 1), to: map.map(to, -1) }, inserted));
 
 /** `span` with every one of `holes` cut out of it. */
 function without(span: Span, holes: readonly Span[]): Span[] {

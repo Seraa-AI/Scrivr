@@ -278,6 +278,8 @@ function blockGapAfter(doc: PMNode, pos: number): number | undefined {
 
 function struck(doc: PMNode, from: number, to: number): boolean {
   if (to > doc.content.size) return false;
+  // A round's own text counts toward `to` though it is never struck, so `to` can fall outside the paragraph.
+  if (doc.resolve(from).parent.inlineContent !== doc.resolve(to).parent.inlineContent) return false;
   let all = true;
   doc.nodesBetween(from, to, node => {
     if (node.isText && !node.marks.some(m => m.type === doc.type.schema.marks.trackedDelete)) all = false;

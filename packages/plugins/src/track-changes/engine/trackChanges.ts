@@ -113,7 +113,7 @@ function roundBlocksThenRest(tr: Transaction, k: number, step: ReplaceStep, text
  *   rest is split at the round's edges inside it, and where the round took text
  *   out inside it: each piece is struck, or not, on its own.
  *
- * A step that can't be cut so, such as one across blocks, is recorded whole.
+ * A step that can't be cut so, such as one that brings in blocks, is recorded whole.
  * The steps after it still line up, so they are still cut.
  */
 function splitAtTextOfThisRound(tx: Transaction, text: RoundText, oldState: EditorState): Transaction {

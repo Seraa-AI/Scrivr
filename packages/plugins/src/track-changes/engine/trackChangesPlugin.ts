@@ -19,6 +19,7 @@ import { reportedTracking, trFromHistory } from "./transactionProcessing";
 import { closeDependentCreations, composeGestureRecords } from "./composition";
 import { carrySelectionThroughReplay } from "./carrySelectionThroughReplay";
 import { bridgeAfterRound, mirrorWriteBacks, type RoundReplay } from "./replayBridge";
+import { keepUntrackedWriting } from "./keepUntrackedWriting";
 import { normalizeMoveShadows } from "./moveIdentity";
 import { recordVerdicts, verdictsOf, type Verdicts } from "./verdicts";
 import { executeReviewPlan } from "./executeReviewPlan";
@@ -169,6 +170,7 @@ export const trackChangesPlugin = (options: TrackChangesOptions) => {
       for (const { transaction, step, putBack } of round.unplaced) {
         putBack(bridgeAfterRound(round, transaction, step, createdTr));
       }
+      keepUntrackedWriting(round, newState.doc, createdTr);
       if (createdTr.docChanged) {
         // Order matters: composition reads which creation encloses a record,
         // which only holds once a shadow's duplicated records are gone.

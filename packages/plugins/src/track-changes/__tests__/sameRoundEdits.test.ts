@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorState, Plugin, TextSelection, history, sinkListItem, undo } from "@scrivr/core/pm";
 import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
-import { Extension, ServerEditor, StarterKit } from "@scrivr/core";
+import { Extension, NORMALIZATION_META, ServerEditor, StarterKit } from "@scrivr/core";
 import { doc, p } from "./helpers";
 import { TrackChanges } from "../TrackChanges";
 import { TrackChangesStatus } from "../types";
@@ -475,6 +475,15 @@ describe("a round where a host edits across paragraphs the reader's edit touched
     expect(acceptedBlocks(next)).toEqual(blockTexts(host(EditorState.create({ doc: reader(state.tr).doc }).tr).doc));
   });
 
+  it("takes out each of the paragraphs the reader added when a host deletes across them all", () => {
+    const state = suggesting(hostAnswering((tr) => tr.delete(2, 16)), doc(p("ab"), p("cd"), p("ef")));
+
+    const next = state.apply(para("Y")(para("X")(state.tr, 4), 11));
+
+    expect(rejectedBlocks(next)).toEqual(["ab", "cd", "ef"]);
+    expect(acceptedBlocks(next)).toEqual(["af"]);
+  });
+
   it("still takes the reader's new paragraph back on Reject when a host joins it to the next", () => {
     const state = suggesting(hostAnswering((tr) => tr.delete(3, 5)), doc(p("ab"), p("cd")));
 
@@ -492,6 +501,87 @@ it("puts the reader's deleted text after what a host writes over its place, when
 
   expect(decided(next, "rejected")).toBe("start");
   expect(decided(next, "accepted")).toBe("Z");
+});
+
+it.each<[string, (tr: Transaction) => Transaction, [number, number, string], [number, number]]>([
+  ["types", (tr) => tr.insertText("XY", 2), [3, 7, ""], [3, 4]],
+  ["deletes", (tr) => tr.delete(2, 5), [1, 2, "Q"], [2, 3]],
+])("keeps every letter when the reader %s and two hosts then take out text around it, one after the other", (_, reader, [from, to, text], second) => {
+  const hosts = [hostAnswering((tr) => (text ? tr.insertText(text, from, to) : tr.delete(from, to))), hostAnswering((tr) => tr.delete(...second))];
+  const state = EditorState.create({ doc: doc(p("smart")), plugins: [...hosts, trackChangesPlugin({ userID: "alice" })] });
+
+  const next = state.apply(reader(state.tr));
+
+  expect(decided(next, "rejected")).toBe("smart");
+});
+
+describe("text an untracked edit writes inside what the reader wrote in the same dispatch", () => {
+  const { schema } = doc(p("")).type;
+  const bobs = schema.marks["trackedInsert"]!.create({ dataTracked: { id: "bobs", authorID: "bob", operation: "insert", status: "pending", createdAt: 1, updatedAt: 1, statusUpdateAt: 0, reviewedByID: null } });
+  const untracked = (edit: (tr: Transaction) => Transaction) => suggesting(hostAnswering((tr) => edit(tr).setMeta(HOST_SKIP, true)));
+
+  it("is no suggestion of the reader's, so Reject all keeps it", () => {
+    const state = untracked((tr) => tr.insertText("Q", 3));
+
+    const next = state.apply(state.tr.insertText("XY", 2));
+
+    expect(runs(next)).toEqual(["s", "X+", "Q", "Y+", "tart"]);
+    expect(decided(next, "rejected")).toBe("sQtart");
+    expect(decided(next, "accepted")).toBe("sXQYtart");
+  });
+
+  it("stays its author's suggestion when it is one", () => {
+    const state = untracked((tr) => tr.insert(3, schema.text("Q", [bobs])));
+
+    const next = state.apply(state.tr.insertText("XY", 2));
+
+    const authors = pending(next).map((c) => c.dataTracked.authorID);
+    expect(new Set(authors)).toEqual(new Set(["alice", "bob"]));
+    const q = pending(next).filter((c) => c.dataTracked.authorID === "bob");
+    expect(q.map((c) => next.doc.textBetween(c.from, c.to))).toEqual(["Q"]);
+  });
+
+  it("is still the reader's when it is written over theirs, as a curled quote is", () => {
+    const state = untracked((tr) => tr.insertText("Q", 3, 4));
+
+    const next = state.apply(state.tr.insertText("XY", 2));
+
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("is still the reader's when a repair wrote it, such as a missing table cell", () => {
+    const state = suggesting(hostAnswering((tr) => tr.insertText("Q", 3).setMeta(NORMALIZATION_META, true)));
+
+    const next = state.apply(state.tr.insertText("XY", 2));
+
+    expect(decided(next, "rejected")).toBe("start");
+  });
+
+  it("leaves both halves the reader's when it breaks their paragraph in two", () => {
+    const state = untracked((tr) => tr.split(2));
+
+    const next = state.apply(state.tr.insert(0, p("XY")));
+
+    expect(acceptedBlocks(next)).toEqual(["X", "Y", "start"]);
+    expect(rejectedBlocks(next)).toEqual(["start"]);
+  });
+
+  it("is left alone when the reader wrote nothing around it", () => {
+    const state = suggesting(new Plugin({}));
+
+    const { transactions } = state.applyTransaction(state.tr.insert(3, schema.text("Q", [bobs])).setMeta("isRemote", true));
+
+    expect(transactions.filter((tr) => tr.docChanged)).toHaveLength(1);
+  });
+
+  it("keeps a paragraph written between two the reader added", () => {
+    const state = untracked((tr) => tr.insert(3, p("Q")));
+
+    const next = state.apply(state.tr.insert(0, [p("X"), p("Y")]));
+
+    expect(rejectedBlocks(next)).toEqual(["Q", "start"]);
+    expect(acceptedBlocks(next)).toEqual(["X", "Q", "Y", "start"]);
+  });
 });
 
 it("keeps a host's replacement away from the reader's edit one replacement", () => {
