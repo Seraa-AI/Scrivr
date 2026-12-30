@@ -1,5 +1,7 @@
 import { Mark, type Node as PMNode, type Transaction } from "@scrivr/core/pm";
 
+import { getBlockInlineTrackedData } from "../helpers";
+import { CHANGE_OPERATION, type TrackedAttrs } from "../types";
 import { landing, type RoundReplay } from "./replayBridge";
 import { untrackedWriting } from "./roundText";
 
@@ -24,23 +26,33 @@ export function keepUntrackedWriting(round: RoundReplay, roundDoc: PMNode, repla
       const at = landed.map(from, 1);
       if (node.isInline && insertion) {
         const end = landed.map(to, -1);
-        const recordsOf = ({ marks }: PMNode) => marks.filter(({ type }) => type === insertion);
-        const own = recordsOf(node);
+        const marksOf = ({ marks }: PMNode) => marks.filter(({ type }) => type === insertion);
+        const own = marksOf(node);
         let changed = false;
         replay.doc.nodesBetween(at, end, (copy) => {
-          if (copy.isInline && !Mark.sameSet(recordsOf(copy), own)) changed = true;
+          if (copy.isInline && !Mark.sameSet(marksOf(copy), own)) changed = true;
         });
         if (changed) {
           replay.removeMark(at, end, insertion);
           for (const mark of own) replay.addMark(at, end, mark);
         }
       }
-      if (whole && !node.isText && "dataTracked" in node.attrs) {
-        const copy = replay.doc.nodeAt(at);
-        if (copy && copy.attrs["dataTracked"] !== node.attrs["dataTracked"]) {
-          replay.setNodeAttribute(at, "dataTracked", node.attrs["dataTracked"]);
-        }
+      // A block this writing broke in two is the reader's only when its first half is.
+      const itsOwn = from === pos && (whole || insertionsOf(replay.doc.resolve(at).nodeBefore).length === 0);
+      const copy = itsOwn && !node.isText && "dataTracked" in node.attrs ? replay.doc.nodeAt(at) : null;
+      const own = insertionsOf(node);
+      if (copy && !sameRecords(insertionsOf(copy), own)) {
+        const records = [...own, ...recordsOn(copy).filter((record) => !isInsertion(record))];
+        replay.setNodeAttribute(at, "dataTracked", records.length > 0 ? records : null);
       }
     });
   }
 }
+
+type NodeRecord = Partial<TrackedAttrs>;
+
+const recordsOn = (block: PMNode | null): NodeRecord[] => (block && getBlockInlineTrackedData(block)) ?? [];
+const isInsertion = ({ operation }: NodeRecord) => operation === CHANGE_OPERATION.insert;
+const insertionsOf = (block: PMNode | null) => recordsOn(block).filter(isInsertion);
+const sameRecords = (a: readonly NodeRecord[], b: readonly NodeRecord[]) =>
+  a.length === b.length && a.every(({ id }, i) => id === b[i]?.id);

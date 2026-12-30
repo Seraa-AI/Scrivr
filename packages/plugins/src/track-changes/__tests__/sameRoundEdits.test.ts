@@ -5,7 +5,7 @@
  * it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EditorState, Plugin, TextSelection, history, sinkListItem, undo } from "@scrivr/core/pm";
+import { EditorState, Fragment, Plugin, Slice, TextSelection, history, sinkListItem, undo } from "@scrivr/core/pm";
 import type { Node as PmNode, Transaction } from "@scrivr/core/pm";
 import { Extension, NORMALIZATION_META, ServerEditor, StarterKit } from "@scrivr/core";
 import { doc, p } from "./helpers";
@@ -566,10 +566,58 @@ describe("text an untracked edit writes inside what the reader wrote in the same
     expect(rejectedBlocks(next)).toEqual(["start"]);
   });
 
-  it("is left alone when the reader wrote nothing around it", () => {
+  it("stays another author's paragraph when it is one", () => {
+    const attrs = bobs.attrs["dataTracked"];
+    const theirs = schema.nodes["paragraph"]!.create({ dataTracked: [attrs] }, schema.text("Q", [bobs]));
+    const state = untracked((tr) => tr.insert(3, theirs));
+
+    const next = state.apply(state.tr.insert(0, [p("X"), p("Y")]));
+
+    expect(next.doc.child(1).attrs["dataTracked"]).toEqual([attrs]);
+    expect(new Set(pending(next).map((c) => c.dataTracked.authorID))).toEqual(new Set(["alice", "bob"]));
+  });
+
+  it("keeps the break it makes between the reader's letters", () => {
+    const pasted = Slice.maxOpen(Fragment.from([p("Q"), p("W")]));
+    const state = untracked((tr) => tr.replace(3, 3, pasted));
+
+    const next = state.apply(state.tr.insertText("XY", 2));
+
+    expect(acceptedBlocks(next)).toEqual(["sXQ", "WYtart"]);
+    expect(rejectedBlocks(next)).toEqual(["sQ", "Wtart"]);
+  });
+
+  it("still has a tracked change to its styling recorded", () => {
+    const hosts = [
+      hostAnswering((tr) => tr.insert(0, p("Q")).setMeta(HOST_SKIP, true)),
+      hostAnswering((tr) => tr.setNodeAttribute(0, "align", "center")),
+    ];
+    const state = EditorState.create({ doc: doc(p("start")), plugins: [...hosts, trackChangesPlugin({ userID: "alice", skipTrsWithMetas: [HOST_SKIP] })] });
+
+    const next = state.apply(state.tr.insertText("x", 3));
+
+    expect(pendingOps(next)).toEqual(["insert", "set_attrs"]);
+  });
+
+  const bobsParagraph = (text: string) => schema.nodes["paragraph"]!.create({ dataTracked: [bobs.attrs["dataTracked"]] }, schema.text(text, [bobs]));
+
+  it("leaves the paragraph around it to the author who added that", () => {
+    const host = hostAnswering((tr) => tr.insertText("Q", 3).setMeta(HOST_SKIP, true));
+    const state = suggesting(host, doc(bobsParagraph("ab")));
+
+    const next = state.apply(state.tr.insertText("XY", 2));
+
+    expect(next.doc.child(0).attrs["dataTracked"]).toEqual([expect.objectContaining({ id: "bobs", authorID: "bob" })]);
+    expect(runs(next).join("")).toContain("Q");
+  });
+
+  it.each([
+    ["text", 3, schema.text("Q", [bobs])],
+    ["a paragraph", 0, bobsParagraph("Q")],
+  ])("is left alone when it is %s the reader wrote nothing around", (_, at, node) => {
     const state = suggesting(new Plugin({}));
 
-    const { transactions } = state.applyTransaction(state.tr.insert(3, schema.text("Q", [bobs])).setMeta("isRemote", true));
+    const { transactions } = state.applyTransaction(state.tr.insert(at, node).setMeta("isRemote", true));
 
     expect(transactions.filter((tr) => tr.docChanged)).toHaveLength(1);
   });
