@@ -6,12 +6,13 @@ will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 **Answer:** an export writes a document id into the `.docx` as a custom
 document property, `ScrivrDocumentId`. The id is the host's, or a UUID Scrivr
 makes. Measured: the property survives two rounds of editing and saving in
-desktop Word and a round trip through LibreOffice. Windows Word's Document
-Inspector removes it; `readDocumentId` then gives `null`, with no warning.
+desktop Word and a round trip through LibreOffice.
 `readDocumentId(bytes)` reads it without importing the file, so a host can
-find its record before anything else. An import also reads each signature
-Word stored in `_xmlsignatures/`: which field was signed, what the signer typed, when, by
-which certificate, and whether the parts it covers still match their digests.
+find its record before anything else. Windows Word's Document Inspector
+removes the property; `readDocumentId` then gives `null`, with no warning.
+An import also reads each signature Word stored in `_xmlsignatures/`: which
+field was signed, what the signer typed, when, by which certificate, and
+whether the parts it covers still match their digests.
 That is evidence, not a signature Scrivr vouches for. A broken signature is
 still returned, marked broken, and reported in the import's diagnostics. The
 host seals it with the revision. The work ships in four phases after this RFC.
@@ -406,8 +407,11 @@ Each phase records here what it shipped and where.
 - **A damaged id warns.** `readDocumentId` gives `null` for it and never
   throws over what the properties say (only bytes that aren't a ZIP, or a
   part that won't inflate, throw); `importDocx` warns `document-id-unreadable`,
-  saying what was wrong. Other custom properties are named in a
-  `custom-properties-not-kept` warning.
+  saying what was wrong. Custom properties at `docProps/custom.xml` that
+  nothing points to warn only when they name `ScrivrDocumentId` or won't
+  parse: otherwise they are another writer's, and a warning would be false.
+  Other custom properties are named in a `custom-properties-not-kept`
+  warning, also when the pointer to them is damaged.
 - Tests: `packages/docx/src/documentId.test.ts` (through the barrel),
   `import/relationships.test.ts`, and the commands' result, driven through
   the real export and import, in `export/DocxExport.result.test.ts` and
