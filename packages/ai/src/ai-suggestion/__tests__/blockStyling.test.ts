@@ -319,6 +319,17 @@ describe("Apply on a block a host has cleared the stale mark of", () => {
     expect(block(editor).attrs["align"]).toBe("right");
   });
 
+  it("refuses words for a block whose text the reader has changed since, rather than write them at old offsets", () => {
+    const editor = new AiTestEditor(doc(p("quick", "b")), "user1", { trackChanges: false });
+    shown(editor, { proposedText: "slow" });
+    editor.applyTransaction(editor.getState().tr.insertText("very ", 1));
+    clearStale(editor);
+
+    expect(editor.apply({ mode: "direct" })).toBe(false);
+    expect(readsAs(editor)).toBe("very quick");
+    expect(editor.suggestionState?.suggestion?.blocks).toHaveLength(1);
+  });
+
   it("guards that accepting only its words still writes them", () => {
     const editor = new AiTestEditor(doc(p("Purpose", "b")), "user1", { trackChanges: false });
     const suggestion = shown(editor, { proposedText: "Our purpose", proposedAttrs: { align: "center" } });
@@ -367,6 +378,18 @@ describe("a card's styling description", () => {
     shown(editor, { proposedText: "Our purpose" });
 
     expect(cardsFor(editor)[0]?.stylingDescription).toBeUndefined();
+  });
+
+  // A type guard: `pnpm typecheck` fails here if the field becomes required.
+  it("guards that a host building card objects itself can leave the styling description out", () => {
+    const editor = new AiTestEditor(doc(p("Purpose", "b")));
+    shown(editor, { proposedText: "Our purpose" });
+    const card = cardsFor(editor)[0];
+    if (!card) throw new Error("expected a card");
+    const { stylingDescription: _omitted, ...rest } = card;
+    const hostCard: AiSuggestionCardData = rest;
+
+    expect(hostCard).not.toHaveProperty("stylingDescription");
   });
 
   // A guard: an empty styling line must never be shown.
@@ -567,7 +590,10 @@ describe("a stored suggestion that is malformed", () => {
 
     showRaw(editor, stored);
 
-    expect(editor.suggestionState?.suggestion?.blocks.map((b) => b.nodeId)).toEqual(["b"]);
+    expect(editor.suggestionState?.suggestion?.blocks.map((b) => b.ops)).toEqual([
+      [{ type: "keep", text: "Purpose", groupId: "fmt_b_0", marks: [{ type: "bold" }] }],
+    ]);
+    expect(editor.suggestionState?.suggestion?.blocks[0]?.ops[0]?.marks?.[0]).not.toHaveProperty("attrs");
   });
 
   it.each([
