@@ -591,7 +591,7 @@ export interface DocxImageInline {
   wrapMode?: "inline" | "square" | "top-bottom" | "behind" | "front";
   /** Anchor horizontal alignment for floating images. */
   xAlign?: "left" | "center" | "right" | "custom";
-  /** Literal X position (px, content-area-relative) when xAlign === "custom". */
+  /** Literal X position (px from its column's left edge) when xAlign === "custom". */
   x?: number;
   /** Vertical offset from anchor (px). */
   yOffset?: number;

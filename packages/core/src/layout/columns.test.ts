@@ -51,6 +51,16 @@ describe("a section in columns", () => {
     expect(parts.flatMap(({ block }) => block.lines.flatMap((line) => line.spans.map((span) => (span.kind === "text" ? span.text : "")))).join("")).toBe(`long ${words(200)}`);
   });
 
+  it("keeps each level of a nested list apart in a narrow column", () => {
+    const item = (...content: Node[]): Node => schema.node("listItem", null, content);
+    const nested = (name: string, ...inside: Node[]): Node => schema.node("bulletList", null, [item(lineOf(name), ...inside)]);
+    const layout = whole(inColumns(3, nested("one", nested("two", nested("three")))), PAGE);
+    const [[, one], [, two], [, three]] = [at(layout, "one"), at(layout, "two"), at(layout, "three")];
+
+    expect(two - one).toBeGreaterThan(10);
+    expect(three - two).toBeGreaterThan(10);
+  });
+
   it("starts below a full-width title, and both columns start as high", () => {
     const layout = whole(inColumns(2, lineOf("title"), ends(1), ...lines("a", 12)), PAGE);
 
@@ -123,6 +133,16 @@ describe("a section in columns", () => {
 
     expect(pages.map((page) => page.pageNumber)).toEqual([2]);
     expect(must(pages[0], "its page").blocks[0]?.x).toBe(LEFT);
+  });
+
+  it("a table stays where it is when moving it would only take the float after it along, into the next column", () => {
+    const float = p([text("f"), image({ wrapMode: "square", xAlign: "left", width: 40, height: 52, yOffset: -12 })], { spaceBefore: 0, spaceAfter: 0 });
+    const rows = ["r0", "r1"].map((name) => row(cell(lineOf(name)), cell(lineOf(name))));
+    const layout = whole(inColumns(2, ...lines("a", 3), table(...rows), float), PAGE);
+    const laid = must(layout.pages[0], "page 1").blocks.filter((block) => block.kind === "composite");
+
+    expect(laid.map((block) => [block.x, block.regionIndex ?? 0])).toEqual([[LEFT, 0], [LEFT, 0]]);
+    expect(must(laid[0], "row 1").y).toBe(TOP + 3 * LINE);
   });
 
   it("moves a table row that does not fit to the next column, with what it holds", () => {
@@ -271,6 +291,26 @@ describe("a document in columns laid out in every way is one layout", () => {
     expect(differencesFromWhole(inTurn([node, after], PAGE), after, PAGE)).toEqual([]);
   });
 
+  it.each([1, 2])("a deletion that leaves a split paragraph's middle where its end was paints no line twice (%i columns)", (count) => {
+    const node = inColumns(count, lineOf("first"), lineOf(Array(20 / count * 2).fill("x".repeat(count === 1 ? 50 : 25)).join(" ")), lineOf("after"));
+    const after = edit(node, (tr) => tr.delete(0, node.child(0).nodeSize));
+    expect(differencesFromWhole(inTurn([node, after], PAGE), after, PAGE)).toEqual([]);
+  });
+
+  it.each([
+    ["a leading continuous break", [], 1],
+    ["a page break, then a continuous one", [p("p"), pageBreak()], 3],
+    ["a new-page break, then a continuous one", [p("p"), ends(1, "nextPage")], 3],
+    ["a new-page break after a space, then a continuous one", [p("p", { spaceAfter: 30 }), ends(1, "nextPage")], 3],
+  ])("streamed past %s, keeps the space its first paragraph sets", (_, before, blocks) => {
+    const square = (): Node => image({ wrapMode: "square", xAlign: "left", width: 100, height: 60 });
+    const float = (name: string): Node => p([text(name), square()], { spaceBefore: 44, spaceAfter: 0 });
+    for (const count of [1, 2]) {
+      const node = inColumns(count, ...before, ends(1), float("A"), float("B"), ...lines("c", 4));
+      expect(differencesFromWhole(streamed(node, PAGE, blocks), node, PAGE), `${count} columns`).toEqual([]);
+    }
+  });
+
   it("the same width in other columns is not the same place", () => {
     const wide = { ...settings(2), columns: { count: 2, gap: 204, equalWidth: true } };
     const node = inColumns(3, ...lines("a", 27));
@@ -308,6 +348,8 @@ describe("a document in columns laid out in every way is one layout", () => {
       expect(differencesFromWhole(streamed(node, PAGE, 1 + (seed % 5)), node, PAGE), `streamed, seed ${seed}`).toEqual([]);
       expect(differencesFromWhole(inTurn([node, after], PAGE), after, PAGE), `edited, seed ${seed}`).toEqual([]);
       expect(differencesFromWhole(inTurn([node, after, node], PAGE), node, PAGE), `undone, seed ${seed}`).toEqual([]);
+      const cut = edit(node, (tr) => tr.delete(0, node.child(0).nodeSize));
+      expect(differencesFromWhole(inTurn([node, cut], PAGE), cut, PAGE), `cut, seed ${seed}`).toEqual([]);
     }
   });
 });

@@ -2642,7 +2642,7 @@ describe("paginateFlow — Stage 4", () => {
     createPageGeometry(defaultPageConfig, EMPTY_RESOLVED_CHROME);
   // Pagination emits where flows landed, so they land first, from page 1's top.
   const landed = (flows: FlowBlock[], geometry: PageGeometry): FlowBlock[] => {
-    const region = geometry.regionAt(geometry.startOf(1));
+    const region = geometry.regionOn(1, [{ x: 0, width: defaultPageConfig.pageWidth - defaultPageConfig.margins.left - defaultPageConfig.margins.right }]);
     return assignGlobalY(flows, { y: region.top, region, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
   };
 

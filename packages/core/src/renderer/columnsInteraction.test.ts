@@ -1,5 +1,5 @@
 /** Caret, selection, image and overlay behaviour on a page in two columns. */
-import { TextSelection } from "prosemirror-state";
+import { NodeSelection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "../Editor";
 import { SourcedBlockExtension } from "../extensions/built-in/SourcedBlock";
@@ -9,7 +9,7 @@ import { contentRegionsOf } from "../layout/pageRegions";
 import { createTestEditor, expectSamePosition, makePointerControllerSetup } from "../test-utils";
 
 const GAP = 36;
-const settings = (count: number) => ({ breakType: "continuous", columns: { count, gap: GAP, equalWidth: true } });
+const settings = (count: number, gap = GAP) => ({ breakType: "continuous", columns: { count, gap, equalWidth: true } });
 const paragraph = (text: string, ...more: unknown[]) => ({ type: "paragraph", content: [{ type: "text", text }, ...more] });
 const paragraphs = (name: string, count: number) => Array.from({ length: count }, (_, i) => paragraph(`${name}${i}`));
 const inColumns = (count: number, ...content: unknown[]) => ({ type: "doc", attrs: { finalSection: settings(count) }, content });
@@ -87,6 +87,23 @@ describe("the arrow keys in columns", () => {
     expect(up).toEqual([...names].reverse());
   });
 
+  it.each([2, 3])("Down follows %i columns with no gap between them", (count) => {
+    const editor = open({ type: "doc", attrs: { finalSection: settings(count, 0) }, content: paragraphs("a", 150) });
+    const names = laid(editor).map((block) => block.name);
+    putCaret(editor, 1);
+
+    expect(names.map(() => { const name = caretIn(editor); editor.selection.moveDown(); return name; })).toEqual(names);
+  });
+
+  it("Down follows a paragraph that hangs out of its column into the gap", () => {
+    const hanging = (name: string) => ({ ...paragraph(name), attrs: { indentLeft: -30 } });
+    const editor = open(inColumns(2, ...Array.from({ length: 90 }, (_, i) => hanging(`a${i}`))));
+    const names = laid(editor).map((block) => block.name);
+    putCaret(editor, 1);
+
+    expect(names.map(() => { const name = caretIn(editor); editor.selection.moveDown(); return name; })).toEqual(names);
+  });
+
   it("Up from the second column stays out of the first one's lines", () => {
     const editor = open(inColumns(2, ...title, ...paragraphs("a", 80)));
     const [, second] = columnsOf(editor);
@@ -106,6 +123,36 @@ describe("the pointer in columns", () => {
       expect(editor.charMap.posAtCoords(right.x - GAP - 2, left.y + 4, 1)).toBe(left.pos + left.name.length);
       expect(editor.charMap.posAtCoords(right.x + 1, right.y + 4, 1)).toBe(right.pos);
     }
+  });
+
+  it("a click on the edge two columns share lands in the later one", () => {
+    const editor = open({ type: "doc", attrs: { finalSection: settings(2, 0) }, content: paragraphs("a", 60) });
+    const [, second] = columnsOf(editor);
+    const third = must(second[2]);
+
+    expect(editor.charMap.posAtCoords(must(editor.layout.pages[0]?.regions?.[1]).x, third.y + 4, 1)).toBe(third.pos);
+  });
+
+  it("a click in an empty column lands on the line beside it, not in the title over both", () => {
+    const after = [{ type: "sectionBreak", attrs: { settings: settings(2) } }, paragraph("Below at full width")];
+    const editor = open(inColumns(1, ...title, ...paragraphs("a", 5), ...after));
+    const beside = must(laid(editor).find((block) => block.name === "a3"));
+
+    expect(editor.charMap.posAtCoords(500, beside.y + 4, 1)).toBe(beside.pos + beside.name.length);
+  });
+
+  it("a range's viewport rects are in reading order, its floating image among them", () => {
+    const image = { type: "image", attrs: { src: "x", wrapMode: "front", xAlign: "left", width: 80, height: 40 } };
+    const setup = makePointerControllerSetup({ content: inColumns(2, paragraph("anchor", image), ...paragraphs("a", 80)) });
+    cleanup = setup.cleanup;
+    const { editor } = setup;
+    editor.setPageTopLookup(() => ({ screenLeft: 0, screenTop: 0 }));
+    editor.ensurePagePopulated(1);
+    const [, second] = columnsOf(editor);
+    const lefts = editor.getRangeViewportRects(1, must(second[1]).pos + 1).map((rect) => rect.x);
+
+    expect(lefts.length).toBeGreaterThan(10);
+    expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
   });
 
   it("a range across a column has its rects in reading order", () => {
@@ -177,6 +224,21 @@ describe("dragging an image in columns", () => {
 
     expect(anchor.x).toBe(must(contentRegionsOf(editor.layout, 1)[1]).x);
   });
+});
+
+it("an image at the foot of a section is resized within its own section's width", () => {
+  const picture = { type: "paragraph", attrs: { spaceBefore: 0, spaceAfter: 0 }, content: [{ type: "image", attrs: { src: "x", wrapMode: "inline", width: 400, height: 100 } }] };
+  const setup = makePointerControllerSetup({ content: inColumns(2, picture, { type: "sectionBreak", attrs: { settings: settings(1) } }, ...paragraphs("a", 5)) });
+  cleanup = setup.cleanup;
+  const { editor } = setup;
+  editor.ensurePagePopulated(1);
+  editor.applyTransaction(editor.getState().tr.setSelection(NodeSelection.create(editor.getState().doc, 1)));
+  const rect = must(editor.charMap.getObjectRect(1));
+  const corner = { x: rect.x + rect.width, y: rect.y + rect.height };
+  pointer(setup.container, "pointerdown", corner.x, corner.y);
+  pointer(document, "pointermove", corner.x + 30, corner.y);
+
+  expect(setup.controller.pendingResize?.width).toBeCloseTo(430, 6);
 });
 
 it("a changed sourced block across columns has its bar beside each, in their gutters", () => {

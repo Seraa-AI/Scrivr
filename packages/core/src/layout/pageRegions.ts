@@ -20,21 +20,24 @@ export function contentRegionsOf({ pages, metrics, pageConfig }: Pick<DocumentLa
   return [{ x: margins.left, y: contentTop, width: pageWidth - margins.left - margins.right, height: contentHeight }];
 }
 
-/** A line's top and its region's are sums that can differ in the last bits. */
-const SAME_TOP = 0.5;
+/** Those of a page's `blocks` laid in its region `index`. */
+export const blocksInRegion = (blocks: readonly LayoutBlock[], index: number): LayoutBlock[] =>
+  blocks.filter((block) => (block.regionIndex ?? 0) === index);
 
 /**
- * The index of the region under a page point: of those opened lowest above it,
- * the nearest across. -1 when there are none.
+ * The index of the region under a page point: of the lowest row of regions
+ * starting above it (the top row, for a point above them all), the nearest
+ * across. -1 for no regions.
  */
 export function regionIndexAt(regions: readonly ContentRegion[], x: number, y: number): number {
-  const tops = regions.map((region) => region.y).filter((top) => top <= y + SAME_TOP);
+  const tops = regions.map((region) => region.y).filter((top) => top <= y);
   const top = tops.length > 0 ? Math.max(...tops) : Math.min(...regions.map((region) => region.y));
   const across = (region: ContentRegion): number => Math.max(region.x - x, x - (region.x + region.width), 0);
   return regions.reduce((best, region, i) => {
     if (region.y !== top) return best;
     const nearest = regions[best];
-    return !nearest || across(region) < across(nearest) ? i : best;
+    // Columns with no gap share an edge, which is the later one's.
+    return !nearest || across(region) <= across(nearest) ? i : best;
   }, -1);
 }
 

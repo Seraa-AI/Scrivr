@@ -20,7 +20,7 @@ import type {
 } from "../../selection/types";
 import type { SemanticNodeHandler } from "../../exports/semantic";
 import type { LayoutBlock } from "../../layout/BlockLayout";
-import { contentRegionsOf } from "../../layout/pageRegions";
+import { blocksInRegion, contentRegionsOf } from "../../layout/pageRegions";
 import { DOCX_TAG_MAX_LENGTH, xml, type DocxNodeHandler, type DocxBlockTransform } from "../../exports/docx";
 
 export type SourceCapability =
@@ -837,9 +837,10 @@ export const SourcedBlockExtension = Extension.create<SourcedBlockOptions>({
 					// Layout blocks, not charMap lines: the caret positions of a rule or
 					// image next to the block fall inside its range, so its lines would
 					// stretch the bar over them.
-					// One bar in each region the block is in: its columns are as high.
+					// One bar per region: a single one would span the height of every column
+					// the block is in.
 					for (const [index, region] of contentRegionsOf(editor.layout, pageNumber).entries()) {
-						const extents = blockExtents(page.blocks.filter(block => (block.regionIndex ?? 0) === index)).filter(
+						const extents = blockExtents(blocksInRegion(page.blocks, index)).filter(
 							extent => extent.nodePos > pos && extent.nodePos < pos + node.nodeSize,
 						);
 						if (extents.length === 0) continue;

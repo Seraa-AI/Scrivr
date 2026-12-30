@@ -18,7 +18,7 @@ const MAX_COLUMNS = 45;
 /** What the gaps have to leave each column. Word sets the columns past the page's edge instead, where nobody can read them. */
 const MIN_COLUMN_WIDTH = 1;
 
-function boxesOf({ count, gap }: SectionColumns, contentWidth: number): readonly RegionBox[] {
+function columnBoxes({ count, gap }: SectionColumns, contentWidth: number): readonly RegionBox[] {
   const room = Math.floor((contentWidth + gap) / (MIN_COLUMN_WIDTH + gap));
   const fitting = Math.max(1, Math.min(count, MAX_COLUMNS, room));
   const width = (contentWidth - gap * (fitting - 1)) / fitting;
@@ -31,7 +31,7 @@ export function layoutRunsOf(doc: Node, contentWidth: number, pageless: boolean)
   if (pageless) return [{ to: Infinity, boxes: whole }];
   return deriveSections(doc).map(({ to, breakPos, settings }) => ({
     to: breakPos === null ? Infinity : to,
-    boxes: settings.columns.count === 1 ? whole : boxesOf(settings.columns, contentWidth),
+    boxes: settings.columns.count === 1 ? whole : columnBoxes(settings.columns, contentWidth),
   }));
 }
 

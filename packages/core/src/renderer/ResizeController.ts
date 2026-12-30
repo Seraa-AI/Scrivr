@@ -80,7 +80,7 @@ export function hitHandle(
  *   T → top edge    → height increases with -dy
  *
  * A minimum of 20px is enforced on both dimensions.
- * An optional maxWidth caps the width so a float cannot be dragged wider than the page content area.
+ * An optional maxWidth caps the width so a float cannot be dragged wider than the space it is in.
  */
 export function computeNewSize(
   handleId: string,

@@ -23,3 +23,7 @@ What they settle:
 - Widow control, on by default, works at a column's foot as at a page's
   (`widow`, `widowend`, against `widowoff`); keep-with-next too (`keepnext`).
 - A table wider than its column keeps its width (`tablewide`).
+- A nested list keeps each level's indent whole, however narrow the column
+  (`nest3` to `nest7`, from `make_nested_list_probes.py`, positions in
+  `word-nested-lists.txt`): text with no room for a word is set a letter to a
+  line, past the column's edge when the indent is.

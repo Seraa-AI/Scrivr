@@ -276,15 +276,13 @@ function pressurePagination(blocks: number): {
     metricsFor: (p) => count(() => inner.metricsFor(p)),
     startOf: (p) => count(() => inner.startOf(p)),
     bottomOf: (p) => count(() => inner.bottomOf(p)),
-    pageAt: (y) => count(() => inner.pageAt(y)),
-    regionAt: (y) => count(() => inner.regionAt(y)),
     regionOn: (page, boxes) => count(() => inner.regionOn(page, boxes)),
     regionAfter: (region, pageStart, boxes) => count(() => inner.regionAfter(region, pageStart, boxes)),
     regionBelow: (region, y, boxes) => count(() => inner.regionBelow(region, y, boxes)),
   };
 
   const seedY = inner.metricsFor(1).contentTop;
-  const seed = { y: seedY, region: inner.regionAt(seedY), above: OVERFLOW_TOP };
+  const seed = { y: seedY, region: inner.regionOn(1, [{ x: 0, width: defaultPageConfig.pageWidth - defaultPageConfig.margins.left - defaultPageConfig.margins.right }]), above: OVERFLOW_TOP };
   const laidOut = assignGlobalY(flows, seed, defaultPageConfig, inner);
   const freshInit = () => ({
     pages: [],

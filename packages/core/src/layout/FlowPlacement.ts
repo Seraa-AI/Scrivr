@@ -36,7 +36,7 @@ export interface FlowPosition {
 export const sameSpot = (a: FlowPosition, b: FlowPosition): boolean => a.y === b.y && sameRegion(a.region, b.region);
 
 /** Whether what follows a flow goes on from either position alike: only side by side does the reach say more than the spot. */
-export const samePosition = (a: FlowPosition, b: FlowPosition): boolean =>
+export const continuesAlike = (a: FlowPosition, b: FlowPosition): boolean =>
   sameSpot(a, b) && (a.region.boxes.length === 1 || (a.reach?.y === b.reach?.y && a.reach?.spaceAfter === b.reach?.spaceAfter));
 
 /** Where a landed flow starts. */
@@ -53,6 +53,9 @@ const lower = (a: GroupReach | undefined, b: GroupReach): GroupReach => (a && a.
 
 /** `reach` seen from `region`: nothing of it when a new group started since `from`. */
 const reachIn = (region: FlowRegion, from: FlowPosition): GroupReach | undefined => (sameGroup(region, from.region) ? from.reach : undefined);
+
+/** The top of `region`, for a flow that goes on to it from `from`. */
+export const topOf = (region: FlowRegion, from: FlowPosition): FlowPosition => ({ region, y: region.top, reach: reachIn(region, from) });
 
 /**
  * A flow filled region by region from `start`, around the floats there: the
@@ -147,18 +150,18 @@ export function landFrom(flow: FlowBlock, start: FlowPosition, pageConfig: PageC
   return { start: startOfPart(parts[0]!), parts, end: Math.min(top + height, region.bottom), endRegion: region };
 }
 
-/**
- * What the next block's space before collapses against: the block above it,
- * or a page top that keeps a space the block sets itself — the document's
- * start, or past a page or section break, less what the block before a
- * section break already took — or a page top an overflow reached, where the
- * space is dropped, or where a run opens part-way down a page, below the space
- * after the run above it.
- */
+/** What the next block's space before collapses against. */
 export type SpaceAbove =
+  /** The block above. */
   | { kind: "block"; after: number; contextual: boolean; style: string }
+  /**
+   * The document's start, or past a page or section break: a space the block
+   * sets itself is kept, less what the block before a section break `taken`.
+   */
   | { kind: "pageTop"; taken: number }
+  /** A run opened part-way down a page, below the space after the run above. */
   | { kind: "runTop"; taken: number }
+  /** A page top an overflow reached: the space is dropped. */
   | { kind: "overflowTop" };
 
 export const OVERFLOW_TOP: SpaceAbove = { kind: "overflowTop" };
@@ -239,8 +242,8 @@ export function flowCursorAfter(
  * Where a flow starts when its predecessor left `prev` and the collapsed gap
  * before it is `gap`. As in Word, the gap is never given up to fit a line: a
  * first line that does not fit after it starts the next region it fits in.
- * The gap is dropped at a page's top; beside a region lower on the page, what
- * the space after the block above did not cover of it is kept. The flow is
+ * The gap is dropped at a page's top; in a next column that starts lower on the
+ * page, only what exceeds the space after the block above is kept. The flow is
  * landed by its measured first line, never one laid out around a float.
  */
 export function landingAfter(

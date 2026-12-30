@@ -9,7 +9,7 @@ import {
 import type { Node as PmNode } from "prosemirror-model";
 import { anchoredOf, placementAttrs, type AnchoredObjectPlacement, type PlacementPatch } from "../layout/AnchoredObjects";
 import type { LaidRegion, LayoutBlock } from "../layout/BlockLayout";
-import { contentRegionsOf, regionIndexAt, regionOfBlock } from "../layout/pageRegions";
+import { blocksInRegion, contentRegionsOf, regionIndexAt, regionOfBlock } from "../layout/pageRegions";
 import type { PointOwner } from "../layout/pointOwnership";
 import { resolvePagePoint, type PagePoint } from "../layout/pagePoint";
 import { inPopover } from "../hover/types";
@@ -527,7 +527,7 @@ export class PointerController {
         startW,
         startH,
         docPos: sel.from,
-        maxWidth: this.widestAt(sel.from, page, docX, docY),
+        maxWidth: this.widestAt(sel.from, page),
         pendingWidth: startW,
         pendingHeight: startH,
       };
@@ -1027,7 +1027,7 @@ export class PointerController {
       });
       commitPath = "moveAndUpdateNode";
     } else if (!verticallyStill && drop) {
-      this.movePlacement(docPos, drop.docPos, { ...this.sameXFrom(docPos, drop.docPos, ghost.x), yOffset: crossPageYOffset });
+      this.movePlacement(docPos, drop.docPos, { ...this.patchKeepingX(docPos, drop.docPos, ghost.x), yOffset: crossPageYOffset });
       commitPath = "moveAndUpdateNode";
     } else if (newX !== null) {
       this.setPlacement(docPos, { xAlign: "custom", x: this.columnRelativeX(newX, docPos) });
@@ -1047,7 +1047,7 @@ export class PointerController {
   }
 
   /**
-   * Resolve the new content-area-relative X for the image. Returns
+   * Resolve the new X for the image, from its column's left edge. Returns
    * `null` when horizontal movement is too small to constitute a
    * structural change.
    *
@@ -1166,19 +1166,20 @@ export class PointerController {
   }
 
   /** What keeps an image painted at `pageX` there when its anchor moves to another column; nothing in the same one. */
-  private sameXFrom(anchorPos: number, newAnchorPos: number, pageX: number): PlacementPatch {
+  private patchKeepingX(anchorPos: number, newAnchorPos: number, pageX: number): PlacementPatch {
     if (this.columnLeftOf(anchorPos) === this.columnLeftOf(newAnchorPos)) return {};
     return { xAlign: "custom", x: this.columnRelativeX(pageX, newAnchorPos) };
   }
 
   /** The widest an image can be resized to: its column, or the content area for one that floats. */
-  private widestAt(docPos: number, page: number, x: number, y: number): number {
+  private widestAt(docPos: number, pageNumber: number): number {
     const { layout } = this.deps.editor;
     const { pageWidth, margins } = layout.pageConfig;
     const contentWidth = pageWidth - margins.left - margins.right;
     if (layout.anchoredObjects?.some((object) => object.docPos === docPos)) return contentWidth;
-    const regions = contentRegionsOf(layout, page);
-    return regions[regionIndexAt(regions, x, y)]?.width ?? contentWidth;
+    const page = layout.pages?.[pageNumber - 1];
+    const block = page?.blocks.findLast((b) => b.nodePos <= docPos);
+    return (page && block && regionOfBlock(page, block)?.width) ?? contentWidth;
   }
 
   /** The innermost composite unit and region under a page-local point, if any. */
@@ -1198,7 +1199,7 @@ export class PointerController {
     // locked image is measured from where that paragraph started when it
     // locked, not where its wrap has since moved it.
     const ownParagraph = this.deps.editor.getState().doc.resolve(this.anchoredDrag.docPos).start();
-    const best = this.nearestAnchorStartingOn(sourcePage, imageX, imageGlobalY, (docPos) => docPos === ownParagraph);
+    const best = this.nearestAnchorStartingOn(sourcePage, imageX + this.anchoredDrag.rect.width / 2, imageGlobalY, (docPos) => docPos === ownParagraph);
     if (!best) return null;
     const wouldReduce = Math.abs(committedYOffset) - best.distance;
     if (wouldReduce <= RE_ANCHOR_THRESHOLD_PX) return null;
@@ -1206,7 +1207,7 @@ export class PointerController {
       docPos: best.docPos,
       patch: {
         ...patch,
-        ...this.sameXFrom(this.anchoredDrag.docPos, best.docPos, imageX),
+        ...this.patchKeepingX(this.anchoredDrag.docPos, best.docPos, imageX),
         yOffset: imageGlobalY - best.globalY,
       },
     };
@@ -1216,7 +1217,8 @@ export class PointerController {
    * Where a cross-page drop anchors and its offset from that anchor. The
    * paragraph under the drop keeps the image if it starts on the drop page;
    * one carried over from an earlier page gives way, as in Word, to the
-   * nearest paragraph that starts on the drop page.
+   * nearest paragraph that starts on the drop page, in the drop's column when
+   * one starts there.
    */
   private resolveCrossPageDrop(e: PointerEvent, newDocPos: number): { docPos: number; yOffset: number } | null {
     if (!this.anchoredDrag) return null;
@@ -1231,7 +1233,7 @@ export class PointerController {
     if (paragraph && paragraph.page === hit.page) {
       return { docPos: newDocPos, yOffset: ghostGlobalY - paragraph.globalY };
     }
-    const nearest = this.nearestAnchorStartingOn(hit.page, ghost.x, ghostGlobalY, () => false);
+    const nearest = this.nearestAnchorStartingOn(hit.page, ghost.x + this.anchoredDrag.rect.width / 2, ghostGlobalY, () => false);
     if (nearest) return { docPos: nearest.docPos, yOffset: ghostGlobalY - nearest.globalY };
     return paragraph ? { docPos: newDocPos, yOffset: ghostGlobalY - paragraph.globalY } : null;
   }
@@ -1253,10 +1255,16 @@ export class PointerController {
     return null;
   }
 
+  /** Those of a page's `blocks` in the column under a page point; all of them when it holds none. */
+  private inColumnAt(pageNumber: number, x: number, y: number, blocks: readonly LayoutBlock[]): readonly LayoutBlock[] {
+    const under = regionIndexAt(contentRegionsOf(this.deps.editor.layout, pageNumber), x, y);
+    const inColumn = blocksInRegion(blocks, under);
+    return inColumn.length > 0 ? inColumn : blocks;
+  }
+
   /**
    * The paragraph starting on `pageNumber` whose anchor start is nearest
-   * `globalY`, in the column holding the middle of an image at `x` when any
-   * starts there.
+   * `globalY`, in the column under `x` when any starts there.
    */
   private nearestAnchorStartingOn(
     pageNumber: number,
@@ -1264,15 +1272,12 @@ export class PointerController {
     globalY: number,
     skip: (docPos: number) => boolean,
   ): { docPos: number; globalY: number; distance: number } | null {
-    const { layout } = this.deps.editor;
-    const middle = x + (this.anchoredDrag?.rect.width ?? 0) / 2;
-    const under = regionIndexAt(contentRegionsOf(layout, pageNumber), middle, globalY - this.pageLocalYToGlobal(pageNumber, 0));
-    const blocks = layout.pages?.[pageNumber - 1]?.blocks ?? [];
-    const starts = (block: LayoutBlock): boolean => block.kind === "text" && !block.isContinuation && !skip(block.nodePos + 1);
-    const inColumn = blocks.filter((block) => starts(block) && (block.regionIndex ?? 0) === under);
+    const blocks = this.deps.editor.layout.pages?.[pageNumber - 1]?.blocks ?? [];
+    const starting = blocks.filter((block) => block.kind === "text" && !block.isContinuation && !skip(block.nodePos + 1));
+    const pageY = globalY - this.pageLocalYToGlobal(pageNumber, 0);
 
     let best: { docPos: number; globalY: number; distance: number } | null = null;
-    for (const block of inColumn.length > 0 ? inColumn : blocks.filter(starts)) {
+    for (const block of this.inColumnAt(pageNumber, x, pageY, starting)) {
       const docPos = block.nodePos + 1;
       const start = this.anchorStartGlobalY(pageNumber, block);
       const distance = Math.abs(globalY - start);
@@ -1399,9 +1404,7 @@ export class PointerController {
     if (!page || page.blocks.length === 0) return null;
 
     let best: { block: typeof page.blocks[number]; distance: number } | null = null;
-    const under = regionIndexAt(contentRegionsOf(layout, pageNumber), docX, docY);
-    const inColumn = page.blocks.filter((block) => (block.regionIndex ?? 0) === under);
-    for (const block of inColumn.length > 0 ? inColumn : page.blocks) {
+    for (const block of this.inColumnAt(pageNumber, docX, docY, page.blocks)) {
       const top = block.y;
       const bottom = block.y + block.height;
       if (docY >= top && docY <= bottom) {

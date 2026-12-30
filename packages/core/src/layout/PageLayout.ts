@@ -94,7 +94,7 @@ export interface PageConfig {
 
 export interface LayoutPage {
   pageNumber: number;
-  /** In reading order, which side by side regions make another than top to bottom. */
+  /** In reading order: column by column, so not always top to bottom. */
   blocks: LayoutBlock[];
   /**
    * The spaces its blocks fill, in reading order, when they are not one
@@ -112,14 +112,11 @@ export interface ContentRegion {
 }
 
 /**
- * One page-part of one source block — the atom the tile renderer paints.
- *
- * Unsplit blocks produce a single fragment (fragmentCount = 1).
- * Blocks split across pages produce N fragments (one per page they span).
+ * One part of one source block — the atom the tile renderer paints. A block
+ * split across pages or columns has one per part.
  *
  * In reading order, page by page. Pageless has no regions side by side, so
- * there it is also top to bottom, which enables O(log N) binary search and O(1) page lookup in
- * paged mode via DocumentLayout.fragmentsByPage.
+ * there it is also top to bottom, which the tile renderer's binary search needs.
  */
 export interface LayoutFragment {
   /** 0-based index of this part within its source block. 0 for unsplit. */
@@ -196,9 +193,9 @@ export interface DocumentLayout {
    */
   anchoredObjects?: AnchoredObjectPlacement[];
   /**
-   * Flat fragment index — one entry per page-part of each block, sorted by
-   * page then y. Used by the tile renderer for O(log N) binary search in
-   * pageless mode. Absent on partial (streaming) layouts.
+   * Flat fragment index — one entry per part of each block, in reading order.
+   * In pageless mode that is top to bottom, so the tile renderer can binary
+   * search it. Absent on partial (streaming) layouts.
    */
   fragments?: LayoutFragment[];
   /**
@@ -291,7 +288,7 @@ export interface LayoutResumption {
  * style and marker do (`isCacheHitFor`).
  */
 export interface MeasureCacheEntry {
-  /** Content width the block was measured at — invalidates entry if margins change */
+  /** Content width the block was measured at — another width is a miss */
   availableWidth: number;
   /**
    * The nodePos at which these lines were last measured. The positions in them
@@ -368,7 +365,7 @@ export interface FlowBlock {
   hasAnchoredObject: boolean;
   /** djb2 hash of nodePos + textContent + availableWidth for incremental re-layout. */
   inputHash: number;
-  /** Set on a boundary that moves the flow: the page the next block starts on. */
+  /** Set on a boundary that starts a page: the page the next block starts on. */
   pageStart?: PageStart;
   /**
    * The boundary is a section's: the space after the block before it, which
@@ -387,7 +384,7 @@ export interface FlowBlock {
   reach?: GroupReach | undefined;
   /** Where it landed before any float moved it. */
   measuredAt?: FlowPosition;
-  /** True when Stage 3 intentionally moved this flow's globalY. */
+  /** True when Stage 3 intentionally moved this flow. */
   solverPushedThisFlow?: boolean;
   /** How Stage 3 last filled this flow around floats, region by region. Absent when it did not. */
   filled?: FilledFlow;
@@ -736,6 +733,10 @@ function lastPageToRestartFrom(snapshot: LayoutResumption, geometry: PageGeometr
 const boxesOf = (config: FlowConfig, pos: number): readonly RegionBox[] =>
   config.runs ? boxesAt(config.runs, pos) : [{ x: 0, width: config.contentWidth }];
 
+/** Whether a boundary has columns on either side, so that what follows it is laid below them all. */
+const opensRun = (config: FlowConfig, { node, nodePos }: LayoutItem): boolean =>
+  boxesOf(config, nodePos).length > 1 || boxesOf(config, nodePos + node.nodeSize).length > 1;
+
 /** The box a block is measured in: its run's first, which the others are as wide as. */
 function measuringBox(config: FlowConfig, pos: number): { x: number; width: number } {
   const first = boxesOf(config, pos)[0];
@@ -749,16 +750,22 @@ function measuringBox(config: FlowConfig, pos: number): { x: number; width: numb
  * an overflow put it there.
  */
 function spaceAboveFirstOnPage(items: readonly LayoutItem[], itemIndex: number, config: FlowConfig, ctx: MeasureContext): SpaceAbove {
-  if (itemIndex === 0) return PAGE_TOP;
-  const boundary = items[itemIndex - 1]?.boundary;
-  if (!boundary || pageStartPast(boundary) === null) return OVERFLOW_TOP;
-  if (boundary.kind !== "section") return PAGE_TOP;
-  return { kind: "pageTop", taken: spaceAfterBefore(items, itemIndex - 1, config, ctx) };
+  for (let i = itemIndex - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (!item.boundary) return OVERFLOW_TOP;
+    if (pageStartPast(item.boundary) === null) {
+      if (opensRun(config, item)) return PAGE_TOP;
+      continue;
+    }
+    if (item.boundary.kind !== "section") return PAGE_TOP;
+    return { kind: "pageTop", taken: spaceAfterBefore(items, i, config, ctx) };
+  }
+  return PAGE_TOP;
 }
 
 /**
  * The space after the block before item `index`, measured as its flow is:
- * past a continuous section boundary, which moves nothing, and none past a
+ * past a continuous section boundary, which starts no page, and none past a
  * boundary that starts a page.
  */
 function spaceAfterBefore(items: readonly LayoutItem[], index: number, config: FlowConfig, ctx: MeasureContext): number {
@@ -1091,8 +1098,8 @@ export function paginateFlow(
   };
   // The tail is reused only past every block measured anew: a block that
   // missed the cache, a changed marker or width included, is not the block the
-  // previous layout placed. A boundary is always a miss, so the tail lies in
-  // the last run.
+  // previous layout placed. A boundary that is a flow is always a miss, so no
+  // run opens within the tail.
   const lastMiss = flows.findLastIndex((flow) => !flow.wasCacheHit);
   let earlyTerminated = false;
 
@@ -1120,7 +1127,7 @@ export function paginateFlow(
     const prevCurPage = prevPages[curPageIdx]!;
     // The block itself has to match: a node the document holds twice has two places.
     const triggerIdx = prevCurPage.blocks.findIndex(
-      (b) => b.nodePos === flow.nodePos - tail.shift && b.x === last.x && b.y === last.y && b.height === last.height,
+      (b) => b.nodePos === flow.nodePos - tail.shift && !b.continuesOnNextPage && b.x === last.x && b.y === last.y && b.height === last.height,
     );
     if (triggerIdx < 0) continue;
     // Its region has to match too where another is beside it, which starts as high.
@@ -1278,9 +1285,7 @@ export function buildBlockFlow(
       // flow, so it is not a flow of its own: the next block collapses its
       // margin against the last.
       const pageStart = pageStartPast(item.boundary);
-      const before = boxesOf(config, item.nodePos);
-      const after = boxesOf(config, item.nodePos + item.node.nodeSize);
-      if (pageStart === null && before.length === 1 && after.length === 1) continue;
+      if (pageStart === null && !opensRun(config, item)) continue;
       flows.push({
         node: item.node,
         nodePos: item.nodePos,
@@ -1296,7 +1301,7 @@ export function buildBlockFlow(
         hasAnchoredObject: false,
         inputHash: 0,
         ...(pageStart !== null ? { pageStart } : {}),
-        opensRun: after,
+        opensRun: boxesOf(config, item.nodePos + item.node.nodeSize),
         ...(item.boundary.kind === "section" ? { startsSection: { taken: spaceAfterBefore(items, itemIdx, config, ctx) } } : {}),
         wasCacheHit: false,
       });
@@ -1497,7 +1502,7 @@ function resolveBlockEntry(item: LayoutItem, resolved: ResolvedItem, ctx: Measur
  *
  * Iterates pages in order and emits one LayoutFragment per LayoutBlock.
  * Split blocks (fragmentCount > 1) produce multiple fragments — one per
- * page-slice — with incrementing fragmentIndex values.
+ * part — with incrementing fragmentIndex values.
  *
  * The returned array is in reading order, page by page: the order of
  * pages[].blocks[], which is top to bottom only where no regions are side by
@@ -1521,7 +1526,7 @@ export function buildFragments(pages: LayoutPage[]): {
     }
   }
 
-  // Pass 2: emit fragments in page / y order.
+  // Pass 2: emit fragments in reading order.
   const fragments: LayoutFragment[] = [];
   const fragmentsByPage: LayoutFragment[][] = [];
   const nextIndex = new Map<number, number>(); // tracks fragmentIndex per sourceNodePos

@@ -544,9 +544,10 @@ export class LayoutCoordinator {
     if (!page) return; // don't mark as populated — layout may grow later
     this.populatedPages.add(pageNumber);
     const doc = this.opts.getDoc();
-    this.charMap.registerRegions(pageNumber, contentRegionsOf(this.layout, pageNumber));
+    const firstLines: number[] = [];
     let lineOffset = 0;
     for (const block of page.blocks) {
+      firstLines[block.regionIndex ?? 0] ??= lineOffset;
       if (block.kind === "leaf") {
         // Leaf block (HR, image, …). nodePos and nodePos+nodeSize are document-level
         // gap positions — TextSelection.between snaps them to the nearest text node,
@@ -607,6 +608,7 @@ export class LayoutCoordinator {
       );
       lineOffset += registeredLineCount(block);
     }
+    this.charMap.registerRegions(pageNumber, contentRegionsOf(this.layout, pageNumber), firstLines);
 
     // Stamp anchored-object rects so getNodeViewportRect returns the rendered
     // object bounds immediately, before the tile paint pass re-stamps them.
@@ -775,7 +777,7 @@ export class LayoutCoordinator {
 
     // No sort needed: entries are produced in document order.
     // Pages are processed in sequence; blocks within each page are in docPos order;
-    // lines within each block are in docPos order; overflow always moves to a later page.
+    // lines within each block are in docPos order; overflow always moves to a later region.
     // The sentinel extension on the last line (end = nodePos + nodeSize) can exceed
     // the next entry's start, but start values remain strictly non-decreasing.
   }

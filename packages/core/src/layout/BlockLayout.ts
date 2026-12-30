@@ -133,7 +133,7 @@ export interface LayoutBlock {
   node: Node;
   /** ProseMirror position of this node in the document — used to map cursor positions to pages */
   nodePos: number;
-  /** Absolute x position — left margin, set by caller */
+  /** Absolute x position — left edge of the box it is laid in, less any indent, set by caller */
   x: number;
   /** Absolute y position — top of this block, set by PageLayout */
   y: number;
@@ -158,7 +158,7 @@ export interface LayoutBlock {
    */
   isContinuation?: boolean;
   /**
-   * True on the 1st and middle parts of a split block (the block continues on the next page or in the next column).
+   * True on the 1st and middle parts of a split block (the block continues in the next region or in the next column).
    * Sets spaceAfter = 0 and tells the renderer that the last rendered line here is NOT the
    * last line of the block (relevant for justify alignment's last-line exception).
    */
@@ -225,11 +225,11 @@ export interface BlockLayoutOptions {
   fonts?: LayoutFontResolver;
   /** Absolute doc position of this node — used to resolve child positions */
   nodePos: number;
-  /** Left edge in CSS pixels (the page's left margin) */
+  /** Left edge in CSS pixels */
   x: number;
   /** Top edge in CSS pixels — set by PageLayout */
   y: number;
-  /** Content width: page width minus left and right margins */
+  /** Width of the box it is laid in, less its indents */
   availableWidth: number;
   /** Which page this block sits on — passed to CharacterMap */
   page: number;

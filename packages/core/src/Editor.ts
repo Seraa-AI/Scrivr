@@ -1178,8 +1178,8 @@ export class Editor extends BaseEditor implements IEditor {
 	}
 
 	/**
-	 * Every painted fragment of the node at `docPos`, in page order: one rect
-	 * for an image, one per page for a paragraph or table split across pages,
+	 * Every painted fragment of the node at `docPos`, in reading order: one
+	 * rect for an image, one per page or column for a paragraph or table split across them,
 	 * the cell's own rect for a table cell. `getNodeRect` stays the
 	 * image-only lookup.
 	 *
@@ -1198,13 +1198,9 @@ export class Editor extends BaseEditor implements IEditor {
 		// Body geometry places body positions only, as `getNodeRect` says.
 		if (this.surfaces?.activeSurface) return [];
 		this.lc.ensureLayout();
-		const rects: RangeRect[] = this.lc.charMap.rangeRects(from, to);
-		// A floating image is painted off its line: its box is its placement,
-		// as a DOM range gives a replaced element's.
-		for (const object of this.lc.current.anchoredObjects ?? []) {
-			if (object.docPos >= from && object.docPos < to) rects.push(object);
-		}
-		rects.sort((a, b) => a.page - b.page || a.y - b.y);
+		// A floating image's box is its placement, as a DOM range gives a
+		// replaced element's.
+		const rects = this.lc.charMap.rangeRects(from, to, this.lc.current.anchoredObjects);
 		return rects.flatMap((rect) => this.ib.pageToScreen(rect.page, rect) ?? []);
 	}
 

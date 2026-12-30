@@ -326,10 +326,10 @@ describe("a number too wide for its hanging indent (the text goes on to the next
   });
 
   it("starts the text at the next stop past the number, nine levels deep on a narrow page", () => {
-    // The text is held an inch wide here. The number is chosen by measuring,
-    // so that it reaches the text and still leaves room for the first word
-    // after it, on any fonts.
-    const narrow = { ...defaultPageConfig, pageWidth: 559 };
+    // The levels leave an inch for the text here. The number is chosen by
+    // measuring, so that it reaches the text and still leaves room for the
+    // first word after it, on any fonts.
+    const narrow = { ...defaultPageConfig, pageWidth: 672 };
     const deep = (order: number): Json[] => {
       let nested: Json = olFrom(order, item("deep text"));
       for (let depth = 0; depth < 8; depth++) nested = ol(item(`L${depth}`, nested));
@@ -1141,20 +1141,20 @@ describe("blocks other than paragraphs inside an item", () => {
 describe("how far a block can be indented", () => {
   const contentRight = (config: typeof defaultPageConfig) => config.pageWidth - config.margins.right;
 
-  it("keeps every level's text on a narrow page, at least an inch wide", () => {
+  it("keeps every level's text on a narrow page, wide enough to read", () => {
     const narrow = { ...defaultPageConfig, pageWidth: 559 };
     let nested: Json = item("deepest text with several words");
     for (let depth = 0; depth < 9; depth++) nested = item(`L${depth}`, ul(nested));
     for (const block of laidOut([ul(nested)], narrow)) {
-      expect(block.availableWidth).toBeGreaterThanOrEqual(96);
+      expect(block.availableWidth).toBeGreaterThanOrEqual(24);
       expect(block.x + block.availableWidth).toBeLessThanOrEqual(contentRight(narrow));
       expect(block.marker?.x ?? narrow.margins.left).toBeGreaterThanOrEqual(narrow.margins.left);
     }
   });
 
-  it("keeps an inch of text for a paragraph indented past the page", () => {
+  it("keeps a quarter inch of text for a paragraph indented past the page", () => {
     const deep = blockOf(laidOut([{ type: "paragraph", attrs: { indent: 30 }, content: [{ type: "text", text: "deep" }] }]), "deep");
-    expect(deep.availableWidth).toBe(96);
+    expect(deep.availableWidth).toBe(24);
     expect(deep.x + deep.availableWidth).toBe(contentRight(defaultPageConfig));
   });
 

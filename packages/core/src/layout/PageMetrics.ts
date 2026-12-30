@@ -88,14 +88,11 @@ export function buildPageStarts(
 }
 
 /**
- * Page starts in continuous flow space, and the inverse lookup from a flow Y
- * back to its page.
+ * Page starts in continuous flow space, and the regions layout fills on them.
  *
- * A page's start is the running sum of every earlier page's contentHeight, so
- * the two queries are a prefix sum and a predecessor search over it. Computing
- * them from `metricsFor` on demand — as `pageStartGlobalForMetrics` does —
- * makes `startOf` cost O(pages) and `pageAt` cost O(pages²), which is why a
- * per-block page lookup during layout turned the pass cubic in document size.
+ * A page's start is the running sum of every earlier page's contentHeight.
+ * Computing it from `metricsFor` on demand — as `pageStartGlobalForMetrics`
+ * does — costs O(pages) for every block that asks.
  *
  * The prefix array is grown on demand rather than built upfront: layout
  * decides the page count as it goes, so the total is not known when the flow
@@ -108,10 +105,6 @@ export interface PageGeometry {
   startOf(pageNumber: number): number;
   /** Global flow Y where `pageNumber`'s content ends. */
   bottomOf(pageNumber: number): number;
-  /** The page whose content range contains `globalY`. */
-  pageAt(globalY: number): number;
-  /** The full-width region of the page holding `globalY`. */
-  regionAt(globalY: number): FlowRegion;
   /** The first region of a page whose content is laid out in `boxes`. */
   regionOn(pageNumber: number, boxes: readonly RegionBox[]): FlowRegion;
   /**
@@ -208,7 +201,6 @@ export function createPageGeometry(
   };
 
   const bottomOf = (pageNumber: number): number => startOf(pageNumber) + metricsFor(pageNumber).contentHeight;
-  const fullWidth: readonly RegionBox[] = [{ x: 0, width: pageConfig.pageWidth - pageConfig.margins.left - pageConfig.margins.right }];
   const regionOf = (page: number, boxes: readonly RegionBox[], box = 0, top = startOf(page)): FlowRegion => {
     const at = boxes[box];
     if (!at) throw new Error(`a group of ${boxes.length} boxes has no box ${box}`);
@@ -219,33 +211,10 @@ export function createPageGeometry(
     };
   };
 
-  const pageAt = (globalY: number): number => {
-    if (pageConfig.pageless) return 1;
-    // Materialize far enough that globalY falls inside the known range,
-    // doubling so an unbounded Y costs O(log) growth steps rather than O(n).
-    growTo(1);
-    let bound = Math.max(highest, 1);
-    while (globalY >= starts[bound]! + metricsFor(bound).contentHeight) {
-      bound *= 2;
-      growTo(bound);
-    }
-    // Greatest page whose start is <= globalY.
-    let lo = 1;
-    let hi = bound;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid]! <= globalY) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo;
-  };
-
   return {
     metricsFor,
     startOf,
     bottomOf,
-    pageAt,
-    regionAt: (globalY) => regionOf(pageAt(globalY), fullWidth),
     regionOn: regionOf,
     regionAfter: (region, pageStart, boxes = region.boxes) => {
       if (pageConfig.pageless) return region;

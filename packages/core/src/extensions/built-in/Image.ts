@@ -700,7 +700,7 @@ export const Image = Extension.create({
           positionMode: { default: "move-with-text" },
           /** `left | center | right | custom` */
           xAlign: { default: "left" },
-          /** Custom horizontal X (content-area-relative px); used when xAlign === "custom" */
+          /** Custom horizontal X (px from its column's left edge); used when xAlign === "custom" */
           x: { default: null },
           /** Vertical placement delta from anchor's globalY (px). Painted top = anchor.globalY + yOffset. */
           yOffset: { default: 0 },

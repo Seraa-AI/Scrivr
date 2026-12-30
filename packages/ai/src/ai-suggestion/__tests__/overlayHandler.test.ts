@@ -117,7 +117,7 @@ describe("the overlay handler on a block across two columns", () => {
     if (!suggestion) throw new Error("no suggestion");
     editor.showSuggestion(suggestion);
     const charMap = new CharacterMap();
-    charMap.registerRegions(1, [{ x: 50, y: 40, width: 200, height: 100 }, { x: 300, y: 40, width: 200, height: 100 }]);
+    charMap.registerRegions(1, [{ x: 50, y: 40, width: 200, height: 100 }, { x: 300, y: 40, width: 200, height: 100 }], [0, 1]);
     charMap.registerLine({ page: 1, lineIndex: 0, y: 120, height: 20, x: 70, contentWidth: 180, startDocPos: 1, endDocPos: 5 });
     charMap.registerLine({ page: 1, lineIndex: 1, y: 40, height: 20, x: 320, contentWidth: 180, startDocPos: 5, endDocPos: 1 + text.length });
     const { ctx } = recordingContext();

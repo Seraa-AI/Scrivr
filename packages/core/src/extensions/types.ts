@@ -346,8 +346,8 @@ export interface IEditor extends IBaseEditor {
    */
   getNodeViewportRect(docPos: number): DOMRect | null;
   /**
-   * Viewport rects for every painted fragment of the node at `docPos`, in page
-   * order — a table split across pages has one per page. Image-like nodes have
+   * Viewport rects for every painted fragment of the node at `docPos`, in reading
+   * order — a table split across pages or columns has one in each. Image-like nodes have
    * one. Empty when the node is not laid out.
    */
   getNodeViewportRects(docPos: number): DOMRect[];
@@ -357,8 +357,8 @@ export interface IEditor extends IBaseEditor {
    */
   getNodeRects(docPos: number): ObjectRectEntry[];
   /**
-   * Viewport rects for each line the range `[from, to)` paints on, in page and
-   * line order — `Range.getClientRects()` for the canvas. A link wrapped onto
+   * Viewport rects for each line the range `[from, to)` paints on, in reading
+   * order — `Range.getClientRects()` for the canvas. A link wrapped onto
    * two lines, or across a page, has one per line. Empty when nothing in the
    * range is painted on a mounted page.
    */

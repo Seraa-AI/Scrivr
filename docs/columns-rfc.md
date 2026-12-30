@@ -1,6 +1,6 @@
 # Columns RFC — Newspaper (Snaking) Columns
 
-> Status: **design / RFC** — engine not started. Multi-column ("newspaper") text flow for Scrivr, built on the region contract in [`resumable-layout-rfc.md`](./resumable-layout-rfc.md) and the section substrate in [`sections-roadmap.md`](./sections-roadmap.md).
+> Status: **sequential equal-width columns built** (see [What shipped](#what-shipped)); balancing, `columnBreak` and DOCX are not. Multi-column ("newspaper") text flow for Scrivr, built on the region contract in [`resumable-layout-rfc.md`](./resumable-layout-rfc.md) and the section substrate in [`sections-roadmap.md`](./sections-roadmap.md).
 
 ## Direction
 
@@ -8,7 +8,7 @@ Support text that **snakes**: it fills column 1 to the bottom of the content are
 
 How content is consumed, where it breaks and which region comes next is the contract in the [resumable layout RFC](./resumable-layout-rfc.md). This document owns what is specific to columns: the model, the region geometry a section generates, Word's behaviour, and the feature's phases. Where this document and the contract disagree, the contract wins.
 
-`layoutBlock()` lays out a block at any `(x, availableWidth)`, so measurement is column-ready. The rest is not: three places decide page breaks today, floats are placed on pages, and the arrow keys and drag geometry assume one region per page.
+`layoutBlock()` lays out a block at any `(x, availableWidth)`, so measurement was column-ready. The rest had to learn that a page can hold several regions: what decides breaks, where floats are placed, the arrow keys and drag geometry.
 
 <a id="word-measured"></a>
 ## Word's behaviour, measured
@@ -54,7 +54,8 @@ Measured again on 2026-12-30, drawn positions read from the PDF Word saves (prob
 | `equalWidth="0"`, `num="3"`, two `w:col` | The two given |
 | A page break inside a section | Goes on in the first column of the next page |
 | Widow control on, 4-line paragraph with one line of room | Moves whole to the next column; three lines leave two and take two |
-| A table wider than its column | Keeps its width |
+| A table wider than its column | Keeps its width. We scale it to fit, as on a page |
+| A three-level list in a 97pt column | Each level keeps its whole indent, with a letter to a line where no word fits. We keep a quarter inch for the text instead, so it stays in the column |
 
 How real files write them (three of the files here use columns): `w:cols` in the `sectPr` of the section's last paragraph, often an empty one; `w:type` continuous on the section it starts; one of the three has unequal widths with `w:space="0"`.
 
@@ -184,7 +185,7 @@ Per `feedback_pdf_parity`: any new layout the canvas renders must render in PDF,
 
 ## Phased implementation
 
-Section substrate landed (`SectionSettings`, `sectionBreak`, `finalSection`, `deriveSections`, commands); `columns.count` is carried and reads as `1` everywhere. The engine phases are the resumable layout RFC's:
+Section substrate landed (`SectionSettings`, `sectionBreak`, `finalSection`, `deriveSections`, commands); `columns.count` lays out as columns from Phase 4 on. The engine phases are the resumable layout RFC's:
 
 | Here | There |
 |---|---|
@@ -214,4 +215,13 @@ Deferred: unequal widths; column-spanning blocks.
 
 ## What shipped
 
-The section substrate (#146). Nothing of the column engine.
+The section substrate (#146).
+
+Sequential equal-width columns (SCR-5), on the canvas and in PDF: `continuous` and page-starting transitions, up to 45 columns, paragraphs split across columns, floats placed from their paragraph's column and wrapped by any column they reach, and arrow keys, clicks, dragging and resizing that know the columns. A document without pages stays in one.
+
+Where it differs from Word:
+
+- Columns are not balanced before a continuous break yet: that is the next phase, and the two are released together.
+- Columns the gaps leave no width for are dropped; Word sets them past the page's edge.
+- A table wider than its column is scaled to fit it; Word keeps its width.
+- An indent leaves a quarter inch of its column for text; Word sets the text past the edge.

@@ -20,7 +20,7 @@ import {
 } from "./AnchoredObjects";
 import { comesBefore, sameRegion, type FlowRegion, type PageGeometry } from "./PageMetrics";
 import {
-  flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY, positionOf, samePosition, sameSpot, startingAt,
+  flowCursorAfter, gapAbove, landFrom, landingAfter, lineFits, pageLocalYForGlobalY, positionOf, continuesAlike, sameSpot, startingAt, topOf,
   type FilledFlow, type FlowLanding, type FlowPart, type FlowPosition,
 } from "./FlowPlacement";
 import type { FlowBlock, MeasureContext, PageConfig } from "./PageLayout";
@@ -64,7 +64,7 @@ function restampGlobalYFrom(
     const natural = naturalStartOf(flows, i, pageConfig, geometry);
     const start = startOf(i, natural);
     const pushed = !sameSpot(start, natural);
-    if (samePosition(start, positionOf(flow))) {
+    if (continuesAlike(start, positionOf(flow))) {
       // It stays put, but whether a float holds it there may have changed.
       if (pushed !== (flow.solverPushedThisFlow ?? false)) flows[i] = { ...flow, solverPushedThisFlow: pushed };
       break;
@@ -117,7 +117,7 @@ interface PlacedFloat {
   /**
    * Where the float goes, and where its anchor flow must start, given where
    * that flow would start on its own. A locked float stays where it is and
-   * holds its anchor on its page; it moves only when its anchor reaches a
+   * holds its anchor in its region; it moves only when its anchor reaches a
    * later region.
    */
   place(anchorFlowStart: FlowPosition): FloatPlace;
@@ -315,10 +315,10 @@ export function resolveAnchoredObjects(
     const wraps = wrapMode === "square" || wrapMode === "top-bottom";
 
     // Anchor-push: a float that reserves flow space and does not fit below its
-    // anchor on the page sends the anchor flow to the next page (when that
-    // page can hold it). yOffset is not factored in — the anchor's own fit
-    // decides the page; yOffset only shifts within it, clamped. `behind` and
-    // `front` reserve no space, so they never push.
+    // anchor sends the anchor flow to the next region with room for it. yOffset
+    // is not factored in: the anchor's own fit decides the region, and yOffset
+    // only shifts within the page, clamped. `behind` and `front` reserve no
+    // space, so they never push.
     //
     // A float that left its paragraph no line where it starts takes the
     // paragraph on with it, as Word moves them together. A float that does not
@@ -333,7 +333,7 @@ export function resolveAnchoredObjects(
       while (at.y + height > at.region.bottom || isCrowded(at.region)) {
         const next = geometry.regionAfter(at.region);
         if (next.opensPage && height > next.bottom - next.top) return from;
-        at = { region: next, y: next.top, reach: next.opensPage ? undefined : from.reach };
+        at = topOf(next, from);
         if (next.opensPage) break;
       }
       return at;
@@ -403,7 +403,7 @@ export function resolveAnchoredObjects(
       const { region } = self.spot;
       if (!self.locked || comesBefore(region, fresh.spot.region)) return fresh;
       const held: FlowPosition = comesBefore(anchorFlowStart.region, region)
-        ? { region, y: region.top, reach: region.opensPage ? undefined : anchorFlowStart.reach }
+        ? topOf(region, anchorFlowStart)
         : anchorFlowStart;
       // An anchor the lock carries into the float's region starts at its top, and
       // Word places the float from there, not from where the anchor started before.
@@ -455,14 +455,14 @@ export function resolveAnchoredObjects(
 }
 
 function sameFloatSpot({ placement: a, region: aRegion }: FloatSpot, { placement: b, region: bRegion }: FloatSpot): boolean {
-  return sameRegion(aRegion, bRegion) && a.page === b.page && a.x === b.x && a.globalY === b.globalY && a.anchorGlobalY === b.anchorGlobalY;
+  return sameRegion(aRegion, bRegion) && a.x === b.x && a.globalY === b.globalY && a.anchorGlobalY === b.anchorGlobalY;
 }
 
 /**
  * Reflow the flows on one page against the exclusions of every page they reach.
  *
  * Fills again every text flow on the page whose fill no longer holds: it
- * touches an exclusion and was never filled, or was filled from another y or
+ * touches an exclusion and was never filled, or was filled from another place or
  * against exclusions that changed since. A composite that meets a float moves
  * below it. Growing a block or moving a composite restamps what follows, so
  * the scan runs to the page bottom.
@@ -533,7 +533,7 @@ function reflowFlowsAgainstExclusions(
 
     // Restamping re-derives later flows from their predecessors; only do it
     // when this block's end, or how deep it leaves its group, actually moved.
-    if (!samePosition(flowCursorAfter(refilled, start, pageConfig, geometry), flowCursorAfter(flow, start, pageConfig, geometry))) {
+    if (!continuesAlike(flowCursorAfter(refilled, start, pageConfig, geometry), flowCursorAfter(flow, start, pageConfig, geometry))) {
       noteMoved(restampGlobalYFrom(flows, idx + 1, pageConfig, geometry, floats.startOf));
     }
   }
@@ -706,7 +706,7 @@ function bandsOverlap(a: Band, b: Band): boolean {
   return a.top < b.bottom && a.bottom > b.top;
 }
 
-/** Whether `float`, at `spot`, covers any of `band` in `region`. One region wide, a page's floats are all beside it. */
+/** Whether `float`, at `spot`, covers any of `band` in `region`. A full-width region is beside every float on its page. */
 function reachesOver(float: PlacedFloat, spot: FloatSpot, region: FlowRegion, band: Band): boolean {
   if (!bandsOverlap(float.zoneOf(spot), band)) return false;
   if (region.boxes.length === 1) return true;
@@ -714,22 +714,15 @@ function reachesOver(float: PlacedFloat, spot: FloatSpot, region: FlowRegion, ba
   return x < region.x + region.width && right > region.x;
 }
 
-/** The band from the first unit's top to the last unit's bottom. */
-function compositeExtent(flows: readonly FlowBlock[], start: number, end: number): Band {
-  const first = flows[start];
-  const last = flows[end];
-  return {
-    top: first?.globalY ?? 0,
-    bottom: (last?.globalY ?? 0) + (last?.height ?? 0),
-  };
-}
+const bandOf = (flow: FlowBlock): Band => ({ top: flow.globalY ?? 0, bottom: (flow.globalY ?? 0) + flow.height });
 
 /**
  * Place the composite holding `unitIndex` below every float on the page it cannot
  * sit beside, measured from where the composite would sit on its own. Word
  * moves a table past a float whole and never narrows it, and a composite does
- * the same: its units in this region move together; units in others stay. The floats are taken where they sit
- * with the flows as they are now, never from rects a restamp left behind.
+ * the same: its units in this region move together, and those in others stay.
+ * The floats are taken where they sit with the flows as they are now, never
+ * from rects a restamp left behind.
  */
 function moveCompositeClearOfFloats(
   flows: FlowBlock[],
@@ -747,17 +740,18 @@ function moveCompositeClearOfFloats(
   let end = unitIndex;
   while (continuesComposite(flows[end]) && beside(flows[end + 1])) end++;
   const first = flows[start];
+  const last = flows[end];
   const none = { moved: { from: start, to: start }, lastUnitIndex: end };
-  if (!first) return none;
+  if (!first || !last) return none;
 
   const natural = naturalStartOf(flows, start, pageConfig, geometry);
-  const compositeHeight = compositeExtent(flows, start, end).bottom - (first.globalY ?? 0);
+  const compositeHeight = bandOf(last).bottom - bandOf(first).top;
   // Floats anchored before the composite stay put while it moves. One anchored
   // after it moves with it, so it blocks the composite only where it reaches back
   // over the composite's own band — and a locked one never does: it is a float
   // anchored after the composite, and those overlap it.
-  // The composite is cleared on the page its natural position is on, which is
-  // not the page being scanned when an earlier move carried it over.
+  // The composite is cleared in the region its natural position is in, which is
+  // not the one being scanned when an earlier move carried it over.
   const clearRegion = natural.region;
   const clearPage = clearRegion.page;
   const naturalBand = { top: natural.y, bottom: natural.y + compositeHeight };
@@ -778,8 +772,7 @@ function moveCompositeClearOfFloats(
     const clearY = exclusions.getNextFreeY(clearPage, natural.y, compositeHeight, clearRegion.x, clearRegion.width, clearRegion);
     if (clearY === natural.y) return natural;
     if (clearY < clearRegion.bottom) return landFrom(first, { ...natural, y: clearY }, pageConfig, geometry).start;
-    const next = geometry.regionAfter(clearRegion);
-    return landFrom(first, { region: next, y: next.top, reach: next.opensPage ? undefined : natural.reach }, pageConfig, geometry).start;
+    return landFrom(first, topOf(geometry.regionAfter(clearRegion), natural), pageConfig, geometry).start;
   };
   const movedTo = (target: FlowPosition): { flows: FlowBlock[]; to: number } => {
     const tentative = [...flows];
@@ -805,7 +798,7 @@ function moveCompositeClearOfFloats(
     result = tried;
     break;
   }
-  if (samePosition(target, positionOf(first))) return none;
+  if (continuesAlike(target, positionOf(first))) return none;
 
   for (let i = start; i < result.to; i++) {
     const flow = result.flows[i];
@@ -829,19 +822,17 @@ function draggedFloatsHold(
   end: number,
   reachBackMustClear: boolean,
 ): boolean {
-  const tableBefore = compositeExtent(before, start, end);
-  const tableAfter = compositeExtent(after, start, end);
   return floats.placed.every((float) => {
     if (!float.wraps || float.anchorFlowIndex <= end || float.locked) return true;
     const now = floats.spotIn(float, before);
     const moved = floats.spotIn(float, after);
-    const clears = !coversComposite(moved, after, tableAfter);
-    if (!coversComposite(now, before, tableBefore)) return clears;
+    const clears = !coversComposite(moved, after);
+    if (!coversComposite(now, before)) return clears;
     return moved.placement.page === now.placement.page && (clears || !reachBackMustClear);
 
-    function coversComposite(spot: FloatSpot, flows: readonly FlowBlock[], extent: Band): boolean {
-      const region = flows[start]?.region;
-      return region !== undefined && reachesOver(float, spot, region, extent);
+    // Unit by unit: a move can send the later ones on to another region.
+    function coversComposite(spot: FloatSpot, flows: readonly FlowBlock[]): boolean {
+      return flows.slice(start, end + 1).some((unit) => unit.region !== undefined && reachesOver(float, spot, unit.region, bandOf(unit)));
     }
   });
 }
