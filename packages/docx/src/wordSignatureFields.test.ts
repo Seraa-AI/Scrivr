@@ -254,9 +254,9 @@ describe("a field a Word signature fills", () => {
 });
 
 describe("a signed file sealed with its evidence", () => {
-  async function imported() {
-    const editor = new ServerEditor({ extensions });
-    const { doc, documentId, wordSignatures } = await importDocx(editor, POI_SIGNED);
+  async function imported(bytes: Uint8Array = POI_SIGNED) {
+    const editor = new ServerEditor({ extensions: [StarterKit.configure({ table: true }), Field] });
+    const { doc, documentId, wordSignatures } = await importDocx(editor, bytes);
     const seal = () =>
       createSnapshot(editor.getState().doc, {
         kinds: fieldKindsOf(editor),
@@ -282,6 +282,35 @@ describe("a signed file sealed with its evidence", () => {
 
     expect(before).toMatchObject({ ok: false });
     expect(after).toMatchObject({ ok: true, snapshot: { evidence: { wordSignatures: [{ status: { kind: "intact" } }] } } });
+  });
+
+  const cell = (text: string, more = "") => `<w:tc><w:tcPr>${more}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const table = (...rows: string[]) =>
+    `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>${rows.map((row) => `<w:tr>${row}</w:tr>`).join("")}</w:tbl>`;
+  const paragraph = `<w:p><w:r><w:t>Last</w:t></w:r></w:p>`;
+
+  it.each([
+    ["a heading", `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Schedule 1</w:t></w:r></w:p>`],
+    ["a numbered clause", `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Clause</w:t></w:r></w:p>`],
+    ["a table", table(cell("A") + cell("B"))],
+    ["a table with a short row", table(cell("A") + cell("B"), cell("C")) + paragraph],
+    ["a table whose merge starts nowhere", table(cell("A", "<w:vMerge/>") + cell("B")) + paragraph],
+    ["an empty line", paragraph + "<w:p/>"],
+  ])("seals after it is opened when it ends with %s, and not once changed", async (_, ending) => {
+    const files = unzipSync(POI_SIGNED);
+    const xml = strFromU8(files["word/document.xml"]!);
+    const at = xml.lastIndexOf("<w:sectPr");
+    files["word/document.xml"] = strToU8(xml.slice(0, at) + ending + xml.slice(at));
+    const signed = await signPackage(zipSync(files), { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS });
+
+    const { editor, doc, seal } = await imported(signed);
+    applyImportedDocument(editor, doc);
+    // What an editor does to any document it opens, it has done by the first change to it.
+    editor.applyTransaction(editor.getState().tr.setMeta("addToHistory", false));
+
+    expect(await seal()).toMatchObject({ ok: true });
+    editor.applyTransaction(editor.getState().tr.insertText("Changed ", 1));
+    expect(await seal()).toEqual({ ok: false, refusal: { reason: "evidence-of-other-content" } });
   });
 
   it("is refused once the text is changed: the signature is not on the new terms", async () => {

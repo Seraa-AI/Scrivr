@@ -508,17 +508,24 @@ Each phase records here what it shipped and where.
 - **Intact, as built.** Every `SignedInfo` reference digests to its value.
   Every manifest reference names a part the file holds, under the content
   type `[Content_Types].xml` gives it now, and digests to its value. The
-  signature value verifies against the first certificate the signature
-  carries, which Office writes as the signer's and the evidence reports.
+  signature value verifies against the certificate the signature names as its
+  signer's, which the evidence reports.
 - **What the evidence reports is what was signed.** The part is parsed once,
   by the strict parser, and the evidence is read from the very elements that
   are checked. An earlier version read it with the import's parser; the two
   disagree about markup such as `<?x " ?>`, and a file could show details no
   one signed under an intact signature. `SetupID`, `SignatureText` and
   `SignatureTime` must each be the only one of its name and inside a signed
-  element. The first `X509Certificate` must be XML-DSig's own and is the one
-  the signature verifies with; a chain may follow it. Otherwise, or when that
-  certificate can't be read, the signature is unchecked.
+  element.
+- **The signature names its signer's certificate.** The signature value is
+  only the key's work, so the name in a certificate could be rewritten around
+  the same key. The certificate reported and verified with is the one whose
+  digest the signature signs (XAdES `SigningCertificate`, which Office and POI
+  write), wherever the file lists it. None matching is broken; a signature
+  that signs no such digest is unchecked. Office 2007 wrote none.
+- **Limits.** Past 16 references of its own a signature is unchecked, and past
+  50 signatures in a file the rest are: a small file could otherwise hold up
+  its import for minutes.
 - **Broken** names everything that no longer matches, at once, and warns
   `word-signature-broken`.
 - **Unchecked**, warned as `word-signature-unchecked`, for anything Scrivr does not run: a canonicalization other
@@ -539,9 +546,17 @@ Each phase records here what it shipped and where.
   that is not one of those, the signatures' own aside. Comparing with what
   the import reads, not with what the transform skipped, is what catches a
   relationship in another namespace or one only the import's parser sees.
-- **`coversDocument`** is whether every part the import read the document
-  from is covered, and the package names `word/document.xml`, the part the
-  import reads, as its main document.
+- **`coversDocument`** is judged from what the import looked up
+  (`import/contentReads.ts`), not from what the file holds. It is true when
+  the signature signs the one relationship naming `word/document.xml` as the
+  package's document, every entry read is covered, and nothing the document
+  names was missing. A part or relationship taken out leaves no entry to find
+  uncovered, so what was asked for and not found counts too. The import and
+  the check find parts through one lookup (`entryOf`), by name without case
+  or escaping: when only the check did, renaming an entry took its content
+  out of the document under a signature that still held. What no part names
+  can't be missed: a file signed without its styles and without the
+  relationship to them does not show that both were removed.
 - **`uncoveredParts`** is every part the manifest does not name, sorted,
   leaving out the signature's own parts and `[Content_Types].xml`. Only an
   empty origin and the parts read as signatures are the signature's own, so
@@ -585,7 +600,9 @@ Each phase records here what it shipped and where.
   `packages/core/src/sealing/wordSignature.ts`): a copy, each DER as base64.
   A snapshot without it has no `evidence` key, as before. Signatures that
   came with other content are refused (`evidence-of-other-content`), told by
-  the `contentHash` each one carries from the import; evidence
+  the `contentHash` each one carries from the import. Opening a document must
+  not count as changing it, so the import repairs tables as an editor does,
+  and the empty line `TrailingNode` keeps last is allowed for; evidence
   read back from JSON, whose DER is no longer bytes, rejects before any host
   check runs.
 - **The certificate.** `exportCompletionCertificate` reads

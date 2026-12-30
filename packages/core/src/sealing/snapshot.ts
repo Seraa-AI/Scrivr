@@ -258,7 +258,7 @@ export async function createSnapshot(
   if (undated.length > 0) return { ok: false, refusal: { reason: "dates-without-signature", roles: undated } };
   const content = canonicalJson(doc.toJSON());
   const contentHash = await hashContent(content);
-  if (sealedEvidence?.wordSignatures.some((signature) => signature.contentHash !== contentHash)) {
+  if (sealedEvidence && !(await cameWith(sealedEvidence, doc, contentHash))) {
     return { ok: false, refusal: { reason: "evidence-of-other-content" } };
   }
   const refusal = roleRefusal(fields, assignedRoles);
@@ -266,6 +266,21 @@ export async function createSnapshot(
   const after = await hostRefusal(checks?.after, subject);
   if (after) return { ok: false, refusal: after };
   return { ok: true, snapshot: sealedEvidence === undefined ? { content, contentHash, fields } : { content, contentHash, fields, evidence: sealedEvidence } };
+}
+
+/**
+ * Whether every signature in `evidence` came with `doc`. An editor keeps an
+ * empty line after a last heading, list or table for the caret, which is not
+ * a change anyone made to what was signed.
+ */
+async function cameWith(evidence: SealedEvidence, doc: PmNode, contentHash: string): Promise<boolean> {
+  const others = evidence.wordSignatures.filter((signature) => signature.contentHash !== contentHash);
+  if (others.length === 0) return true;
+  const last = doc.lastChild;
+  const isPlainEmptyLine = last?.type.name === "paragraph" && last.eq(last.type.create({ nodeId: last.attrs["nodeId"] }));
+  if (!last || !isPlainEmptyLine) return false;
+  const without = await contentHashOf(doc.copy(doc.content.cut(0, doc.content.size - last.nodeSize)));
+  return others.every((signature) => signature.contentHash === without);
 }
 
 const hashContent = (content: string): Promise<string> => sha256(new TextEncoder().encode(content));

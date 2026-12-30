@@ -27,6 +27,8 @@ const HASHES: Record<string, Hash> = {
 };
 
 const RELATIONSHIP_TRANSFORM = "http://schemas.openxmlformats.org/package/2006/RelationshipTransform";
+const MAIN_DOCUMENT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+const XADES = "http://uri.etsi.org/01903/v1.3.2#";
 const PACKAGE_SIGNATURE = "http://schemas.openxmlformats.org/package/2006/digital-signature";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships";
 
@@ -35,14 +37,18 @@ export interface SignOptions {
   readonly setupId: string;
   /** The parts the manifest covers, each digested as its bytes. */
   readonly parts: readonly string[];
-  /** Relationships parts signed as Office signs them: only the relationships named, by id or by type. */
+  /**
+   * Relationships parts signed as Office signs them: only the relationships
+   * named, by id or by type. The package's link to its document is signed unless
+   * `_rels/.rels` is given here or in `parts`.
+   */
   readonly relationships?: Readonly<Record<string, { readonly ids?: readonly string[]; readonly types?: readonly string[] }>>;
   /** More manifest references, whole and in canonical form, before the parts'. */
   readonly manifestReferences?: string;
   readonly signatureMethod?: string;
   readonly digestMethod?: string;
-  /** The objects `SignedInfo` references; both by default. */
-  readonly signedObjects?: readonly ("idPackageObject" | "idOfficeObject")[];
+  /** What `SignedInfo` references; all by default. `idSignedProperties` names the signer's certificate. */
+  readonly signedObjects?: readonly ("idPackageObject" | "idOfficeObject" | "idSignedProperties")[];
   /** What the signer typed; `"Test Signer"` by default, `null` for none. */
   readonly signatureText?: string | null;
   /** The signer's picture as base64, as Office stores it; none by default. */
@@ -63,8 +69,11 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
   const signatureMethod = options.signatureMethod ?? RSA_SHA256;
   const contentTypes = strFromU8(files["[Content_Types].xml"]!);
 
+  const signsNothing = options.parts.length === 0 && !options.relationships && !options.manifestReferences;
+  const linkToDocument = signsNothing || options.parts.includes("_rels/.rels") ? {} : { "_rels/.rels": { types: [MAIN_DOCUMENT] } };
+  const relationships: NonNullable<SignOptions["relationships"]> = { ...linkToDocument, ...options.relationships };
   const references: string[] = [options.manifestReferences ?? ""];
-  for (const [part, { ids = [], types = [] }] of Object.entries(options.relationships ?? {})) {
+  for (const [part, { ids = [], types = [] }] of Object.entries(relationships)) {
     const data = files[part];
     if (!data) throw new Error(`signPackage: no part ${part}`);
     const reference = (element: string, name: string, value: string) =>
@@ -105,10 +114,15 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
     (options.signatureImage === undefined ? "" : `<SignatureImage>${options.signatureImage}</SignatureImage>`) +
     `</SignatureInfoV1></SignatureProperty></SignatureProperties></Object>`,
   );
-  const objects = { idPackageObject: packageObject, idOfficeObject: officeObject };
+  const certificate = Uint8Array.from(atob(TEST_SIGNER_CERTIFICATE), (c) => c.charCodeAt(0));
+  const signedProperties =
+    `<xd:SignedProperties xmlns="${DSIG}" xmlns:xd="${XADES}" Id="idSignedProperties"><xd:SignedSignatureProperties><xd:SigningCertificate>` +
+    `<xd:Cert><xd:CertDigest>${digest(SHA256, await hash(SHA256, certificate))}</xd:CertDigest></xd:Cert>` +
+    `</xd:SigningCertificate></xd:SignedSignatureProperties></xd:SignedProperties>`;
+  const objects = { idPackageObject: packageObject, idOfficeObject: officeObject, idSignedProperties: signedProperties };
 
   const signedReferences: string[] = [];
-  for (const id of options.signedObjects ?? ["idPackageObject", "idOfficeObject"]) {
+  for (const id of options.signedObjects ?? ["idPackageObject", "idOfficeObject", "idSignedProperties"]) {
     signedReferences.push(
       `<Reference Type="${DSIG}Object" URI="#${id}">` +
         digest(digestMethod, await hash(digestMethod, strToU8(objects[id]))) +
@@ -127,7 +141,7 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
     `<Signature xmlns="${DSIG}" Id="idPackageSignature">${inherit(signedInfo)}` +
     `<SignatureValue>${signatureValue}</SignatureValue>` +
     `<KeyInfo><X509Data><X509Certificate>${TEST_SIGNER_CERTIFICATE}</X509Certificate></X509Data></KeyInfo>` +
-    `${inherit(packageObject)}${inherit(officeObject)}</Signature>`;
+    `${inherit(packageObject)}${inherit(officeObject)}<Object>${inherit(signedProperties)}</Object></Signature>`;
 
   return zipSync({
     ...files,

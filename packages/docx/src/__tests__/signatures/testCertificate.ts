@@ -51,3 +51,12 @@ export const TEST_SIGNER_PRIVATE_KEY =
   "N8Ynxw/++m4VQfc5zGpT/18v2uMXz/aZ7cmxc/l8wk/W+IW+lQ25NuR0HyrIjvwv" +
   "3h+A+QB+3n4Zgy1BzddzpuiYVHvVQgucoiFR/fXdYifGlfnrv/d9MBXi+8rjOqE/" +
   "HdinJMig0dtqaNTlIFiwFqGy";
+
+/** The test signer's certificate with its subject's name rewritten around the same key, as anyone can; base64 DER. */
+export function certificateNaming(name: string): string {
+  const der = atob(TEST_SIGNER_CERTIFICATE);
+  const at = der.lastIndexOf("Test Signer");
+  if (at < 0) throw new Error("certificateNaming: the certificate does not name Test Signer");
+  // DER states lengths, so only a name as long keeps it readable.
+  return btoa(der.slice(0, at) + name.padEnd("Test Signer".length).slice(0, "Test Signer".length) + der.slice(at + "Test Signer".length));
+}

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Field, ServerEditor, StarterKit } from "@scrivr/core";
+import { certificateNaming } from "./__tests__/signatures/testCertificate";
 import { importDocx } from "./index";
 import { RSA_SHA1, SHA1, SHA256, digest, hash, signPackage, type SignOptions } from "./__tests__/signatures/signPackage";
 
@@ -137,18 +138,6 @@ describe("a .docx a real signer signed", () => {
     const { wordSignatures } = await importFresh(bytes);
 
     expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("SetupID") });
-  });
-
-  it("is unchecked when a certificate it did not sign with comes before the signer's", async () => {
-    const certificate = /<X509Certificate>([^<]+)<\/X509Certificate>/.exec(strFromU8(unzipSync(POI_SIGNED)["_xmlsignatures/sig1.xml"]!))![1];
-    const bytes = edited(POI_SIGNED, {
-      "_xmlsignatures/sig1.xml": (xml) =>
-        xml.replace("<SignedInfo>", `<x:X509Certificate xmlns:x="urn:x">${certificate}</x:X509Certificate><SignedInfo>`),
-    });
-
-    const { wordSignatures } = await importFresh(bytes);
-
-    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("X509Certificate") });
   });
 
   it("is reported as unreadable, and the import goes on, when its part nests deeper than any signature does", async () => {
@@ -496,8 +485,7 @@ describe("a signature Scrivr can't check", () => {
       "2 SignatureText elements",
     ],
     ["holds two signing times", { afterSigning: (xml) => xml.replace("</SignatureInfoV1>", "<SignatureTime/></SignatureInfoV1>") }, "2 SignatureTime elements"],
-    ["carries a certificate that can't be read", { afterSigning: (xml) => xml.replace(/<X509Certificate>[^<]*/, "<X509Certificate>AAAA") }, "certificate can't be read"],
-    ["carries no certificate", { afterSigning: (xml) => xml.replace(/<KeyInfo>.*<\/KeyInfo>/, "") }, "no RSA certificate"],
+    ["carries no certificate", { afterSigning: (xml) => xml.replace(/<KeyInfo>.*<\/KeyInfo>/, "") }, "no certificate"],
   ])("%s", async (_, options, reason) => {
     expect((await statusOf(options)).status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining(reason) });
   });
@@ -618,11 +606,14 @@ describe("what a signature may name in more than one way", () => {
     expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
   });
 
-  it("verifies with the first certificate, the signer's, when a chain follows it", async () => {
-    const chain = (xml: string) => xml.replace("</X509Data>", "<X509Certificate>AAAA</X509Certificate></X509Data>");
+  it.each([
+    ["after", (xml: string, other: string) => xml.replace("</X509Data>", `${other}</X509Data>`)],
+    ["before", (xml: string, other: string) => xml.replace("<X509Data>", `<X509Data>${other}`)],
+  ])("verifies with the signer's certificate, and reports it, when another is listed %s it", async (_, list) => {
+    const other = `<X509Certificate>${certificateNaming("Test Issue")}</X509Certificate>`;
 
     const { wordSignatures } = await importFresh(
-      await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/document.xml"], afterSigning: chain }),
+      await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/document.xml"], afterSigning: (xml) => list(xml, other) }),
     );
 
     expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });

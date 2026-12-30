@@ -210,9 +210,10 @@ describe("Word signatures as evidence", () => {
     const exported = await exportedContract();
     const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]!, certificate: "not base64 DER" }]);
 
-    const { wordSignatures } = await importFresh(bytes);
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
 
     expect(wordSignatures[0]).toMatchObject({ fieldId: NAMED_FIELD, signedAt: null, certificate: null });
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-undated");
   });
 
   it("reports a signature part that is not readable XML, and returns the rest", async () => {

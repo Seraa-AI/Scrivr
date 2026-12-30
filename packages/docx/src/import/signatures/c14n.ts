@@ -93,7 +93,7 @@ function namespaceAt(el: XmlElement | null, prefix: string): string | undefined 
 }
 
 /** The namespace URI and local name of `name` as `el` reads it; attributes take no default namespace. */
-export function expandedName(el: XmlElement, name: string, isAttribute = false): { uri: string; local: string } {
+function expandedName(el: XmlElement, name: string, isAttribute = false): { uri: string; local: string } {
   const colon = name.indexOf(":");
   if (colon < 0) return { uri: isAttribute ? "" : (namespaceAt(el, "") ?? ""), local: name };
   const prefix = name.slice(0, colon);

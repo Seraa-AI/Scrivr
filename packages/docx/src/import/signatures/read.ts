@@ -9,11 +9,9 @@
  * differently could show details no one signed under an intact signature.
  */
 
-import { readSigningMoment, type DocxDiagnostic, type WordSignatureCertificate, type WordSignatureEvidence } from "@scrivr/core";
+import { readSigningMoment, type DocxDiagnostic, type WordSignatureEvidence } from "@scrivr/core";
 import { contentTypes, relatedParts, relationshipsPartOf, type DocxPackageReader } from "../opc";
-import { fromBase64 } from "./base64";
 import { XmlRefused, descendantsNamed, isNamed, parseXml, textOf, type XmlElement } from "./c14n";
-import { readCertificate } from "./certificate";
 
 export const DSIG = "http://www.w3.org/2000/09/xmldsig#";
 
@@ -21,11 +19,11 @@ export const ORIGIN_RELATIONSHIP = "http://schemas.openxmlformats.org/package/20
 export const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
 const SIGNATURE_CONTENT_TYPE = "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml";
 
-/** The details read from a signature besides its certificate, by local name; each must be one it signs. */
+/** The details read from a signature, by local name; each must be one it signs. */
 export const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureImage", "SignatureTime"] as const;
 
 /** A signature as the file states it, and the element it was read from, to check. */
-export interface WordSignatureReading extends Pick<WordSignatureEvidence, "part" | "fieldId" | "signedAt" | "signerText" | "certificate"> {
+export interface WordSignatureReading extends Pick<WordSignatureEvidence, "part" | "fieldId" | "signedAt" | "signerText"> {
   /** The signer's picture as base64: it fills the field rather than being evidence. */
   readonly signatureImage: string | null;
   readonly element: XmlElement;
@@ -83,14 +81,16 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
           message: `The Word signature in ${part} is not on a Scrivr field's signature line; it is returned with no field`,
         });
       }
+      const signedAt = isoTimestamp(signingTime(element));
+      if (signedAt === null) {
+        warn({ code: "word-signature-undated", message: `The Word signature in ${part} states no time it was signed that Scrivr can read` });
+      }
       readings.push({
         part,
         fieldId,
-        signedAt: isoTimestamp(signingTime(element)),
+        signedAt,
         signerText: detail(element, "SignatureText"),
         signatureImage: detail(element, "SignatureImage")?.replace(/\s+/g, "") ?? null,
-        // Word lists the signer's certificate first, then any chain; checking the signature makes sure it is this one.
-        certificate: certificateOf(text(descendantsNamed(element, "X509Certificate")[0])),
         element,
       });
     }
@@ -136,10 +136,4 @@ function text(el: XmlElement | undefined): string | null {
 function isoTimestamp(value: string | null): string | null {
   const moment = value === null ? null : readSigningMoment(value);
   return moment?.time ? new Date(moment.at).toISOString() : null;
-}
-
-/** The certificate a signature carries as base64 DER. */
-function certificateOf(base64: string | null): WordSignatureCertificate | null {
-  const der = base64 === null ? null : fromBase64(base64);
-  return der && readCertificate(der);
 }

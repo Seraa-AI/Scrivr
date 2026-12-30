@@ -301,6 +301,20 @@ describe("createSnapshot with what an imported file showed", () => {
     expect(sealedSignature?.uncoveredParts).toEqual(["docProps/custom.xml"]);
   });
 
+  it("takes the empty line an editor keeps after the last block as no change, and any other line as one", async () => {
+    const blocks = contract.children.map((block) => block.toJSON());
+    const sealedAfter = async (...added: unknown[]) => (await createSnapshot(docOf([...blocks, ...added]), { ...options, evidence })).ok;
+
+    expect(await sealedAfter({ type: "paragraph", attrs: { nodeId: "added" } })).toBe(true);
+    expect(await sealedAfter({ type: "paragraph" }, { type: "paragraph" })).toBe(false);
+    expect(await sealedAfter({ type: "paragraph", attrs: { align: "center" } })).toBe(false);
+    expect(await sealedAfter(para("And more."))).toBe(false);
+    expect(await sealedAfter({ type: "horizontalRule" })).toBe(false);
+
+    const mixed = { ...evidence, wordSignatures: [intact, { ...intact, contentHash: "sha256:other" }] };
+    expect((await createSnapshot(docOf([...blocks, { type: "paragraph" }]), { ...options, evidence: mixed })).ok).toBe(false);
+  });
+
   it("refuses signatures that came with other content: the document was changed since, or they are another file's", async () => {
     const changed = docOf([para("Other terms."), contract.child(1).toJSON()]);
     const refused = { ok: false, refusal: { reason: "evidence-of-other-content" } };
