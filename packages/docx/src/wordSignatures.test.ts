@@ -145,7 +145,11 @@ describe("Word signatures as evidence", () => {
       ["_xmlsignatures/sig1.xml", NAMED_FIELD, "Ann Lee", "2026-12-09T03:10:00.000Z"],
       ["_xmlsignatures/sig2.xml", UUID_FIELD, "Bo Chen", "2026-12-09T04:20:00.000Z"],
     ]);
-    expect(diagnostics.filter((d) => d.code.startsWith("word-signature"))).toEqual([]);
+    // Built here with no manifest to check, and otherwise nothing to report.
+    expect(diagnostics.map((d) => d.code).filter((code) => code.startsWith("word-signature"))).toEqual([
+      "word-signature-unchecked",
+      "word-signature-unchecked",
+    ]);
   });
 
   it("matches a signature line's GUID whatever its case", async () => {

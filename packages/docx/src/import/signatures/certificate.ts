@@ -1,8 +1,8 @@
 /**
  * The fields of an X.509 certificate a Word signature's evidence names:
- * subject, issuer, serial number and validity (RFC 5280 §4.1). Read with a
- * small DER reader of its own; a full X.509 library is far larger than the
- * five fields needed.
+ * subject, issuer, serial number and validity (RFC 5280 §4.1), and the public
+ * key it verifies with. Read with a small DER reader of its own; a full X.509
+ * library is far larger than the few fields needed.
  */
 
 import type { WordSignatureCertificate } from "@scrivr/core";
@@ -60,19 +60,23 @@ function expectTag(tlv: Tlv | undefined, tag: number, what: string): Tlv {
   return tlv;
 }
 
+/** What a certificate says, after its optional version: serial, signature algorithm, issuer, validity, subject, public key. */
+function certificateFields(der: Uint8Array): Tlv[] {
+  const certificate = expectTag(readTlv(der, 0), SEQUENCE, "Certificate");
+  if (certificate.end !== der.length) throw new Error("bytes follow the certificate");
+  const [tbs] = children(certificate.value);
+  const fields = children(expectTag(tbs, SEQUENCE, "TBSCertificate").value);
+  return fields[0]?.tag === VERSION_TAG ? fields.slice(1) : fields;
+}
+
 /** The certificate's fields, or `null` when `der` is not a certificate this reader can read. */
 export function readCertificate(der: Uint8Array): WordSignatureCertificate | null {
   try {
-    const certificate = readTlv(der, 0);
-    if (certificate.end !== der.length) return null;
-    const [tbs] = children(expectTag(certificate, SEQUENCE, "Certificate").value);
-    const fields = children(expectTag(tbs, SEQUENCE, "TBSCertificate").value);
-    // After the optional version: serial, signature algorithm, issuer, validity, subject.
-    const rest = fields[0]?.tag === VERSION_TAG ? fields.slice(1) : fields;
-    const serial = expectTag(rest[0], INTEGER, "serialNumber");
-    const issuer = expectTag(rest[2], SEQUENCE, "issuer");
-    const [notBefore, notAfter] = children(expectTag(rest[3], SEQUENCE, "validity").value);
-    const subject = expectTag(rest[4], SEQUENCE, "subject");
+    const [serialNumber, , issuerName, validity, subjectName] = certificateFields(der);
+    const serial = expectTag(serialNumber, INTEGER, "serialNumber");
+    const issuer = expectTag(issuerName, SEQUENCE, "issuer");
+    const [notBefore, notAfter] = children(expectTag(validity, SEQUENCE, "validity").value);
+    const subject = expectTag(subjectName, SEQUENCE, "subject");
     return {
       subject: distinguishedName(subject.value),
       issuer: distinguishedName(issuer.value),
@@ -93,10 +97,7 @@ export function readCertificate(der: Uint8Array): WordSignatureCertificate | nul
  */
 export function subjectPublicKeyInfo(der: Uint8Array): Uint8Array | null {
   try {
-    const [tbs] = children(expectTag(readTlv(der, 0), SEQUENCE, "Certificate").value);
-    const fields = children(expectTag(tbs, SEQUENCE, "TBSCertificate").value);
-    const rest = fields[0]?.tag === VERSION_TAG ? fields.slice(1) : fields;
-    return expectTag(rest[5], SEQUENCE, "subjectPublicKeyInfo").raw;
+    return expectTag(certificateFields(der)[5], SEQUENCE, "subjectPublicKeyInfo").raw;
   } catch {
     return null;
   }

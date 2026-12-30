@@ -4,20 +4,30 @@
  * XML-DSig part per signature. Office adds `SignatureInfoV1`, naming the
  * signature line signed by its GUID (`SetupID`) and what the signer typed.
  *
- * Reading does not check a signature; `checkWordSignature` does.
+ * Reading does not check a signature; `checkWordSignature` does, on the very
+ * elements read here: were the two to parse the part apart, markup they read
+ * differently could show details no one signed under an intact signature.
  */
 
 import { readSigningMoment, type DocxDiagnostic, type WordSignatureCertificate, type WordSignatureEvidence } from "@scrivr/core";
 import { contentTypes, relatedParts, relationshipsPartOf, type DocxPackageReader } from "../opc";
-import { parseOoxmlOrNull, stripNamespace, textContent, type OoxmlElement } from "../xml";
+import { fromBase64 } from "./base64";
+import { XmlRefused, descendantsNamed, isNamed, parseXml, textOf, type XmlElement } from "./c14n";
 import { readCertificate } from "./certificate";
 
-const ORIGIN_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
-const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
+export const DSIG = "http://www.w3.org/2000/09/xmldsig#";
+
+export const ORIGIN_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
+export const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
 const SIGNATURE_CONTENT_TYPE = "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml";
 
-/** A signature as the file states it; the import adds what checking it found, and the hash of the file. */
-export type WordSignatureReading = Omit<WordSignatureEvidence, "fileHash" | "status" | "uncoveredParts">;
+/** The details read from a signature besides its certificate, by local name; each must be one it signs. */
+export const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureTime"] as const;
+
+/** A signature as the file states it, and the element it was read from, to check. */
+export interface WordSignatureReading extends Pick<WordSignatureEvidence, "part" | "fieldId" | "signedAt" | "signerText" | "certificate"> {
+  readonly element: XmlElement;
+}
 
 export interface WordSignatureReadings {
   readonly signatures: WordSignatureReading[];
@@ -54,15 +64,16 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
       if (reached.has(part)) continue;
       reached.add(part);
       const signature = signatureIn(readText(part));
-      if (!signature) {
+      if ("problem" in signature) {
         warn({
           code: "word-signature-unreadable",
-          message: `The Word signature in ${part} is missing or could not be read as a signature; it is not returned`,
+          message: `The Word signature in ${part} is not returned: ${signature.problem}`,
         });
         continue;
       }
+      const { element } = signature;
       signatureParts.add(part).add(relationshipsPartOf(part));
-      const setupId = text(descendant(signature, "SetupID"));
+      const setupId = detail(element, "SetupID");
       const fieldId = setupId === null ? null : (sources.fieldIdsBySignatureLine.get(setupId.toUpperCase()) ?? null);
       if (fieldId === null) {
         warn({
@@ -73,10 +84,11 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
       readings.push({
         part,
         fieldId,
-        signedAt: isoTimestamp(text(descendant(descendant(signature, "SignatureTime"), "Value"))),
-        signerText: text(descendant(signature, "SignatureText")),
+        signedAt: isoTimestamp(signingTime(element)),
+        signerText: detail(element, "SignatureText"),
         // Word lists the signer's certificate first, then any chain; checking the signature makes sure it is this one.
-        certificate: certificateOf(text(descendant(signature, "X509Certificate"))),
+        certificate: certificateOf(text(descendantsNamed(element, "X509Certificate")[0])),
+        element,
       });
     }
   }
@@ -91,30 +103,29 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
   return { signatures: readings, signatureParts };
 }
 
-function signatureIn(xml: string | undefined): OoxmlElement | null {
-  const root = parseOoxmlOrNull(xml);
-  return root && stripNamespace(root.name) === "Signature" ? root : null;
+function signatureIn(xml: string | undefined): { element: XmlElement } | { problem: string } {
+  if (xml === undefined) return { problem: "the part is missing" };
+  try {
+    const element = parseXml(xml);
+    return isNamed(element, DSIG, "Signature") ? { element } : { problem: "the part is not an XML-DSig signature" };
+  } catch (err) {
+    if (err instanceof XmlRefused) return { problem: `the part can't be read: ${err.message}` };
+    throw err;
+  }
 }
 
-/**
- * The first element named `localName` under `el`, whatever prefix its writer
- * gave it. Unlike `findDescendant`, it matches by local name and does not
- * mark what it reads, since a signature part is not document content.
- */
-function descendant(el: OoxmlElement | null, localName: string): OoxmlElement | null {
-  if (!el) return null;
-  for (const child of el.children) {
-    if (typeof child === "string") continue;
-    if (stripNamespace(child.name) === localName) return child;
-    const found = descendant(child, localName);
-    if (found) return found;
-  }
-  return null;
+const detail = (signature: XmlElement, name: (typeof REPORTED_DETAILS)[number]): string | null =>
+  text(descendantsNamed(signature, name)[0]);
+
+function signingTime(signature: XmlElement): string | null {
+  const name = "SignatureTime" satisfies (typeof REPORTED_DETAILS)[number];
+  const [time] = descendantsNamed(signature, name);
+  return time ? text(descendantsNamed(time, "Value")[0]) : null;
 }
 
 /** An element's text, trimmed; blank or absent is `null`. */
-function text(el: OoxmlElement | null): string | null {
-  const value = el ? textContent(el).trim() : "";
+function text(el: XmlElement | undefined): string | null {
+  const value = el ? textOf(el).trim() : "";
   return value === "" ? null : value;
 }
 
@@ -124,14 +135,8 @@ function isoTimestamp(value: string | null): string | null {
   return moment?.time ? new Date(moment.at).toISOString() : null;
 }
 
-/** The certificate a signature carries as base64 DER, which XML may wrap across lines. */
+/** The certificate a signature carries as base64 DER. */
 function certificateOf(base64: string | null): WordSignatureCertificate | null {
-  if (base64 === null) return null;
-  let binary: string;
-  try {
-    binary = atob(base64.replace(/\s+/g, ""));
-  } catch {
-    return null;
-  }
-  return readCertificate(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+  const der = base64 === null ? null : fromBase64(base64);
+  return der && readCertificate(der);
 }

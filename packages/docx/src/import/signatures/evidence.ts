@@ -4,9 +4,17 @@
  */
 
 import { hashArtifact, type DocxDiagnostic, type WordSignatureEvidence } from "@scrivr/core";
-import type { DocxPackageReader } from "../opc";
+import { relatedParts, type DocxPackageReader } from "../opc";
 import { readWordSignatures } from "./read";
 import { checkWordSignature } from "./verify";
+
+/** What the package calls its main document, in the transitional form Word writes and the strict one. */
+const MAIN_DOCUMENT_RELATIONSHIPS = [
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
+];
+/** The part the import reads as the main document, whatever the package names. */
+const IMPORTED_DOCUMENT = "word/document.xml";
 
 export interface WordSignatureEvidenceSources {
   readonly bytes: Uint8Array;
@@ -30,22 +38,28 @@ export async function wordSignatureEvidence(sources: WordSignatureEvidenceSource
   // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
   const fileHash = await hashArtifact(sources.bytes);
   const evidence: WordSignatureEvidence[] = [];
-  for (const reading of signatures) {
-    const check = await checkWordSignature(reading.part, pkg, signatureParts);
-    if (check.status.kind === "broken") {
-      warn({ code: "word-signature-broken", message: `The Word signature in ${reading.part} is broken: ${check.status.reason}` });
+  // A signer is shown the document the package names: were that another part, no signature is about this one.
+  const otherDocuments = MAIN_DOCUMENT_RELATIONSHIPS.flatMap((type) => relatedParts((path) => pkg.readText(path), "", type).parts).filter(
+    (part) => part.toLowerCase() !== IMPORTED_DOCUMENT,
+  );
+  for (const { element, ...reading } of signatures) {
+    const { status, uncoveredParts } = await checkWordSignature(element, pkg, signatureParts);
+    if (status.kind === "broken") {
+      warn({ code: "word-signature-broken", message: `The Word signature in ${reading.part} is broken: ${status.reason}` });
+    } else if (status.kind === "unchecked") {
+      warn({ code: "word-signature-unchecked", message: `The Word signature in ${reading.part} was not checked: ${status.reason}` });
     }
-    // Only an intact signature misleads by what it leaves out: a broken one is reported, and an unchecked one claims nothing.
-    const uncoveredContent = check.uncoveredParts.filter((part) => sources.contentParts.has(part));
-    if (check.status.kind === "intact" && uncoveredContent.length > 0) {
-      warn({
-        code: "word-signature-uncovered-parts",
-        message:
-          `The Word signature in ${reading.part} does not cover ${uncoveredContent.join(", ")}, ` +
-          `which the document was imported from; a change there would not break it`,
-      });
+    const uncoveredContent = uncoveredParts.filter((part) => sources.contentParts.has(part));
+    const coversDocument = uncoveredContent.length === 0 && otherDocuments.length === 0;
+    // Only an intact signature misleads by what it leaves out: any other is warned about above.
+    if (status.kind === "intact" && !coversDocument) {
+      const why =
+        otherDocuments.length > 0
+          ? `is about ${otherDocuments.join(", ")}, which the package names as its document, not ${IMPORTED_DOCUMENT}, which was imported`
+          : `does not cover ${uncoveredContent.join(", ")}, which the document was imported from; a change there would not break it`;
+      warn({ code: "word-signature-uncovered-parts", message: `The Word signature in ${reading.part} ${why}` });
     }
-    evidence.push({ ...reading, status: check.status, uncoveredParts: check.uncoveredParts, fileHash });
+    evidence.push({ ...reading, status, uncoveredParts, coversDocument, fileHash });
   }
   return evidence;
 }

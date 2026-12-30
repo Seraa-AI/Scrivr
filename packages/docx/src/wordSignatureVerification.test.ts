@@ -4,12 +4,12 @@
  * that is not Scrivr. The second signs packages here, with the same test
  * key, for the cases no real signer will produce on request.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Field, ServerEditor, StarterKit } from "@scrivr/core";
 import { importDocx } from "./index";
-import { RSA_SHA1, SHA1, signPackage } from "./__tests__/signatures/signPackage";
+import { RSA_SHA1, SHA1, SHA256, digest, hash, signPackage, type SignOptions } from "./__tests__/signatures/signPackage";
 
 const extensions = [StarterKit, Field];
 const importFresh = (bytes: Uint8Array) => importDocx(new ServerEditor({ extensions }), bytes);
@@ -151,14 +151,15 @@ describe("a .docx a real signer signed", () => {
     expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("X509Certificate") });
   });
 
-  it("is unchecked, and the import goes on, when its part nests deeper than any signature does", async () => {
+  it("is reported as unreadable, and the import goes on, when its part nests deeper than any signature does", async () => {
     const bytes = edited(POI_SIGNED, {
       "_xmlsignatures/sig1.xml": (xml) => xml.replace("</Signature>", `<Object>${"<a>".repeat(80)}${"</a>".repeat(80)}</Object></Signature>`),
     });
 
-    const { wordSignatures } = await importFresh(bytes);
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
 
-    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("deep") });
+    expect(wordSignatures).toEqual([]);
+    expect(diagnostics.find((d) => d.code === "word-signature-unreadable")?.message).toContain("deep");
   });
 
   it("is broken when a part it covers is missing", async () => {
@@ -305,5 +306,326 @@ describe("a .docx signed here", () => {
       kind: "unchecked",
       reason: expect.stringContaining("http://www.w3.org/2007/05/xmldsig-more#sha3-256"),
     });
+  });
+});
+
+describe("a signed .docx someone changed without the signer's key", () => {
+  const PARTS = ["word/document.xml", "word/numbering.xml", "word/settings.xml", "word/styles.xml"];
+  const RELS = "word/_rels/document.xml.rels";
+  const HYPERLINK = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
+  const relationshipIds = ["rIdLink", "rIdNumbering", "rIdSettings", "rIdStyles"];
+
+  /**
+   * Markup two XML readers disagree about: the instruction ends at the first
+   * `?>`, so what follows is a comment, but a reader that honours the quote
+   * in it runs on to the second, and sees `hidden` as live.
+   */
+  const hiddenFromAStrictParser = (hidden: string) => `<?x " ?><!-- " ?>${hidden}<!-- -->`;
+
+  /** The POI contract with a link in it, unsigned: `target` as the relationship writes it, or `null` for none. */
+  function linked(target: string | null): Uint8Array {
+    const relationship = target === null ? "" : `<Relationship Id="rIdLink" Target="${target}" TargetMode="External" Type="${HYPERLINK}"/>`;
+    return edited(POI_SIGNED, {
+      "word/document.xml": (xml) =>
+        xml.replace(
+          "<w:body>",
+          `<w:body><w:p><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdLink"><w:r><w:t>Terms</w:t></w:r></w:hyperlink></w:p>`,
+        ),
+      ...(relationship === "" ? {} : { [RELS]: (xml: string) => xml.replace("</Relationships>", `${relationship}</Relationships>`) }),
+    });
+  }
+
+  const signLinked = (target: string | null, options: Partial<SignOptions> = {}) =>
+    signPackage(linked(target), { setupId: CLIENT_LINE, parts: PARTS, relationships: { [RELS]: { ids: relationshipIds } }, ...options });
+
+  const addRelationship = (bytes: Uint8Array, xml: string) =>
+    edited(bytes, { [RELS]: (rels) => rels.replace("</Relationships>", `${xml}</Relationships>`) });
+
+  function linkOf(doc: Awaited<ReturnType<typeof importFresh>>["doc"]): unknown {
+    let href: unknown = null;
+    doc.descendants((node) => {
+      const link = node.marks.find((mark) => mark.type.name === "link");
+      if (link) href = link.attrs.href;
+    });
+    return href;
+  }
+
+  it("reports only the signer's own details, never ones only another XML reader would see", async () => {
+    const forged =
+      `<SetupID>{00000000-0000-0000-0000-000000000001}</SetupID><SignatureText>Mallory</SignatureText>` +
+      `<SignatureTime><Value>2020-01-01T00:00:00Z</Value></SignatureTime><X509Certificate>AAAA</X509Certificate>`;
+    const genuine = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: PARTS });
+    const [before] = (await importFresh(genuine)).wordSignatures;
+
+    const bytes = edited(genuine, {
+      "_xmlsignatures/sig1.xml": (xml) => xml.replace("<SignedInfo>", `${hiddenFromAStrictParser(forged)}<SignedInfo>`),
+    });
+    const [after] = (await importFresh(bytes)).wordSignatures;
+
+    expect(after).toMatchObject({ fieldId: "client-signature", signerText: "Test Signer", signedAt: before?.signedAt, certificate: before?.certificate });
+  });
+
+  it("covers the relationships it signed, by id or by type, whatever a target escapes", async () => {
+    const byType = { ids: ["rIdNumbering", "rIdSettings", "rIdStyles"], types: [HYPERLINK] };
+    for (const selection of [{ ids: relationshipIds }, byType]) {
+      const { doc, wordSignatures, diagnostics } = await importFresh(
+        await signLinked("https://good.example/?a=1&amp;b=2", { relationships: { [RELS]: selection } }),
+      );
+
+      expect(linkOf(doc)).toBe("https://good.example/?a=1&b=2");
+      expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+      expect(wordSignatures[0]?.uncoveredParts).not.toContain(RELS);
+      expect(codes(diagnostics)).not.toContain("word-signature-uncovered-parts");
+    }
+  });
+
+  const evil = `Id="rIdLink" Target="https://evil.example/" TargetMode="External"`;
+  it.each([
+    ["is in another namespace", `<x:Relationship xmlns:x="urn:x" ${evil} Type="${HYPERLINK}"/>`],
+    ["only another XML reader sees", hiddenFromAStrictParser(`<Relationship ${evil} Type="${HYPERLINK}"/>`)],
+  ])("does not cover a link redirected by a relationship that %s", async (_, relationship) => {
+    const { doc, wordSignatures, diagnostics } = await importFresh(addRelationship(await signLinked("https://good.example/"), relationship));
+
+    expect(linkOf(doc)).toBe("https://evil.example/");
+    expect(wordSignatures[0]?.uncoveredParts).toContain(RELS);
+    expect(diagnostics.find((d) => d.code === "word-signature-uncovered-parts")?.message).toContain(RELS);
+  });
+
+  it("does not cover a link whose relationship passes as one of the signatures' own", async () => {
+    const type = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/x/relationships/hyperlink";
+    const signedWithoutLink = await signLinked(null, { relationships: { [RELS]: { ids: ["rIdNumbering", "rIdSettings", "rIdStyles"] } } });
+
+    const { doc, wordSignatures } = await importFresh(addRelationship(signedWithoutLink, `<Relationship ${evil} Type="${type}"/>`));
+
+    expect(linkOf(doc)).toBe("https://evil.example/");
+    expect(wordSignatures[0]?.uncoveredParts).toContain(RELS);
+  });
+
+  it("does not cover the document when the package names another part as its main one", async () => {
+    // Word would show the signer the part the package names; the import reads word/document.xml.
+    const files = unzipSync(
+      edited(POI_SIGNED, { "_rels/.rels": (xml) => xml.replace('Target="word/document.xml"', 'Target="word/real.xml"') }),
+    );
+    files["word/real.xml"] = files["word/document.xml"]!;
+    const { wordSignatures, diagnostics } = await importFresh(
+      await signPackage(zipSync(files), { setupId: CLIENT_LINE, parts: [...PARTS, "word/real.xml", RELS] }),
+    );
+
+    expect(wordSignatures[0]?.coversDocument).toBe(false);
+    expect(diagnostics.find((d) => d.code === "word-signature-uncovered-parts")?.message).toContain("word/real.xml");
+  });
+
+  it("says whether an intact signature covers what the document was imported from", async () => {
+    const whole = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: [...PARTS, RELS] });
+    const settingsOnly = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/settings.xml"] });
+
+    expect((await importFresh(whole)).wordSignatures[0]).toMatchObject({ status: { kind: "intact" }, coversDocument: true });
+    expect((await importFresh(settingsOnly)).wordSignatures[0]).toMatchObject({ status: { kind: "intact" }, coversDocument: false });
+  });
+
+  it.each([
+    ["the signer's typed name", (xml: string) => xml.replace("Test Signer</SignatureText>", "Mallory</SignatureText>"), "#idOfficeObject"],
+    ["the signing time", (xml: string) => xml.replace("2026-12-11T09:00:00Z", "2020-01-01T09:00:00Z"), "#idPackageObject"],
+  ])("is broken when %s changes", async (_, afterSigning, named) => {
+    const { wordSignatures } = await importFresh(await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: PARTS, afterSigning }));
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "broken", reason: expect.stringContaining(named) });
+  });
+
+  it("is broken when a part changes and its digest in the manifest is rewritten to match", async () => {
+    const files = unzipSync(await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: PARTS }));
+    const before = files["word/document.xml"]!;
+    const after = strToU8(strFromU8(before).replace("Client signature: ", "Client signaturE: "));
+    const signature = strFromU8(files["_xmlsignatures/sig1.xml"]!);
+    const rewritten = signature.replace(await hash(SHA256, before), await hash(SHA256, after));
+    expect(rewritten).not.toBe(signature);
+
+    const { wordSignatures } = await importFresh(
+      zipSync({ ...files, "word/document.xml": after, "_xmlsignatures/sig1.xml": strToU8(rewritten) }),
+    );
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "broken", reason: expect.stringContaining("#idPackageObject") });
+  });
+});
+
+describe("a signature Scrivr can't check", () => {
+  const PARTS = ["word/document.xml"];
+  const statusOf = async (options: Partial<SignOptions>) => {
+    const { wordSignatures, diagnostics } = await importFresh(await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: PARTS, ...options }));
+    return { status: wordSignatures[0]?.status, uncoveredParts: wordSignatures[0]?.uncoveredParts, diagnostics };
+  };
+  const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+  const RELATIONSHIP_TRANSFORM = "http://schemas.openxmlformats.org/package/2006/RelationshipTransform";
+
+  it("is warned about, with why", async () => {
+    const { status, diagnostics } = await statusOf({
+      afterSigning: (xml) => xml.replace("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"),
+    });
+
+    expect(status?.kind).toBe("unchecked");
+    expect(diagnostics.find((d) => d.code === "word-signature-unchecked")?.message).toContain("ecdsa-sha256");
+  });
+
+  it.each(["constructor", "toString", "__proto__"])("names its algorithm %s, and the document still imports", async (algorithm) => {
+    const digested = await statusOf({ afterSigning: (xml) => xml.replace(`<DigestMethod Algorithm="${SHA256}">`, `<DigestMethod Algorithm="${algorithm}">`) });
+    const signed = await statusOf({ afterSigning: (xml) => xml.replace("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", algorithm) });
+
+    expect(digested.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining(`with ${algorithm}`) });
+    expect(signed.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining(`with ${algorithm}`) });
+  });
+
+  it.each<[string, Partial<SignOptions>, string]>([
+    ["is canonicalized another way", { afterSigning: (xml) => xml.replace(C14N, "urn:other") }, "canonicalized with urn:other"],
+    ["signs something outside itself", { afterSigning: (xml) => xml.replace('URI="#idOfficeObject"', 'URI="https://example.com/"') }, "outside itself"],
+    [
+      "transforms what it signs another way",
+      { afterSigning: (xml) => xml.replace('URI="#idOfficeObject">', 'URI="#idOfficeObject"><Transforms><Transform Algorithm="urn:other"/></Transforms>') },
+      "urn:other",
+    ],
+    ["transforms a part another way", { manifestReferences: transformed("urn:other") }, "urn:other"],
+    // Office canonicalizes only relationships, and what a canonical form leaves out, the import would still read.
+    ["canonicalizes a part that is not relationships", { manifestReferences: transformed(C14N) }, C14N],
+    ["holds two signature values", { afterSigning: (xml) => xml.replace("<KeyInfo>", "<SignatureValue>AAAA</SignatureValue><KeyInfo>") }, "exactly one SignatureValue"],
+    ["has a reference that names nothing", { afterSigning: (xml) => xml.replace(' URI="#idOfficeObject"', "") }, "names nothing"],
+    ["names something that is no part", { manifestReferences: transformed(C14N).replace("/docProps", "docProps") }, "not a part of the package"],
+    ["selects relationships from a part that holds none", { manifestReferences: transformed(RELATIONSHIP_TRANSFORM) }, "not a relationships part"],
+    ["names a part twice", { parts: ["word/document.xml", "word/document.xml"] }, "twice"],
+    [
+      "holds two of a detail it reports",
+      { afterSigning: (xml) => xml.replace("</SignatureInfoV1>", "<SignatureText>Mallory</SignatureText></SignatureInfoV1>") },
+      "2 SignatureText elements",
+    ],
+    ["holds two signing times", { afterSigning: (xml) => xml.replace("</SignatureInfoV1>", "<SignatureTime/></SignatureInfoV1>") }, "2 SignatureTime elements"],
+    ["carries a certificate that can't be read", { afterSigning: (xml) => xml.replace(/<X509Certificate>[^<]*/, "<X509Certificate>AAAA") }, "certificate can't be read"],
+    ["carries no certificate", { afterSigning: (xml) => xml.replace(/<KeyInfo>.*<\/KeyInfo>/, "") }, "no RSA certificate"],
+  ])("%s", async (_, options, reason) => {
+    expect((await statusOf(options)).status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining(reason) });
+  });
+
+  it("still lists the relationships it signs only in part, when it stopped at its details", async () => {
+    const { status, uncoveredParts } = await statusOf({
+      relationships: { "_rels/.rels": { ids: ["rIdDocument"] } },
+      signedObjects: ["idPackageObject"],
+    });
+
+    expect(status?.kind).toBe("unchecked");
+    expect(uncoveredParts).toContain("_rels/.rels");
+    expect(uncoveredParts).not.toContain("word/document.xml");
+  });
+
+  it("is broken when its signature value is not base64", async () => {
+    const { status } = await statusOf({ afterSigning: (xml) => xml.replace("<SignatureValue>", "<SignatureValue>*") });
+
+    expect(status).toMatchObject({ kind: "broken", reason: expect.stringContaining("not base64") });
+  });
+
+  it("is not returned when its part is another kind of XML", async () => {
+    const { status, diagnostics } = await statusOf({ afterSigning: () => "<Signature/>" });
+
+    expect(status).toBeUndefined();
+    expect(diagnostics.find((d) => d.code === "word-signature-unreadable")?.message).toContain("not an XML-DSig signature");
+  });
+
+  it("does not fail the import when checking it throws", async () => {
+    const verify = vi.spyOn(crypto.subtle, "verify").mockRejectedValue(new Error("no such key"));
+    try {
+      expect((await statusOf({})).status?.kind).toBe("unchecked");
+    } finally {
+      verify.mockRestore();
+    }
+  });
+
+  it("does not fail the import, or hold it up, when its part is built to be costly to read", async () => {
+    const wide = `<Object>${"<SetupID/>".repeat(200_000)}</Object>`;
+    const declarations = Array.from({ length: 6_000 }, (_, i) => ` xmlns:p${i}="urn:${i}"`).join("");
+    const scoped = `<Object><a${declarations}>${"<b/>".repeat(24_000)}</a></Object>`;
+
+    const widely = await statusOf({ afterSigning: (xml) => xml.replace("</Signature>", `${wide}</Signature>`) });
+    const deeply = await statusOf({ afterSigning: (xml) => xml.replace("</Signature>", `${scoped}</Signature>`) });
+
+    expect(widely.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("SetupID") });
+    expect(deeply.status).toEqual({ kind: "intact" });
+  });
+});
+
+/** A manifest reference to a part Scrivr imports nothing from, transformed by `algorithm`. */
+function transformed(algorithm: string): string {
+  return (
+    `<Reference URI="/docProps/core.xml"><Transforms><Transform Algorithm="${algorithm}"></Transform></Transforms>` +
+    `${digest(SHA256, "AAAA")}</Reference>`
+  );
+}
+
+describe("what a signature may name in more than one way", () => {
+  /** The POI contract with `word/numbering.xml` stored under `entry` and declared under that name. */
+  function renamed(entry: string): Uint8Array {
+    const files = unzipSync(
+      edited(POI_SIGNED, { "[Content_Types].xml": (xml) => xml.replace('PartName="/word/numbering.xml"', `PartName="/${entry}"`) }),
+    );
+    files[entry] = files["word/numbering.xml"]!;
+    delete files["word/numbering.xml"];
+    return zipSync(files);
+  }
+
+  it("covers the package's relationships when it leaves out only the ones to the signatures", async () => {
+    const { wordSignatures } = await importFresh(
+      await signPackage(POI_SIGNED, {
+        setupId: CLIENT_LINE,
+        parts: ["word/document.xml"],
+        relationships: { "_rels/.rels": { ids: ["rIdDocument", "rIdCustomProperties", "rId3"] } },
+      }),
+    );
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(wordSignatures[0]?.uncoveredParts).not.toContain("_rels/.rels");
+  });
+
+  it("finds a part whose name differs only in case", async () => {
+    const bytes = await signPackage(renamed("word/Numbering.xml"), {
+      setupId: CLIENT_LINE,
+      parts: ["word/Numbering.xml"],
+      // Signed with the name in the case the file holds it, then stated in another, as the signature may.
+    });
+    const files = unzipSync(bytes);
+    files["word/NUMBERING.xml"] = files["word/Numbering.xml"]!;
+    delete files["word/Numbering.xml"];
+
+    const { wordSignatures } = await importFresh(zipSync(files));
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(wordSignatures[0]?.uncoveredParts).not.toContain("word/NUMBERING.xml");
+  });
+
+  it.each(["word/a%20b.xml", "word/a b.xml"])("finds a part whose escaped name is stored as %s", async (entry) => {
+    const files = unzipSync(await signPackage(renamed("word/a%20b.xml"), { setupId: CLIENT_LINE, parts: ["word/a%20b.xml"] }));
+    const data = files["word/a%20b.xml"]!;
+    delete files["word/a%20b.xml"];
+
+    const { wordSignatures } = await importFresh(zipSync({ ...files, [entry]: data }));
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(wordSignatures[0]?.uncoveredParts).not.toContain(entry);
+  });
+
+  it.each([
+    ["http://www.w3.org/2001/04/xmldsig-more#sha384", "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384"],
+    ["http://www.w3.org/2001/04/xmlenc#sha512", "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512"],
+  ])("verifies %s digests under %s", async (digestMethod, signatureMethod) => {
+    const { wordSignatures } = await importFresh(
+      await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/document.xml"], digestMethod, signatureMethod }),
+    );
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+  });
+
+  it("verifies with the first certificate, the signer's, when a chain follows it", async () => {
+    const chain = (xml: string) => xml.replace("</X509Data>", "<X509Certificate>AAAA</X509Certificate></X509Data>");
+
+    const { wordSignatures } = await importFresh(
+      await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: ["word/document.xml"], afterSigning: chain }),
+    );
+
+    expect(wordSignatures[0]?.status).toEqual({ kind: "intact" });
+    expect(wordSignatures[0]?.certificate?.subject).toContain("Test Signer");
   });
 });

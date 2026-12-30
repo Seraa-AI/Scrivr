@@ -14,13 +14,31 @@ export const RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1";
 export const SHA256 = "http://www.w3.org/2001/04/xmlenc#sha256";
 export const SHA1 = "http://www.w3.org/2000/09/xmldsig#sha1";
 
-const HASHES: Record<string, "SHA-1" | "SHA-256"> = { [SHA256]: "SHA-256", [SHA1]: "SHA-1", [RSA_SHA256]: "SHA-256", [RSA_SHA1]: "SHA-1" };
+type Hash = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
+const HASHES: Record<string, Hash> = {
+  [SHA256]: "SHA-256",
+  [SHA1]: "SHA-1",
+  "http://www.w3.org/2001/04/xmldsig-more#sha384": "SHA-384",
+  "http://www.w3.org/2001/04/xmlenc#sha512": "SHA-512",
+  [RSA_SHA256]: "SHA-256",
+  [RSA_SHA1]: "SHA-1",
+  "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384": "SHA-384",
+  "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512": "SHA-512",
+};
+
+const RELATIONSHIP_TRANSFORM = "http://schemas.openxmlformats.org/package/2006/RelationshipTransform";
+const PACKAGE_SIGNATURE = "http://schemas.openxmlformats.org/package/2006/digital-signature";
+const RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships";
 
 export interface SignOptions {
   /** The signature line's GUID. */
   readonly setupId: string;
   /** The parts the manifest covers, each digested as its bytes. */
   readonly parts: readonly string[];
+  /** Relationships parts signed as Office signs them: only the relationships named, by id or by type. */
+  readonly relationships?: Readonly<Record<string, { readonly ids?: readonly string[]; readonly types?: readonly string[] }>>;
+  /** More manifest references, whole and in canonical form, before the parts'. */
+  readonly manifestReferences?: string;
   readonly signatureMethod?: string;
   readonly digestMethod?: string;
   /** The objects `SignedInfo` references; both by default. */
@@ -39,7 +57,22 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
   const signatureMethod = options.signatureMethod ?? RSA_SHA256;
   const contentTypes = strFromU8(files["[Content_Types].xml"]!);
 
-  const references: string[] = [];
+  const references: string[] = [options.manifestReferences ?? ""];
+  for (const [part, { ids = [], types = [] }] of Object.entries(options.relationships ?? {})) {
+    const data = files[part];
+    if (!data) throw new Error(`signPackage: no part ${part}`);
+    const reference = (element: string, name: string, value: string) =>
+      `<mdssi:${element} xmlns:mdssi="${PACKAGE_SIGNATURE}" ${name}="${value}"></mdssi:${element}>`;
+    references.push(
+      `<Reference URI="/${part}?ContentType=${contentTypeOf(contentTypes, part)}"><Transforms>` +
+        `<Transform Algorithm="${RELATIONSHIP_TRANSFORM}">` +
+        ids.map((id) => reference("RelationshipReference", "SourceId", id)).join("") +
+        types.map((type) => reference("RelationshipsGroupReference", "SourceType", type)).join("") +
+        `</Transform><Transform Algorithm="${C14N}"></Transform></Transforms>` +
+        digest(digestMethod, await hash(digestMethod, strToU8(selectedRelationships(strFromU8(data), ids, types)))) +
+        `</Reference>`,
+    );
+  }
   for (const part of options.parts) {
     const data = files[part];
     if (!data) throw new Error(`signPackage: no part ${part}`);
@@ -99,17 +132,36 @@ function afterSigning(signature: string, change: ((xml: string) => string) | und
   return changed;
 }
 
-function digest(method: string, value: string): string {
+/** The canonical form the relationship transform makes: the relationships selected, by id, each stating its `TargetMode`. */
+function selectedRelationships(xml: string, ids: readonly string[], types: readonly string[]): string {
+  const value = (element: string, name: string) => new RegExp(` ${name}="([^"]*)"`).exec(element)?.[1];
+  const selected = (xml.match(/<Relationship [^>]*>/g) ?? [])
+    .map((element) => ({
+      id: value(element, "Id") ?? "",
+      type: value(element, "Type") ?? "",
+      target: value(element, "Target") ?? "",
+      mode: value(element, "TargetMode") ?? "Internal",
+    }))
+    .filter(({ id, type }) => ids.includes(id) || types.includes(type))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  return (
+    `<Relationships xmlns="${RELATIONSHIPS}">` +
+    selected.map((r) => `<Relationship Id="${r.id}" Target="${r.target}" TargetMode="${r.mode}" Type="${r.type}"></Relationship>`).join("") +
+    `</Relationships>`
+  );
+}
+
+export function digest(method: string, value: string): string {
   return `<DigestMethod Algorithm="${method}"></DigestMethod><DigestValue>${value}</DigestValue>`;
 }
 
-async function hash(method: string, data: Uint8Array): Promise<string> {
+export async function hash(method: string, data: Uint8Array): Promise<string> {
   const algorithm = HASHES[method];
   if (!algorithm) throw new Error(`signPackage: no hash for ${method}; an unknown one goes in afterSigning`);
   return base64(new Uint8Array(await crypto.subtle.digest(algorithm, new Uint8Array(data))));
 }
 
-async function sign(hashName: "SHA-1" | "SHA-256", data: Uint8Array): Promise<string> {
+async function sign(hashName: Hash, data: Uint8Array): Promise<string> {
   const key = await crypto.subtle.importKey(
     "pkcs8",
     Uint8Array.from(atob(TEST_SIGNER_PRIVATE_KEY), (c) => c.charCodeAt(0)),

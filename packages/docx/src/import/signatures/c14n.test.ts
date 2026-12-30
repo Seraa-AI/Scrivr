@@ -10,13 +10,16 @@
  * `normId` is left out, as the specification allows.
  */
 import { describe, expect, it } from "vitest";
-import { XmlRefused, canonicalXml, canonicalize, elementById, parseXml } from "./c14n";
+import { XmlRefused, canonicalize, elementById, parseXml } from "./c14n";
 
 /** The element whose `Id` is `id`, canonical, found as a signature's reference finds it. */
-const canonicalElement = (xml: string, id: string) => canonicalize(elementById(parseXml(xml).root, id));
+const canonicalElement = (xml: string, id: string) => canonicalize(elementById(parseXml(xml), id));
+
+/** The document element of `xml`, canonical. */
+const canonicalXml = (xml: string) => canonicalize(parseXml(xml));
 
 describe("Canonical XML 1.0, the specification's examples", () => {
-  it("§3.1 drops the declaration, the DTD and comments, and keeps PIs outside the document element", () => {
+  it("§3.1 drops the declaration, the DTD, comments, and what is outside the document element", () => {
     const input =
       `<?xml version="1.0"?>\n\n` +
       `<?xml-stylesheet   href="doc.xsl"\n   type="text/xsl"   ?>\n\n` +
@@ -26,9 +29,7 @@ describe("Canonical XML 1.0, the specification's examples", () => {
       `<!-- Comment 2 -->\n\n` +
       `<!-- Comment 3 -->`;
 
-    expect(canonicalXml(input)).toBe(
-      `<?xml-stylesheet href="doc.xsl"\n   type="text/xsl"   ?>\n` + `<doc>Hello, world!</doc>\n` + `<?pi-without-data?>`,
-    );
+    expect(canonicalXml(input)).toBe(`<doc>Hello, world!</doc>`);
   });
 
   it("§3.2 keeps all whitespace in content", () => {
@@ -124,11 +125,37 @@ describe("Canonical XML 1.0, beyond the examples", () => {
   });
 
   it("refuses an entity it does not know, rather than dropping it", () => {
-    expect(() => canonicalXml(`<doc>&nbsp;</doc>`)).toThrow(/nbsp/);
+    for (const name of ["nbsp", "constructor", "toString", "__proto__"]) {
+      expect(() => canonicalXml(`<doc>&${name};</doc>`)).toThrow(name);
+    }
   });
 
   it("refuses nesting deeper than any signature has, rather than running out of stack", () => {
     expect(() => canonicalXml(`${"<a>".repeat(10000)}${"</a>".repeat(10000)}`)).toThrow(XmlRefused);
+  });
+
+  it("keeps an instruction inside the element, in canonical form", () => {
+    expect(canonicalXml(`<doc><?a   b c?><?d  ?></doc>`)).toBe(`<doc><?a b c?><?d?></doc>`);
+  });
+
+  it("writes no declaration of the xml prefix, which is bound without one, and refuses binding it to anything else", () => {
+    expect(canonicalXml(`<doc xmlns:xml="http://www.w3.org/XML/1998/namespace" xml:lang="en"/>`)).toBe(`<doc xml:lang="en"></doc>`);
+    expect(() => canonicalXml(`<doc xmlns:xml="urn:x"/>`)).toThrow(/xml/);
+  });
+
+  it("drops a byte order mark", () => {
+    expect(canonicalXml(`\uFEFF<doc/>`)).toBe(`<doc></doc>`);
+  });
+
+  it.each([
+    ["content after the document element", `<doc/><doc/>`],
+    ["< in an attribute value", `<doc a="<"/>`],
+    ["a reference to a character XML does not allow", `<doc>&#0;</doc>`],
+    ["a prefix bound to nothing", `<doc xmlns:a=""/>`],
+    ["attributes with no space between them", `<doc a="1"b="2"/>`],
+    ["a declaration written twice", `<doc xmlns:a="urn:a" xmlns:a="urn:b"/>`],
+  ])("refuses %s", (_, xml) => {
+    expect(() => canonicalXml(xml)).toThrow(XmlRefused);
   });
 
   it("refuses malformed markup", () => {
