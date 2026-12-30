@@ -1,6 +1,6 @@
 # Word Signature Evidence RFC — a signature made in Word comes back as evidence, and a document id travels with the file
 
-Status: proposed, 2026-12-07; phases 2–4 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
+Status: proposed, 2026-12-07; phases 2–5 built, review fixes 2026-12-17 (see What shipped). Tracks #263. Follows the decision "Word signing
 will come back as evidence" in `docs/sealed-revisions-rfc.md`.
 
 **Answer:** an export writes a document id into the `.docx` as a custom
@@ -164,23 +164,25 @@ against a file signed in desktop Word before code relies on it.
      needed.
 
    `@scrivr/core` gains only the evidence type: plain data, no crypto.
-8. **Word's signature fills the field.** The signed field's value is
-   `{ kind: "text", text: signerText, signedAt }`. `exportExecutedPdf` and the
-   certificate then print it, and the party's Date signed follows from
-   `signedAt`. Two limits are stated, not hidden:
-   - **The picture is not the value.** Word stores the signature line's
-     picture as EMF (to be confirmed in phase 3), which a PDF cannot embed and
-     Scrivr has no decoder for. A signer's chosen image is used only if it
-     opens as PNG or JPEG through `safeDrawingUrl`. Otherwise the import
-     reports `word-signature-image-not-printable`, and a host that wants the
-     picture renders it and passes the value itself.
+8. **Word's signature fills the field** (as settled in phase 5, below). The
+   signed field's value is the signer's picture when it opens as PNG or JPEG
+   through `safeDrawingUrl`, else `{ kind: "text", text: signerText,
+   signedAt }`. `exportExecutedPdf` and the certificate then print it, and
+   the party's Date signed follows from `signedAt`. Two limits are stated,
+   not hidden:
+   - **Word's own picture is not printed.** Word is expected to draw the
+     signature line as EMF (to be confirmed with a file signed in Word),
+     which a PDF cannot embed and Scrivr has no decoder for. A picture
+     that does not print is reported as `word-signature-image-not-printable`,
+     and a host that wants it renders it and passes the value itself.
    - **Word's time is UTC.** The Date signed is the UTC day, not necessarily
      the signer's own. A host that knows the signer's zone restamps
      `signedAt`, as the sealed-revisions RFC already allows.
 9. **The evidence is sealed with the revision.** `createSnapshot` takes
    `evidence` and keeps it on the snapshot beside `fields`. It stays out of
    `contentHash`, which stays "what was agreed". The evidence's own
-   `fileHash` ties it to the bytes the host keeps.
+   `fileHash` ties it to the bytes the host keeps, and its `contentHash` to
+   the content it came with: any other content is refused.
 10. **The certificate prints the file's id beside the host's.** When the file's
     id differs from the host's `documentId`, or the host gives none, it is
     printed on a line of its own, "Document ID in file". When they are the
@@ -219,6 +221,32 @@ The reviewer measured the Mac rows on 2026-12-16, and the Windows row was
 measured on 2026-12-17 (Inspector is a Windows Word feature, and can't be
 scripted on the Mac). Decision 1 and the guide say what a host matches such a
 file on.
+
+### Phase 5, settled before building
+
+Decisions 8–10 leave three things open, and decision 8 is narrowed. They are settled here.
+
+- **Only an intact signature over the document's parts fills its field.** A
+  broken or unchecked signature is still returned and sealed (decision 6),
+  but its field is left empty, and so is the field of an intact one that
+  leaves out a part the document was imported from: the signature line it
+  names is found in those parts. Neither is a pass, and a filled field would print as signed. A host
+  that accepts one anyway passes the value itself.
+- **The value is the signer's picture when one prints, else their text.**
+  Office's `SignatureImage` is the picture the signer chose or drew. When it
+  opens as PNG or JPEG, the value is `{ kind: "image", src, signedAt }`, as a
+  drawn signature is. Otherwise it is `{ kind: "text", text: signerText,
+  signedAt }`. A picture that does not print warns
+  `word-signature-image-not-printable`; with no picture and no text the
+  field is left empty and the import warns `word-signature-nothing-to-show`. The POI fixture's `SignatureImage` is
+  a PNG.
+- **The sealed evidence is plain JSON.** A snapshot is stored as JSON
+  (`content` is loaded with `JSON.parse`), and `WordSignatureEvidence`
+  carries the certificate as a `Uint8Array`, which `JSON.stringify` turns
+  into an object of numbered keys. So `createSnapshot` takes the evidence and
+  keeps a sealed form beside `fields`: the same facts, with the certificate's
+  DER as base64, and the document id read from the file. It stays out of
+  `contentHash`.
 
 ## Non-goals
 
@@ -293,7 +321,7 @@ Written first in each phase; each fails before its fix unless named a guard.
 | 2 | `word-signature-evidence-263-phase-2` | phase-1 | The document id: export, `readDocumentId`, import | `patch` (docx, core type) |
 | 3 | `word-signature-evidence-263-phase-3` | phase-2 | Read each signature as evidence, unchecked | `patch` (docx, core type) |
 | 4 | `word-signature-evidence-263-phase-4` | phase-3 | Verify: C14N, digests, signature, uncovered parts | `patch` (docx, core type) |
-| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (core, export-pdf) |
+| 5 | `word-signature-evidence-263-phase-5` | phase-4 | Field value, sealed evidence, certificate | `patch` (docx, core, export-pdf) |
 
 Phase 4 verifies against the POI-signed fixture first. A file signed in
 desktop Word is still owed before claiming Word compatibility (see What
@@ -475,25 +503,36 @@ Each phase records here what it shipped and where.
 
 - `checkWordSignature` (`packages/docx/src/import/signatures/verify.ts`)
   gives each signature its `status` and `uncoveredParts`;
-  `wordSignatureEvidence` (`signatures/evidence.ts`) reads, checks and
+  `importWordSignatures` (`signatures/evidence.ts`) reads, checks and
   reports them for `importDocx`.
 - **Intact, as built.** Every `SignedInfo` reference digests to its value.
   Every manifest reference names a part the file holds, under the content
   type `[Content_Types].xml` gives it now, and digests to its value. The
-  signature value verifies against the first certificate the signature
-  carries, which Office writes as the signer's and the evidence reports.
-- **What the evidence reports is what was signed.** The evidence reads the
-  first `SetupID`, `SignatureText`, `SignatureTime` and `X509Certificate`
-  in the part, by local name. Each must be the only one of its name and
-  inside a signed element, and the certificate must be XML-DSig's, or the
-  signature is unchecked: an element added after signing could otherwise
-  tie an intact signature to another field or signer. A signer certificate
-  whose fields can't be read is unchecked too.
+  signature value verifies against the certificate the signature names as its
+  signer's, which the evidence reports.
+- **What the evidence reports is what was signed.** The part is parsed once,
+  by the strict parser, and the evidence is read from the very elements that
+  are checked. An earlier version read it with the import's parser; the two
+  disagree about markup such as `<?x " ?>`, and a file could show details no
+  one signed under an intact signature. `SetupID`, `SignatureText` and
+  `SignatureTime` must each be the only one of its name and inside a signed
+  element.
+- **The signature names its signer's certificate.** The signature value is
+  only the key's work, so the name in a certificate could be rewritten around
+  the same key. The certificate reported and verified with is the one whose
+  digest the signature signs (XAdES `SigningCertificate`, which Office and POI
+  write), wherever the file lists it. None matching is broken; a signature
+  that signs no such digest is unchecked. Office 2007 wrote none.
+- **Limits.** Past 16 references of its own, or 16 certificates, a signature
+  is unchecked, as is one whose manifest names a part twice, and past
+  50 signatures in a file the rest are: a small file could otherwise hold up
+  its import for minutes.
 - **Broken** names everything that no longer matches, at once, and warns
   `word-signature-broken`.
-- **Unchecked** for anything Scrivr does not run: a canonicalization other
-  than C14N 1.0, a transform other than C14N 1.0 and Office's
-  `RelationshipTransform`, a digest other than SHA-1 or SHA-2, a signature
+- **Unchecked**, warned as `word-signature-unchecked`, for anything Scrivr does not run: a canonicalization other
+  than C14N 1.0, a transform of a part other than Office's
+  `RelationshipTransform` (what a canonical form leaves out, the import could
+  still read), a digest other than SHA-1 or SHA-2, a signature
   other than RSA PKCS #1 v1.5, and a reference outside the signature. ECDSA
   is not run, since no test signs with it. A signature that signs no
   manifest, or whose manifest names no part, covers no part, and is
@@ -503,10 +542,22 @@ Each phase records here what it shipped and where.
   content it never signed.
 - **`RelationshipTransform`** (ECMA-376 Part 2 §13.2.4.24): only the
   relationships selected by id or type, sorted by id, each with its
-  `TargetMode`. A relationship it does not select is not covered: the
-  relationships part is listed as uncovered when any relationship but the
-  signatures' own is left out, and the part it points to unless the
-  manifest names it.
+  `TargetMode`. The transform ignores everything else in the part, so the
+  part is listed as uncovered when the import reads any relationship from it
+  that is not one of those, the signatures' own aside. Comparing with what
+  the import reads, not with what the transform skipped, is what catches a
+  relationship in another namespace or one only the import's parser sees.
+- **`coversDocument`** is judged from what the import looked up
+  (`import/contentReads.ts`), not from what the file holds. It is true when
+  the signature signs the one relationship naming `word/document.xml` as the
+  package's document, every entry read is covered, and nothing the document
+  names was missing. A part or relationship taken out leaves no entry to find
+  uncovered, so what was asked for and not found counts too. The import and
+  the check find parts through one lookup (`entryOf`), by name without case
+  or escaping: when only the check did, renaming an entry took its content
+  out of the document under a signature that still held. What no part names
+  can't be missed: a file signed without its styles and without the
+  relationship to them does not show that both were removed.
 - **`uncoveredParts`** is every part the manifest does not name, sorted,
   leaving out the signature's own parts and `[Content_Types].xml`. Only an
   empty origin and the parts read as signatures are the signature's own, so
@@ -520,12 +571,62 @@ Each phase records here what it shipped and where.
   what canonical form keeps. It refuses an internal DTD subset, an entity XML
   does not predefine, an undeclared prefix, and nesting past 64 levels, so a
   part built to exhaust the stack is unchecked rather than failing the import.
-- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (22, through
-  the barrel) and `import/signatures/c14n.test.ts` (15: the specification's
-  §3.1, 3.2, 3.3 and 3.4 without their DTDs, and 3.6). The POI-signed file
+- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (through the
+  barrel) and `import/signatures/c14n.test.ts` (the specification's §3.1,
+  3.2, 3.3 and 3.4 without their DTDs, and 3.6). The POI-signed file
   verifies as intact, which no Scrivr code signed. The other cases are
   signed by `__tests__/signatures/signPackage.ts`, with the test
   certificate's key, writing each signed element in canonical form by hand
   so the canonicalizer under test makes none of it.
 - A file signed in desktop Word is still owed before claiming Word
   compatibility.
+
+**Phase 5: the field, the seal and the certificate** (`word-signature-evidence-263-phase-5`).
+
+- **The field.** `importWordSignatures` returns the value of each intact
+  signature that covers the document for its field, and `importDocx` lays it over the controls' values:
+  `{ kind: "image", src, signedAt }` when `SignatureImage` opens as PNG or
+  JPEG through `safeDrawingUrl`, else `{ kind: "text", text: signerText,
+  signedAt }`, else no value. A picture that can't print is warned as
+  `word-signature-image-not-printable`, whether or not text stands in for it,
+  and no picture and no text as `word-signature-nothing-to-show`. A signature
+  that is no pass empties its field, even of text typed into it in Word. So
+  do two intact signatures on one line (`word-signature-line-signed-twice`),
+  since anyone can add the second.
+  `SignatureImage` joins the details that must be signed and unique, so an
+  intact signature never shows a picture it did not sign. The POI fixture
+  fills its field with its PNG.
+- **The seal.** `createSnapshot`'s `evidence` (`ImportedFileEvidence`)
+  is kept as `snapshot.evidence` (`SealedEvidence`, in
+  `packages/core/src/sealing/wordSignature.ts`): a copy, each DER as base64.
+  A snapshot without it has no `evidence` key, as before. Signatures that
+  came with other content are refused (`evidence-of-other-content`), told by
+  the `contentHash` each one carries from the import. Opening a document must
+  not count as changing it, so the import repairs tables as an editor does,
+  and the empty line `TrailingNode` keeps last is allowed for; evidence
+  read back from JSON, whose DER is no longer bytes, rejects before any host
+  check runs.
+- **The certificate.** `exportCompletionCertificate` reads
+  `snapshot.evidence` and prints *Word signatures in the imported file*
+  after *Verified at issue*, in the `verified` slot of a host's layout.
+  "Document ID in file" is printed only when it is not the record's id.
+  Each signature's field (by kind and role, as *Verified at issue* names
+  one), status with its reason, certificate subject and issuer, and
+  uncovered parts follow, under labels a host can translate.
+- **Known limits.**
+  - A signature with no `SignatureTime` fills its field undated, warned as
+    `word-signature-undated`, and the certificate refuses it as
+    `undated-signature` unless the host dates it.
+  - A host that replaces a Word-filled value with its own still gets the
+    Word section, which describes the file, not the value printed.
+- **Not tested end to end:** a Word file imported, sealed and printed in one
+  test. `@scrivr/export-pdf` does not depend on `@scrivr/docx`, so the
+  field value is tested at import and the printing of image and text values
+  with `signedAt` by the executed PDF's own tests.
+- Tests: `packages/docx/src/wordSignatureFields.test.ts`,
+  `packages/core/src/sealing/snapshot.test.ts` and
+  `packages/export-pdf/src/__tests__/certificate.test.ts`. Guards,
+  which held before this phase and keep it true: the "leaves its field
+  empty" cases other than the uncovered one, "carries no evidence when given
+  none", "is not changed by changing what it was given", and "prints nothing
+  of the kind".

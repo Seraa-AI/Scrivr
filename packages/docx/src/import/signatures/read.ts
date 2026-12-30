@@ -20,10 +20,12 @@ export const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package
 const SIGNATURE_CONTENT_TYPE = "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml";
 
 /** The details read from a signature, by local name; each must be one it signs. */
-export const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureTime"] as const;
+export const REPORTED_DETAILS = ["SetupID", "SignatureText", "SignatureImage", "SignatureTime"] as const;
 
 /** A signature as the file states it, and the element it was read from, to check. */
 export interface WordSignatureReading extends Pick<WordSignatureEvidence, "part" | "fieldId" | "signedAt" | "signerText"> {
+  /** The signer's picture as base64: it fills the field rather than being evidence. */
+  readonly signatureImage: string | null;
   readonly element: XmlElement;
 }
 
@@ -88,6 +90,7 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
         fieldId,
         signedAt,
         signerText: detail(element, "SignatureText"),
+        signatureImage: detail(element, "SignatureImage")?.replace(/\s+/g, "") ?? null,
         element,
       });
     }

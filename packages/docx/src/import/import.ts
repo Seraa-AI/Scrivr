@@ -11,8 +11,8 @@
  *   6. Stage 2: dispatch via extension handlers → ProseMirror `Node`.
  *   7. Run `onImportComplete` hooks.
  *
- * Returns `{ doc, diagnostics, report }` — DOCX import is inherently lossy,
- * and the report counts what was kept and dropped. Fatal failures throw
+ * Returns a `DocxImportResult`. DOCX import is inherently lossy: its report
+ * counts what was kept and dropped. Fatal failures throw
  * `DocxImportError` with the same diagnostics.
  *
  * The editor is required because nodes/marks are constructed against its
@@ -26,6 +26,7 @@ import {
   assignBlockIds,
   importedFieldValues,
   importedSignatureLines,
+  normalizeTablesDoc,
   prepareDocumentFonts,
   twipsToPx,
   type FieldValue,
@@ -42,7 +43,7 @@ import type {
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
-import { wordSignatureEvidence } from "./signatures/evidence";
+import { importWordSignatures } from "./signatures/evidence";
 import { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_UNREADABLE } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
@@ -90,8 +91,17 @@ export interface DocxImportResult {
   report: DocxReport;
   /**
    * What signers entered into fields' controls in Word, by field id — kept out
-   * of `doc`, as a signer's value always is. Pass on to `Field.configure({ values })`
-   * or `FieldCompletion`, or record it as the signer's.
+   * of `doc`, as a signer's value always is. A field whose signature line
+   * carries an intact Word signature holds the signer's picture when it is a
+   * PNG or JPEG, else what they typed, dated by its `SignatureTime`. One
+   * whose signature is broken, unchecked, does not cover the parts the
+   * document came from, or shares its line with another intact one holds
+   * nothing, even text typed into it in Word.
+   *
+   * Whoever issued the signer's certificate, an intact signature fills its
+   * field: judge the certificate in `wordSignatures` first. Then pass these
+   * on to `Field.configure({ values })` or `FieldCompletion`, or record them
+   * as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
   /**
@@ -102,8 +112,8 @@ export interface DocxImportResult {
   documentId: string | null;
   /**
    * Each Word signature in the file, with the field whose signature line it
-   * signed, or `fieldId: null` for one on no field. Not verified yet: every
-   * status is `"unchecked"`.
+   * signed, or `fieldId: null` for one on no field, and whether it still
+   * matches the file.
    */
   wordSignatures: WordSignatureEvidence[];
 }
@@ -325,6 +335,10 @@ export async function importDocx(
       recorder.unhandled(partKind(relId), NO_HANDLER);
     }
 
+    // As an editor repairs them on opening: a signature is evidence for this
+    // very content, so opening the document must not be what changes it.
+    if (editor.findExtension("table")) doc = normalizeTablesDoc(doc, editor.schema);
+
     // After the hooks, so a contribution's own blocks are addressable too.
     //
     // The importer never dispatches, so `UniqueId` — which fires on
@@ -360,8 +374,9 @@ export async function importDocx(
       }
     }
 
-    const wordSignatures = await wordSignatureEvidence({
+    const signed = await importWordSignatures({
       bytes,
+      doc,
       pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
       // Taken before the signatures and the document id are read: those parts are not the document's content.
@@ -400,9 +415,9 @@ export async function importDocx(
       doc,
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
-      fieldValues: importedFieldValues(ctx),
+      fieldValues: { ...withoutFields(importedFieldValues(ctx), signed.emptiedFields), ...signed.fieldValues },
       documentId: customProperties.id,
-      wordSignatures,
+      wordSignatures: signed.signatures,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;
@@ -583,4 +598,9 @@ function reportSectionPageLosses(report: DocxReporter, losses: SectionPageLosses
   for (let i = 0; i < losses.earlierSections; i++) {
     report.changed("w:sectPr", "an earlier section's page ignored: the document takes its last section's");
   }
+}
+
+/** `values` without the given fields. */
+function withoutFields<V>(values: Record<string, V>, fields: ReadonlySet<string>): Record<string, V> {
+  return Object.fromEntries(Object.entries(values).filter(([id]) => !fields.has(id)));
 }

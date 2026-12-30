@@ -38,6 +38,10 @@ export type {
   SnapshotResult,
 } from "./sealing/snapshot";
 export type {
+  ImportedFileEvidence,
+  SealedEvidence,
+  SealedWordSignature,
+  SealedWordSignatureCertificate,
   WordSignatureCertificate,
   WordSignatureEvidence,
   WordSignatureStatus,
@@ -72,4 +76,5 @@ export * from "./exports/semantic";
 export { DocAttrStep } from "prosemirror-transform";
 
 export { tableColumnCount } from "./table/attrs";
+export { normalizeTablesDoc } from "./table/normalize";
 export { resolveActiveFontSize, DEFAULT_FONT_SIZE_PX } from "./fonts/activeFontSize";

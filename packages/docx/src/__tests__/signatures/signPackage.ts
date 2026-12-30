@@ -49,6 +49,12 @@ export interface SignOptions {
   readonly digestMethod?: string;
   /** What `SignedInfo` references; all by default. `idSignedProperties` names the signer's certificate. */
   readonly signedObjects?: readonly ("idPackageObject" | "idOfficeObject" | "idSignedProperties")[];
+  /** What the signer typed; `"Test Signer"` by default, `null` for none. */
+  readonly signatureText?: string | null;
+  /** The signer's picture as base64, as Office stores it; none by default. */
+  readonly signatureImage?: string;
+  /** Changes each object before it is signed; the result must still be in canonical form. */
+  readonly beforeSigning?: (object: string) => string;
   /** How many times the signer's certificate is named as its own; once by default. */
   readonly signingCertificates?: number;
   /** Changes the finished signature part, after signing. */
@@ -93,18 +99,23 @@ export async function signPackage(bytes: Uint8Array, options: SignOptions): Prom
         `</Reference>`,
     );
   }
-  const packageObject =
+  const beforeSigning = options.beforeSigning ?? ((object: string) => object);
+  const packageObject = beforeSigning(
     `<Object xmlns="${DSIG}" Id="idPackageObject"><Manifest>${references.join("")}</Manifest>` +
     `<SignatureProperties><SignatureProperty Id="idSignatureTime" Target="#idPackageSignature">` +
     `<mdssi:SignatureTime xmlns:mdssi="http://schemas.openxmlformats.org/package/2006/digital-signature">` +
     `<mdssi:Format>YYYY-MM-DDThh:mm:ssTZD</mdssi:Format><mdssi:Value>2026-12-11T09:00:00Z</mdssi:Value>` +
-    `</mdssi:SignatureTime></SignatureProperty></SignatureProperties></Object>`;
-  const officeObject =
+    `</mdssi:SignatureTime></SignatureProperty></SignatureProperties></Object>`,
+  );
+  const officeObject = beforeSigning(
     `<Object xmlns="${DSIG}" Id="idOfficeObject"><SignatureProperties>` +
     `<SignatureProperty Id="idOfficeV1Details" Target="#idPackageSignature">` +
     `<SignatureInfoV1 xmlns="http://schemas.microsoft.com/office/2006/digsig">` +
-    `<SetupID>${options.setupId}</SetupID><SignatureText>Test Signer</SignatureText>` +
-    `</SignatureInfoV1></SignatureProperty></SignatureProperties></Object>`;
+    `<SetupID>${options.setupId}</SetupID>` +
+    signatureText(options.signatureText === undefined ? "Test Signer" : options.signatureText) +
+    (options.signatureImage === undefined ? "" : `<SignatureImage>${options.signatureImage}</SignatureImage>`) +
+    `</SignatureInfoV1></SignatureProperty></SignatureProperties></Object>`,
+  );
   const certificate = Uint8Array.from(atob(TEST_SIGNER_CERTIFICATE), (c) => c.charCodeAt(0));
   const signedProperties =
     `<xd:SignedProperties xmlns="${DSIG}" xmlns:xd="${XADES}" Id="idSignedProperties"><xd:SignedSignatureProperties><xd:SigningCertificate>` +
@@ -146,6 +157,11 @@ function afterSigning(signature: string, change: ((xml: string) => string) | und
   const changed = change(signature);
   if (changed === signature) throw new Error("signPackage: afterSigning changed nothing");
   return changed;
+}
+
+/** Office writes the element empty when the signer typed nothing. */
+function signatureText(text: string | null): string {
+  return text === null ? "<SignatureText></SignatureText>" : `<SignatureText>${text}</SignatureText>`;
 }
 
 /** The canonical form the relationship transform makes: the relationships selected, by id, each stating its `TargetMode`. */

@@ -9,7 +9,8 @@ import { Extension } from "../extensions/Extension";
 import { StarterKit } from "../extensions/StarterKit";
 import { Field } from "../extensions/built-in/Field";
 import { BUILT_IN_FIELD_KINDS, type FieldKinds } from "../extensions/built-in/fieldKinds";
-import { createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
+import { contentHashOf, createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
+import type { ImportedFileEvidence, SealedEvidence, WordSignatureCertificate, WordSignatureEvidence } from "./wordSignature";
 
 const para = (text: string, marks?: Array<{ type: string; attrs?: Record<string, unknown> }>) => ({
   type: "paragraph",
@@ -25,6 +26,7 @@ const docOf = (content: unknown[]) =>
   new ServerEditor({ extensions: [StarterKit, Field], content: { type: "doc", content } }).getState().doc;
 
 const contract = docOf([para("Terms."), { type: "paragraph", content: [signerField("client", true), signerField("witness", false)] }]);
+const CONTRACT_HASH = await contentHashOf(contract);
 
 const sealed = async (doc = contract, assignedRoles = ["client"]) => {
   const result = await createSnapshot(doc, { kinds: BUILT_IN_FIELD_KINDS, assignedRoles });
@@ -212,6 +214,134 @@ describe("createSnapshot", () => {
       refusal: { reason: "unfilled-fields", prompts: ["Client name"] },
     });
     expect((await createSnapshot(filled, { kinds: BUILT_IN_FIELD_KINDS, assignedRoles: ["client"] })).ok).toBe(true);
+  });
+});
+
+describe("createSnapshot with what an imported file showed", () => {
+  const der = new Uint8Array([0x30, 0x82, 0x01, 0x0a, 0xff, 0x00]);
+  const certificate = {
+    subject: "CN=Test Signer",
+    issuer: "CN=Test Signer",
+    serialNumber: "0A",
+    notBefore: "2026-01-01T00:00:00.000Z",
+    notAfter: "2027-01-01T00:00:00.000Z",
+    der,
+  } satisfies WordSignatureCertificate;
+  const intact = {
+    part: "_xmlsignatures/sig1.xml",
+    fieldId: "field-client",
+    signedAt: "2026-12-09T07:19:25.000Z",
+    signerText: null,
+    certificate,
+    status: { kind: "intact" },
+    uncoveredParts: ["docProps/custom.xml"],
+    coversDocument: true,
+    fileHash: "sha256:" + "ab".repeat(32),
+    contentHash: CONTRACT_HASH,
+  } satisfies WordSignatureEvidence;
+  const unchecked: WordSignatureEvidence = { ...intact, part: "_xmlsignatures/sig2.xml", certificate: null, status: { kind: "unchecked", reason: "no manifest" } };
+  const evidence: ImportedFileEvidence = { documentId: "TEST-263-SIGNING", wordSignatures: [intact, unchecked] };
+
+  const options = { kinds: BUILT_IN_FIELD_KINDS, assignedRoles: ["client"] };
+  const sealedWith = async (given: ImportedFileEvidence | undefined) => {
+    const result = await createSnapshot(contract, given === undefined ? options : { ...options, evidence: given });
+    if (!result.ok) throw new Error(`refused: ${result.refusal.reason}`);
+    return result.snapshot;
+  };
+
+  it("keeps it beside the fields, out of the hash of what was agreed", async () => {
+    const without = await sealedWith(undefined);
+    const withEvidence = await sealedWith(evidence);
+
+    expect(withEvidence.contentHash).toBe(without.contentHash);
+    expect(withEvidence.content).toBe(without.content);
+    expect(withEvidence.evidence?.documentId).toBe("TEST-263-SIGNING");
+    expect(withEvidence.evidence?.wordSignatures.map((s) => s.status)).toEqual([{ kind: "intact" }, { kind: "unchecked", reason: "no manifest" }]);
+  });
+
+  it("keeps it as plain JSON, the certificate's bytes as base64, so a stored snapshot reads back the same", async () => {
+    const snapshot = await sealedWith(evidence);
+    const expected: SealedEvidence = {
+      documentId: "TEST-263-SIGNING",
+      wordSignatures: [
+        { ...intact, certificate: { ...certificate, der: "MIIBCv8A" } },
+        { ...unchecked, certificate: null },
+      ],
+    };
+
+    expect(snapshot.evidence).toEqual(expected);
+    expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it("keeps a file with no document id, or no signature, as the file was", async () => {
+    const snapshot = await sealedWith({ documentId: null, wordSignatures: [] });
+
+    expect(snapshot.evidence).toEqual({ documentId: null, wordSignatures: [] });
+  });
+
+  it("carries no evidence when given none, so a snapshot of a document made here is as it was", async () => {
+    expect(Object.keys(await sealedWith(undefined))).toEqual(["content", "contentHash", "fields"]);
+  });
+
+  it("is not changed by changing what it was given after the seal", async () => {
+    const status: { kind: "broken"; reason: string } = { kind: "broken", reason: "word/document.xml" };
+    const uncoveredParts = ["docProps/custom.xml"];
+    const copied = { ...certificate, der: new Uint8Array(der) };
+    const given = { documentId: "TEST-263-SIGNING", wordSignatures: [{ ...intact, certificate: copied, status, uncoveredParts }] };
+    const snapshot = await sealedWith(given);
+    copied.der[0] = 0;
+    status.reason = "nothing";
+    uncoveredParts.push("word/document.xml");
+    given.documentId = "OTHER";
+
+    const [sealedSignature] = snapshot.evidence?.wordSignatures ?? [];
+    expect(snapshot.evidence?.documentId).toBe("TEST-263-SIGNING");
+    expect(sealedSignature?.certificate?.der).toBe("MIIBCv8A");
+    expect(sealedSignature?.status).toEqual({ kind: "broken", reason: "word/document.xml" });
+    expect(sealedSignature?.uncoveredParts).toEqual(["docProps/custom.xml"]);
+  });
+
+  it("takes the empty line an editor keeps after a last block that is no paragraph as no change, and any other line as one", async () => {
+    const terms = contract.children.map((block) => block.toJSON());
+    const blocks = [...terms, { type: "horizontalRule" }];
+    const contentHash = await contentHashOf(docOf(blocks));
+    const evidence = { documentId: null, wordSignatures: [{ ...intact, contentHash }] };
+    const sealedAfter = async (...added: unknown[]) => (await createSnapshot(docOf([...blocks, ...added]), { ...options, evidence })).ok;
+
+    expect(await sealedAfter({ type: "paragraph", attrs: { nodeId: "added" } })).toBe(true);
+    expect(await sealedAfter({ type: "paragraph" }, { type: "paragraph" })).toBe(false);
+    expect(await sealedAfter({ type: "paragraph", attrs: { align: "center" } })).toBe(false);
+    expect(await sealedAfter(para("And more."))).toBe(false);
+    expect(await sealedAfter({ type: "horizontalRule" })).toBe(false);
+
+    const afterParagraph = { documentId: null, wordSignatures: [intact] };
+    expect((await createSnapshot(docOf([...terms, { type: "paragraph" }]), { ...options, evidence: afterParagraph })).ok).toBe(false);
+    const mixed = { ...evidence, wordSignatures: [{ ...intact, contentHash }, { ...intact, contentHash: "sha256:other" }] };
+    expect((await createSnapshot(docOf([...blocks, { type: "paragraph" }]), { ...options, evidence: mixed })).ok).toBe(false);
+  });
+
+  it("refuses signatures that came with other content: the document was changed since, or they are another file's", async () => {
+    const changed = docOf([para("Other terms."), contract.child(1).toJSON()]);
+    const refused = { ok: false, refusal: { reason: "evidence-of-other-content" } };
+
+    expect(await createSnapshot(changed, { ...options, evidence })).toEqual(refused);
+    expect(await createSnapshot(contract, { ...options, evidence: { ...evidence, wordSignatures: [intact, { ...intact, contentHash: "sha256:other" }] } })).toEqual(refused);
+    // With no signature there is nothing to vouch for: the file's id may still be kept.
+    expect((await createSnapshot(changed, { ...options, evidence: { documentId: "TEST-263-SIGNING", wordSignatures: [] } })).ok).toBe(true);
+  });
+
+  it("keeps a signature on no field", async () => {
+    const snapshot = await sealedWith({ documentId: null, wordSignatures: [{ ...intact, fieldId: null }] });
+
+    expect(snapshot.evidence?.wordSignatures[0]?.fieldId).toBeNull();
+  });
+
+  it("rejects evidence read back from JSON before any check runs: its certificate's bytes are no longer bytes", async () => {
+    const stored: ImportedFileEvidence = JSON.parse(JSON.stringify(evidence));
+    const check = vi.fn(() => null);
+
+    await expect(createSnapshot(contract, { ...options, evidence: stored, checks: { before: [check] } })).rejects.toThrow(/importDocx/);
+    expect(check).not.toHaveBeenCalled();
   });
 });
 

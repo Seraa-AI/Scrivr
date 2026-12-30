@@ -233,6 +233,11 @@ function describeSealRefusal(refusal: SealRefusal): SuggestionRefusalText {
         message: `Can't seal: ${roles(refusal.roles)} ${refusal.roles.length === 1 ? "has" : "have"} a required Date signed but no required signature.`,
         remedy: "Make that party's signature required, or its Date signed optional, then seal again.",
       };
+    case "evidence-of-other-content":
+      return {
+        message: "Can't seal: the document was changed after the signed Word file was imported.",
+        remedy: "Import the signed file again, or seal without its evidence.",
+      };
     case "host":
       return { message: `Can't seal: ${refusal.message}`, remedy: "This check is the host app's own." };
     case "unidentified-fields":

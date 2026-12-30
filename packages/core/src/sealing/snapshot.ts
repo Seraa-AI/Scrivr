@@ -1,6 +1,7 @@
 import type { Node as PmNode } from "prosemirror-model";
 import { listSignerFields, type SignerFieldDescriptor } from "../extensions/built-in/Field";
 import { isDatedWhenSigned, isSigningKind, type FieldKinds } from "../extensions/built-in/fieldKinds";
+import { sealEvidence, type ImportedFileEvidence, type SealedEvidence } from "./wordSignature";
 
 /** A revision frozen as the exact bytes that were agreed. */
 export interface SealedSnapshot {
@@ -10,6 +11,13 @@ export interface SealedSnapshot {
   contentHash: string;
   /** The signer fields in `content`, taken from the same bytes as the hash. */
   fields: SignerFieldDescriptor[];
+  /**
+   * What the file the revision was imported from showed — its document id
+   * and Word signatures — when the host gave it. Kept beside the content, not
+   * in `contentHash`: the hash is what was agreed, and each signature's
+   * `fileHash` names the file.
+   */
+  evidence?: SealedEvidence;
 }
 
 /** Why a document could not be sealed. */
@@ -38,6 +46,12 @@ export type SealRefusal =
    * show it blank.
    */
   | { reason: "dates-without-signature"; roles: string[] }
+  /**
+   * `evidence` holds Word signatures that came with other content: the
+   * document was changed after the import, or the evidence is another
+   * file's. Sealed, it would vouch for signatures on terms no one signed.
+   */
+  | { reason: "evidence-of-other-content" }
   /** One of the host's own checks refused — a signing order, an approval, anything Scrivr cannot know. */
   | HostSealRefusal;
 
@@ -75,6 +89,12 @@ export interface CreateSnapshotOptions {
    * own kinds are checked as the signing view will treat them.
    */
   kinds: FieldKinds;
+  /**
+   * What the file the document was imported from showed, as `importDocx`
+   * returns it (`documentId`, `wordSignatures`), to seal beside the fields.
+   * Its signatures must have come with this very content.
+   */
+  evidence?: ImportedFileEvidence;
 }
 
 async function hostRefusal(checks: readonly SealCheck[] | undefined, subject: SealCheckSubject): Promise<HostSealRefusal | null> {
@@ -211,14 +231,16 @@ function rolesDatedWithoutSigning(fields: readonly SignerFieldDescriptor[], kind
  * the hash come from one reading of one document: checked separately, a field
  * added between the check and the freeze would leave a signer out.
  *
- * Rejects, rather than refusing, when a host check throws or a header or
- * footer holds content this editor's schema cannot read: a seal no one could
- * check is no seal.
+ * Rejects, rather than refusing, when a host check throws, a header or
+ * footer holds content this editor's schema cannot read, or a certificate's
+ * `der` in `evidence` is not bytes: a seal no one could check is no seal.
  */
 export async function createSnapshot(
   doc: PmNode,
-  { assignedRoles, checks, kinds }: CreateSnapshotOptions,
+  { assignedRoles, checks, kinds, evidence }: CreateSnapshotOptions,
 ): Promise<SnapshotResult> {
+  // Read first, so evidence that can't be sealed rejects before any host check runs.
+  const sealedEvidence = evidence === undefined ? undefined : sealEvidence(evidence);
   const fields = listSignerFields(doc);
   const subject: SealCheckSubject = { doc, fields, assignedRoles };
   const before = await hostRefusal(checks?.before, subject);
@@ -234,12 +256,32 @@ export async function createSnapshot(
   if (unidentified > 0) return { ok: false, refusal: { reason: "unidentified-fields", count: unidentified } };
   const undated = rolesDatedWithoutSigning(fields, kinds);
   if (undated.length > 0) return { ok: false, refusal: { reason: "dates-without-signature", roles: undated } };
+  const content = canonicalJson(doc.toJSON());
+  const contentHash = await hashContent(content);
+  if (sealedEvidence && !(await cameWith(sealedEvidence, doc, contentHash))) {
+    return { ok: false, refusal: { reason: "evidence-of-other-content" } };
+  }
   const refusal = roleRefusal(fields, assignedRoles);
   if (refusal) return { ok: false, refusal };
   const after = await hostRefusal(checks?.after, subject);
   if (after) return { ok: false, refusal: after };
-  const content = canonicalJson(doc.toJSON());
-  return { ok: true, snapshot: { content, contentHash: await hashContent(content), fields } };
+  return { ok: true, snapshot: sealedEvidence === undefined ? { content, contentHash, fields } : { content, contentHash, fields, evidence: sealedEvidence } };
+}
+
+/**
+ * Whether every signature in `evidence` came with `doc`. An editor keeps an
+ * empty line after a last heading, list or table for the caret, which is not
+ * a change anyone made to what was signed.
+ */
+async function cameWith(evidence: SealedEvidence, doc: PmNode, contentHash: string): Promise<boolean> {
+  const others = evidence.wordSignatures.filter((signature) => signature.contentHash !== contentHash);
+  if (others.length === 0) return true;
+  const last = doc.lastChild;
+  const isPlainEmptyLine = last?.type.name === "paragraph" && last.eq(last.type.create({ nodeId: last.attrs["nodeId"] }));
+  const before = doc.childCount > 1 ? doc.child(doc.childCount - 2) : null;
+  if (!last || !before || !isPlainEmptyLine || before.type === last.type) return false;
+  const without = await contentHashOf(doc.copy(doc.content.cut(0, doc.content.size - last.nodeSize)));
+  return others.every((signature) => signature.contentHash === without);
 }
 
 const hashContent = (content: string): Promise<string> => sha256(new TextEncoder().encode(content));

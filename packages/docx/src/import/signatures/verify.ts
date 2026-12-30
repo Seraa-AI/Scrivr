@@ -377,8 +377,8 @@ async function certificatesNamed(carried: readonly Uint8Array[], signedElements:
 /**
  * The evidence reports the first element of each name in the signature. Each
  * detail must be inside what the signature signs and the only one of its
- * name. Otherwise an element added after signing could name another field or
- * time under an intact signature.
+ * name. Otherwise an element added after signing could name another field,
+ * time or picture under an intact signature.
  */
 function reportedDetailsAreSigned(signature: XmlElement, signedElements: readonly XmlElement[]): void {
   for (const local of REPORTED_DETAILS) {

@@ -74,4 +74,63 @@ export interface WordSignatureEvidence {
   readonly uncoveredParts: readonly string[];
   /** `hashArtifact` of the imported bytes, naming the exact file this evidence came from. */
   readonly fileHash: string;
+  /**
+   * `contentHashOf` the document as imported, so `createSnapshot` can tell
+   * whether what is sealed is still what this signature came with. The empty
+   * line an editor keeps after a last heading, list or table is not a change.
+   */
+  readonly contentHash: string;
+}
+
+/** What an imported file showed, as `importDocx` returns it: the input to `createSnapshot`'s `evidence`. */
+export interface ImportedFileEvidence {
+  /** The document id the file carried (`importDocx`'s `documentId`), or `null`. */
+  readonly documentId: string | null;
+  readonly wordSignatures: readonly WordSignatureEvidence[];
+}
+
+/** A signer's certificate as a snapshot keeps it: the DER bytes as base64, so it survives `JSON.stringify`. */
+export interface SealedWordSignatureCertificate extends Omit<WordSignatureCertificate, "der"> {
+  /** The certificate's DER bytes, base64-encoded. */
+  readonly der: string;
+}
+
+/** One Word signature as a snapshot keeps it. */
+export interface SealedWordSignature extends Omit<WordSignatureEvidence, "certificate"> {
+  readonly certificate: SealedWordSignatureCertificate | null;
+}
+
+/**
+ * What an imported file showed, as a snapshot keeps it beside `fields`:
+ * plain JSON, so a stored snapshot reads back the same with `JSON.parse`.
+ */
+export interface SealedEvidence {
+  readonly documentId: string | null;
+  readonly wordSignatures: readonly SealedWordSignature[];
+}
+
+/**
+ * `evidence` as a snapshot keeps it: a copy, so a later change to what was
+ * given changes nothing sealed. Throws when a certificate's `der` is not
+ * bytes, as after a trip through JSON: the bytes it held can't be known.
+ */
+export function sealEvidence(evidence: ImportedFileEvidence): SealedEvidence {
+  return {
+    documentId: evidence.documentId,
+    wordSignatures: evidence.wordSignatures.map((signature) => ({
+      ...signature,
+      status: { ...signature.status },
+      uncoveredParts: [...signature.uncoveredParts],
+      certificate: signature.certificate === null ? null : { ...signature.certificate, der: base64(signature.certificate.der) },
+    })),
+  };
+}
+
+function base64(bytes: unknown): string {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new TypeError("A Word signature's certificate der is not bytes: pass the evidence as importDocx returned it, not read back from JSON");
+  }
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }

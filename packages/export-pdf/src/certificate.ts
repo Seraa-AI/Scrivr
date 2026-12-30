@@ -10,9 +10,12 @@ import {
   type DocumentBlock,
   type FieldKindSpec,
   type FieldValue,
+  type SealedEvidence,
   type SealedSnapshot,
+  type SealedWordSignature,
   type SignerFieldDescriptor,
   type SigningMoment,
+  type WordSignatureStatus,
 } from "@scrivr/core";
 import type { Schema } from "@scrivr/core/pm";
 import { PDFDocument } from "pdf-lib";
@@ -75,6 +78,20 @@ export interface CertificateLabels {
   readonly userAgent: string;
   readonly events: string;
   readonly eventKinds: Readonly<Record<StandardEventKind, string>>;
+  /** Heads what the imported Word file showed: its document id and its signatures. */
+  readonly wordSignatures: string;
+  readonly wordSignaturesNote: string;
+  /** The id the imported file carried, printed when it is not the record's `documentId`. */
+  readonly documentIdInFile: string;
+  readonly importedFileHash: string;
+  readonly wordSignatureField: string;
+  readonly wordSignatureStatus: string;
+  readonly wordSignatureStatuses: Readonly<Record<WordSignatureStatus["kind"], string>>;
+  /** Follows an intact status when the signature leaves out a part the document was imported from. */
+  readonly wordSignatureNotOnDocument: string;
+  readonly signerCertificateSubject: string;
+  readonly signerCertificateIssuer: string;
+  readonly uncoveredParts: string;
 }
 
 /** The English labels a certificate uses unless given others — a base to spread for a full translation. */
@@ -95,6 +112,18 @@ export const DEFAULT_CERTIFICATE_LABELS: Readonly<CertificateLabels> = Object.fr
   userAgent: "User agent",
   events: "Events",
   eventKinds: Object.freeze({ sent: "Sent", viewed: "Viewed", consented: "Consented", signed: "Signed", declined: "Declined", completed: "Completed" }),
+  wordSignatures: "Word signatures in the imported file",
+  wordSignaturesNote:
+    "Read and checked when the Word file was imported, and kept with the agreed content, outside its hash. Not checked again for this certificate; whether each signer's certificate is trusted is not checked.",
+  documentIdInFile: "Document ID in file",
+  importedFileHash: "Imported file (SHA-256)",
+  wordSignatureField: "Field",
+  wordSignatureStatus: "Status",
+  wordSignatureStatuses: Object.freeze({ intact: "Intact", broken: "Broken", unchecked: "Not checked" }),
+  wordSignatureNotOnDocument: "does not cover all of this document",
+  signerCertificateSubject: "Certificate subject",
+  signerCertificateIssuer: "Certificate issuer",
+  uncoveredParts: "Parts not covered",
 });
 
 /** What a host's `content` is handed: the record section Scrivr would print, and the facts behind the certificate. */
@@ -115,7 +144,11 @@ export interface CertificateParts {
  * only ever sees frozen, so nothing the host writes appears inside one.
  */
 export type CertificateSlot =
-  /** *Verified at issue*: its title, note, both hashes, and every signature not placed in a `signature` slot. */
+  /**
+   * *Verified at issue*: its title, note, both hashes, and every signature not
+   * placed in a `signature` slot; then what an imported Word file showed, when
+   * the snapshot kept it.
+   */
   | { slot: "verified" }
   /** The record's title, naming the issuer: it heads the host's record. */
   | { slot: "record" }
@@ -152,7 +185,10 @@ export interface CompletionCertificateOptions extends ExecutedPdfOptions {
    */
   content?: (parts: CertificateParts) => CertificateContent;
   /** Labels to use instead of the English defaults; any left out, or blank, stay English. */
-  labels?: Partial<Omit<CertificateLabels, "eventKinds">> & { eventKinds?: Partial<Record<StandardEventKind, string>> };
+  labels?: Partial<Omit<CertificateLabels, "eventKinds" | "wordSignatureStatuses">> & {
+    eventKinds?: Partial<CertificateLabels["eventKinds"]>;
+    wordSignatureStatuses?: Partial<CertificateLabels["wordSignatureStatuses"]>;
+  };
 }
 
 /** A signature as checked: which field, whose role, what kind. When it was given is the host's record, printed there. */
@@ -225,14 +261,16 @@ export type CompletionCertificateResult =
  * it. Prints the executed record as `exportExecutedPdf` does (same checks,
  * same refusals), then the certificate: *Verified at issue* holds only what
  * was checked in this call — the snapshot against its hash, the executed
- * PDF's hash, every signature as it printed — and the host's record follows
- * under the issuer's name, as the host's word. The certificate is printed in
+ * PDF's hash, every signature as it printed. When the snapshot kept
+ * `evidence` from an imported Word file, what that file showed follows, apart
+ * from what was checked here. The host's record comes last, under the
+ * issuer's name, as the host's word. The certificate is printed in
  * `editorOptions` — the signers' extensions, fonts and page — its drawings from
  * the bytes the executed PDF embedded. Refuses rather than certify a record
  * that disagrees with the document or with time.
  */
 export async function exportCompletionCertificate(
-  snapshot: Pick<SealedSnapshot, "content" | "contentHash">,
+  snapshot: Pick<SealedSnapshot, "content" | "contentHash" | "evidence">,
   values: Readonly<Record<string, FieldValue>>,
   options: CompletionCertificateOptions,
 ): Promise<CompletionCertificateResult> {
@@ -243,7 +281,7 @@ export async function exportCompletionCertificate(
 
   const { editorOptions, ...pdfOptions } = executedOptions;
   const schema = getSchema(editorOptions.extensions ?? []);
-  const issued = certificateOf(snapshot.contentHash, print, record, labelsOf(labels), content, schema);
+  const issued = certificateOf(snapshot, print, record, labelsOf(labels), content, schema);
   if ("reason" in issued) return { ok: false, refusal: issued };
 
   // Printed in the signers' own setup — their extensions, fonts and page — so
@@ -319,7 +357,7 @@ interface TimedEvent {
  * writing in them.
  */
 function certificateOf(
-  contentHash: string,
+  { contentHash, evidence }: Pick<SealedSnapshot, "contentHash" | "evidence">,
   print: ExecutedPrint,
   record: CompletionRecord,
   labels: CertificateLabels,
@@ -345,12 +383,17 @@ function certificateOf(
   });
   const recordBody = recordBlocks(signatures, record, timeline, labels);
   const recordTitle: DocumentBlock = { title: `${labels.record} ${issuer}`, level: 2 };
+  // A Word signature's field is named as Verified at issue names a signature: by its kind and role.
+  const fieldNames = new Map(print.fields.map((f) => [f.id, `${print.kinds[f.kind]?.label ?? f.kind} — ${f.role}`]));
+  // A stored snapshot may give `null` for the evidence it never had.
+  const imported = !evidence ? [] : importedFileBlocks(evidence, given(record.documentId), fieldNames, labels);
   const host = content?.({ record: recordBody, verified, labels, signingRecord: record }) ?? {};
   if (host.body === undefined) {
     const document = withAttrs(documentFromBlocks([
       ...(host.before ?? []),
       { title: labels.title, level: 1 },
       ...verifiedBlocks(verified, signatures, labels),
+      ...imported,
       recordTitle,
       ...(host.record ?? recordBody),
       ...(host.after ?? []),
@@ -360,7 +403,7 @@ function certificateOf(
   }
 
   const roles = new Set(record.parties.map((party) => party.role));
-  const laid = layOut(host.body, signatures, verified, labels, recordTitle, roles);
+  const laid = layOut(host.body, signatures, verified, imported, labels, recordTitle, roles);
   if ("reason" in laid) return laid;
   // Scrivr's own parts first: a setup that cannot hold them cannot print what was checked.
   const unprintable = schemaErrorOf(schema, { type: "doc", content: laid.filled });
@@ -409,6 +452,7 @@ function layOut(
   body: readonly CertificateNode[],
   signatures: readonly Signature[],
   verified: VerifiedFacts,
+  imported: readonly DocumentBlock[],
   labels: CertificateLabels,
   recordTitle: DocumentBlock,
   roles: ReadonlySet<string>,
@@ -427,7 +471,8 @@ function layOut(
   }
   const unplaced = signatures.filter(({ field }) => !placed.has(field.role));
   const fill = (slot: CertificateSlot): unknown[] => {
-    if (slot.slot === "verified") return nodesOf(verifiedBlocks(verified, unplaced, labels));
+    // What the imported file showed follows what was checked here, apart from it, wherever the host puts that.
+    if (slot.slot === "verified") return nodesOf([...verifiedBlocks(verified, unplaced, labels), ...imported]);
     if (slot.slot === "record") return nodesOf([recordTitle]);
     return nodesOf(signatures
       .filter(({ field }) => field.role === slot.role)
@@ -559,6 +604,7 @@ function labelsOf(overrides: CompletionCertificateOptions["labels"] = {}): Certi
   const d = DEFAULT_CERTIFICATE_LABELS;
   const o = overrides;
   const e = o.eventKinds ?? {};
+  const w = o.wordSignatureStatuses ?? {};
   const pick = (value: string | undefined, fallback: string): string => given(value) ?? fallback;
   // Frozen: the host is handed them, and the record's title among them names the issuer.
   return deepFreeze({
@@ -576,6 +622,21 @@ function labelsOf(overrides: CompletionCertificateOptions["labels"] = {}): Certi
     ip: pick(o.ip, d.ip),
     userAgent: pick(o.userAgent, d.userAgent),
     events: pick(o.events, d.events),
+    wordSignatures: pick(o.wordSignatures, d.wordSignatures),
+    wordSignaturesNote: pick(o.wordSignaturesNote, d.wordSignaturesNote),
+    documentIdInFile: pick(o.documentIdInFile, d.documentIdInFile),
+    importedFileHash: pick(o.importedFileHash, d.importedFileHash),
+    wordSignatureField: pick(o.wordSignatureField, d.wordSignatureField),
+    wordSignatureStatus: pick(o.wordSignatureStatus, d.wordSignatureStatus),
+    wordSignatureStatuses: {
+      intact: pick(w.intact, d.wordSignatureStatuses.intact),
+      broken: pick(w.broken, d.wordSignatureStatuses.broken),
+      unchecked: pick(w.unchecked, d.wordSignatureStatuses.unchecked),
+    },
+    wordSignatureNotOnDocument: pick(o.wordSignatureNotOnDocument, d.wordSignatureNotOnDocument),
+    signerCertificateSubject: pick(o.signerCertificateSubject, d.signerCertificateSubject),
+    signerCertificateIssuer: pick(o.signerCertificateIssuer, d.signerCertificateIssuer),
+    uncoveredParts: pick(o.uncoveredParts, d.uncoveredParts),
     eventKinds: {
       sent: pick(e.sent, d.eventKinds.sent),
       viewed: pick(e.viewed, d.eventKinds.viewed),
@@ -605,6 +666,45 @@ function verifiedBlocks(verified: VerifiedFacts, signatures: readonly Signature[
     { label: labels.contentHash, value: verified.contentHash },
     { label: labels.artifactHash, value: verified.artifactHash },
     ...signatures.flatMap(({ field, spec, shown }): DocumentBlock[] => [{ title: `${spec.label} — ${field.role}`, level: 3 }, shown]),
+  ];
+}
+
+/**
+ * What the imported Word file showed, as the snapshot kept it: the file's
+ * document id when the record does not already print it, and each signature
+ * with what checking it at import found. Nothing when there is nothing to add.
+ */
+function importedFileBlocks(
+  evidence: SealedEvidence,
+  recordDocumentId: string | null,
+  fieldNames: ReadonlyMap<string, string>,
+  labels: CertificateLabels,
+): DocumentBlock[] {
+  const fileId = evidence.documentId !== null && evidence.documentId !== recordDocumentId ? evidence.documentId : null;
+  const [first] = evidence.wordSignatures;
+  if (fileId === null && first === undefined) return [];
+  const statusOf = ({ status, coversDocument }: SealedWordSignature): string => {
+    const more = status.kind !== "intact" ? status.reason : coversDocument ? null : labels.wordSignatureNotOnDocument;
+    return `${labels.wordSignatureStatuses[status.kind]}${more === null ? "" : ` — ${more}`}`;
+  };
+  return [
+    { title: labels.wordSignatures, level: 2 },
+    { paragraph: labels.wordSignaturesNote },
+    ...(fileId === null ? [] : [{ label: labels.documentIdInFile, value: fileId }]),
+    // Every signature names the same file: the hash of the bytes imported.
+    ...(first === undefined ? [] : [{ label: labels.importedFileHash, value: first.fileHash }]),
+    ...evidence.wordSignatures.flatMap((signature): DocumentBlock[] => [
+      { title: signature.part, level: 3 },
+      ...(signature.fieldId === null ? [] : [{ label: labels.wordSignatureField, value: fieldNames.get(signature.fieldId) ?? signature.fieldId }]),
+      { label: labels.wordSignatureStatus, value: statusOf(signature) },
+      ...(signature.certificate === null
+        ? []
+        : [
+            { label: labels.signerCertificateSubject, value: signature.certificate.subject },
+            { label: labels.signerCertificateIssuer, value: signature.certificate.issuer },
+          ]),
+      ...(signature.uncoveredParts.length === 0 ? [] : [{ label: labels.uncoveredParts, value: signature.uncoveredParts.join(", ") }]),
+    ]),
   ];
 }
 

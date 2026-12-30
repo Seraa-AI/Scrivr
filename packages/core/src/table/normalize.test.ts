@@ -250,6 +250,20 @@ describe("normalizeTablesDoc — pure wrapper", () => {
     expect(c.attrs["gridSpan"]).toBe(1);
   });
 
+  it("fills short rows with one wide cell each once padding would take thousands", () => {
+    const wide = row(schema, Array.from({ length: 100 }, () => cell(schema, { text: "w", gridSpan: 64 })));
+    const short = Array.from({ length: 1_000 }, () => row(schema, [cell(schema, { text: "s" })]));
+    const output = findTable(normalizeTablesDoc(docWithTable(schema, table(schema, [100], [wide, ...short])), schema))!;
+
+    let cells = 0;
+    output.forEach((r) => {
+      cells += r.childCount;
+      expect(r.children.reduce((width, c) => width + Number(c.attrs["gridSpan"]), 0)).toBe(6_400);
+    });
+    expect(cells).toBeLessThan(13_000);
+    expect(output.lastChild!.childCount).toBe(2);
+  });
+
   it("leaves a doc with no tables untouched", () => {
     const input = schema.nodes["doc"]!.create(
       null,
