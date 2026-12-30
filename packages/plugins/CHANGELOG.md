@@ -1,5 +1,76 @@
 # @scrivr/plugins
 
+## 1.0.29
+
+### Patch Changes
+
+- d79f5f5: Turning a paragraph into a heading while suggesting reads as the heading change alone again. A paragraph's `hiddenMark`, which a heading doesn't have, was listed as a second change ("hiddenMark: No → default") on the review card, and an AI suggestion that proposed a heading level could not be accepted. An attribute only one of the two types has now counts as changed only when it held something. A host calling `changedAttrKeys` or `describeAttrChanges` directly no longer gets that key or its "default" line.
+- d79f5f5: An AI suggestion can propose a block's styling: its heading level, alignment, left and right indent or first-line indent. Pass `proposedAttrs` on a block to `computeAiSuggestion`, with any of `level` (1–6 a heading, 0 a paragraph), `align`, `indentLeft`, `indentRight` and `textIndent`. The suggestion block carries `attrsChange` (type `AiAttrsChange`), holding the values that would change and what they are now. A block proposing only styling has a formatting card, labelled with the change. The overlay draws the bar a tracked styling change draws, and Accept writes the styling as its own tracked change, which can be accepted or rejected apart from the words. A proposal an agent may not make is left out with a warning, as `applyRichEdit` refuses it.
+
+  `@scrivr/plugins` exports `agentBlockMarkup` (returning `AgentBlockMarkup`), the rule both use for what an agent may set on a block, and `AGENT_BLOCK_ATTRS`, the styling keys it takes besides `level`. `attrChanges` gives the attributes an edit changes with their values before and after (type `AttrChanges`), a saved step `indent` read as the `indentLeft` it draws at, so a card can show what a reviewer will see. `@scrivr/core` exports `TRACKED_ATTR_CHANGE_COLOR`, the colour of that bar, and `WORD_INDENT_RANGE`, how far an indent can reach.
+
+  `applyRichEdit` now goes through the same rule, so a rich edit whose `attrs` set styling the block's type lacks (`align` on a code block) or an indent past `WORD_INDENT_RANGE` is refused whole, its words included, and reported in `rejected`. It used to write the words and drop the key, or write the indent. A structural edit's attrs (`pickAgentAttrs`) drop an indent past that range too.
+
+  A suggestion handed to `showAiSuggestion` (`AI_SUGGESTION_SET`) is now checked when it loads. One with no block left loads as no suggestion, and a block whose kept and deleted text doesn't spell its `acceptedText`, or that is otherwise malformed, is left out with its words; an optional field stored as `null` reads as absent. A stored styling proposal that would change nothing is stale, so no card offers an Accept that writes nothing. Accept also checks each block itself, so it never writes over text or styling the reader has changed, even when a host has cleared the block's stale mark (`AI_SUGGESTION_SET_STALE`).
+
+  Each card from `subscribeToAiSuggestions` carries an optional `stylingDescription`: the styling change as TrackChanges' card reads it once applied ("Alignment: Left → Center · Heading level: Paragraph → Heading 2"), whole where `label` may be cut short, and absent when no styling is proposed. In `@scrivr/react/ai`, an open card in `AiSuggestionCardsPanel` shows it above its diff, as a description line with `data-change-kind="styling"`, styled by `descriptionClassName`.
+
+- af91fcb: A document carries its own page. `doc.attrs.pageSettings` holds its size, margins and page-number start, stored on the document as its headers and footers are: it travels with the document, reaches every collaborator, undoes like any edit, and wins over the page the editor is configured with. `editor.commands.setPageSettings(patch)` changes it, keeping any field or margin the patch leaves out, as one undo step (`pageNumberStart: null` counts from 1 again; a change that changes nothing writes nothing); `editor.commands.resetPageSettings()` returns the document to its editor's page. A new document takes its editor's page when it is created, and a shared document the page of the editor that creates its room. A loaded document that sets none stays as it is, and a pageless editor gives a new document none. A page with negative margins, no room between its margins, or a side longer than Word's 22" is not used.
+
+  `editor.pageConfig` — on `ServerEditor` too, and on `IBaseEditor` — is the page the document is laid out on: the editor's, with the document's size and margins over it. A pageless editor keeps its own height. It stays one object while the page is unchanged in value. A fit zoom fits again, and the pages on screen move, when the document changes its page. `isPageSettings`, `pageSettingsOf`, `shownPageNumber` and the `PageSettings`, `PageSettingsPatch` and `DocxSectionPage` types are new exports.
+
+  Headers and footers sit in the margins as Word places them: the body starts below the top margin, or below the header when it reaches further, and ends above the bottom margin, or above the footer. A footer keeps its distance from the bottom edge wherever the body ends. A page without a header or footer keeps its margin, as does a document with no header or footer at all, where an empty band was reserved; a footer used to add to the bottom margin whenever the first page had none. A band that sets no distance from the edge sits at Word's 0.5in, where it sat at the page margin, so opening an empty header moves nothing. No gap is added between a band's content and the body unless the band sets its own `margin`: layout reserves no room for the editing ribbon, which is drawn over the page beside the band, as Word's tab is, so the page no longer moves for it and a printed PDF carries no gap for it. `HeaderFooterOptions.activeEditingGap` is ignored; it, `DEFAULT_ACTIVE_EDITING_GAP` and `isHeaderFooterOptions` are deprecated.
+
+  Page numbers start at the document's `pageNumberStart`. A header or footer's page number shows it, on screen and in PDF, and its width is reserved for the numbers the pages show. Odd and even pages follow it, as in Word, both for what a page shows and for which band opens on a double-click. `SlotContext` gains `shownPageNumber`, and `bandContentOnPage(layout, page, kind)` says where a band's content sits, for UI drawn beside it; the editing ribbon now uses it, sitting on the body's side of the band's content, never over the band. A click in the bottom margin above a short footer reaches the footer, as one in the top margin reaches the header.
+
+  An editor keeps one version of each extension. A configured or extended copy that keeps its name (`Extension.isVersionOf`) replaces the other where it first stood, and the one the caller lists wins over the one a kit holds, in either order: `[Pagination.configure(x), StarterKit]` and `[StarterKit, Pagination.configure(x)]` both use the caller's. `StarterKit.configure({ pagination })` registers a Pagination holding that page. Unrelated extensions that share a name still clash.
+
+  DOCX import reads the last section's page size, margins and `w:pgNumType w:start`, lengths with a unit (`2.54cm`) included, with Word's defaults for what it leaves out or cannot read; a landscape page's size is taken as given. It reports a length it cannot read, a gutter, a fixed top or bottom margin (kept as a minimum), page numbers in another format, the page of any earlier section, and a page it cannot use. Imported headers and footers keep the section's distance from the edge. Export writes the document's page — its editor's for a document that sets none — its page-number start, and the bands' distance from the edge, the page margin for a band that sets none; Word keeps one distance a section, so bands at different distances are reported.
+
+  **Breaking:**
+
+  - `LayoutCoordinatorOptions.pageConfig` is now `pageConfigFor(doc)`.
+  - `IBaseEditor` requires `pageConfig`; `DocxContext` requires `section` (`setPage`, and `page`, Word's default page until one is set), and `DocxImportContext.section` requires `page`. Code that builds one of these by hand must add them.
+  - `ResolvedHeaderFooter` requires `shownPageNumber` and no longer has `defaultMarginTop`/`defaultMarginBottom`; `SlotLayout` requires `gap`.
+  - `ChromeContribution.replacesTopMargin` and `replacesBottomMargin` are now `inTopMargin` and `inBottomMargin`: a band in the margin, measured from the page edge. The body starts at the larger of the band and the margin, and a page the band reports 0 for keeps its margin.
+  - `editor.pageConfig` is no longer fixed at construction: it follows the document's page, so read it when you need it rather than keeping it.
+  - A copy of an extension listed beside a kit that holds it replaces the kit's, instead of both registering and warning.
+  - A header or footer that sets no distance from the edge sits 0.5in from it, where it sat at the page margin; on export, `w:header`/`w:footer` are written the same way.
+  - A header or footer that sets no `margin` leaves no gap before the body, where it reserved `activeEditingGap` (28px by default); the option is ignored. `resolveChrome` no longer takes it.
+  - DOCX export writes the document's page, or its editor's page (A4 by default), where it always wrote US Letter.
+
+- 8173e69: Moving the old place a pending move left behind is refused while suggesting, like any edit that can't be recorded. That struck block only marks where the moved content came from, so moving it made a third copy, and rejecting the changes then failed with `invalid-result`. It is refused however one gesture moves that struck block; an item inside a struck list is not checked yet (#354). Restyling it where it stands, such as aligning or indenting it, is not a move and still applies. The gesture now never lands: the host is told through `onRefused` with the new reason `moved-move-shadow`, `suggestionBlocked` returns it before dispatch, and `describeSuggestionRefusal` from `@scrivr/react/track-changes` has words for it. A block proposed for deletion can still be moved, and the moved content can still be moved again from its new place.
+
+  **Breaking:** `TrackingRefusal` has a new reason, `moved-move-shadow`. A host that maps every reason exhaustively, as `describeSuggestionRefusal` does, needs a case for it.
+
+- 1665e55: The review planners are named for what they take, and the engine's verdicts can no longer be forged. `planReview` takes an editor and is unchanged. `planReviewOfState` takes an `EditorState`, and `planReviewOfChangeSet` takes a `ChangeSet` and is the narrower check: it doesn't ask about permission or the formatting suggestions a decision displaces. `lastReview` and `lastTracking` in plugin state now come only from the engine: it hands them over on the transaction it appends, where no host can write them. Reading them is unchanged.
+
+  **Breaking:**
+
+  - `planReviewIn` is renamed `planReviewOfState`, and `planChangeReview` is renamed `planReviewOfChangeSet`.
+  - `TrackChangesAction.reviewResult` and `TrackChangesAction.trackingResult` are removed, and so are their entries in `TrackChangesActionParams`, which `getAction` and `setAction` take. `hasAction` no longer counts them. Read `lastReview` and `lastTracking` from `trackChangesPluginKey.getState(state)` instead.
+  - The engine no longer sets the `track-changes-review-result` and `track-changes-tracking-result` metas at all. A host that read them with `tr.getMeta` gets no compile error, only `undefined`.
+
+- e177e79: Track changes records an edit where it landed when a plugin ordered before TrackChanges edits the document in the same dispatch. Before, a host edit in front of the reader's shifted the reader's edit onto text they never touched: typing `x` into `start` while a plugin inserted `Z` at the front gave `Zsxxart`, with the `t` lost and nothing recorded. Now each transaction of a dispatch is replayed at the place the rest of the dispatch moved it to, list moves included. A host insertion where the reader deleted text goes after the struck text. A host deletion around, next to or between the reader's deletions is struck in the order the letters stood: the reader deletes `a` from `start`, a plugin deletes `tr` around it, and Reject all gives `start` again. A paragraph the reader deleted is kept when a plugin's deletion runs across where it stood. When a plugin takes out or replaces text the reader wrote in the same dispatch, within one paragraph, such as a character it strips as it is typed, a quote it curls or a word it autocorrects, the reader's text is not recorded as struck, and what was there before is struck in its place, so Reject all gives back the original. Edits from collaborators, reviews and skipped transactions in the same dispatch count as text that was already there, and what they add inside the reader's new text is not recorded as the reader's: it stays on Reject all, or stays its own author's suggestion. When several plugins each take out text around the reader's edit, all of it is kept to review. A paragraph the reader adds is still taken back on Reject all when a plugin joins it to the next in the same dispatch (Accept all still leaves the two apart), and a plugin deleting or typing over a break the reader just made no longer throws.
+- f060609: Text typed inside another author's suggestion is drawn in its own author's colour, in a paragraph, a table cell, and a row someone else added. Before, it took the colour of the suggestion around it, so a reviewer couldn't see who wrote it.
+
+  Each author has one colour for everything they add or remove, as in Word, so deletions are no longer red: a deletion is told by its strike and an addition by its underline. The colours are a palette of 17 that stay clearly apart from each other, from moves, and from the formatting and conflict ambers. Past 17 authors, lines are dashed, then dotted.
+
+  An author's colour is the same on every client and after a reload, and stays while they have changes in the document, whoever edits later and whatever is accepted, rejected, undone or redone, in a shared document too. Suggestions made offline can still change a colour once, when they are first synced. To keep it, the document gains an attribute, `suggestionAuthors`: the authors in the order they were given their colours. It is written once two authors would otherwise have the same colour, and cleared by the edit that decides the last pending change. A seal leaves it out of the content and its hash.
+
+  A conflict is marked in amber only where one author's insertion and another's deletion overlap.
+
+- Updated dependencies [d79f5f5]
+- Updated dependencies [24b2eeb]
+- Updated dependencies [5c08230]
+- Updated dependencies [840f526]
+- Updated dependencies [d24e0e3]
+- Updated dependencies [62f1e3c]
+- Updated dependencies [af91fcb]
+- Updated dependencies [104847d]
+- Updated dependencies [f060609]
+  - @scrivr/core@1.0.29
+
 ## 1.0.28
 
 ### Patch Changes
