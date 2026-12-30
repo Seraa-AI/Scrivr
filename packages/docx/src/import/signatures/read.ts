@@ -7,14 +7,14 @@
  * Nothing here checks a signature; every one is returned `"unchecked"`.
  */
 
-import type { DocxDiagnostic, WordSignatureCertificate, WordSignatureEvidence, WordSignatureStatus } from "@scrivr/core";
-import { relatedParts, relationshipDamage } from "../opc";
+import { readSigningMoment, type DocxDiagnostic, type WordSignatureCertificate, type WordSignatureEvidence, type WordSignatureStatus } from "@scrivr/core";
+import { contentTypes, relatedParts, type DocxPackageReader } from "../opc";
 import { parseOoxmlOrNull, stripNamespace, textContent, type OoxmlElement } from "../xml";
 import { readCertificate } from "./certificate";
-import { utcInstant } from "./time";
 
 const ORIGIN_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
 const SIGNATURE_RELATIONSHIP = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/signature";
+const SIGNATURE_CONTENT_TYPE = "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml";
 
 const UNCHECKED: WordSignatureStatus = { kind: "unchecked", reason: "Scrivr does not verify Word signatures yet" };
 
@@ -22,7 +22,7 @@ const UNCHECKED: WordSignatureStatus = { kind: "unchecked", reason: "Scrivr does
 export type WordSignatureReading = Omit<WordSignatureEvidence, "fileHash">;
 
 export interface WordSignatureSources {
-  readonly readText: (path: string) => string | undefined;
+  readonly pkg: DocxPackageReader;
   /** Field ids by their signature line's GUID, in upper case (`importedSignatureLines`). */
   readonly fieldIdsBySignatureLine: ReadonlyMap<string, string>;
   readonly warn: (diagnostic: Omit<DocxDiagnostic, "level">) => void;
@@ -30,25 +30,23 @@ export interface WordSignatureSources {
 
 /** The file's signatures in the order its origin lists them, each once; none for a file nobody signed. */
 export function readWordSignatures(sources: WordSignatureSources): WordSignatureReading[] {
+  const { pkg, warn } = sources;
+  const readText = (path: string) => pkg.readText(path);
   const readings: WordSignatureReading[] = [];
-  const seen = new Set<string>();
-  // A damaged relationship hides a signature from the walk below, so it is reported, not passed over.
-  const reportDamage = (sourcePart: string, typeUri: string) => {
-    const damage = relationshipDamage(sources.readText, sourcePart, typeUri);
-    if (damage !== undefined) {
-      sources.warn({ code: "word-signature-unreadable", message: `A Word signature may be missing: ${damage}` });
-    }
+  const reached = new Set<string>();
+  // A damaged relationship can hide a signature, so it is reported, not passed over.
+  const follow = (sourcePart: string, typeUri: string): ReadonlySet<string> => {
+    const { parts, damage } = relatedParts(readText, sourcePart, typeUri);
+    if (damage !== null) warn({ code: "word-signature-unreadable", message: `A Word signature may be missing: ${damage}` });
+    return new Set(parts);
   };
-  reportDamage("", ORIGIN_RELATIONSHIP);
-  // Two relationships may name one origin; its own relationships are read once.
-  for (const origin of new Set(relatedParts(sources.readText, "", ORIGIN_RELATIONSHIP))) {
-    reportDamage(origin, SIGNATURE_RELATIONSHIP);
-    for (const part of relatedParts(sources.readText, origin, SIGNATURE_RELATIONSHIP)) {
-      if (seen.has(part)) continue;
-      seen.add(part);
-      const signature = signatureIn(sources.readText(part));
+  for (const origin of follow("", ORIGIN_RELATIONSHIP)) {
+    for (const part of follow(origin, SIGNATURE_RELATIONSHIP)) {
+      if (reached.has(part)) continue;
+      reached.add(part);
+      const signature = signatureIn(readText(part));
       if (!signature) {
-        sources.warn({
+        warn({
           code: "word-signature-unreadable",
           message: `The Word signature in ${part} is missing or could not be read as a signature; it is not returned`,
         });
@@ -57,7 +55,7 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
       const setupId = text(descendant(signature, "SetupID"));
       const fieldId = setupId === null ? null : (sources.fieldIdsBySignatureLine.get(setupId.toUpperCase()) ?? null);
       if (fieldId === null) {
-        sources.warn({
+        warn({
           code: "word-signature-not-on-field",
           message: `The Word signature in ${part} is not on a Scrivr field's signature line; it is returned with no field`,
         });
@@ -72,6 +70,14 @@ export function readWordSignatures(sources: WordSignatureSources): WordSignature
         status: UNCHECKED,
       });
     }
+  }
+  const typeOf = contentTypes(readText);
+  for (const part of pkg.list()) {
+    if (reached.has(part) || typeOf(part)?.toLowerCase() !== SIGNATURE_CONTENT_TYPE) continue;
+    warn({
+      code: "word-signature-unreadable",
+      message: `The file holds a Word signature in ${part}, but nothing in the package points to it; it is not returned`,
+    });
   }
   return readings;
 }
@@ -103,18 +109,10 @@ function text(el: OoxmlElement | null): string | null {
   return value === "" ? null : value;
 }
 
-const W3C_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|([+-])(\d{2}):(\d{2}))$/;
-
-/** Word writes `YYYY-MM-DDThh:mm:ssTZD`; anything that names no real moment is `null`. */
+/** Word writes `YYYY-MM-DDThh:mm:ssTZD`; anything that names no real moment, or only a day, is `null`. */
 function isoTimestamp(value: string | null): string | null {
-  const match = value === null ? null : W3C_DATE_TIME.exec(value);
-  if (!match) return null;
-  const [, year, month, day, hour, minute, second = "0", fraction = "", zone, sign, zoneHours, zoneMinutes] = match;
-  const offset = zone === "Z" ? 0 : (sign === "-" ? -1 : 1) * (Number(zoneHours) * 60 + Number(zoneMinutes));
-  const instant = utcInstant(Number(year), Number(month), Number(day), Number(hour), Number(minute), Number(second), offset);
-  if (instant === null) return null;
-  const milliseconds = fraction === "" ? 0 : Math.floor(Number(fraction) * 1000);
-  return new Date(Date.parse(instant) + milliseconds).toISOString();
+  const moment = value === null ? null : readSigningMoment(value);
+  return moment?.time ? new Date(moment.at).toISOString() : null;
 }
 
 /** The certificate a signature carries as base64 DER, which XML may wrap across lines. */

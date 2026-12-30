@@ -6,7 +6,6 @@
  */
 
 import type { WordSignatureCertificate } from "@scrivr/core";
-import { utcInstant } from "./time";
 
 interface Tlv {
   readonly tag: number;
@@ -98,7 +97,7 @@ function isoTime(tlv: Tlv | undefined): string {
         ? /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(text)
         : null;
   if (!match) throw new Error("expected a Time in DER's form");
-  const [year, month, day, hour, minute, second] = match.slice(1).map(Number) satisfies number[];
+  const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
   if (year === undefined || month === undefined || day === undefined || hour === undefined || minute === undefined || second === undefined) {
     throw new Error("expected a Time in DER's form");
   }
@@ -106,6 +105,24 @@ function isoTime(tlv: Tlv | undefined): string {
   const instant = utcInstant(fullYear, month, day, hour, minute, second);
   if (instant === null) throw new Error("the Time names no real moment");
   return instant;
+}
+
+/**
+ * The UTC moment these calendar parts name, or `null` when they name none:
+ * `Date` would roll a 30 February over into a real date the file never stated.
+ */
+function utcInstant(year: number, month: number, day: number, hour: number, minute: number, second: number): string | null {
+  const moment = new Date(0);
+  moment.setUTCFullYear(year, month - 1, day);
+  moment.setUTCHours(hour, minute, second);
+  const real =
+    moment.getUTCFullYear() === year &&
+    moment.getUTCMonth() === month - 1 &&
+    moment.getUTCDate() === day &&
+    moment.getUTCHours() === hour &&
+    moment.getUTCMinutes() === minute &&
+    moment.getUTCSeconds() === second;
+  return real ? moment.toISOString() : null;
 }
 
 /** RFC 4514's attribute type names, and the few more Windows shows; any other is its dotted OID. */
@@ -185,11 +202,14 @@ function decoded(encoding: "utf-8" | "utf-16be", bytes: Uint8Array): string | nu
   }
 }
 
-/** RFC 4514 §2.4: escape what would split the name apart or be lost at its ends. */
+/** Characters that would break a line, or change the direction text reads in, where the name is printed. */
+const UNPRINTABLE = /[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu;
+
+/** RFC 4514 §2.4: escape what would split the name apart or be lost at its ends, and what must not reach a printed record. */
 function escapeValue(text: string): string {
   const escaped = text
     .replace(/[\\,+"<>;]/g, (c) => `\\${c}`)
-    .replace(/\0/g, "\\00")
+    .replace(UNPRINTABLE, (c) => hex(new TextEncoder().encode(c)).toUpperCase().replace(/../g, "\\$&"))
     .replace(/^[ #]/, (c) => `\\${c}`);
   // A lone space is already escaped as the leading one.
   return text.length > 1 ? escaped.replace(/ $/, "\\ ") : escaped;

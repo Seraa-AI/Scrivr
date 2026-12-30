@@ -359,7 +359,7 @@ export async function importDocx(
     }
 
     const readings = readWordSignatures({
-      readText: (path) => pkg.readText(path),
+      pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
       warn: (d) => ctx.diagnostics.warn(d),
     });

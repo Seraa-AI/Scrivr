@@ -6,7 +6,6 @@
  */
 
 import { unzipSync, strFromU8 } from "fflate";
-import { readRelationshipMap, type RelationshipMap } from "./relationships";
 import { attr, childrenNamed, parseOoxmlOrNull, stripNamespace } from "./xml";
 
 export interface DocxPackageReader {
@@ -52,53 +51,53 @@ export function relationshipsPartOf(partPath: string): string {
 }
 
 /**
- * The parts `sourcePart`'s relationships of type `typeUri` point to, in order, as
- * package paths; `""` names the package itself. External targets are left
- * out, and relationships that are missing or not readable XML give none.
+ * The parts `sourcePart`'s relationships of type `typeUri` point to, in order,
+ * as package paths; `""` names the package itself. External targets are left
+ * out. `damage` says why a relationship may be missing from them, or `null`:
+ * read from the elements themselves, since a map by `Id` drops one with no
+ * `Id` or `Target` and keeps only the later of two that share one.
  */
 export function relatedParts(
   readText: (path: string) => string | undefined,
   sourcePart: string,
   typeUri: string,
-): string[] {
-  // Only unreadable XML gives none; a package that can't be read at all is the caller's to report.
-  const xml = readText(relationshipsPartOf(sourcePart));
-  let rels: RelationshipMap;
-  try {
-    rels = readRelationshipMap(xml);
-  } catch {
-    return [];
+): { parts: string[]; damage: string | null } {
+  const path = relationshipsPartOf(sourcePart);
+  const xml = readText(path);
+  if (xml === undefined) return { parts: [], damage: null };
+  const root = parseOoxmlOrNull(xml);
+  if (!root || stripNamespace(root.name) !== "Relationships") return { parts: [], damage: `${path} is not readable relationships` };
+  const all = childrenNamed(root, "Relationship");
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const rel of all) {
+    const id = attr(rel, "Id") ?? "";
+    (seen.has(id) ? shared : seen).add(id);
   }
-  return rels.list()
-    .filter((rel) => rel.typeUri === typeUri && rel.targetMode !== "External")
-    .map((rel) => resolveOpcTarget(sourcePart, rel.target));
+  const parts: string[] = [];
+  let damage: string | null = null;
+  for (const rel of all.filter((el) => attr(el, "Type") === typeUri)) {
+    const id = attr(rel, "Id");
+    const target = attr(rel, "Target");
+    if (!id || !target) damage ??= `a relationship in ${path} has no Id or Target`;
+    else if (shared.has(id)) damage ??= `two relationships in ${path} share the Id ${id}`;
+    if (target && attr(rel, "TargetMode") !== "External") parts.push(resolveOpcTarget(sourcePart, target));
+  }
+  return { parts, damage };
 }
 
 /**
- * Why `sourcePart`'s relationships of type `typeUri` can't all be followed,
- * or `undefined` when they can. Read from the elements themselves, which
- * `relatedParts` can't show: a relationships part that won't parse gives it
- * none, one with no `Id` or `Target` is dropped there, and one sharing its
- * `Id` with another is replaced by the later one.
+ * Each part's content type by its path: its `Override` in
+ * `[Content_Types].xml`, else its extension's `Default` (OPC §10.1.2.4).
  */
-export function relationshipDamage(
-  readText: (path: string) => string | undefined,
-  sourcePart: string,
-  typeUri: string,
-): string | undefined {
-  const path = relationshipsPartOf(sourcePart);
-  const xml = readText(path);
-  const root = parseOoxmlOrNull(xml);
-  if (xml !== undefined && (!root || stripNamespace(root.name) !== "Relationships")) return `${path} is not readable relationships`;
-  if (!root) return undefined;
-  const all = childrenNamed(root, "Relationship");
-  const ids = all.map((rel) => attr(rel, "Id"));
-  for (const rel of all.filter((el) => attr(el, "Type") === typeUri)) {
-    const id = attr(rel, "Id");
-    if (!id || !attr(rel, "Target")) return `a relationship in ${path} has no Id or Target`;
-    if (ids.filter((other) => other === id).length > 1) return `two relationships in ${path} share the Id ${id}`;
-  }
-  return undefined;
+export function contentTypes(readText: (path: string) => string | undefined): (path: string) => string | undefined {
+  const root = parseOoxmlOrNull(readText("[Content_Types].xml"));
+  // Part names and extensions match without regard to ASCII case.
+  const typesBy = (element: string, key: string) =>
+    new Map((root ? childrenNamed(root, element) : []).map((el) => [attr(el, key)?.toLowerCase(), attr(el, "ContentType")]));
+  const overrides = typesBy("Override", "PartName");
+  const defaults = typesBy("Default", "Extension");
+  return (path) => overrides.get(`/${path}`.toLowerCase()) ?? defaults.get(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 }
 
 /**
@@ -107,9 +106,13 @@ export function relationshipDamage(
  * part is missing; throws, as `readDocxPackage` does, when `bytes` is no ZIP.
  */
 export function readPackagePart(bytes: Uint8Array, path: string): string | undefined {
-  const data = unzipSync(bytes, { filter: (file) => file.name === path })[path];
+  const data = partIn(unzipSync(bytes, { filter: (file) => file.name === path }), path);
   return data ? strFromU8(data) : undefined;
 }
+
+/** A path comes from the file, so one such as `constructor` must not find an object's own members. */
+const partIn = (entries: Record<string, Uint8Array>, path: string): Uint8Array | undefined =>
+  Object.hasOwn(entries, path) ? entries[path] : undefined;
 
 export function readDocxPackage(bytes: Uint8Array): DocxPackageReader {
   const entries = unzipSync(bytes);
@@ -118,10 +121,10 @@ export function readDocxPackage(bytes: Uint8Array): DocxPackageReader {
       return Object.keys(entries);
     },
     readBytes(path) {
-      return entries[path];
+      return partIn(entries, path);
     },
     readText(path) {
-      const e = entries[path];
+      const e = partIn(entries, path);
       return e ? strFromU8(e) : undefined;
     },
   };
