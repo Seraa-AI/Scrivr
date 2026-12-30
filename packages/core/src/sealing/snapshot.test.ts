@@ -66,6 +66,17 @@ describe("createSnapshot", () => {
     expect(await contentHashOf(marked)).not.toBe(await contentHashOf(plain.doc));
   });
 
+  it("leaves out an unset attribute declared omittedWhenUnset, though its default is an object read back from JSON", async () => {
+    const Grid = Extension.create({ name: "grid", addDocAttrs: () => ({ grid: { default: { size: 1 }, omittedWhenUnset: true } }) });
+    const withGrid = new ServerEditor({ extensions: [StarterKit, Field, Grid], content: { type: "doc", content: [para("Terms.")] } }).getState();
+    const without = new ServerEditor({ extensions: [StarterKit, Field], content: { type: "doc", content: [para("Terms.")] } }).getState().doc;
+    const readBack = withGrid.schema.nodeFromJSON(JSON.parse(JSON.stringify(withGrid.doc.toJSON())));
+
+    expect(await contentHashOf(withGrid.doc)).toBe(await contentHashOf(without));
+    expect(await contentHashOf(readBack)).toBe(await contentHashOf(without));
+    expect(await contentHashOf(withGrid.tr.setDocAttribute("grid", { size: 2 }).doc)).not.toBe(await contentHashOf(without));
+  });
+
   it("tells formatting apart — a bold word is a different agreement", async () => {
     const bold = docOf([para("Terms.", [{ type: "bold" }]), contract.child(1).toJSON()]);
 
