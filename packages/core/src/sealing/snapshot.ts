@@ -115,7 +115,7 @@ function contentOf(doc: PmNode): string {
 
 function isOmitted(doc: PmNode, name: string, value: unknown): boolean {
   const spec = doc.type.spec.attrs?.[name];
-  return spec !== undefined && "omittedWhenUnset" in spec && spec.omittedWhenUnset === true && value === spec.default;
+  return spec !== undefined && "omittedWhenUnset" in spec && spec.omittedWhenUnset === true && canonicalJson(value) === canonicalJson(spec.default);
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
