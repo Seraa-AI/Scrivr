@@ -7,7 +7,7 @@
 import { CUSTOM_PROPERTIES_PART, decodeXstring, DOCUMENT_ID_PROPERTY, isCustomPropertiesRelationship, usableDocumentId } from "../customProperties";
 import { readPackagePart, resolveOpcTarget } from "./opc";
 import { DocxImportError } from "./error";
-import { attr, childElements, childrenNamed, parseOoxmlOrNull, stripNamespace, textContent } from "./xml";
+import { attr, childElements, childrenNamed, parseOoxmlOrNull, stripNamespace, textContent, type OoxmlElement } from "./xml";
 
 const ROOT_RELATIONSHIPS = "_rels/.rels";
 
@@ -22,15 +22,16 @@ export interface DocumentIdReading {
   unusable?: string;
   /** The names of the other custom properties, which an export does not write again. */
   otherProperties: string[];
-  /** The custom properties part the package points to, when it points to one. */
+  /** The custom properties part these were read from, when there is one. */
   part?: string;
 }
 
 /**
  * The document id in `bytes`, or `null` when the file has none or it can't be
  * used. Only the package's relationships and its custom properties are
- * inflated, so a host can call this before deciding to import at all. It never throws over what the properties say:
- * `importDocx` says what was wrong with them.
+ * inflated, so a host can call this before deciding to import at all. It
+ * never throws over what the properties say: `importDocx` says what was wrong
+ * with them.
  *
  * @throws DocxImportError when `bytes` is not a ZIP package, or a part this
  *   reads (the package's relationships, its custom properties) won't inflate.
@@ -48,19 +49,24 @@ export function readDocumentId(bytes: Uint8Array): string | null {
 /** What a package's custom properties say about its document id, read part by part; see `readDocumentId`. */
 export function readDocumentIdFrom(readText: (path: string) => string | undefined): DocumentIdReading {
   const located = customPropertiesPath(readText);
-  if ("unusable" in located) return { id: null, unusable: located.unusable, otherProperties: [] };
+  if ("unusable" in located) {
+    // An export drops the other properties whatever is wrong with the pointer to them.
+    const part = CUSTOM_PROPERTIES_PART.path;
+    return { id: null, unusable: located.unusable, otherProperties: otherPropertyNames(propertiesIn(readText(part))), part };
+  }
   const { path } = located;
   if (path === null) return { id: null, otherProperties: [] };
-  const root = parseOoxmlOrNull(readText(path));
+  const xml = readText(path);
+  if (xml === undefined) {
+    return { id: null, unusable: `${path}, which would hold it, is not in the package`, otherProperties: [], part: path };
+  }
+  const root = parseOoxmlOrNull(xml);
   if (!root || stripNamespace(root.name) !== "Properties") {
     return { id: null, unusable: `${path}, which would hold it, is not readable custom properties`, otherProperties: [], part: path };
   }
 
   const properties = childrenNamed(root, "property");
-  const otherProperties = properties.flatMap((el) => {
-    const name = attr(el, "name");
-    return name !== undefined && name !== DOCUMENT_ID_PROPERTY ? [name] : [];
-  });
+  const otherProperties = otherPropertyNames(properties);
   const named = properties.filter((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
   const property = named[0];
   if (!property) return { id: null, otherProperties, part: path };
@@ -81,12 +87,13 @@ export function readDocumentIdFrom(readText: (path: string) => string | undefine
 
 /**
  * Where the package's relationships say its custom properties are, `null`
- * when the package has none. Followed rather than assumed at
- * `docProps/custom.xml`, since a writer may put the part anywhere; an
- * external target is no part of this package. Read from the relationship
- * elements themselves: a map keyed by `Id` keeps only the later of two that
- * share one, and drops one with no `Target`. A damaged pointer makes the id unusable, not
- * absent, since it may have led to Scrivr's id.
+ * when nothing points to any and none at the default path may hold the id.
+ * Followed rather than assumed at `docProps/custom.xml`, since a writer may
+ * put the part anywhere; an external target is no part of this package. Read
+ * from the relationship elements themselves: a map keyed by `Id` keeps only
+ * the later of two that share one, and drops one with no `Target`. A damaged
+ * pointer makes the id unusable, not absent, since it may have led to
+ * Scrivr's id.
  */
 function customPropertiesPath(readText: (path: string) => string | undefined): { path: string | null } | { unusable: string } {
   const rootRels = readText(ROOT_RELATIONSHIPS);
@@ -117,4 +124,17 @@ function mayHoldDocumentId(xml: string | undefined): boolean {
   if (xml === undefined) return false;
   const root = parseOoxmlOrNull(xml);
   return !root || childrenNamed(root, "property").some((el) => attr(el, "name") === DOCUMENT_ID_PROPERTY);
+}
+
+/** The properties in a custom properties part; none when it is missing or won't parse. */
+function propertiesIn(xml: string | undefined): OoxmlElement[] {
+  const root = parseOoxmlOrNull(xml);
+  return root ? childrenNamed(root, "property") : [];
+}
+
+function otherPropertyNames(properties: OoxmlElement[]): string[] {
+  return properties.flatMap((el) => {
+    const name = attr(el, "name");
+    return name !== undefined && name !== DOCUMENT_ID_PROPERTY ? [name] : [];
+  });
 }
