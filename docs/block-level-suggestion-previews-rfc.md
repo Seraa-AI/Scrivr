@@ -169,9 +169,9 @@ Line numbers are `main` at `cbadac7c`, before this work.
   record. Alice's "Alignment: Left → Center" becomes "Left → Right" under her
   name, and the second author gets no record. A person editing by hand gets
   the same result, so it is a track-changes bug, not one this work adds: #356.
-  PR #369 (the #340 stack: a second author's styling change is their own) is
-  meant to close it, but both are open, so the problem stands until #369
-  merges. This feature is a new way to reach it: an AI styling change accepted
+  The #340 stack (a second author's styling change is their own) is where it
+  gets fixed. PR #369 is that stack's RFC alone, so merging it changes no
+  behaviour: the problem stands until the code PR after it merges. This feature is a new way to reach it: an AI styling change accepted
   over a person's pending styling change is folded into that person's record.
   No test here pins the wrong behaviour.
 - **Does `applyRichEdit` change?** Yes, where the shared rule is stricter
@@ -199,6 +199,8 @@ without it, except those named as guards:
   reads as absent. A payload that is no suggestion, or one with no block left,
   loads none. A block whose ops don't spell its accepted text, or a mark whose
   `attrs` are neither `null` nor a record, is left out with its words.
+- Apply, with the stale mark a host cleared: a block whose text the reader has
+  changed since is not written, words or styling.
 - Apply, with the stale mark a host cleared: a stored proposal that changes
   nothing, and styling the reader changed since, are refused; accepting only
   the words still writes them.

@@ -4,6 +4,7 @@ import {
   renderTrackedDelete,
   renderTrackedConflict,
   renderTrackedAttrChange,
+  TRACKED_ATTR_CHANGE_COLOR,
   renderTrackedObject,
   renderTrackedFormatting,
   renderTrackedMove,
@@ -86,11 +87,6 @@ const INSERT_COLORS = ["#16a34a", "#15803d", "#059669", "#10b981", "#0d9488", "#
  */
 const DELETE_COLORS = ["#dc2626", "#b91c1c", "#e11d48", "#be185d", "#c2410c", "#9a3412"];
 
-/**
- * Attribute-change color — amber. Distinct from insert/delete so reviewers
- * immediately recognise "formatting was changed here".
- */
-const ATTR_CHANGE_COLOR = "#d97706";
 /** Moves are one colour whoever made them, as Word marks moved text. */
 const MOVE_COLOR = "#15803d";
 
@@ -150,7 +146,7 @@ const OBJECT_COLOR = new Map<string, (author: string) => string>([
   [CHANGE_OPERATION.insert, author => insertColor(author)],
   [CHANGE_OPERATION.move, author => insertColor(author)],
   [CHANGE_OPERATION.delete, author => deleteColor(author)],
-  [CHANGE_OPERATION.set_node_attributes, () => ATTR_CHANGE_COLOR],
+  [CHANGE_OPERATION.set_node_attributes, () => TRACKED_ATTR_CHANGE_COLOR],
 ]);
 
 /** The colour an object's change is framed in, or none when the operation frames nothing. */
@@ -539,11 +535,11 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
       }
 
       for (const { box, color, removed } of objects) renderTrackedObject(ctx, box, color, removed);
-      if (formattedGlyphs.size > 0) renderTrackedFormatting(ctx, [...formattedGlyphs.values()], ATTR_CHANGE_COLOR);
+      if (formattedGlyphs.size > 0) renderTrackedFormatting(ctx, [...formattedGlyphs.values()], TRACKED_ATTR_CHANGE_COLOR);
 
       // Block-change bars — rendered last so they're always visible
       if (blockChangeLines.size > 0) {
-        renderTrackedAttrChange(ctx, [...blockChangeLines.values()], ATTR_CHANGE_COLOR);
+        renderTrackedAttrChange(ctx, [...blockChangeLines.values()], TRACKED_ATTR_CHANGE_COLOR);
       }
     };
 

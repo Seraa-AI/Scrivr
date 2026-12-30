@@ -62,6 +62,15 @@ describe("how an attribute change reads", () => {
     expect(describeAttrChanges({ checked: false }, { checked: true })).toBe("Checked: No → Yes");
   });
 
+  it("leaves out what only the old type has, left at its default, when a paragraph becomes a heading", () => {
+    expect(describeAttrChanges({ level: null, hiddenMark: false }, { level: 2 })).toBe("Heading level: Paragraph → Heading 2");
+  });
+
+  // A guard: a hidden mark that a heading can't keep is a change the reviewer sees.
+  it("guards against leaving out what only the old type has when it held something", () => {
+    expect(describeAttrChanges({ hiddenMark: true }, { level: 2 })).toBe("Hidden paragraph mark: Yes → default · Heading level: Paragraph → Heading 2");
+  });
+
   it("leaves out ids and tracking records", () => {
     expect(describeAttrChanges({ nodeId: "a", dataTracked: [] }, { nodeId: "b", dataTracked: [{}] })).toBe("");
   });
