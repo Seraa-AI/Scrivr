@@ -4,6 +4,7 @@ import {
   renderTrackedDelete,
   renderTrackedConflict,
   renderTrackedAttrChange,
+  TRACKED_ATTR_CHANGE_COLOR,
   renderTrackedObject,
   renderTrackedFormatting,
   renderTrackedMove,
@@ -76,15 +77,10 @@ declare module "@scrivr/core" {
 }
 
 
-/**
- * Attribute-change color — amber. Distinct from every author's colour so
- * reviewers immediately recognise "formatting was changed here".
- */
-export const ATTR_CHANGE_COLOR = "#d97706";
 /** Moves are one colour whoever made them, as Word marks moved text. */
 export const MOVE_COLOR = "#15803d";
 
-const FORMATTING_STYLE: AuthorStyle = { color: ATTR_CHANGE_COLOR, dash: [] };
+const FORMATTING_STYLE: AuthorStyle = { color: TRACKED_ATTR_CHANGE_COLOR, dash: [] };
 
 const stylesCache = new WeakMap<ChangeSet, ReadonlyMap<string, AuthorStyle>>();
 
@@ -396,11 +392,11 @@ export function trackedChangesOverlay(editor: TrackedChangesCanvas): OverlayRend
     if (amberGlyphs.length > 0 || amberLines.length > 0) renderTrackedConflict(ctx, amberGlyphs, amberLines);
 
     for (const { box, style, removed } of objects) renderTrackedObject(ctx, box, style.color, removed, style.dash);
-    if (formattedGlyphs.size > 0) renderTrackedFormatting(ctx, [...formattedGlyphs.values()], ATTR_CHANGE_COLOR);
+    if (formattedGlyphs.size > 0) renderTrackedFormatting(ctx, [...formattedGlyphs.values()], TRACKED_ATTR_CHANGE_COLOR);
 
     // Block-change bars — rendered last so they're always visible
     if (blockChangeLines.size > 0) {
-      renderTrackedAttrChange(ctx, [...blockChangeLines.values()], ATTR_CHANGE_COLOR);
+      renderTrackedAttrChange(ctx, [...blockChangeLines.values()], TRACKED_ATTR_CHANGE_COLOR);
     }
   };
 }

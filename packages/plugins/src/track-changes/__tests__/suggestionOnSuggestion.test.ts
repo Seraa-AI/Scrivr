@@ -7,12 +7,12 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as scrivrCore from "@scrivr/core";
-import { applyImportedDocument, CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table } from "@scrivr/core";
+import { applyImportedDocument, CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table, TRACKED_ATTR_CHANGE_COLOR } from "@scrivr/core";
 import { findChanges, TrackChanges, TrackChangesStatus, trackAsSuggestion } from "../index";
 import { changeAtCaret } from "../createChangePopover";
 import { changeCovering } from "../changeCovering";
 import { AUTHOR_COLORS, AUTHOR_ORDER_ATTR, authorOrder, authorStyles } from "../authorStyles";
-import { ATTR_CHANGE_COLOR, MOVE_COLOR, trackedChangesOverlay } from "../TrackChanges";
+import { MOVE_COLOR, trackedChangesOverlay } from "../TrackChanges";
 import { redo, undo, type Transaction } from "@scrivr/core/pm";
 import { setAction, TrackChangesAction } from "../actions";
 import type { TrackedChange } from "../types";
@@ -728,7 +728,7 @@ describe("the author palette", () => {
 
   it("keeps every author ΔE 40 from the formatting and conflict ambers", () => {
     for (const colour of AUTHOR_COLORS) {
-      for (const amber of [ATTR_CHANGE_COLOR, CONFLICT_AMBER]) expect(deltaE(colour, amber), `${colour} and ${amber}`).toBeGreaterThanOrEqual(40);
+      for (const amber of [TRACKED_ATTR_CHANGE_COLOR, CONFLICT_AMBER]) expect(deltaE(colour, amber), `${colour} and ${amber}`).toBeGreaterThanOrEqual(40);
     }
   });
 
