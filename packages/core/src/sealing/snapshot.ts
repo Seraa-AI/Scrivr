@@ -102,6 +102,18 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** What `doc` says, as a snapshot stores it: all but the attributes declared as an editor's bookkeeping. */
+function contentOf(doc: PmNode): string {
+  const { attrs, ...json } = doc.toJSON();
+  const declared = doc.type.spec.attrs ?? {};
+  const isContent = (name: string) => {
+    const spec = declared[name];
+    return !(spec && "bookkeeping" in spec && spec.bookkeeping === true);
+  };
+  const kept = Object.entries(attrs ?? {}).filter(([name]) => isContent(name));
+  return canonicalJson(kept.length > 0 ? { ...json, attrs: Object.fromEntries(kept) } : json);
+}
+
 async function sha256(bytes: Uint8Array): Promise<string> {
   // A copy owns a plain ArrayBuffer, which is what `digest` accepts.
   const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
@@ -238,7 +250,7 @@ export async function createSnapshot(
   if (refusal) return { ok: false, refusal };
   const after = await hostRefusal(checks?.after, subject);
   if (after) return { ok: false, refusal: after };
-  const content = canonicalJson(doc.toJSON());
+  const content = contentOf(doc);
   return { ok: true, snapshot: { content, contentHash: await hashContent(content), fields } };
 }
 
@@ -249,7 +261,7 @@ const hashContent = (content: string): Promise<string> => sha256(new TextEncoder
  * for telling whether a document still is what was sealed.
  */
 export function contentHashOf(doc: PmNode): Promise<string> {
-  return hashContent(canonicalJson(doc.toJSON()));
+  return hashContent(contentOf(doc));
 }
 
 /** Whether `content` is still the snapshot `contentHash` was taken of. */

@@ -460,7 +460,7 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
   },
 
   addDocAttrs() {
-    return { [AUTHOR_ORDER_ATTR]: { default: null } };
+    return { [AUTHOR_ORDER_ATTR]: { default: null, bookkeeping: true } };
   },
 
   addCloneHandlers() {

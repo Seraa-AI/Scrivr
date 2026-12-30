@@ -424,4 +424,17 @@ describe("a line break's glyph", () => {
     expect(breaksIn(painted)).toEqual([6]);
     expect(breaksIn(unpainted)).toEqual([6]);
   });
+
+  it("is one after an inline image as after a word", () => {
+    const image = schema.nodes["image"]!.create({ width: 40, height: 20 });
+    const withImage = schema.node("doc", null, [schema.node("paragraph", null, [schema.text("Hi"), image, schema.nodes["hardBreak"]!.create(), schema.text("World")])]);
+    const laidOut = runPipeline(withImage, { pageConfig: defaultPageConfig, fontConfig, measurer });
+    const painted = new CharacterMap();
+    renderPage({
+      ctx: makeCtx(), page: laidOut.pages[0]!, pageConfig: defaultPageConfig, renderVersion: laidOut.version, currentVersion: () => laidOut.version,
+      dpr: 1, measurer, map: painted, blockRegistry: new BlockRegistry().register("paragraph", TextBlockStrategy), anchoredObjects: [],
+    });
+
+    expect(breaksIn(painted)).toEqual([4]);
+  });
 });

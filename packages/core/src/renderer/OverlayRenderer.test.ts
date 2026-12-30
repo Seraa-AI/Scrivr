@@ -136,6 +136,13 @@ describe("a tracked line of text", () => {
     expect(fills).toEqual([48]);
     expect(lines.map(({ from, to }) => [from, to])).toEqual([[48, 56]]);
   });
+
+  it.each(renderers)("is %s where it is empty too, so what was added there is told from what was removed", (_, render) => {
+    const { lines, fills } = drawn((ctx) => render(ctx, [glyph(7, 48, { width: 0 })], [line], "#16a34a"));
+
+    expect(fills).toEqual([48]);
+    expect(lines.map(({ from, to }) => [from, to])).toEqual([[48, 64]]);
+  });
 });
 
 describe("a changed object", () => {

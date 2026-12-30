@@ -92,7 +92,8 @@ export const TextBlockStrategy: BlockStrategy = {
           }
           // Zero-width sentinel at right edge → coordsAtPos draws cursor at
           // the right edge of the image, not its center.
-          if (!map.hasGlyph(span.docPos + 1)) {
+          // A break there has its own glyph, registered below.
+          if (span.docPos + 1 !== line.terminalBreakDocPos && !map.hasGlyph(span.docPos + 1)) {
             map.registerGlyph({
               docPos: span.docPos + 1,
               x: spanX + span.width,

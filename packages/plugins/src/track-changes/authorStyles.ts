@@ -108,11 +108,12 @@ function dispatched(tr: Transaction): Transaction {
 }
 
 /**
- * Keeps each author's colour while they have changes in the document. The
- * pending changes tell the order until one is decided or withdrawn that
- * another author's colour hangs on; only then is the order written down, in the
- * same undo step. It is cleared with the last change, so a document whose
- * changes are all decided carries nothing.
+ * Keeps each author's colour while they have changes in the document. Where
+ * two authors prefer one colour, who came first decides who has it, so the
+ * order is written down by the edit that brings them together, in the same
+ * undo step: from then on nobody's undo or decision can move the other's.
+ * An editor clears it with the last change it decides. Two deciding the last
+ * ones apart leave it behind, which no seal reads (`bookkeeping`).
  */
 export const authorOrderPlugin = () =>
   new Plugin({
@@ -127,13 +128,14 @@ export const authorOrderPlugin = () =>
 
       if (after.length === 0) return newState.doc.attrs[AUTHOR_ORDER_ATTR] === null ? null : write(null);
 
-      const order = authorOrder(oldState.doc, before);
-      const old = authorStyles(order);
-      const now = authorStyles(authorOrder(newState.doc, after));
-      const moved = [...new Set(after.map(authorOf))].some((author) => {
-        const style = old.get(author);
-        return style !== undefined && (style.color !== now.get(author)?.color || style.dash !== now.get(author)?.dash);
+      const listed = storedOrder(newState.doc);
+      const order = [...new Set([...listed, ...authorOrder(oldState.doc, before), ...authorOrder(newState.doc, after)])];
+      const styles = authorStyles(order);
+      const displaced = order.some((author) => {
+        const style = styles.get(author);
+        const alone = authorStyles([author]).get(author);
+        return style?.color !== alone?.color || style?.dash !== alone?.dash;
       });
-      return moved ? write(order) : null;
+      return displaced && order.length > listed.length ? write(order) : null;
     },
   });

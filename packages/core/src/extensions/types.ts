@@ -896,6 +896,15 @@ export type CloneHandler = (ctx: CloneHandlerContext) => Node | void;
 
 // ── Extension config (what you pass to Extension.create) ─────────────────────
 
+/** An attribute of the document itself, as `addDocAttrs` declares it. */
+export interface DocAttributeSpec extends AttributeSpec {
+  /**
+   * The attribute helps an editor work and is no part of what the document
+   * says: a seal leaves it out of the content and its hash.
+   */
+  bookkeeping?: boolean;
+}
+
 export interface ExtensionConfig<Options = object> {
   name: string;
 
@@ -969,7 +978,7 @@ export interface ExtensionConfig<Options = object> {
    * Example:
    *   addDocAttrs() { return { headerFooter: { default: null } }; }
    */
-  addDocAttrs?(this: Phase1Context<Options>): Record<string, AttributeSpec>;
+  addDocAttrs?(this: Phase1Context<Options>): Record<string, DocAttributeSpec>;
 
   /**
    * Contribute a page chrome band (header, footer, footnote strip, margin notes).
@@ -1374,7 +1383,7 @@ export interface ResolvedExtension {
   /**
    * Doc-level attribute contributions. See `ExtensionConfig.addDocAttrs`.
    */
-  docAttrs: Record<string, AttributeSpec>;
+  docAttrs: Record<string, DocAttributeSpec>;
   /** Page chrome contribution (header/footer/etc.) or null when absent. */
   pageChrome: PageChromeContribution | null;
   /**

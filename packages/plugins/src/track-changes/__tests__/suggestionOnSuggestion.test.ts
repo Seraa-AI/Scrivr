@@ -7,13 +7,13 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as scrivrCore from "@scrivr/core";
-import { CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table } from "@scrivr/core";
+import { applyImportedDocument, CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, StarterKit, Table } from "@scrivr/core";
 import { findChanges, TrackChanges, TrackChangesStatus, trackAsSuggestion } from "../index";
 import { changeAtCaret } from "../createChangePopover";
 import { changeCovering } from "../changeCovering";
 import { AUTHOR_COLORS, AUTHOR_ORDER_ATTR, authorOrder, authorStyles } from "../authorStyles";
 import { ATTR_CHANGE_COLOR, MOVE_COLOR, trackedChangesOverlay } from "../TrackChanges";
-import { undo, type Transaction } from "@scrivr/core/pm";
+import { redo, undo, type Transaction } from "@scrivr/core/pm";
 import { setAction, TrackChangesAction } from "../actions";
 import type { TrackedChange } from "../types";
 
@@ -481,13 +481,40 @@ describe("an author's colour", () => {
       expect(colours(editor)).toEqual(before);
     });
 
-    it("writes the order down only when a colour hangs on it, and clears it with the last change", () => {
-      const editor = review(1);
-      decide(editor, "accepted", "r-three");
+    it("writes the order down once two authors prefer one colour, and clears it with the last change", () => {
+      const editor = editorFor([p("some text")], "carol");
+      const arrives = (author: string, createdAt: number) => {
+        const mark = editor.getState().schema.marks["trackedInsert"]!.create(word(author, author, createdAt).marks[0]!.attrs);
+        editor.applyTransaction(editor.getState().tr.insert(1, editor.getState().schema.text(author, [mark])).setMeta("initialContent", true));
+      };
+      const [other] = ["dave", "erin", "gina"].filter((name) => authorStyles([name]).get(name)!.color !== authorStyles(["carol"]).get("carol")!.color);
+      arrives("carol", 1);
+      arrives(other!, 2);
       expect(stored(editor)).toBeNull();
 
+      arrives("frank", 3);
+      expect(stored(editor)).toEqual(["carol", other, "frank"]);
+
+      decide(editor, "accepted", "r-carol", "r-frank");
+      expect(stored(editor)).toEqual(["carol", other, "frank"]);
+      decide(editor, "accepted", `r-${other}`);
+      expect(stored(editor)).toBeNull();
+    });
+
+    it("keeps the order an imported document lists, over that of the one it replaces", () => {
+      const editor = editorFor([{ type: "paragraph", content: [word("carol", "one", 1), space, word("frank", "two", 2), space, word("dave", "four", 4)] }], "reader");
+      const imported = review(1).getState().tr.setDocAttribute(AUTHOR_ORDER_ATTR, ["frank", "carol"]).doc;
+
+      applyImportedDocument(editor, editor.getState().schema.nodeFromJSON(imported.toJSON()));
+
+      expect(authorOrder(editor.getState().doc, pending(editor)).slice(0, 2)).toEqual(["frank", "carol"]);
+    });
+
+    it("clears the order from a document that has it", () => {
+      const editor = review(1);
       decide(editor, "accepted", "r-one");
       expect(stored(editor)).toEqual(["carol", "frank"]);
+      decide(editor, "accepted", "r-three");
 
       decide(editor, "accepted", "r-two");
       expect(stored(editor)).toBeNull();
@@ -501,7 +528,10 @@ describe("an author's colour", () => {
       undo(editor.getState(), (tr) => editor.applyTransaction(tr));
 
       expect(pending(editor)).toHaveLength(3);
-      expect(stored(editor)).toBeNull();
+      expect(colours(editor)).toEqual(before);
+
+      redo(editor.getState(), (tr) => editor.applyTransaction(tr));
+      expect(pending(editor)).toHaveLength(2);
       expect(colours(editor)).toEqual(before);
     });
 
