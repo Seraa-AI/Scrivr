@@ -528,20 +528,18 @@ describe("any one edit by the reader and any one by a host, within one paragraph
     return edits;
   };
 
-  it("is rejected to the text before both, and accepted to the text after both", () => {
-    const before = doc(p("abcd"));
-    const wrong: string[] = [];
-    for (const reader of everyEdit(before, "XY")) {
-      const afterReader = reader.run(EditorState.create({ doc: before }).tr).doc;
-      for (const host of everyEdit(afterReader, "Q")) {
-        const state = suggesting(hostAnswering(host.run), before);
-        const next = state.apply(reader.run(state.tr));
-        const after = host.run(EditorState.create({ doc: afterReader }).tr).doc.textContent;
-        if (decided(next, "rejected") !== "abcd" || decided(next, "accepted") !== after) wrong.push(`reader: ${reader.name}, host: ${host.name}`);
-      }
-    }
+  const before = doc(p("abcd"));
 
-    expect(wrong).toEqual([]);
+  it.each(everyEdit(before, "XY"))("is rejected to the text before both, and accepted to the text after both: $name", (reader) => {
+    const afterReader = reader.run(EditorState.create({ doc: before }).tr).doc;
+    const wrong = everyEdit(afterReader, "Q").filter((host) => {
+      const state = suggesting(hostAnswering(host.run), before);
+      const next = state.apply(reader.run(state.tr));
+      const after = host.run(EditorState.create({ doc: afterReader }).tr).doc.textContent;
+      return decided(next, "rejected") !== "abcd" || decided(next, "accepted") !== after;
+    });
+
+    expect(wrong.map(({ name }) => name)).toEqual([]);
   });
 });
 
