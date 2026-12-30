@@ -900,7 +900,8 @@ export type CloneHandler = (ctx: CloneHandlerContext) => Node | void;
 export interface DocAttributeSpec extends AttributeSpec {
   /**
    * The attribute helps an editor work and is no part of what the document
-   * says: a seal leaves it out of the content and its hash.
+   * says: a seal leaves it out of the content and its hash, and in a shared
+   * document it reaches everyone but no undo takes it back.
    */
   bookkeeping?: boolean;
 }

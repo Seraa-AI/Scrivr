@@ -65,6 +65,61 @@ describe("authors in a room", () => {
     expect([colourOf(carol, "frank"), colourOf(frank, "frank")]).toEqual([before, before]);
   });
 
+  it("keep it when both suggested before either saw the other, whoever undoes", () => {
+    const { carol, frank } = room();
+    type(carol, "CC", 1);
+    type(frank, "FF", 4);
+    sync(carol, frank);
+    const before = colourOf(frank, "frank");
+    expect(before).not.toBe(colourOf(frank, "carol"));
+
+    carol.binding.undoManager.undo();
+    sync(carol, frank);
+
+    expect(changes(frank)).toHaveLength(1);
+    expect([colourOf(carol, "frank"), colourOf(frank, "frank")]).toEqual([before, before]);
+  });
+
+  it("keep it when the edit that wrote the order down is undone, then the other's", () => {
+    const { carol, frank } = room();
+    type(carol, "CC", 1);
+    type(frank, "FF", 4);
+    sync(carol, frank);
+    const before = colourOf(frank, "frank");
+    frank.binding.undoManager.stopCapturing();
+    type(frank, "GG", 1);
+    sync(carol, frank);
+
+    frank.binding.undoManager.undo();
+    sync(carol, frank);
+    carol.binding.undoManager.undo();
+    sync(carol, frank);
+
+    expect([colourOf(carol, "frank"), colourOf(frank, "frank")]).toEqual([before, before]);
+  });
+
+  it("keep it when an earlier suggestion comes back by redo, which still redoes the rest", () => {
+    const { carol, frank } = room();
+    type(carol, "CC", 1);
+    carol.binding.undoManager.stopCapturing();
+    type(carol, "DD", 1);
+    carol.binding.undoManager.undo();
+    carol.binding.undoManager.undo();
+    sync(carol, frank);
+    type(frank, "FF", 4);
+    sync(carol, frank);
+    const before = colourOf(carol, "frank");
+
+    carol.binding.undoManager.redo();
+    expect(carol.binding.undoManager.canRedo()).toBe(true);
+    carol.binding.undoManager.redo();
+    sync(carol, frank);
+
+    expect(carol.editor.getState().doc.textContent).toContain("DD");
+    expect([colourOf(carol, "frank"), colourOf(frank, "frank")]).toEqual([before, before]);
+    expect(colourOf(frank, "carol")).toBe(colourOf(carol, "carol"));
+  });
+
   it("who decide the last changes apart leave nothing a seal holds", async () => {
     const { carol, frank } = room();
     type(carol, "CC", 1);

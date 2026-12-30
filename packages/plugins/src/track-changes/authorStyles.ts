@@ -1,6 +1,7 @@
 import { NORMALIZATION_META } from "@scrivr/core";
 import { Plugin, type Node, type Transaction } from "@scrivr/core/pm";
 
+import { OWN_UNDO_META } from "../collaboration/syncMeta";
 import { createdAtOf } from "./changeCovering";
 import { fromCollaborator } from "./engine/trackChanges";
 import { trackChangesPluginKey } from "./engine/trackChangesPlugin";
@@ -101,6 +102,12 @@ export function authorStyles(authors: readonly string[]): ReadonlyMap<string, Au
   return styles;
 }
 
+/** An edit this editor made: a collaborator's editor writes the order for its own. */
+const isOwnEdit = (tr: Transaction) => {
+  const root = dispatched(tr);
+  return !fromCollaborator(root) || root.getMeta(OWN_UNDO_META) === true;
+};
+
 /** The transaction that was dispatched: `tr`, or the one it was appended to. */
 function dispatched(tr: Transaction): Transaction {
   const root: Transaction | undefined = tr.getMeta("appendedTransaction");
@@ -110,16 +117,16 @@ function dispatched(tr: Transaction): Transaction {
 /**
  * Keeps each author's colour while they have changes in the document. Where
  * two authors prefer one colour, who came first decides who has it, so the
- * order is written down by the edit that brings them together, in the same
- * undo step: from then on nobody's undo or decision can move the other's.
- * An editor clears it with the last change it decides. Two deciding the last
- * ones apart leave it behind, which no seal reads (`bookkeeping`).
+ * order is written down by the edit that brings them together, an undo or redo
+ * in a shared document included: from then on nobody's undo or decision can
+ * move the other's. An editor clears it with the last change it decides. Two
+ * deciding the last ones apart leave it behind, which no seal reads
+ * (`bookkeeping`).
  */
 export const authorOrderPlugin = () =>
   new Plugin({
     appendTransaction(trs, oldState, newState) {
-      // A collaborator's editor writes the order for the edits it makes.
-      if (!trs.some((tr) => tr.docChanged && !fromCollaborator(dispatched(tr)))) return null;
+      if (!trs.some((tr) => tr.docChanged && isOwnEdit(tr))) return null;
       const before = trackChangesPluginKey.getState(oldState)?.changeSet.changes;
       const after = trackChangesPluginKey.getState(newState)?.changeSet.changes;
       if (!before || !after) return null;
@@ -129,7 +136,10 @@ export const authorOrderPlugin = () =>
       if (after.length === 0) return newState.doc.attrs[AUTHOR_ORDER_ATTR] === null ? null : write(null);
 
       const listed = storedOrder(newState.doc);
-      const order = [...new Set([...listed, ...authorOrder(oldState.doc, before), ...authorOrder(newState.doc, after)])];
+      // A document opened over another takes nothing of the one it replaces.
+      const opened = trs.some((tr) => dispatched(tr).getMeta("initialContent") === true);
+      const were = opened ? [] : authorOrder(oldState.doc, before);
+      const order = [...new Set([...listed, ...were, ...authorOrder(newState.doc, after)])];
       const styles = authorStyles(order);
       const displaced = order.some((author) => {
         const style = styles.get(author);

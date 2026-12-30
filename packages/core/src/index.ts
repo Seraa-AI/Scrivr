@@ -25,6 +25,7 @@ export * from "./input";
 export * from "./extensions";
 export type { DeferredEditOptions, DeferredEditAbandonment } from "./BaseEditor";
 export type { MutationDenied, MutationDenialReason, MutationGate, MutationOrigin } from "./mutationGate";
+export { isBookkeepingAttr } from "./model/bookkeepingAttr";
 export { createSnapshot, contentHashOf, verifySnapshot, hashArtifact, snapshotDocument } from "./sealing/snapshot";
 export { documentFromBlocks } from "./model/documentFromBlocks";
 export type { DocumentBlock } from "./model/documentFromBlocks";

@@ -510,6 +510,17 @@ describe("an author's colour", () => {
       expect(authorOrder(editor.getState().doc, pending(editor)).slice(0, 2)).toEqual(["frank", "carol"]);
     });
 
+    it("takes nothing of the document it was opened over", () => {
+      const only = (author: string) => editorFor([{ type: "paragraph", content: [word(author, "one", 1)] }], "reader");
+      const editor = only("carol");
+      const { schema } = editor.getState();
+
+      applyImportedDocument(editor, schema.nodeFromJSON(only("frank").getState().doc.toJSON()));
+
+      expect(stored(editor)).toBeNull();
+      expect(paint(editor).fills.get(textAt(editor, "one"))).toEqual(paint(only("frank")).fills.get(textAt(editor, "one")));
+    });
+
     it("clears the order from a document that has it", () => {
       const editor = review(1);
       decide(editor, "accepted", "r-one");

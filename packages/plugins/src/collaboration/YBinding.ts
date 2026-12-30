@@ -23,13 +23,15 @@
  *
  * Undo/redo is handled by Y.UndoManager, which scopes both the content
  * fragment and the attrs map under LOCAL_ORIGIN so a header policy change
- * is undoable like any other document edit.
+ * is undoable like any other document edit. An attribute declared `bookkeeping`
+ * is written under its own origin, so no undo takes it back.
  */
 import * as Y from "yjs";
 import { yXmlFragmentToProseMirrorRootNode, prosemirrorToYXmlFragment } from "y-prosemirror";
 import type { Node } from "@scrivr/core/pm";
 import { TextSelection } from "@scrivr/core/pm";
-import { COLLAB_SYNC_META, type IBaseEditor } from "@scrivr/core";
+import { COLLAB_SYNC_META, isBookkeepingAttr, type IBaseEditor } from "@scrivr/core";
+import { OWN_UNDO_META } from "./syncMeta";
 
 /**
  * Name of the map holding doc attrs, beside the content fragment in the same
@@ -52,6 +54,9 @@ export interface DocAttrEnvelope<T = unknown> {
   localSeq: number;
   value: T;
 }
+
+/** A doc attr to write to the map. */
+type ChangedAttr = { key: string; value: unknown };
 
 // ── Inline mutex (from lib0/mutex — avoids an unlisted direct dep) ────────────
 
@@ -78,6 +83,9 @@ function createMutex(): MuxFn {
  * The UndoManager tracks only this origin so remote changes are never undone.
  */
 const LOCAL_ORIGIN = "y-binding-local";
+
+/** Origin of bookkeeping attributes' writes, which the UndoManager doesn't track. */
+const BOOKKEEPING_ORIGIN = "y-binding-bookkeeping";
 
 export class YBinding {
   private readonly mux: MuxFn = createMutex();
@@ -142,7 +150,8 @@ export class YBinding {
    * Called by Y.js whenever the XmlFragment changes (local or remote).
    * Converts the current Y.js tree to a PM doc and replaces the editor state.
    */
-  private readonly typeObserver = (): void => {
+  private readonly typeObserver = (_events: unknown, transaction: Y.Transaction): void => {
+    const ownUndo = transaction.origin === this.undoManager;
     this.mux(() => {
       // Guard: an empty fragment can't produce a schema-valid doc (doc requires block+)
       if (this.type.length === 0) return;
@@ -173,11 +182,14 @@ export class YBinding {
       // Mark this as a remote collab apply so UniqueId doesn't re-stamp ids the
       // author already assigned (which would diverge across clients).
       tr = tr.setMeta(COLLAB_SYNC_META, true);
+      if (ownUndo) tr = tr.setMeta(OWN_UNDO_META, true);
 
       // A sealed editor refuses it; remembering it anyway would let the next
       // local transaction write this editor's older copy back over the room.
       if (this.editor.applyTransaction(tr)) this.prevDoc = tr.doc;
     });
+    // What this editor noted on its own undo: `targetObserver` was locked out as it did.
+    if (ownUndo && this.synced) this.mux(() => this.writeBookkeeping());
   };
 
   /**
@@ -247,7 +259,8 @@ export class YBinding {
   /**
    * Called by the editor after every state change.
    * Syncs both doc content (Y.XmlFragment) and doc attrs (attrs Y.Map) in a
-   * single LOCAL_ORIGIN transact so peers receive them as one update.
+   * single LOCAL_ORIGIN transact so peers receive them as one update;
+   * bookkeeping attrs go just before it.
    * prosemirrorToYXmlFragment internally uses updateYFragment which computes
    * the minimal set of Y.js operations — it is CRDT-correct, not a full replace.
    */
@@ -263,6 +276,7 @@ export class YBinding {
       // so a transaction that produces a structurally identical doc (e.g. a
       // selection-only edit or a no-op replace) doesn't fire prosemirrorToY.
       const contentChanged = !this.prevDoc || !this.prevDoc.eq(currentDoc);
+      this.writeBookkeeping();
       const attrsToWrite = this.collectChangedAttrs(currentDoc);
 
       if (!contentChanged && attrsToWrite.length === 0) return;
@@ -272,23 +286,35 @@ export class YBinding {
         if (contentChanged) {
           prosemirrorToYXmlFragment(currentDoc, this.type);
         }
-        for (const { key, value } of attrsToWrite) {
-          const localSeq = (this.seq[key] ?? 0) + 1;
-          this.seq[key] = localSeq;
-          this.lastWrittenValue[key] = value;
-          this.attrsMap.set(key, { localSeq, value });
-        }
+        this.writeAttrs(attrsToWrite, LOCAL_ORIGIN);
       }, LOCAL_ORIGIN);
     });
   };
+
+  private writeBookkeeping(): void {
+    const { doc, schema } = this.editor.getState();
+    this.writeAttrs(this.collectChangedAttrs(doc).filter(({ key }) => isBookkeepingAttr(schema, key)), BOOKKEEPING_ORIGIN);
+  }
+
+  private writeAttrs(attrs: readonly ChangedAttr[], origin: string): void {
+    if (attrs.length === 0) return;
+    this.ydoc.transact(() => {
+      for (const { key, value } of attrs) {
+        const localSeq = (this.seq[key] ?? 0) + 1;
+        this.seq[key] = localSeq;
+        this.lastWrittenValue[key] = value;
+        this.attrsMap.set(key, { localSeq, value });
+      }
+    }, origin);
+  }
 
   /**
    * Walk the whitelist and pick out attrs whose PM value differs structurally
    * from `lastWrittenValue`. The whitelist comes from `addDocAttrs()` so
    * private fields and foreign extension state never leave the local editor.
    */
-  private collectChangedAttrs(doc: Node): Array<{ key: string; value: unknown }> {
-    const out: Array<{ key: string; value: unknown }> = [];
+  private collectChangedAttrs(doc: Node): ChangedAttr[] {
+    const out: ChangedAttr[] = [];
     for (const key of this.editor.getDocAttrNames()) {
       const value = doc.attrs[key];
       if (structuralEqual(value, this.lastWrittenValue[key])) continue;
