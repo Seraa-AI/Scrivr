@@ -4,6 +4,7 @@ export type {
   AiOpType,
   AiOp,
   AiSuggestionBlock,
+  AiAttrsChange,
   AiSuggestion as AiSuggestionData,
   AiSuggestionPluginState,
   ApplyAiSuggestionOptions,

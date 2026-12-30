@@ -14,6 +14,7 @@ export {
   renderTrackedDelete,
   renderTrackedConflict,
   renderTrackedAttrChange,
+  TRACKED_ATTR_CHANGE_COLOR,
   renderTrackedObject,
   renderTrackedFormatting,
   renderTrackedMove,

@@ -32,6 +32,8 @@ export interface GlyphEntry {
   page: number;
   /** Index of the line within its page (0-based) */
   lineIndex: number;
+  /** A line break, which has a place at its line's end but no width. */
+  isLineBreak?: true;
 }
 
 export interface LineEntry {

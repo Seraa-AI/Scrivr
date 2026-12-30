@@ -20,7 +20,7 @@ import {
   AI_SUGGESTION_SET_HOVER,
 } from "./AiSuggestionPlugin";
 import { applyAiSuggestion, rejectAiSuggestion } from "./showHideApply";
-import { findLiveNodeById } from "@scrivr/plugins";
+import { describeAttrChanges, findLiveNodeById } from "@scrivr/plugins";
 import type { AiSuggestionBlock, AiOp, AiSuggestionPluginState } from "./types";
 import type { AcceptedSpan } from "./groupSpans";
 
@@ -44,11 +44,18 @@ export interface AiSuggestionCardData {
    */
   summary: string | undefined;
   /**
+   * The styling change the block proposes, as TrackChanges' card reads it once
+   * applied: "Alignment: Left → Center · Heading level: Paragraph → Heading 2".
+   * Whole, where `label` may be cut short. Absent when no styling is proposed;
+   * optional, so a host that builds card objects itself need not add it.
+   */
+  stylingDescription?: string;
+  /**
    * What the proposal does: rewrites the wording, adds to it, removes from it,
    * or changes how it reads without touching a word.
    */
   kind: "rewrite" | "insert" | "delete" | "format";
-  /** True when the document has changed since the suggestion was set. */
+  /** True when the proposal no longer describes the block, so Accept would be refused (`driftedBlocks`). */
   isStale: boolean;
   /** True when the cursor is inside this block. */
   isActive: boolean;
@@ -85,7 +92,7 @@ export interface AiSuggestionCardActions {
 /** Optional lifecycle callbacks for focus transitions. */
 export interface AiSuggestionSubscribeOptions {
   /**
-   * Called when a block becomes active (cursor entered the block or card hovered).
+   * Called when a block becomes active: the cursor entered the block.
    * Use this to scroll a custom sidebar card into view, animate a panel open, etc.
    */
   onFocus?: (blockId: string) => void;
@@ -125,13 +132,19 @@ function deriveCard(
   // A keep carrying marks proposes formatting on text that stays, so a block
   // can propose something while having neither an insert nor a delete.
   const formatted = ops.filter((o: AiOp) => o.type === "keep" && o.marks);
+  const stylingDescription = block.attrsChange
+    ? describeAttrChanges(block.attrsChange.accepted, block.attrsChange.proposed) || undefined
+    : undefined;
 
   let autoLabel: string;
   let kind: AiSuggestionCardData["kind"];
 
-  if (!hasInsert && !hasDelete && formatted.length > 0) {
+  if (!hasInsert && !hasDelete && (formatted.length > 0 || block.attrsChange)) {
+    // Styling is formatting too: a block that proposes only its heading level
+    // or alignment removes nothing, and must not read as a removal.
     kind = "format";
-    autoLabel = truncate(formatted.map((o: AiOp) => o.text).join(" ").trim(), 36) || "Formatting";
+    const described = formatted.length > 0 ? formatted.map((o: AiOp) => o.text).join(" ") : stylingDescription ?? "";
+    autoLabel = truncate(described.trim(), 36) || "Formatting";
   } else if (hasInsert && hasDelete) {
     kind = "rewrite";
     autoLabel = truncate(block.acceptedText.trim(), 36) || "Rewrite";
@@ -156,6 +169,7 @@ function deriveCard(
     block,
     label,
     summary: block.summary,
+    ...(stylingDescription === undefined ? {} : { stylingDescription }),
     kind,
     isStale,
     isActive,

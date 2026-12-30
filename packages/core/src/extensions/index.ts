@@ -124,6 +124,7 @@ export { ClearFormatting } from "./built-in/ClearFormatting";
 export { DefaultContent, type DefaultContentOptions } from "./built-in/DefaultContent";
 
 export type {
+  DocAttributeSpec,
   ExtensionConfig,
   ExtendConfig,
   ExtendHookContext,

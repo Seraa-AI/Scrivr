@@ -3,18 +3,20 @@
  * operation a synced record names that tracking does not know frames nothing.
  */
 import { describe, expect, it } from "vitest";
-import { objectColor } from "../TrackChanges";
+import { objectStyle } from "../TrackChanges";
 
-describe("the colour an object's change is framed in", () => {
+const alice = { color: "#155e75", dash: [] };
+
+describe("the style an object's change is framed in", () => {
   it("is set for the operations that frame an object", () => {
     for (const operation of ["insert", "move", "delete", "set_attrs"]) {
-      expect(typeof objectColor(operation, "alice")).toBe("string");
+      expect(objectStyle(operation, alice)).toBeDefined();
     }
   });
 
   it("is none for an operation tracking does not know, including prototype names", () => {
     for (const operation of ["__proto__", "toString", "constructor", "", "bogus"]) {
-      expect(objectColor(operation, "alice")).toBeUndefined();
+      expect(objectStyle(operation, alice)).toBeUndefined();
     }
   });
 });

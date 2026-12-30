@@ -542,6 +542,8 @@ describe("LineBreaker — hardBreak", () => {
     const breakCoords = map.coordsAtPos(6);
     expect(breakCoords).not.toBeNull();
     expect(breakCoords?.x).toBeCloseTo(measurer.measureWidth("Hello", "14px serif"), 2);
+    expect(map.glyphsInRange(6, 7).map((g) => g.isLineBreak)).toEqual([true]);
+    expect(map.glyphsInRange(5, 6).map((g) => g.isLineBreak)).toEqual([undefined]);
   });
 
   it("each line has normal text line height — no inflation", () => {

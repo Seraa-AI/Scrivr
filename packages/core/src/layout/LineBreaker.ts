@@ -842,6 +842,7 @@ export class LineBreaker {
           height: line.cursorHeight,
           page: ctx.page,
           lineIndex,
+          isLineBreak: true,
         });
       }
 

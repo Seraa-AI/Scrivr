@@ -150,7 +150,7 @@ describe("a suggestion over another author's", () => {
   it("offers the holder at the caret, never what it holds", () => {
     const editor = aliceOverBob();
     for (const listed of [pending(editor), [...pending(editor)].reverse()]) {
-      for (const head of [1, 3, 6]) expect(changeAtCaret(listed, head)?.dataTracked.authorID).toBe("alice");
+      for (const head of [1, 3, 6]) expect(changeAtCaret(listed, editor.getState().doc.resolve(head))?.dataTracked.authorID).toBe("alice");
     }
   });
 
@@ -245,8 +245,8 @@ describe("a suggestion held over part of its range", () => {
   it("offers the held author's suggestion where it shows", () => {
     const editor = partlyHeld(1, 3);
     for (const listed of [pending(editor), [...pending(editor)].reverse()]) {
-      expect(changeAtCaret(listed, 2)?.dataTracked.authorID).toBe("alice");
-      for (const head of [4, 5]) expect(changeAtCaret(listed, head)?.dataTracked.authorID).toBe("bob");
+      expect(changeAtCaret(listed, editor.getState().doc.resolve(2))?.dataTracked.authorID).toBe("alice");
+      for (const head of [4, 5]) expect(changeAtCaret(listed, editor.getState().doc.resolve(head))?.dataTracked.authorID).toBe("bob");
     }
   });
 
@@ -270,7 +270,7 @@ describe("a suggestion held over part of its range", () => {
     });
     recolourRange(alice, 1, 3, "green");
     for (const head of [6, 7]) {
-      const offered = changeAtCaret(pending(alice), head);
+      const offered = changeAtCaret(pending(alice), alice.getState().doc.resolve(head));
       expect(offered?.dataTracked.authorID).toBe("bob");
       expect(offered?.type === "mark-change" && offered.within).toBeUndefined();
     }
@@ -284,7 +284,7 @@ describe("a suggestion held over part of its range", () => {
     const again = handTo(alice, "bob");
     recolourRange(again, 3, 6, "red");
     for (const head of [4, 5]) {
-      const offered = changeAtCaret(pending(again), head);
+      const offered = changeAtCaret(pending(again), again.getState().doc.resolve(head));
       expect(offered?.type === "mark-change" && offered.within).toBeUndefined();
     }
   });

@@ -7,6 +7,7 @@ import type { Plugin, Command } from "prosemirror-state";
 import type { Node as ProseMirrorNode, AttributeSpec, NodeSpec, MarkSpec } from "prosemirror-model";
 import type { Extension } from "./Extension";
 import type {
+  DocAttributeSpec,
   MarkDecorator,
   ResolvedExtension,
   FontModifier,
@@ -40,7 +41,7 @@ import { isTrackedMark } from "../model/spansToFragment";
 interface Phase1SchemaContributions {
   nodes: Record<string, NodeSpec>;
   marks: Record<string, MarkSpec>;
-  docAttrs: Record<string, AttributeSpec>;
+  docAttrs: Record<string, DocAttributeSpec>;
   docAttrOwners: Record<string, string>;
 }
 
@@ -181,7 +182,7 @@ function collectPhase1SchemaContributions(extensions: Extension[]): Phase1Schema
   // reference a synthetic "<baseline>" owner.
   const nodes = new Map<string, Contribution<NodeSpec>>();
   const marks = new Map<string, Contribution<MarkSpec>>();
-  const docAttrs = new Map<string, Contribution<AttributeSpec>>();
+  const docAttrs = new Map<string, Contribution<DocAttributeSpec>>();
 
   for (const ext of extensions) {
     const partial = ext.resolve(); // Phase 1 only — no schema yet
@@ -215,7 +216,7 @@ function collectPhase1SchemaContributions(extensions: Extension[]): Phase1Schema
   };
   const markSpecs: Record<string, MarkSpec> = specsOf(marks);
 
-  const docAttrSpecs: Record<string, AttributeSpec> = specsOf(docAttrs);
+  const docAttrSpecs: Record<string, DocAttributeSpec> = specsOf(docAttrs);
   const docAttrOwners: Record<string, string> = {};
   for (const [key, { owner }] of docAttrs) docAttrOwners[key] = owner;
 

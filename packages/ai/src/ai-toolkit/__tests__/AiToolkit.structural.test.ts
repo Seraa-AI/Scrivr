@@ -214,6 +214,19 @@ describe("insertBlock", () => {
     expect(added.type.name).toBe("heading");
     expect(added.attrs["level"]).toBe(3);
   });
+
+  it("inserts the block without an indent past what layout draws, keeping the rest of its styling", () => {
+    const { editor, ai } = build([para("p1", "First.")]);
+    const res = ai.applySemanticEdits([{
+      kind: "structural", op: "insertBlock", position: "after", anchorNodeId: "p1",
+      block: { type: "paragraph", attrs: { indentLeft: 5000, align: "center" }, spans: [{ text: "A new clause.", marks: [] }] },
+    }]);
+
+    expect(res.applied).toBe(true);
+    const added = editor.getState().doc.child(1);
+    expect(added.attrs["indentLeft"]).toBe(0);
+    expect(added.attrs["align"]).toBe("center");
+  });
 });
 
 describe("deleteBlock", () => {
