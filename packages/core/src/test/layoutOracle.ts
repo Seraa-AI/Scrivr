@@ -142,15 +142,21 @@ export const whole = (node: Node, setup: Setup): DocumentLayout => runPipeline(n
 
 const cachedOptions = (setup: Setup): PageLayoutOptions => ({ ...optionsOf(setup), measureCache: new WeakMap<Node, MeasureCacheEntry>() });
 
-/** In chunks of `blocks`, as the editor streams a long document. */
-export function streamed(node: Node, setup: Setup, blocks: number, options = cachedOptions(setup)): DocumentLayout {
+/** Every chunk's layout, in chunks of `blocks`, as the editor streams a long document. */
+export function chunksOf(node: Node, setup: Setup, blocks: number, options = cachedOptions(setup)): DocumentLayout[] {
   let layout = runPipeline(node, { ...options, maxBlocks: blocks });
+  const chunks = [layout];
   while (layout.isPartial) {
     if (!layout.resumption) throw new Error("a partial layout with nothing to resume from");
     layout = runPipeline(node, { ...options, maxBlocks: blocks, resumption: layout.resumption });
+    chunks.push(layout);
   }
-  return layout;
+  return chunks;
 }
+
+/** In chunks of `blocks`, as the editor streams a long document. */
+export const streamed = (node: Node, setup: Setup, blocks: number, options = cachedOptions(setup)): DocumentLayout =>
+  must(chunksOf(node, setup, blocks, options).at(-1), "the last chunk");
 
 /**
  * Each document on top of the last one's layout, as an editor lays out edits:
