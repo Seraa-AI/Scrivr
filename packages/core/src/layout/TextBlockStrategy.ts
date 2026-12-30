@@ -234,6 +234,7 @@ export const TextBlockStrategy: BlockStrategy = {
           height: line.cursorHeight,
           page: pageNumber,
           lineIndex: globalLineIndex,
+          isLineBreak: true,
         });
       }
 

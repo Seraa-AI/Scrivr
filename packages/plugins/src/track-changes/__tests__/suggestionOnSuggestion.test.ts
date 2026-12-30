@@ -11,8 +11,10 @@ import { CharacterMap, defaultEditorTheme, defaultPageConfig, ServerEditor, Star
 import { findChanges, TrackChanges, TrackChangesStatus, trackAsSuggestion } from "../index";
 import { changeAtCaret } from "../createChangePopover";
 import { changeCovering } from "../changeCovering";
-import { ATTR_CHANGE_COLOR, AUTHOR_COLORS, MOVE_COLOR, authorArrivals, authorStyles, trackedChangesOverlay } from "../TrackChanges";
-import type { Transaction } from "@scrivr/core/pm";
+import { AUTHOR_COLORS, AUTHOR_ORDER_ATTR, authorOrder, authorStyles } from "../authorStyles";
+import { ATTR_CHANGE_COLOR, MOVE_COLOR, trackedChangesOverlay } from "../TrackChanges";
+import { undo, type Transaction } from "@scrivr/core/pm";
+import { setAction, TrackChangesAction } from "../actions";
 import type { TrackedChange } from "../types";
 
 type DocNode = Record<string, unknown>;
@@ -101,6 +103,8 @@ function paint(editor: ServerEditor, rowBoxes = true, objectBoxes = false): Pain
   const doc = editor.getState().doc;
   doc.descendants((node, pos) => {
     if (node.isText) for (let i = 0; i < node.nodeSize; i++) charMap.registerGlyph({ docPos: pos + i, x: (pos + i) * 10, y: 0, lineY: 0, width: 10, height: 10, page: 1, lineIndex: 0 });
+    // As the layout registers one: no width, at the end of the text before it.
+    if (node.type.name === "hardBreak") charMap.registerGlyph({ docPos: pos, x: pos * 10, y: 0, lineY: 0, width: 0, height: 10, page: 1, lineIndex: 0, isLineBreak: true });
     if (objectBoxes && node.isInline && node.isLeaf && !node.isText && node.type.name !== "hardBreak") {
       charMap.registerGlyph({ docPos: pos, x: pos * 10, y: 0, lineY: 0, width: 10, height: 10, page: 1, lineIndex: 0 });
       charMap.registerObjectRect({ docPos: pos, x: pos * 10, y: 0, width: 10, height: 10, page: 1 });
@@ -119,13 +123,13 @@ function paint(editor: ServerEditor, rowBoxes = true, objectBoxes = false): Pain
 }
 
 const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",");
-/** The author a painted fill is in, among the document's authors and when each arrived, or `null` for no fill or another colour. */
-function authorOfFill(fill: string | undefined, arrivals: ReadonlyMap<string, number>): string | null {
+/** The author a painted fill is in, given the document's authors in order, or `null` for no fill or another colour. */
+function authorOfFill(fill: string | undefined, authors: readonly string[]): string | null {
   if (!fill) return null;
-  const styles = authorStyles(arrivals);
-  return [...arrivals.keys()].find((author) => fill.startsWith(`rgba(${rgbOf(styles.get(author)!.color)},`)) ?? null;
+  const styles = authorStyles(authors);
+  return authors.find((author) => fill.startsWith(`rgba(${rgbOf(styles.get(author)!.color)},`)) ?? null;
 }
-const authorsOf = (editor: ServerEditor) => authorArrivals(findChanges(editor.getState()).changes);
+const authorsOf = (editor: ServerEditor) => authorOrder(editor.getState().doc, findChanges(editor.getState()).changes);
 
 /** Whose colour each letter of `text` is painted in, in order, or `null` where nothing is painted. */
 const colouredBy = (editor: ServerEditor, text: string, rowBoxes = true): Array<string | null> => {
@@ -223,6 +227,25 @@ describe("a tracked inline object with no frame on the page", () => {
     expect(painted).toContain("alice");
   });
 
+  it.each([
+    ["added", "alice"],
+    ["removed", "bob"],
+  ])("marks a line break %s where the break is, not at the start of its line", (_, author) => {
+    const editor = editorFor([p("before after")], "alice");
+    const at = textAt(editor, " after");
+    editor.applyTransaction(editor.getState().tr.insert(at, editor.getState().schema.nodes["hardBreak"]!.create()));
+    const read = author === "alice" ? editor : (() => {
+      const plain = { type: "paragraph", content: [{ type: "text", text: "before" }, { type: "hardBreak" }, { type: "text", text: " after" }] };
+      const bob = editorFor([plain], "bob");
+      bob.applyTransaction(bob.getState().tr.delete(at, at + 1));
+      return bob;
+    })();
+    const { fills, strokes } = paint(read);
+
+    expect([...fills].map(([pos, fill]) => [pos, authorOfFill(fill, authorsOf(read))])).toEqual([[at, author]]);
+    expect(strokes).toHaveLength(1);
+  });
+
   it("is framed where the page draws it, with no underline of its own as well", () => {
     const editor = editorFor([p("before after")], "alice");
     const image = editor.getState().schema.nodes["image"]!.createAndFill();
@@ -249,7 +272,7 @@ describe("one rule for the colour and the card", () => {
   function bothReadings(editor: ServerEditor) {
     const records = pending(editor);
     const painted = authorOfFill(paint(editor).fills.get(2), authorsOf(editor));
-    return [records, [...records].reverse()].map((order) => ({ painted, card: authorOf(changeAtCaret(order, 3)) }));
+    return [records, [...records].reverse()].map((order) => ({ painted, card: authorOf(changeAtCaret(order, editor.getState().doc.resolve(3))) }));
   }
 
   it("breaks a tie on equal ranges by the later createdAt, whatever order the records come in", () => {
@@ -268,6 +291,13 @@ describe("one rule for the colour and the card", () => {
     const editor = stacked({ authorID: "bob", id: "b", createdAt: 1 }, { authorID: "alice", id: "a" }, { authorID: "carol", id: "c", createdAt: 2 });
 
     for (const reading of bothReadings(editor)) expect(reading).toEqual({ painted: "carol", card: "carol" });
+  });
+
+  it("counts a time that is not a number as none", () => {
+    const mark = (authorID: string, id: string, createdAt: unknown) => ({ type: "trackedInsert", attrs: { dataTracked: { id, authorID, operation: "insert", status: "pending", createdAt } } });
+    const editor = editorFor([{ type: "paragraph", content: [{ type: "text", text: "word", marks: [mark("alice", "b", "9"), mark("bob", "a", 1)] }] }], "reader");
+
+    for (const reading of bothReadings(editor)) expect(reading).toEqual({ painted: "bob", card: "bob" });
   });
 
   it("colours each letter by the change the popover names for it, where only insertions cover it", () => {
@@ -294,8 +324,8 @@ describe("one rule for the colour and the card", () => {
     const at = textAt(editor, "Alice para") + "Alice".length;
     typeKeys(editor, at, typed);
 
-    expect(authorOf(changeAtCaret(pending(editor), at + typed.length))).toBe("demo-user");
-    expect(authorOf(changeAtCaret(pending(editor), at))).toBe("alice");
+    expect(authorOf(changeAtCaret(pending(editor), editor.getState().doc.resolve(at + typed.length)))).toBe("demo-user");
+    expect(authorOf(changeAtCaret(pending(editor), editor.getState().doc.resolve(at)))).toBe("alice");
   });
 
   it("reads the letter after the caret at the start of a block, where there is none before", () => {
@@ -303,7 +333,7 @@ describe("one rule for the colour and the card", () => {
     const start = textAt(editor, "Alice para");
     typeKeys(editor, start, "Z");
 
-    expect(authorOf(changeAtCaret(pending(editor), start, "paired", true))).toBe("demo-user");
+    expect(authorOf(changeAtCaret(pending(editor), editor.getState().doc.resolve(start)))).toBe("demo-user");
   });
 
   it("leaves the card to an insertion a formatting change covers exactly, as on main", () => {
@@ -314,7 +344,7 @@ describe("one rule for the colour and the card", () => {
     carol.applyTransaction(carol.getState().tr.addMark(from, from + " word".length, carol.getState().schema.marks["bold"]!.create()));
 
     expect(pending(carol).some((c) => c.type === "mark-change")).toBe(true);
-    expect(authorOf(changeAtCaret(pending(carol), from + 2))).toBe("bob");
+    expect(authorOf(changeAtCaret(pending(carol), carol.getState().doc.resolve(from + 2)))).toBe("bob");
   });
 });
 
@@ -389,9 +419,126 @@ describe("an author's colour", () => {
     expect(joined[1]).not.toBe(joined[0]);
   });
 
+  describe("while a review goes on", () => {
+    /** Carol suggests twice, first and last; Frank, who prefers the same colour, in between. */
+    const word = (author: string, text: string, createdAt?: number) => ({
+      type: "text", text, marks: [{ type: "trackedInsert", attrs: { dataTracked: { id: `r-${text}`, authorID: author, operation: "insert", status: "pending", ...(createdAt === undefined ? {} : { createdAt }) } } }],
+    });
+    const space = { type: "text", text: " " };
+    const review = (firstAt?: number) => editorFor([{ type: "paragraph", content: [word("carol", "one", firstAt), space, word("frank", "two", 2), space, word("carol", "three", 5)] }], "reader");
+    const colours = (editor: ServerEditor) => ["two", "three"].map((text) => paint(editor).fills.get(textAt(editor, text)));
+    const decide = (editor: ServerEditor, status: "accepted" | "rejected", ...ids: string[]) =>
+      editor.applyTransaction(setAction(editor.getState().tr, TrackChangesAction.setChangeStatuses, { accepted: [], rejected: [], [status]: ids }));
+    const stored = (editor: ServerEditor) => editor.getState().doc.attrs[AUTHOR_ORDER_ATTR];
+
+    it("guards that the two authors do prefer one colour, so their order shows", () => {
+      expect(authorStyles(["carol"]).get("carol")).toEqual(authorStyles(["frank"]).get("frank"));
+    });
+
+    it.each(["accepted", "rejected"] as const)("stays for everyone when an author's first suggestion is %s, after a reload too", (status) => {
+      const editor = review(1);
+      const before = colours(editor);
+
+      decide(editor, status, "r-one");
+
+      expect(pending(editor)).toHaveLength(2);
+      expect(colours(editor)).toEqual(before);
+      const { content, attrs } = editor.getState().doc.toJSON();
+      const reloaded = new ServerEditor({
+        extensions: [StarterKit, Table, TrackChanges.configure({ userID: "other", initialStatus: TrackChangesStatus.enabled })],
+        content: { type: "doc", attrs, content },
+      });
+      expect(colours(reloaded)).toEqual(before);
+    });
+
+    it("stays when everything by the author who came first is decided", () => {
+      const editor = review(1);
+      const [frank] = colours(editor);
+
+      decide(editor, "accepted", "r-one", "r-three");
+
+      expect(colours(editor)[0]).toBe(frank);
+    });
+
+    it("stays when a suggestion stored without a time is given one", () => {
+      const editor = review();
+      const before = colours(editor);
+
+      editor.applyTransaction(editor.getState().tr.insertText("x", 1));
+
+      expect(colours(editor)).toEqual(before);
+    });
+
+    it("stays when tracking is off and someone deletes an author's first suggestion", () => {
+      const editor = new ServerEditor({
+        extensions: [StarterKit, Table, TrackChanges.configure({ userID: "reader", initialStatus: TrackChangesStatus.disabled, canAcceptReject: false })],
+        content: review(1).getState().doc.toJSON(),
+      });
+      const before = colours(editor);
+
+      editor.applyTransaction(editor.getState().tr.delete(1, 4));
+
+      expect(colours(editor)).toEqual(before);
+    });
+
+    it("writes the order down only when a colour hangs on it, and clears it with the last change", () => {
+      const editor = review(1);
+      decide(editor, "accepted", "r-three");
+      expect(stored(editor)).toBeNull();
+
+      decide(editor, "accepted", "r-one");
+      expect(stored(editor)).toEqual(["carol", "frank"]);
+
+      decide(editor, "accepted", "r-two");
+      expect(stored(editor)).toBeNull();
+    });
+
+    it("is undone with the decision, in one step", () => {
+      const editor = review(1);
+      const before = colours(editor);
+      decide(editor, "accepted", "r-one");
+
+      undo(editor.getState(), (tr) => editor.applyTransaction(tr));
+
+      expect(pending(editor)).toHaveLength(3);
+      expect(stored(editor)).toBeNull();
+      expect(colours(editor)).toEqual(before);
+    });
+
+    it("leaves writing the order down to the editor that made the decision", () => {
+      const editor = review(1);
+
+      editor.applyTransaction(editor.getState().tr.delete(1, 4).setMeta("isRemote", true));
+
+      expect(pending(editor)).toHaveLength(2);
+      expect(stored(editor)).toBeNull();
+    });
+
+    it("reads past an order a sync filled with something else", () => {
+      const editor = review(1);
+      const before = colours(editor);
+
+      editor.applyTransaction(editor.getState().tr.setDocAttribute(AUTHOR_ORDER_ATTR, { carol: 1 }).setMeta("isRemote", true));
+
+      expect(colours(editor)).toEqual(before);
+    });
+  });
+
+  it("frames an added row and an added object in the line style of an author past the palette", () => {
+    const authors = Array.from({ length: AUTHOR_COLORS.length }, (_, i) => `w${String(i).padStart(2, "0")}`);
+    const editor = editorFor([...wordsBy(...authors), { type: "table", content: [row("x1")] }, p("end")], "zed");
+    editor.applyTransaction(editor.getState().tr.insert(textAt(editor, "end"), editor.getState().schema.nodes["image"]!.create()));
+    editor.applyTransaction(editor.getState().tr.insert(nodeAt(editor, "table") + 1, editor.getState().schema.nodeFromJSON(row(""))));
+
+    const frames = paint(editor, true, true).strokes.filter(({ call }) => call === "strokeRect");
+
+    expect(frames).toHaveLength(2);
+    expect(frames.every(({ dash }) => dash.length > 0)).toBe(true);
+  });
+
   it("tells any two of 40 authors apart, by colour or by line style", () => {
     const authors = Array.from({ length: 40 }, (_, i) => `author-${i}`);
-    const styles = authorStyles(new Map(authors.map((author, i) => [author, i])));
+    const styles = authorStyles(authors);
     const looks = authors.map((author) => `${styles.get(author)!.color} ${styles.get(author)!.dash.join(",")}`);
 
     expect(new Set(looks).size).toBe(authors.length);
@@ -477,6 +624,20 @@ describe("a conflict", () => {
   });
 });
 
+describe("a conflict beside a third author's suggestion", () => {
+  it("is marked in amber only on the letters deleted, not where two insertions overlap", () => {
+    const demo = editorFor(aliceSuggestions(), "demo-user");
+    typeKeys(demo, textAt(demo, "Alice para") + "Alice para".length, " details");
+    const bob = editorFor(demo.getState().doc.toJSON().content, "bob");
+    const from = textAt(bob, "ils");
+    bob.applyTransaction(bob.getState().tr.delete(from, from + 3));
+    const { fills } = paint(bob);
+
+    const amber = [...pending(bob).some((c) => c.dataTracked.isConflict) ? " details" : ""].map((_, i) => fills.get(from - 5 + i)?.startsWith(`rgba(${rgbOf("#f59e0b")},`));
+    expect(amber).toEqual([false, false, false, false, false, true, true, true]);
+  });
+});
+
 describe("the author palette", () => {
   /** CIE76 ΔE between two sRGB colours, through CIE Lab under D65. */
   function deltaE(a: string, b: string): number {
@@ -496,13 +657,15 @@ describe("the author palette", () => {
     const [l2, a2, b2] = lab(b);
     return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
   }
-  /** WCAG contrast of a colour against white. */
-  function contrast(hex: string): number {
-    const linear = (i: number) => {
-      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  /** WCAG contrast of a colour's line, drawn opaque, against white and against the 12% wash it is drawn over. */
+  function contrasts(hex: string): number[] {
+    const luminance = (channels: number[]) => {
+      const [r = 0, g = 0, b = 0] = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    return 1.05 / (0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5) + 0.05);
+    const line = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const wash = line.map((c) => c * 0.12 + 0.88);
+    return [[1, 1, 1], wash].map((behind) => (luminance(behind) + 0.05) / (luminance(line) + 0.05));
   }
   const pairs = (items: readonly string[]): Array<[string, string]> => items.flatMap((a, i) => items.slice(i + 1).map((b): [string, string] => [a, b]));
   /** The conflict overlay's amber, drawn by core's `renderTrackedConflict`. */
@@ -534,8 +697,10 @@ describe("the author palette", () => {
     }
   });
 
-  it("keeps every author's line 3:1 against the page", () => {
-    for (const colour of AUTHOR_COLORS) expect(contrast(colour), colour).toBeGreaterThanOrEqual(3);
+  it("keeps every author's line 3:1 against the page and against its own wash", () => {
+    for (const colour of AUTHOR_COLORS) {
+      for (const contrast of contrasts(colour)) expect(contrast, colour).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 

@@ -18,6 +18,7 @@ import { Schema } from "prosemirror-model";
 import { defaultEditorTheme } from "../model/theme";
 import type { Mark } from "prosemirror-model";
 import { TextBlockStrategy } from "../layout/TextBlockStrategy";
+import { populateCharMap } from "../layout/BlockLayout";
 import { ExtensionManager } from "../extensions/ExtensionManager";
 import { StarterKit } from "../extensions/StarterKit";
 import {
@@ -400,5 +401,27 @@ describe("the fill an inline atom is painted in", () => {
     // Never the leftover fill: clearCanvas leaves the page background on the
     // context, so an unmarked atom on an empty page painted white on white.
     expect(paintBadge([])).toEqual([defaultEditorTheme.defaultText]);
+  });
+});
+
+describe("a line break's glyph", () => {
+  const { schema, fontConfig } = buildStarterKitContext();
+  const doc = schema.node("doc", null, [schema.node("paragraph", null, [schema.text("Hello"), schema.nodes["hardBreak"]!.create(), schema.text("World")])]);
+  const measurer = createMeasurer();
+  const layout = runPipeline(doc, { pageConfig: defaultPageConfig, fontConfig, measurer });
+  const page = layout.pages[0]!;
+  const breaksIn = (map: CharacterMap) => map.glyphsInRange(0, doc.content.size).filter((g) => g.isLineBreak).map((g) => g.docPos);
+
+  it("is told from the caret's place at a line's end, painted or not", () => {
+    const painted = new CharacterMap();
+    renderPage({
+      ctx: makeCtx(), page, pageConfig: defaultPageConfig, renderVersion: layout.version, currentVersion: () => layout.version,
+      dpr: 1, measurer, map: painted, blockRegistry: new BlockRegistry().register("paragraph", TextBlockStrategy), anchoredObjects: [],
+    });
+    const unpainted = new CharacterMap();
+    populateCharMap(page.blocks[0]!, unpainted, 1, 0, measurer);
+
+    expect(breaksIn(painted)).toEqual([6]);
+    expect(breaksIn(unpainted)).toEqual([6]);
   });
 });

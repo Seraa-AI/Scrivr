@@ -34,8 +34,8 @@ function isInnerThan(a: TrackedChange, b: TrackedChange): boolean {
 
 /** When a record was made, 0 for one a stored document holds without a time, though its type says it has one. */
 export function createdAtOf({ dataTracked }: TrackedChange): number {
-  const { createdAt }: { createdAt?: number } = dataTracked;
-  return createdAt ?? 0;
+  const createdAt: unknown = dataTracked.createdAt;
+  return typeof createdAt === "number" && Number.isFinite(createdAt) ? createdAt : 0;
 }
 
 /** `items`, innermost record first, by `isInnerThan`. */

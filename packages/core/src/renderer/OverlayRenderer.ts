@@ -125,28 +125,24 @@ export function renderTrackedInsert(
 ): void {
   if (glyphs.length === 0 && lines.length === 0) return;
 
+  const marked = markable(glyphs);
   ctx.save();
   // Underline + subtle fill — faint enough not to obscure text
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.12) : color;
 
   // Pass 1 — glyph highlights
-  for (const g of glyphs) {
+  for (const g of marked) {
     snappedFillRect(ctx, g.x, g.y, g.width, g.height);
   }
 
   // Pass 2 — empty lines
-  fillEmptyLines(ctx, glyphs, lines);
+  fillEmptyLines(ctx, marked, lines);
 
   // Underline
-  ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.8) : color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
   ctx.setLineDash([...dash]);
-  for (const g of glyphs) {
-    ctx.beginPath();
-    ctx.moveTo(g.x, g.y + g.height - 1);
-    ctx.lineTo(g.x + g.width, g.y + g.height - 1);
-    ctx.stroke();
-  }
+  strokeRuns(ctx, marked, ({ y, height }) => y + height - 1);
 
   ctx.restore();
 }
@@ -164,53 +160,22 @@ export function renderTrackedDelete(
 ): void {
   if (glyphs.length === 0 && lines.length === 0) return;
 
+  const marked = markable(glyphs);
   ctx.save();
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.12) : color;
 
   // Pass 1 — glyph highlights
-  for (const g of glyphs) {
+  for (const g of marked) {
     snappedFillRect(ctx, g.x, g.y, g.width, g.height);
   }
 
   // Pass 2 — empty lines
-  fillEmptyLines(ctx, glyphs, lines);
+  fillEmptyLines(ctx, marked, lines);
 
-  // Strikethrough — one segment per contiguous docPos run on each line.
-  // Sorting by docPos then checking adjacency ensures that non-deleted text
-  // inserted between two delete spans (e.g. "~~foo~~ bar ~~baz~~") does not
-  // produce a single strikethrough that crosses "bar".
-  const sorted = [...glyphs].sort((a, b) =>
-    a.lineIndex !== b.lineIndex
-      ? a.lineIndex - b.lineIndex
-      : a.docPos - b.docPos,
-  );
-
-  const runs: Array<{
-    minX: number;
-    maxX: number;
-    midY: number;
-    prevDocPos: number;
-  }> = [];
-  for (const g of sorted) {
-    const last = runs[runs.length - 1];
-    const midY = g.y + g.height / 2;
-    if (last && last.prevDocPos + 1 === g.docPos && last.midY === midY) {
-      last.maxX = Math.max(last.maxX, g.x + g.width);
-      last.prevDocPos = g.docPos;
-    } else {
-      runs.push({ minX: g.x, maxX: g.x + g.width, midY, prevDocPos: g.docPos });
-    }
-  }
-
-  ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
   ctx.setLineDash([...dash]);
-  for (const { minX, maxX, midY } of runs) {
-    ctx.beginPath();
-    ctx.moveTo(minX, midY);
-    ctx.lineTo(maxX, midY);
-    ctx.stroke();
-  }
+  strokeRuns(ctx, marked, ({ y, height }) => y + height / 2);
 
   ctx.restore();
 }
@@ -260,7 +225,7 @@ export function renderTrackedRow(
   ctx.save();
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.1) : color;
   snappedFillRect(ctx, rect.x, rect.y, rect.width, rect.height);
-  ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.setLineDash([...dash]);
   ctx.strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
@@ -287,15 +252,16 @@ export function renderTrackedMove(
   removed: boolean,
 ): void {
   if (glyphs.length === 0 && lines.length === 0) return;
+  const marked = markable(glyphs);
   ctx.save();
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.08) : color;
-  for (const g of glyphs) snappedFillRect(ctx, g.x, g.y, g.width, g.height);
-  fillEmptyLines(ctx, glyphs, lines);
+  for (const g of marked) snappedFillRect(ctx, g.x, g.y, g.width, g.height);
+  fillEmptyLines(ctx, marked, lines);
   ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
   ctx.lineWidth = 1;
   // One pair of lines per run of glyphs on a line, not per glyph.
   const runs = new Map<string, { x: number; end: number; y: number; height: number }>();
-  for (const g of glyphs) {
+  for (const g of marked) {
     const key = `${g.page}:${g.lineIndex}`;
     const run = runs.get(key);
     if (run) {
@@ -349,7 +315,7 @@ export function renderTrackedObject(
   ctx.save();
   ctx.fillStyle = color.startsWith("#") ? hexToRgba(color, 0.12) : color;
   snappedFillRect(ctx, rect.x, rect.y, rect.width, rect.height);
-  ctx.strokeStyle = color.startsWith("#") ? hexToRgba(color, 0.9) : color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.setLineDash([...dash]);
   ctx.strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
@@ -378,20 +344,21 @@ export function renderTrackedConflict(
 
   const AMBER = "#f59e0b";
 
+  const marked = markable(glyphs);
   ctx.save();
 
   // Amber wash on top of the existing change colour
   ctx.fillStyle = hexToRgba(AMBER, 0.18);
-  for (const g of glyphs) {
+  for (const g of marked) {
     snappedFillRect(ctx, g.x, g.y, g.width, g.height);
   }
-  fillEmptyLines(ctx, glyphs, lines);
+  fillEmptyLines(ctx, marked, lines);
 
   // Dashed amber underline over the author's own
   ctx.strokeStyle = hexToRgba(AMBER, 0.9);
   ctx.lineWidth = 1.5;
   ctx.setLineDash([3, 3]);
-  for (const g of glyphs) {
+  for (const g of marked) {
     ctx.beginPath();
     ctx.moveTo(g.x, g.y + g.height - 1);
     ctx.lineTo(g.x + g.width, g.y + g.height - 1);
@@ -525,15 +492,57 @@ export function snapRect(
   return { x: sx, y: sy, w: sw, h: sh };
 }
 
+/** `glyphs` as a change is drawn over them: a line break takes half its height, as it has no width of its own to mark. */
+const markable = (glyphs: GlyphEntry[]): GlyphEntry[] =>
+  glyphs.map((g) => (g.isLineBreak ? { ...g, width: g.height / 2 } : g));
+
 /**
- * Marks each line that holds no text with a line-high square at its start, so
- * an empty paragraph still shows its change. The caret's zero-width glyph on
- * an empty line is not text.
+ * Marks each line that holds no text with a line-high square where its caret
+ * stands, so an empty paragraph still shows its change. The caret's zero-width
+ * glyph on an empty line is not text.
  */
 function fillEmptyLines(ctx: CanvasRenderingContext2D, glyphs: GlyphEntry[], lines: LineEntry[]): void {
-  const linesWithText = new Set(glyphs.filter((g) => g.width > 0).map((g) => g.lineIndex));
   for (const line of lines) {
-    if (!linesWithText.has(line.lineIndex)) snappedFillRect(ctx, line.x, line.y, line.height, line.height);
+    const onLine = glyphs.filter((g) => g.lineIndex === line.lineIndex);
+    if (onLine.some((g) => g.width > 0)) continue;
+    snappedFillRect(ctx, onLine[0]?.x ?? line.x, line.y, line.height, line.height);
+  }
+}
+
+/** Letters side by side on one line, drawn over with one stroke. */
+interface GlyphRun {
+  x: number;
+  end: number;
+  y: number;
+  height: number;
+}
+
+/**
+ * `glyphs` in runs: consecutive positions on one line, so a line drawn along a
+ * run never crosses text between two changes, and its dashes don't start over
+ * at every letter. A gap wider than the line is tall is the room a float takes.
+ */
+function glyphRuns(glyphs: GlyphEntry[]): GlyphRun[] {
+  const runs: GlyphRun[] = [];
+  let previous: GlyphEntry | undefined;
+  for (const g of [...glyphs].sort((a, b) => a.lineIndex - b.lineIndex || a.docPos - b.docPos)) {
+    const run = runs[runs.length - 1];
+    const continues = run && previous && previous.docPos + 1 === g.docPos && previous.lineIndex === g.lineIndex &&
+      run.y === g.y && run.height === g.height && g.x - run.end <= g.height;
+    if (continues) run.end = Math.max(run.end, g.x + g.width);
+    else runs.push({ x: g.x, end: g.x + g.width, y: g.y, height: g.height });
+    previous = g;
+  }
+  return runs;
+}
+
+/** One stroke along each run, at the height `at` gives. */
+function strokeRuns(ctx: CanvasRenderingContext2D, glyphs: GlyphEntry[], at: (run: GlyphRun) => number): void {
+  for (const run of glyphRuns(glyphs)) {
+    ctx.beginPath();
+    ctx.moveTo(run.x, at(run));
+    ctx.lineTo(run.end, at(run));
+    ctx.stroke();
   }
 }
 
