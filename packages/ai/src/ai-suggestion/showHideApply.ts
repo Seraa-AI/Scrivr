@@ -300,14 +300,17 @@ function applyProposal(
   const state = editor.getState();
   const schema = state.schema;
   // A backstop: a host can clear the stale set itself (`AI_SUGGESTION_SET_STALE`),
-  // so in-scope styling is checked again with `stylingApplies`, staleness's own
-  // test. A block that fails is left out whole, words too: writing half of it
-  // would retire a proposal the reader never saw land.
+  // so each block takes staleness's own tests again: its text is what the ops
+  // are offsets into, and in-scope styling still applies. A block that fails is
+  // left out whole, words too: writing half of it would retire a proposal the
+  // reader never saw land.
   const resolved = resolveBlocks(state, blocks).flatMap(({ block, found }) => {
+    const { acceptedText, map } = buildAcceptedTextMap(found.node, found.pos, schema);
+    if (acceptedText !== block.acceptedText) return [];
     const styling = block.attrsChange && inScope(scope, block.attrsChange.groupId) ? block.attrsChange : undefined;
     if (styling && !stylingApplies(state.doc, found.pos, found.node, styling)) return [];
     const markup = styling ? agentBlockMarkup(state.doc, found.pos, found.node, agentAttrsOf(styling.proposed)) : undefined;
-    return [{ block, found, markup, map: buildAcceptedTextMap(found.node, found.pos, schema).map }];
+    return [{ block, found, markup, map }];
   });
   const tr = state.tr;
 

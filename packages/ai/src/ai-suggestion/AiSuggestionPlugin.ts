@@ -75,15 +75,23 @@ function blockFrom(stored: Record<string, unknown>): AiSuggestionBlock | null {
   const block = withoutNullFields(stored, BLOCK_OPTIONAL);
   const ops = block["ops"];
   const read = Array.isArray(ops)
-    ? { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? withoutNullFields(op, OP_OPTIONAL) : op)) }
+    ? { ...block, ops: ops.map((op: unknown) => (isRecord(op) ? opFrom(op) : op)) }
     : block;
   return isAiSuggestionBlock(read) ? read : null;
+}
+
+function opFrom(stored: Record<string, unknown>): Record<string, unknown> {
+  const op = withoutNullFields(stored, OP_OPTIONAL);
+  const marks = op["marks"];
+  if (!Array.isArray(marks)) return op;
+  return { ...op, marks: marks.map((mark: unknown) => (isRecord(mark) ? withoutNullFields(mark, MARK_OPTIONAL) : mark)) };
 }
 
 /** The optional fields of each stored shape, and what a present one must be. */
 const SUGGESTION_OPTIONAL = { label: isString, author: isString };
 const BLOCK_OPTIONAL = { attrsChange: isAttrsChange, summary: isString };
 const OP_OPTIONAL = { groupId: isString, marks: isMarks };
+const MARK_OPTIONAL = { attrs: isRecord };
 type OptionalFields = Readonly<Record<string, (value: unknown) => boolean>>;
 
 function withoutNullFields(record: Record<string, unknown>, optional: OptionalFields): Record<string, unknown> {
@@ -131,8 +139,7 @@ function isAiOp(value: unknown): value is AiOp {
 
 function isMarks(value: unknown): boolean {
   return Array.isArray(value) && value.every((mark) =>
-    // `null` attrs are none, as every reader of a mark treats them.
-    isRecord(mark) && isString(mark["type"]) && (mark["attrs"] == null || isRecord(mark["attrs"])));
+    isRecord(mark) && isString(mark["type"]) && hasOptionalFields(mark, MARK_OPTIONAL));
 }
 
 /** Whether a stored block's styling has the shape apply and drift read. */
