@@ -39,7 +39,7 @@ export const Pagination = Extension.create<PageConfig>({
   },
 
   addDocAttrs() {
-    return { pageSettings: { default: null } };
+    return { pageSettings: { default: null, omittedWhenUnset: true } };
   },
 
   addImports() {

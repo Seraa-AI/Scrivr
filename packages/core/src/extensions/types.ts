@@ -904,6 +904,12 @@ export interface DocAttributeSpec extends AttributeSpec {
    * document it reaches everyone but no undo takes it back.
    */
   bookkeeping?: boolean;
+  /**
+   * A seal leaves the attribute out while it holds its default. Set it on an
+   * attribute added once documents may have been sealed without it, so an
+   * untouched one still matches its seal.
+   */
+  omittedWhenUnset?: boolean;
 }
 
 export interface ExtensionConfig<Options = object> {

@@ -103,11 +103,19 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** What `doc` says, as a snapshot stores it: all but the attributes declared as an editor's bookkeeping. */
+/**
+ * What `doc` says, as a snapshot stores it: all but the attributes declared as
+ * an editor's bookkeeping, or unset and declared `omittedWhenUnset`.
+ */
 function contentOf(doc: PmNode): string {
   const { attrs, ...json } = doc.toJSON();
-  const kept = Object.entries(attrs ?? {}).filter(([name]) => !isBookkeepingAttr(doc.type.schema, name));
+  const kept = Object.entries(attrs ?? {}).filter(([name, value]) => !isBookkeepingAttr(doc.type.schema, name) && !isOmitted(doc, name, value));
   return canonicalJson(kept.length > 0 ? { ...json, attrs: Object.fromEntries(kept) } : json);
+}
+
+function isOmitted(doc: PmNode, name: string, value: unknown): boolean {
+  const spec = doc.type.spec.attrs?.[name];
+  return spec !== undefined && "omittedWhenUnset" in spec && spec.omittedWhenUnset === true && value === spec.default;
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
