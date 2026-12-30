@@ -1,7 +1,6 @@
 /**
  * Canonical XML 1.0 without comments (https://www.w3.org/TR/2001/REC-xml-c14n-20010315),
- * the form XML-DSig digests and signs, for a whole document or one element of
- * it. Written here because the XML-DSig libraries need Node's `crypto`, and the
+ * the form XML-DSig digests and signs, for one element of a document. Written here because the XML-DSig libraries need Node's `crypto`, and the
  * import's own parser decodes HTML entities and drops what canonical form keeps.
  *
  * The parser is strict where it matters to a signature: malformed markup, an
@@ -18,8 +17,10 @@ export interface XmlElement {
   readonly kind: "element";
   /** The qualified name as written, e.g. `mdssi:Value`. */
   readonly name: string;
-  /** Attributes in written order, namespace declarations included. */
+  /** Attributes in written order, without namespace declarations. */
   readonly attributes: readonly XmlAttribute[];
+  /** The namespaces declared on this element: URI by prefix, `""` for the default. */
+  readonly declared: ReadonlyMap<string, string>;
   readonly children: XmlNode[];
   readonly parent: XmlElement | null;
 }
@@ -42,33 +43,16 @@ export interface XmlInstruction {
 
 export type XmlNode = XmlElement | XmlText | XmlInstruction;
 
-export interface XmlDocument {
-  /** Processing instructions before the document element; comments are dropped. */
-  readonly before: readonly XmlInstruction[];
-  readonly root: XmlElement;
-  readonly after: readonly XmlInstruction[];
-}
-
 const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
 
 /** Far deeper than any signature nests; past it a part is refused rather than run out of stack. */
 const MAX_DEPTH = 64;
 
-const PREDEFINED_ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", amp: "&", apos: "'", quot: '"' };
+const PREDEFINED_ENTITIES: ReadonlyMap<string, string> = new Map([["lt", "<"], ["gt", ">"], ["amp", "&"], ["apos", "'"], ["quot", '"']]);
 
-/** `xml` as a document, its byte order mark dropped and line ends normalized as an XML parser does. Throws `XmlRefused`. */
-export function parseXml(xml: string): XmlDocument {
+/** The document element of `xml`, its byte order mark dropped and line ends normalized as an XML parser does. Throws `XmlRefused`. */
+export function parseXml(xml: string): XmlElement {
   return new Parser(xml.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")).document();
-}
-
-/** The canonical form of a whole document. Throws `XmlRefused`. */
-export function canonicalXml(xml: string): string {
-  const doc = parseXml(xml);
-  return (
-    doc.before.map((pi) => `${instruction(pi)}\n`).join("") +
-    canonicalize(doc.root) +
-    doc.after.map((pi) => `\n${instruction(pi)}`).join("")
-  );
 }
 
 /**
@@ -95,48 +79,46 @@ export function elementById(root: XmlElement, id: string): XmlElement {
  */
 export function canonicalize(el: XmlElement): string {
   const out: string[] = [];
-  writeElement(el, new Map([["", ""]]), true, out);
+  writeElement(el, true, out);
   return out.join("");
 }
 
-/** The namespace URI each prefix is bound to at `el`; `""` is the default namespace. */
-function namespacesInScope(el: XmlElement): Map<string, string> {
-  const chain: XmlElement[] = [];
-  for (let at: XmlElement | null = el; at; at = at.parent) chain.unshift(at);
-  const scope = new Map<string, string>([["", ""]]);
-  for (const node of chain) {
-    for (const { name, value } of node.attributes) {
-      if (name === "xmlns") scope.set("", value);
-      else if (name.startsWith("xmlns:")) scope.set(name.slice(6), value);
-    }
+/** The namespace URI `prefix` is bound to at `el`, `""` being the default namespace; `undefined` when nothing declares it. */
+function namespaceAt(el: XmlElement | null, prefix: string): string | undefined {
+  for (let at = el; at; at = at.parent) {
+    const uri = at.declared.get(prefix);
+    if (uri !== undefined) return uri;
   }
-  return scope;
+  return prefix === "" ? "" : undefined;
 }
 
 /** The namespace URI and local name of `name` as `el` reads it; attributes take no default namespace. */
 export function expandedName(el: XmlElement, name: string, isAttribute = false): { uri: string; local: string } {
   const colon = name.indexOf(":");
-  if (colon < 0) return { uri: isAttribute ? "" : (namespacesInScope(el).get("") ?? ""), local: name };
+  if (colon < 0) return { uri: isAttribute ? "" : (namespaceAt(el, "") ?? ""), local: name };
   const prefix = name.slice(0, colon);
-  const uri = prefix === "xml" ? XML_NAMESPACE : namespacesInScope(el).get(prefix);
+  const uri = prefix === "xml" ? XML_NAMESPACE : namespaceAt(el, prefix);
   if (uri === undefined) throw new XmlRefused(`the prefix "${prefix}" is not declared`);
   return { uri, local: name.slice(colon + 1) };
 }
 
-function writeElement(el: XmlElement, rendered: ReadonlyMap<string, string>, isApex: boolean, out: string[]): void {
-  const scope = namespacesInScope(el);
-  const declarations: [string, string][] = [];
-  const nextRendered = new Map(rendered);
-  for (const [prefix, uri] of scope) {
-    if ((rendered.get(prefix) ?? "") === uri) continue;
-    declarations.push([prefix, uri]);
-    nextRendered.set(prefix, uri);
+/** The namespaces an apex carries: every one in scope for it, the nearest declaration of each prefix. */
+function inScope(el: XmlElement): Map<string, string> {
+  const scope = new Map<string, string>();
+  for (let at: XmlElement | null = el; at; at = at.parent) {
+    for (const [prefix, uri] of at.declared) if (!scope.has(prefix)) scope.set(prefix, uri);
   }
+  return scope;
+}
+
+function writeElement(el: XmlElement, isApex: boolean, out: string[]): void {
+  // Under the apex everything in scope is already written, so only a declaration that changes something is.
+  const declarations = isApex
+    ? [...inScope(el)].filter(([prefix, uri]) => prefix !== "" || uri !== "")
+    : [...el.declared].filter(([prefix, uri]) => namespaceAt(el.parent, prefix) !== uri);
   declarations.sort(([a], [b]) => compare(a, b));
 
-  const attributes = el.attributes
-    .filter((a) => a.name !== "xmlns" && !a.name.startsWith("xmlns:"))
-    .map((a) => ({ ...a, ...expandedName(el, a.name, true) }));
+  const attributes = el.attributes.map((a) => ({ ...a, ...expandedName(el, a.name, true) }));
   if (isApex && el.parent) {
     // `xml:` attributes are inherited, so a subset's apex carries those of its ancestors.
     const own = new Set(attributes.filter((a) => a.uri === XML_NAMESPACE).map((a) => a.local));
@@ -155,7 +137,7 @@ function writeElement(el: XmlElement, rendered: ReadonlyMap<string, string>, isA
   for (const a of attributes) out.push(` ${a.name}="${escapeAttribute(a.value)}"`);
   out.push(">");
   for (const child of el.children) {
-    if (child.kind === "element") writeElement(child, nextRendered, false, out);
+    if (child.kind === "element") writeElement(child, false, out);
     else if (child.kind === "text") out.push(escapeText(child.value));
     else out.push(instruction(child));
   }
@@ -181,30 +163,32 @@ const escapeAttribute = (value: string) =>
 
 const NAME = /^[A-Za-z_:À-￿][\w.:\-·À-￿]*/;
 
+/** Text up to the next markup or reference. */
+const CHARACTER_DATA = /[^<&]+/y;
+
 class Parser {
   private at = 0;
 
   constructor(private readonly s: string) {}
 
-  document(): XmlDocument {
+  document(): XmlElement {
     if (this.s.startsWith("<?xml") && /\s/.test(this.s[5] ?? "")) this.skipPast("?>", "XML declaration");
-    const before = this.misc(true);
+    this.misc(true);
     if (!this.s.startsWith("<", this.at)) throw new XmlRefused("no document element");
     const root = this.element(null, 1);
-    const after = this.misc(false);
+    this.misc(false);
     if (this.at < this.s.length) throw new XmlRefused("content after the document element");
-    return { before, root, after };
+    return root;
   }
 
   /** Comments, PIs and whitespace outside the document element; a DOCTYPE only before it. */
-  private misc(beforeRoot: boolean): XmlInstruction[] {
-    const out: XmlInstruction[] = [];
+  private misc(beforeRoot: boolean): void {
     for (;;) {
       this.skipSpace();
       if (this.s.startsWith("<!--", this.at)) this.comment();
-      else if (this.s.startsWith("<?", this.at)) out.push(this.instruction());
+      else if (this.s.startsWith("<?", this.at)) this.instruction();
       else if (beforeRoot && this.s.startsWith("<!DOCTYPE", this.at)) this.doctype();
-      else return out;
+      else return;
     }
   }
 
@@ -237,7 +221,9 @@ class Parser {
     this.at += 1;
     const name = this.name();
     const attributes: XmlAttribute[] = [];
-    const el: XmlElement = { kind: "element", name, attributes, children: [], parent };
+    const declared = new Map<string, string>();
+    const written = new Set<string>();
+    const el: XmlElement = { kind: "element", name, attributes, declared, children: [], parent };
     for (;;) {
       const spaced = this.skipSpace();
       if (this.s.startsWith("/>", this.at)) {
@@ -251,25 +237,36 @@ class Parser {
       }
       if (!spaced) throw new XmlRefused(`malformed start tag <${name}>`);
       const attribute = this.name();
-      if (attributes.some((a) => a.name === attribute)) throw new XmlRefused(`<${name}> repeats ${attribute}`);
+      if (written.has(attribute)) throw new XmlRefused(`<${name}> repeats ${attribute}`);
       this.skipSpace();
       if (this.s[this.at] !== "=") throw new XmlRefused(`${attribute} on <${name}> has no value`);
       this.at += 1;
       this.skipSpace();
-      attributes.push({ name: attribute, value: this.attributeValue() });
+      written.add(attribute);
+      const value = this.attributeValue();
+      if (attribute === "xmlns") declared.set("", value);
+      else if (attribute.startsWith("xmlns:")) this.declare(declared, attribute.slice(6), value);
+      else attributes.push({ name: attribute, value });
     }
     this.checkNames(el);
     this.content(el, depth);
     return el;
   }
 
-  /** Every prefix the element and its attributes use is declared, and none is bound to nothing. */
-  private checkNames(el: XmlElement): void {
-    for (const a of el.attributes) {
-      if (a.name.startsWith("xmlns:") && a.value === "") throw new XmlRefused(`${a.name} binds a prefix to nothing`);
+  private declare(declared: Map<string, string>, prefix: string, uri: string): void {
+    if (uri === "") throw new XmlRefused(`xmlns:${prefix} binds a prefix to nothing`);
+    // `xml` is bound without being declared, and canonical form never writes a declaration of it.
+    if (prefix === "xml") {
+      if (uri !== XML_NAMESPACE) throw new XmlRefused("the prefix xml is bound to another namespace");
+      return;
     }
+    declared.set(prefix, uri);
+  }
+
+  /** Every prefix the element and its attributes use is declared. */
+  private checkNames(el: XmlElement): void {
     expandedName(el, el.name);
-    for (const a of el.attributes) if (a.name !== "xmlns" && !a.name.startsWith("xmlns:")) expandedName(el, a.name, true);
+    for (const a of el.attributes) expandedName(el, a.name, true);
   }
 
   private content(el: XmlElement, depth: number): void {
@@ -284,11 +281,10 @@ class Parser {
       if (c === "&") {
         text += this.reference();
       } else if (c !== "<") {
-        const next = this.s.indexOf("<", this.at);
-        const amp = this.s.indexOf("&", this.at);
-        const end = Math.min(next < 0 ? this.s.length : next, amp < 0 ? this.s.length : amp);
-        text += this.s.slice(this.at, end);
-        this.at = end;
+        CHARACTER_DATA.lastIndex = this.at;
+        const data = CHARACTER_DATA.exec(this.s)?.[0] ?? "";
+        text += data;
+        this.at += data.length;
       } else if (this.s.startsWith("</", this.at)) {
         this.at += 2;
         const name = this.name();
@@ -348,7 +344,7 @@ class Parser {
       if (!isXmlChar(code)) throw new XmlRefused(`&${body}; is not a character XML allows`);
       return String.fromCodePoint(code);
     }
-    const entity = PREDEFINED_ENTITIES[body];
+    const entity = PREDEFINED_ENTITIES.get(body);
     if (entity === undefined) throw new XmlRefused(`&${body}; is not an entity XML predefines`);
     return entity;
   }
@@ -375,3 +371,28 @@ class Parser {
 
 const isXmlChar = (code: number): boolean =>
   code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff);
+
+export function isNamed(el: XmlElement, uri: string, local: string): boolean {
+  const name = expandedName(el, el.name);
+  return name.uri === uri && name.local === local;
+}
+
+export const elementChildren = (el: XmlElement): XmlElement[] => el.children.filter((c: XmlNode): c is XmlElement => c.kind === "element");
+
+/** The elements under `el` whose local name is `local`, in any namespace, in document order. */
+export function descendantsNamed(el: XmlElement, local: string): XmlElement[] {
+  const out: XmlElement[] = [];
+  const visit = (at: XmlElement) => {
+    for (const child of elementChildren(at)) {
+      if (child.name.slice(child.name.indexOf(":") + 1) === local) out.push(child);
+      visit(child);
+    }
+  };
+  visit(el);
+  return out;
+}
+
+export const attribute = (el: XmlElement, name: string): string | undefined => el.attributes.find((a) => a.name === name)?.value;
+
+export const textOf = (el: XmlElement): string =>
+  el.children.map((c) => (c.kind === "text" ? c.value : c.kind === "element" ? textOf(c) : "")).join("");

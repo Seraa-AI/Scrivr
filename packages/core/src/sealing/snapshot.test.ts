@@ -9,7 +9,7 @@ import { Extension } from "../extensions/Extension";
 import { StarterKit } from "../extensions/StarterKit";
 import { Field } from "../extensions/built-in/Field";
 import { BUILT_IN_FIELD_KINDS, type FieldKinds } from "../extensions/built-in/fieldKinds";
-import { createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
+import { contentHashOf, createSnapshot, hashArtifact, verifySnapshot } from "./snapshot";
 import type { ImportedFileEvidence, SealedEvidence, WordSignatureCertificate, WordSignatureEvidence } from "./wordSignature";
 
 const para = (text: string, marks?: Array<{ type: string; attrs?: Record<string, unknown> }>) => ({
@@ -26,6 +26,7 @@ const docOf = (content: unknown[]) =>
   new ServerEditor({ extensions: [StarterKit, Field], content: { type: "doc", content } }).getState().doc;
 
 const contract = docOf([para("Terms."), { type: "paragraph", content: [signerField("client", true), signerField("witness", false)] }]);
+const CONTRACT_HASH = await contentHashOf(contract);
 
 const sealed = async (doc = contract, assignedRoles = ["client"]) => {
   const result = await createSnapshot(doc, { kinds: BUILT_IN_FIELD_KINDS, assignedRoles });
@@ -234,7 +235,9 @@ describe("createSnapshot with what an imported file showed", () => {
     certificate,
     status: { kind: "intact" },
     uncoveredParts: ["docProps/custom.xml"],
+    coversDocument: true,
     fileHash: "sha256:" + "ab".repeat(32),
+    contentHash: CONTRACT_HASH,
   } satisfies WordSignatureEvidence;
   const unchecked: WordSignatureEvidence = { ...intact, part: "_xmlsignatures/sig2.xml", certificate: null, status: { kind: "unchecked", reason: "no manifest" } };
   const evidence: ImportedFileEvidence = { documentId: "TEST-263-SIGNING", wordSignatures: [intact, unchecked] };
@@ -298,13 +301,20 @@ describe("createSnapshot with what an imported file showed", () => {
     expect(sealedSignature?.uncoveredParts).toEqual(["docProps/custom.xml"]);
   });
 
-  it("refuses evidence naming a field the revision does not have: the field was removed, or the evidence is another file's", async () => {
-    const other = { ...intact, fieldId: "field-gone" };
+  it("refuses signatures that came with other content: the document was changed since, or they are another file's", async () => {
+    const changed = docOf([para("Other terms."), contract.child(1).toJSON()]);
+    const refused = { ok: false, refusal: { reason: "evidence-of-other-content" } };
 
-    expect(await createSnapshot(contract, { ...options, evidence: { documentId: null, wordSignatures: [intact, other] } })).toEqual({
-      ok: false,
-      refusal: { reason: "unknown-evidence-fields", fieldIds: ["field-gone"] },
-    });
+    expect(await createSnapshot(changed, { ...options, evidence })).toEqual(refused);
+    expect(await createSnapshot(contract, { ...options, evidence: { ...evidence, wordSignatures: [intact, { ...intact, contentHash: "sha256:other" }] } })).toEqual(refused);
+    // With no signature there is nothing to vouch for: the file's id may still be kept.
+    expect((await createSnapshot(changed, { ...options, evidence: { documentId: "TEST-263-SIGNING", wordSignatures: [] } })).ok).toBe(true);
+  });
+
+  it("keeps a signature on no field", async () => {
+    const snapshot = await sealedWith({ documentId: null, wordSignatures: [{ ...intact, fieldId: null }] });
+
+    expect(snapshot.evidence?.wordSignatures[0]?.fieldId).toBeNull();
   });
 
   it("rejects evidence read back from JSON before any check runs: its certificate's bytes are no longer bytes", async () => {

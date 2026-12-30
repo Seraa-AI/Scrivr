@@ -292,7 +292,11 @@ Record them as the signer's, or pass them on to `Field.configure({ values })`. O
 
 ## Signatures made in Word
 
-A signature field exports as Word's own signature line, so a signer can sign it in desktop Word. Import the signed file and each Word signature comes back as `wordSignatures`, tied to the field whose line was signed:
+A signature field exports as Word's own signature line, which is there to be signed in desktop Word. Import the signed file and each signature in Office's format comes back as `wordSignatures`, tied to the field whose line was signed:
+
+<Callout type="info">
+Tested with files signed by Apache POI and by Scrivr's own tests in Office's signature format. Not yet tested with a file signed in desktop Word itself.
+</Callout>
 
 ```ts
 const { wordSignatures } = await importDocx(editor, bytes);
@@ -300,31 +304,33 @@ const { wordSignatures } = await importDocx(editor, bytes);
 //   part: "_xmlsignatures/sig1.xml",
 //   fieldId: "client-signature",
 //   signerText: "Ann Lee",                  // what they typed on the line, or null
-//   signedAt: "2026-12-09T03:10:00.000Z",   // Word's signing time, in UTC
+//   signedAt: "2026-12-09T03:10:00.000Z",   // when the signing program says it was signed, in UTC
 //   certificate: { subject: "CN=Ann Lee,O=Acme", issuer: "…", serialNumber: "…", notBefore: "…", notAfter: "…", der: Uint8Array },
 //   status: { kind: "intact" },              // or "broken" / "unchecked", with a reason
+//   coversDocument: true,                   // it covers every part the document was imported from
 //   uncoveredParts: ["docProps/core.xml", "docProps/custom.xml"],
 //   fileHash: "…",                          // hashArtifact of the imported bytes
+//   contentHash: "…",                       // contentHashOf the imported document
 // }]
 ```
 
-A signature on no field, such as one added from File > Info, comes back with `fieldId: null` and the import warns `word-signature-not-on-field`. A signature part that can't be read is left out, with the warning `word-signature-unreadable`, and so is a damaged relationship to one (no `Id` or `Target`, an `Id` shared with another, or a relationships part that won't parse), so no damaged relationship drops a signature unseen. Keep the bytes whose `fileHash` the evidence names: it describes that file and no other. Two fields sharing one signature line (a pasted field with a copied id) are warned as `field-signature-line-shared`.
+A signature on no field, such as one added from File > Info, comes back with `fieldId: null` and the import warns `word-signature-not-on-field`. A signature part that can't be read is left out, with the warning `word-signature-unreadable`. The same warning reports a damaged relationship to a signature (no `Id` or `Target`, an `Id` shared with another, or a relationships part that won't parse) and a signature nothing in the file points to. `signedAt` is the time the signing program wrote, not a trusted timestamp. Keep the bytes whose `fileHash` the evidence names: it describes that file and no other. Two fields sharing one signature line (a pasted field with a copied id) are warned as `field-signature-line-shared`.
 
-Each signature is checked against the file. `"intact"` means every part its manifest names still matches its digest and content type, the details it signed (the signature line, the signer's text and time) are unchanged and are the ones reported, and the signature verifies against the signer's certificate in the file. `"broken"` names what no longer matches, and the import warns `word-signature-broken`; the evidence is still returned, for you to decide what to do with. `"unchecked"` means Scrivr could not check it, for example because it uses an algorithm Scrivr does not run (Scrivr runs RSA with SHA-1 or SHA-2), and it is never a pass.
+Each signature is checked against the file. `"intact"` means every part its manifest names still matches its digest and content type, the details it signed (the signature line, the signer's text, picture and time) are unchanged and are the ones reported, and the signature verifies against the signer's certificate in the file. `"broken"` names what no longer matches, and the import warns `word-signature-broken`; the evidence is still returned, for you to decide what to do with. `"unchecked"` means Scrivr could not check it, for example because it uses an algorithm Scrivr does not run (Scrivr runs RSA with SHA-1 or SHA-2). It is never a pass, and the import warns `word-signature-unchecked`.
 
-A signature does not cover every part of a file, so a file can look signed while parts the signature leaves out have changed. `uncoveredParts` lists them every time, with any relationships part the signature signs only some relationships of: a relationship added there is not covered. When an intact signature leaves out a part the document was imported from, the import warns `word-signature-uncovered-parts`. The document id's part is usually uncovered: the id routes a file and is never evidence.
+A signature does not cover every part of a file, so a file can look signed while parts the signature leaves out have changed. `uncoveredParts` lists them every time, with any relationships part the signature signs only some relationships of: a relationship added there is not covered. `coversDocument` is `false` when it leaves out a part the document was imported from, or the file names another part as its main document; for an intact signature the import then warns `word-signature-uncovered-parts`. Check both `status` and `coversDocument` before you rely on a signature. The document id's part is usually uncovered: the id routes a file and is never evidence.
 
-Whether to trust the signer's certificate (its issuer, whether it was revoked) is always yours to judge; its `der` bytes are there for that.
+Scrivr does not check who issued the certificate, whether it was valid at the signing time, or whether it was revoked. Anyone can make one in any name, and an intact signature fills its field whoever issued its certificate. Judge the certificate from its `der` bytes before you use `fieldValues`.
 
-An intact signature also fills its field in `fieldValues`: with the signer's picture when Word stored it as a PNG or JPEG, else with what they typed, and `signedAt` from Word's signing time, so the executed PDF prints it and its Date signed. The picture counts only when the signature signs it. A broken or unchecked signature leaves its field empty, since a filled field would print as signed. So does an intact one that leaves out a part the document was imported from: the line it names is found in those parts, so it could have been moved onto another field. Its `word-signature-uncovered-parts` warning says the field was left empty.
+An intact signature also fills its field in `fieldValues`: with the signer's picture when Word stored it as a PNG or JPEG, else with what they typed, and `signedAt` from the signature's own time, so the executed PDF prints it and its Date signed. A signature that states no time fills its field undated, with the warning `word-signature-undated`; a certificate issued for it is refused as `undated-signature` unless you give the value a `signedAt`. A broken or unchecked signature leaves its field empty, since a filled field would print as signed. So does an intact one that leaves out a part the document was imported from: the line it names is found in those parts, so it could have been moved onto another field. Each warning says the field was left empty. Two intact signatures on one line leave it empty too, with the warning `word-signature-line-signed-twice`, since anyone can add a second one: `wordSignatures` holds both, for you to choose.
 
-A picture a record can't print (Word draws its own line as EMF, which a PDF can't embed, and a PNG or JPEG over 2 MiB is too large) is left out with the warning `word-signature-image-not-printable`. The field then shows what the signer typed, or nothing if they typed nothing. A signature with no picture and nothing typed leaves the field empty, with the warning `word-signature-nothing-to-show`.
+A picture a record can't print (such as an EMF, which a PDF can't embed, or a PNG or JPEG over 2 MiB) is left out with the warning `word-signature-image-not-printable`. The field then shows what the signer typed, or nothing if they typed nothing. A signature with no picture and nothing typed leaves the field empty, with the warning `word-signature-nothing-to-show`.
 
 To keep what the file showed with the revision, pass it to `createSnapshot`:
 
 ```ts
-const imported = await importDocx(editor, bytes);
-const result = await createSnapshot(editor.getState().doc, {
+const imported = await importDocx(editor, bytes); // reads the file; the editor is unchanged
+const result = await createSnapshot(imported.doc, {
   assignedRoles: ["client-authorized-signatory"],
   kinds: fieldKindsOf(editor),
   evidence: { documentId: imported.documentId, wordSignatures: imported.wordSignatures },
@@ -334,7 +340,9 @@ const result = await createSnapshot(editor.getState().doc, {
 
 It is kept beside `fields`, outside `contentHash`: the hash stays what was agreed, and each signature's `fileHash` names the file. A [certificate](/docs/guides/certificate) issued from that snapshot prints it.
 
-Pass the evidence as `importDocx` returned it. Read back from JSON, a certificate's `der` is no longer bytes, and `createSnapshot` rejects it before any check runs. Evidence that names a field the document no longer has is refused as `unknown-evidence-fields`.
+Pass the evidence as `importDocx` returned it. Read back from JSON, a certificate's `der` is no longer bytes, and `createSnapshot` rejects it before any check runs. A signature is only evidence for the content it came with, so a document changed since the import is refused as `evidence-of-other-content`: seal the imported document as it is, or seal the changed one without the evidence.
+
+No hash covers the evidence, so Scrivr can't tell if it changed after the import. Keep the snapshot as `createSnapshot` returned it.
 
 ## In other formats
 

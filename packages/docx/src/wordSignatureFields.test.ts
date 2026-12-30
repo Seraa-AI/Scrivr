@@ -8,8 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { Field, ServerEditor, StarterKit } from "@scrivr/core";
-import { importDocx } from "./index";
+import { Field, ServerEditor, StarterKit, createSnapshot, fieldKindsOf } from "@scrivr/core";
+import { applyImportedDocument, importDocx } from "./index";
 import { signPackage } from "./__tests__/signatures/signPackage";
 
 const extensions = [StarterKit, Field];
@@ -158,22 +158,66 @@ describe("a Word signature leaves its field empty", () => {
     expect(warning?.message).toContain("left empty");
   });
 
-  it("when its picture is not one it signed: the signature is unchecked, so no picture is shown as signed", async () => {
-    // A second, unsigned SignatureImage, appended after the signed objects.
+  it("when it holds a second picture, one it did not sign: no picture is shown as signed", async () => {
     const bytes = await signPackage(POI_SIGNED, {
       setupId: CLIENT_LINE,
       parts: DOCUMENT_PARTS,
-      afterSigning: (xml) =>
-        xml.replace(
-          "</Signature>",
-          `<Object><SignatureInfoV1 xmlns="http://schemas.microsoft.com/office/2006/digsig"><SignatureImage>${JPEG}</SignatureImage></SignatureInfoV1></Object></Signature>`,
-        ),
+      signatureImage: poiSignatureImage(),
+      afterSigning: (xml) => xml.replace("<SignedInfo>", `<Object><SignatureImage>${JPEG}</SignatureImage></Object><SignedInfo>`),
     });
 
     const { fieldValues, wordSignatures } = await importFresh(bytes);
 
-    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("SignatureImage") });
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("2 SignatureImage") });
     expect(fieldValues["client-signature"]).toBeUndefined();
+  });
+
+  it("when the only picture it holds is outside what it signs", async () => {
+    const bytes = await signPackage(POI_SIGNED, {
+      setupId: CLIENT_LINE,
+      parts: DOCUMENT_PARTS,
+      afterSigning: (xml) => xml.replace("</Signature>", `<Object><SignatureImage>${JPEG}</SignatureImage></Object></Signature>`),
+    });
+
+    const { fieldValues, wordSignatures } = await importFresh(bytes);
+
+    expect(wordSignatures[0]?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("SignatureImage is outside") });
+    expect(fieldValues["client-signature"]).toBeUndefined();
+  });
+
+  it.each([[["Ann Lee", "Mallory"]], [["Ann Lee", "Mallory", "Trent"]]])("when intact signatures by %j are on its line, and says so once: anyone can add another", async (signers) => {
+    const signed = await Promise.all(
+      signers.map((signatureText) => signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, signatureText })),
+    );
+    const files = unzipSync(signed[0]!);
+    const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+    signed.forEach((bytes, i) => {
+      files[`_xmlsignatures/sig${i + 1}.xml`] = unzipSync(bytes)["_xmlsignatures/sig1.xml"]!;
+    });
+    files[rels] = strToU8(
+      strFromU8(files[rels]!).replace(/<Relationship .*\/>/, (one) =>
+        signers.map((_, i) => one.replace("rId1", `rId${i + 1}`).replace("sig1.xml", `sig${i + 1}.xml`)).join(""),
+      ),
+    );
+
+    const { fieldValues, wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures.map((s) => [s.status.kind, s.signerText])).toEqual(signers.map((name) => ["intact", name]));
+    expect(fieldValues["client-signature"]).toBeUndefined();
+    const warnings = diagnostics.filter((d) => d.code === "word-signature-line-signed-twice");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.message).toContain("client-signature");
+  });
+
+  it("but not when only one of two on its line holds: a broken one takes nothing from it", async () => {
+    const files = unzipSync(await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS }));
+    files["_xmlsignatures/sig2.xml"] = strToU8(strFromU8(files["_xmlsignatures/sig1.xml"]!).replace("Test Signer<", "Mallory<"));
+    const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+    files[rels] = strToU8(strFromU8(files[rels]!).replace(/<Relationship .*\/>/, (one) => one + one.replace("rId1", "rId2").replace("sig1.xml", "sig2.xml")));
+
+    const { fieldValues } = await importFresh(zipSync(files));
+
+    expect(fieldValues["client-signature"]).toMatchObject({ kind: "text", text: "Test Signer" });
   });
 
   it("when it is not on a Scrivr field: no field is filled", async () => {
@@ -183,5 +227,68 @@ describe("a Word signature leaves its field empty", () => {
 
     expect(wordSignatures[0]?.fieldId).toBeNull();
     expect(Object.values(fieldValues).some((value) => value.kind === "text" && value.text === "Test Signer")).toBe(false);
+  });
+});
+
+describe("a field a Word signature fills", () => {
+  it("is filled with no date when the signature states none, and says so", async () => {
+    const undated = (xml: string) => xml.replace("2026-12-11T09:00:00Z", "yesterday");
+    const bytes = await signPackage(POI_SIGNED, { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS, beforeSigning: undated });
+
+    const { fieldValues, diagnostics } = await importFresh(bytes);
+
+    expect(fieldValues["client-signature"]).toEqual({ kind: "text", text: "Test Signer" });
+    expect(codes(diagnostics)).toContain("word-signature-undated");
+  });
+
+  it("is filled whatever the field's id, even one named like an object's own member", async () => {
+    const files = unzipSync(POI_SIGNED);
+    const document = strFromU8(files["word/document.xml"]!);
+    const renamed = document.replaceAll("id=client-signature", "id=__proto__");
+    if (renamed === document) throw new Error("expected the client's field id");
+    files["word/document.xml"] = strToU8(renamed);
+    const { fieldValues } = await importFresh(await signPackage(zipSync(files), { setupId: CLIENT_LINE, parts: DOCUMENT_PARTS }));
+
+    expect(Object.entries(fieldValues)).toContainEqual(["__proto__", { kind: "text", text: "Test Signer", signedAt: SIGNED_HERE_AT }]);
+  });
+});
+
+describe("a signed file sealed with its evidence", () => {
+  async function imported() {
+    const editor = new ServerEditor({ extensions });
+    const { doc, documentId, wordSignatures } = await importDocx(editor, POI_SIGNED);
+    const seal = () =>
+      createSnapshot(editor.getState().doc, {
+        kinds: fieldKindsOf(editor),
+        assignedRoles: ["client", "witness"].filter((role) => roles(doc).includes(role)),
+        evidence: { documentId, wordSignatures },
+      });
+    return { editor, doc, seal };
+  }
+
+  function roles(doc: Awaited<ReturnType<typeof importFresh>>["doc"]): string[] {
+    const found: string[] = [];
+    doc.descendants((node) => {
+      if (node.type.name === "field") found.push(String(node.attrs.role));
+    });
+    return found;
+  }
+
+  it("seals once the import is applied, and not the document that was open before", async () => {
+    const { editor, doc, seal } = await imported();
+    const before = await seal();
+    applyImportedDocument(editor, doc);
+    const after = await seal();
+
+    expect(before).toMatchObject({ ok: false });
+    expect(after).toMatchObject({ ok: true, snapshot: { evidence: { wordSignatures: [{ status: { kind: "intact" } }] } } });
+  });
+
+  it("is refused once the text is changed: the signature is not on the new terms", async () => {
+    const { editor, doc, seal } = await imported();
+    applyImportedDocument(editor, doc);
+    editor.applyTransaction(editor.getState().tr.insertText("Changed ", 1));
+
+    expect(await seal()).toEqual({ ok: false, refusal: { reason: "evidence-of-other-content" } });
   });
 });

@@ -819,7 +819,9 @@ describe("a certificate for a revision imported from a signed Word file", () => 
     },
     status: { kind: "intact" },
     uncoveredParts: ["_rels/.rels", "docProps/custom.xml"],
+    coversDocument: true,
     fileHash: `sha256:${"ab".repeat(32)}`,
+    contentHash: "",
     ...overrides,
   });
 
@@ -829,7 +831,7 @@ describe("a certificate for a revision imported from a signed Word file", () => 
     const result = await createSnapshot(author.getState().doc, {
       kinds: BUILT_IN_FIELD_KINDS,
       assignedRoles: ["client", "vendor"],
-      evidence: { documentId, wordSignatures },
+      evidence: { documentId, wordSignatures: wordSignatures.map((signature) => ({ ...signature, contentHash })) },
     });
     if (!result.ok) throw new Error(result.refusal.reason);
     // The same revision: the evidence is kept beside it, not in it.
@@ -885,6 +887,27 @@ describe("a certificate for a revision imported from a signed Word file", () => 
     expect(lines.filter((line) => line.startsWith("Certificate subject"))).toHaveLength(1);
   });
 
+  it("says on the status itself when an intact signature leaves out part of the document", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature({ coversDocument: false })]));
+
+    expect(lines).toContain("Status: Intact — does not cover all of this document");
+    expect(lines).not.toContain("Status: Intact");
+  });
+
+  it("says that no signer's certificate was judged, and names each signature's part", async () => {
+    const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]));
+
+    expect(lines).toContain(DEFAULT_CERTIFICATE_LABELS.wordSignaturesNote);
+    expect(DEFAULT_CERTIFICATE_LABELS.wordSignaturesNote).toContain("trusted is not checked");
+    expect(lines).toContain("_xmlsignatures/sig1.xml");
+  });
+
+  it("issues for a stored snapshot whose empty evidence came back as null", async () => {
+    const stored: SealedSnapshot = JSON.parse(JSON.stringify({ ...(await sealed()), evidence: null }));
+
+    expect(await linesFor(stored)).not.toContain(WORD);
+  });
+
   it("keeps it apart from Verified at issue: it was checked when the file was imported, not by this certificate", async () => {
     const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]));
     const verified = section(lines, VERIFIED, WORD).join("\n");
@@ -910,7 +933,7 @@ describe("a certificate for a revision imported from a signed Word file", () => 
 
   it("speaks the host's language", async () => {
     const lines = await linesFor(await sealedFrom("TEST-263-SIGNING", [wordSignature()]), {
-      labels: { wordSignatures: "Signatures Word", documentIdInFile: "ID du document dans le fichier", signatureIntact: "Intacte" },
+      labels: { wordSignatures: "Signatures Word", documentIdInFile: "ID du document dans le fichier", wordSignatureStatuses: { intact: "Intacte" } },
     });
 
     expect(lines).toContain("Signatures Word");

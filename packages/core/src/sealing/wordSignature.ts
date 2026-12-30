@@ -21,8 +21,11 @@ export interface WordSignatureCertificate {
 }
 
 /**
- * Whether the signature still matches the file. `"unchecked"` is never a
- * pass: it means Scrivr did not check, and `reason` says why.
+ * Whether the signature still matches the file. `"intact"` means the parts it
+ * covers are unchanged and it verifies against the certificate in the file;
+ * it says nothing of whether that certificate is to be trusted, nor of the
+ * parts it does not cover (`coversDocument`, `uncoveredParts`). `"unchecked"`
+ * is never a pass: it means Scrivr did not check, and `reason` says why.
  */
 export type WordSignatureStatus =
   | { readonly kind: "intact" }
@@ -38,13 +41,22 @@ export interface WordSignatureEvidence {
    * no Scrivr field, such as one added from File > Info.
    */
   readonly fieldId: string | null;
-  /** When Word says it was signed, as an ISO timestamp in UTC; `null` when the file does not say. */
+  /**
+   * When the signing program says it was signed, as an ISO timestamp in UTC;
+   * `null` when the file states no real time. Not a trusted timestamp.
+   */
   readonly signedAt: string | null;
   /** What the signer typed on the signature line, or `null`. */
   readonly signerText: string | null;
   /** The signer's certificate, or `null` when the file carries none that can be read. */
   readonly certificate: WordSignatureCertificate | null;
   readonly status: WordSignatureStatus;
+  /**
+   * Whether the signature covers every part the document was imported from.
+   * When it does not, the text or pictures imported may not be what was
+   * signed, even under an `"intact"` signature.
+   */
+  readonly coversDocument: boolean;
   /**
    * The package parts the signature does not cover, sorted: a change to one
    * would not break it. A relationships part it signs only some
@@ -55,6 +67,11 @@ export interface WordSignatureEvidence {
   readonly uncoveredParts: readonly string[];
   /** `hashArtifact` of the imported bytes, naming the exact file this evidence came from. */
   readonly fileHash: string;
+  /**
+   * `contentHashOf` the document as imported, so `createSnapshot` can tell
+   * whether what is sealed is still what this signature came with.
+   */
+  readonly contentHash: string;
 }
 
 /** What an imported file showed, as `importDocx` returns it: the input to `createSnapshot`'s `evidence`. */

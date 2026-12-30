@@ -47,11 +47,11 @@ export type SealRefusal =
    */
   | { reason: "dates-without-signature"; roles: string[] }
   /**
-   * `evidence` names a signed field the document does not have — removed
-   * after the import, or the evidence is another file's. Sealed, it would
-   * vouch for a signature on nothing anyone agreed.
+   * `evidence` holds Word signatures that came with other content: the
+   * document was changed after the import, or the evidence is another
+   * file's. Sealed, it would vouch for signatures on terms no one signed.
    */
-  | { reason: "unknown-evidence-fields"; fieldIds: string[] }
+  | { reason: "evidence-of-other-content" }
   /** One of the host's own checks refused — a signing order, an approval, anything Scrivr cannot know. */
   | HostSealRefusal;
 
@@ -92,6 +92,7 @@ export interface CreateSnapshotOptions {
   /**
    * What the file the document was imported from showed, as `importDocx`
    * returns it (`documentId`, `wordSignatures`), to seal beside the fields.
+   * Its signatures must have come with this very content.
    */
   evidence?: ImportedFileEvidence;
 }
@@ -231,14 +232,14 @@ function rolesDatedWithoutSigning(fields: readonly SignerFieldDescriptor[], kind
  * added between the check and the freeze would leave a signer out.
  *
  * Rejects, rather than refusing, when a host check throws, a header or
- * footer holds content this editor's schema cannot read, or `evidence` is not
- * as `importDocx` returned it: a seal no one could check is no seal.
+ * footer holds content this editor's schema cannot read, or a certificate's
+ * `der` in `evidence` is not bytes: a seal no one could check is no seal.
  */
 export async function createSnapshot(
   doc: PmNode,
   { assignedRoles, checks, kinds, evidence }: CreateSnapshotOptions,
 ): Promise<SnapshotResult> {
-  // Read first, so evidence that is not `importDocx`'s rejects before any host check runs.
+  // Read first, so evidence that can't be sealed rejects before any host check runs.
   const sealedEvidence = evidence === undefined ? undefined : sealEvidence(evidence);
   const fields = listSignerFields(doc);
   const subject: SealCheckSubject = { doc, fields, assignedRoles };
@@ -255,15 +256,15 @@ export async function createSnapshot(
   if (unidentified > 0) return { ok: false, refusal: { reason: "unidentified-fields", count: unidentified } };
   const undated = rolesDatedWithoutSigning(fields, kinds);
   if (undated.length > 0) return { ok: false, refusal: { reason: "dates-without-signature", roles: undated } };
-  const known = new Set(fields.map((f) => f.id));
-  const unknownFields = (sealedEvidence?.wordSignatures ?? []).flatMap(({ fieldId }) => (fieldId === null || known.has(fieldId) ? [] : [fieldId]));
-  if (unknownFields.length > 0) return { ok: false, refusal: { reason: "unknown-evidence-fields", fieldIds: [...new Set(unknownFields)] } };
+  const content = canonicalJson(doc.toJSON());
+  const contentHash = await hashContent(content);
+  if (sealedEvidence?.wordSignatures.some((signature) => signature.contentHash !== contentHash)) {
+    return { ok: false, refusal: { reason: "evidence-of-other-content" } };
+  }
   const refusal = roleRefusal(fields, assignedRoles);
   if (refusal) return { ok: false, refusal };
   const after = await hostRefusal(checks?.after, subject);
   if (after) return { ok: false, refusal: after };
-  const content = canonicalJson(doc.toJSON());
-  const contentHash = await hashContent(content);
   return { ok: true, snapshot: sealedEvidence === undefined ? { content, contentHash, fields } : { content, contentHash, fields, evidence: sealedEvidence } };
 }
 

@@ -11,8 +11,8 @@
  *   6. Stage 2: dispatch via extension handlers → ProseMirror `Node`.
  *   7. Run `onImportComplete` hooks.
  *
- * Returns `{ doc, diagnostics, report }` — DOCX import is inherently lossy,
- * and the report counts what was kept and dropped. Fatal failures throw
+ * Returns a `DocxImportResult`. DOCX import is inherently lossy: its report
+ * counts what was kept and dropped. Fatal failures throw
  * `DocxImportError` with the same diagnostics.
  *
  * The editor is required because nodes/marks are constructed against its
@@ -92,12 +92,15 @@ export interface DocxImportResult {
    * What signers entered into fields' controls in Word, by field id — kept out
    * of `doc`, as a signer's value always is. A field whose signature line
    * carries an intact Word signature holds the signer's picture when it is a
-   * PNG or JPEG, else what they typed, dated by Word's `SignatureTime`; with
-   * neither, it holds nothing (`word-signature-nothing-to-show`). One whose
-   * signature is broken, unchecked or leaves the document uncovered holds
-   * nothing either, even text typed into it in Word.
-   * Pass on to `Field.configure({ values })`
-   * or `FieldCompletion`, or record it as the signer's.
+   * PNG or JPEG, else what they typed, dated by its `SignatureTime`. One
+   * whose signature is broken, unchecked, does not cover the parts the
+   * document came from, or shares its line with another intact one holds
+   * nothing, even text typed into it in Word.
+   *
+   * Whoever issued the signer's certificate, an intact signature fills its
+   * field: judge the certificate in `wordSignatures` first. Then pass these
+   * on to `Field.configure({ values })` or `FieldCompletion`, or record them
+   * as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
   /**
@@ -368,6 +371,7 @@ export async function importDocx(
 
     const signed = await importWordSignatures({
       bytes,
+      doc,
       pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
       // Taken before the signatures and the document id are read: those parts are not the document's content.

@@ -11,7 +11,7 @@ Scrivr checks the document's own chain — the sealed snapshot, the executed PDF
 
 ## What a certificate says
 
-A certificate has two sections, and the difference between them is the whole point. A third is added for a revision imported from a signed Word file (see below).
+A certificate has two sections, and the difference between them is the whole point, with a third for a revision imported from a signed Word file (see below).
 
 **Verified at issue** holds only what Scrivr checked in the call that issued it:
 
@@ -27,15 +27,15 @@ Only signatures are shown — fields whose kind is a signature line. Initials, t
 
 Your words can still reach that section in one way: its title and note are labels you may translate (see [Labels](#labels)). Scrivr never puts your record there; keeping your translated labels honest is yours.
 
-**Word signatures in the imported file** is printed when the snapshot carries `evidence` from an imported Word file (see [Signatures made in Word](/docs/guides/fields#signatures-made-in-word)). It is neither checked at issue nor your word. It gives:
+**Word signatures in the imported file** is printed when the snapshot carries `evidence` from an imported Word file (see [Signatures made in Word](/docs/guides/fields#signatures-made-in-word)). It is not checked at issue: no hash covers it, so Scrivr can't tell if it changed after the import. It is left out when it would add nothing: no signature, and no document id but your record's. It gives:
 
 - the file's document id, when that is not your record's `documentId` or you gave none;
-- the imported file's hash;
-- for each Word signature: its field, named by kind and role as above; its status (Intact, Broken or Not checked, with the reason); its certificate's subject and issuer; and the parts it does not cover.
+- the imported file's hash, when it was signed;
+- for each Word signature: its field, named by kind and role as above; its status (Intact, Broken or Not checked, with the reason, and whether an intact one leaves out part of the document); its certificate's subject and issuer; and the parts it does not cover.
 
 Scrivr checked these when the file was imported, not when this certificate was issued. In [your own layout](#your-own-layout) the section follows the `verified` slot.
 
-A Word signature that fills its field is a signature like any other here. Its role needs a party in your record, and it is dated by Word's signing time. A `sent`, `viewed` or `consented` event you record for that party after the Word signing, such as sending the imported file on to them, is refused as `events-out-of-order`.
+A Word signature that fills its field is a signature like any other here. Its role needs a party in your record, and it is dated by the time the signing program wrote. If the first `sent`, `viewed` or `consented` event you record for that party comes after that time, such as when you first record sending them the imported file, the certificate is refused as `events-out-of-order`.
 
 ## Issuing one
 
@@ -92,7 +92,7 @@ Store these together, where they cannot be changed afterwards:
 
 | Keep | Why |
 |---|---|
-| The sealed snapshot (`content`, `contentHash`) | what was agreed; `verifySnapshot` proves it unchanged |
+| The sealed snapshot (`content`, `contentHash`, and `evidence` when it has one) | what was agreed; `verifySnapshot` proves the content unchanged. Without its `evidence`, a certificate leaves out the Word signatures |
 | `executed.pdf` and `executed.artifactHash` | the signed record, and the hash the certificate names |
 | `certificate.pdf` and `certificate.certificateHash` | the certificate as issued |
 | `certificate.verified` | what the certificate claims as checked, as data |
@@ -210,7 +210,7 @@ labels: {
 },
 ```
 
-The Word signatures section's titles and labels (`wordSignatures`, `documentIdInFile`, `signatureIntact` and the rest) are in the same table. `DEFAULT_CERTIFICATE_LABELS` holds the English defaults — spread it as the base for a full translation. A signature is headed by its field kind's own label (from `Field`'s kinds) — both under *Verified at issue* and beside its time in the record ("Signature: 2026-11-15 …") — and a party by its name.
+The Word signatures section's titles and labels (`wordSignatures`, `documentIdInFile`, `wordSignatureStatuses` and the rest) are in the same table. `DEFAULT_CERTIFICATE_LABELS` holds the English defaults — spread it as the base for a full translation. A signature is headed by its field kind's own label (from `Field`'s kinds) — both under *Verified at issue* and beside its time in the record ("Signature: 2026-11-15 …") — and a party by its name.
 
 Translating `verified` or `verifiedNote` is fine. Rewording them to claim more than Scrivr checked is not: they are printed inside *Verified at issue*, and the note says what was checked so a reader can rely on it. Scrivr cannot tell a translation from a new claim, so this one is yours to keep honest.
 

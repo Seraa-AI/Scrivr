@@ -15,6 +15,7 @@ import {
   type SealedWordSignature,
   type SignerFieldDescriptor,
   type SigningMoment,
+  type WordSignatureStatus,
 } from "@scrivr/core";
 import type { Schema } from "@scrivr/core/pm";
 import { PDFDocument } from "pdf-lib";
@@ -83,13 +84,13 @@ export interface CertificateLabels {
   /** The id the imported file carried, printed when it is not the record's `documentId`. */
   readonly documentIdInFile: string;
   readonly importedFileHash: string;
-  readonly signatureField: string;
-  readonly signatureStatus: string;
-  readonly signatureIntact: string;
-  readonly signatureBroken: string;
-  readonly signatureUnchecked: string;
-  readonly certificateSubject: string;
-  readonly certificateIssuer: string;
+  readonly wordSignatureField: string;
+  readonly wordSignatureStatus: string;
+  readonly wordSignatureStatuses: Readonly<Record<WordSignatureStatus["kind"], string>>;
+  /** Follows an intact status when the signature leaves out a part the document was imported from. */
+  readonly wordSignatureNotOnDocument: string;
+  readonly signerCertificateSubject: string;
+  readonly signerCertificateIssuer: string;
   readonly uncoveredParts: string;
 }
 
@@ -116,13 +117,12 @@ export const DEFAULT_CERTIFICATE_LABELS: Readonly<CertificateLabels> = Object.fr
     "Read and checked when the Word file was imported, and kept with the agreed content, outside its hash. Not checked again for this certificate; whether each signer's certificate is trusted is not checked.",
   documentIdInFile: "Document ID in file",
   importedFileHash: "Imported file (SHA-256)",
-  signatureField: "Field",
-  signatureStatus: "Status",
-  signatureIntact: "Intact",
-  signatureBroken: "Broken",
-  signatureUnchecked: "Not checked",
-  certificateSubject: "Certificate subject",
-  certificateIssuer: "Certificate issuer",
+  wordSignatureField: "Field",
+  wordSignatureStatus: "Status",
+  wordSignatureStatuses: Object.freeze({ intact: "Intact", broken: "Broken", unchecked: "Not checked" }),
+  wordSignatureNotOnDocument: "does not cover all of this document",
+  signerCertificateSubject: "Certificate subject",
+  signerCertificateIssuer: "Certificate issuer",
   uncoveredParts: "Parts not covered",
 });
 
@@ -185,7 +185,10 @@ export interface CompletionCertificateOptions extends ExecutedPdfOptions {
    */
   content?: (parts: CertificateParts) => CertificateContent;
   /** Labels to use instead of the English defaults; any left out, or blank, stay English. */
-  labels?: Partial<Omit<CertificateLabels, "eventKinds">> & { eventKinds?: Partial<Record<StandardEventKind, string>> };
+  labels?: Partial<Omit<CertificateLabels, "eventKinds" | "wordSignatureStatuses">> & {
+    eventKinds?: Partial<CertificateLabels["eventKinds"]>;
+    wordSignatureStatuses?: Partial<CertificateLabels["wordSignatureStatuses"]>;
+  };
 }
 
 /** A signature as checked: which field, whose role, what kind. When it was given is the host's record, printed there. */
@@ -382,7 +385,8 @@ function certificateOf(
   const recordTitle: DocumentBlock = { title: `${labels.record} ${issuer}`, level: 2 };
   // A Word signature's field is named as Verified at issue names a signature: by its kind and role.
   const fieldNames = new Map(print.fields.map((f) => [f.id, `${print.kinds[f.kind]?.label ?? f.kind} — ${f.role}`]));
-  const imported = evidence === undefined ? [] : importedFileBlocks(evidence, given(record.documentId), fieldNames, labels);
+  // A stored snapshot may give `null` for the evidence it never had.
+  const imported = !evidence ? [] : importedFileBlocks(evidence, given(record.documentId), fieldNames, labels);
   const host = content?.({ record: recordBody, verified, labels, signingRecord: record }) ?? {};
   if (host.body === undefined) {
     const document = withAttrs(documentFromBlocks([
@@ -600,6 +604,7 @@ function labelsOf(overrides: CompletionCertificateOptions["labels"] = {}): Certi
   const d = DEFAULT_CERTIFICATE_LABELS;
   const o = overrides;
   const e = o.eventKinds ?? {};
+  const w = o.wordSignatureStatuses ?? {};
   const pick = (value: string | undefined, fallback: string): string => given(value) ?? fallback;
   // Frozen: the host is handed them, and the record's title among them names the issuer.
   return deepFreeze({
@@ -621,13 +626,16 @@ function labelsOf(overrides: CompletionCertificateOptions["labels"] = {}): Certi
     wordSignaturesNote: pick(o.wordSignaturesNote, d.wordSignaturesNote),
     documentIdInFile: pick(o.documentIdInFile, d.documentIdInFile),
     importedFileHash: pick(o.importedFileHash, d.importedFileHash),
-    signatureField: pick(o.signatureField, d.signatureField),
-    signatureStatus: pick(o.signatureStatus, d.signatureStatus),
-    signatureIntact: pick(o.signatureIntact, d.signatureIntact),
-    signatureBroken: pick(o.signatureBroken, d.signatureBroken),
-    signatureUnchecked: pick(o.signatureUnchecked, d.signatureUnchecked),
-    certificateSubject: pick(o.certificateSubject, d.certificateSubject),
-    certificateIssuer: pick(o.certificateIssuer, d.certificateIssuer),
+    wordSignatureField: pick(o.wordSignatureField, d.wordSignatureField),
+    wordSignatureStatus: pick(o.wordSignatureStatus, d.wordSignatureStatus),
+    wordSignatureStatuses: {
+      intact: pick(w.intact, d.wordSignatureStatuses.intact),
+      broken: pick(w.broken, d.wordSignatureStatuses.broken),
+      unchecked: pick(w.unchecked, d.wordSignatureStatuses.unchecked),
+    },
+    wordSignatureNotOnDocument: pick(o.wordSignatureNotOnDocument, d.wordSignatureNotOnDocument),
+    signerCertificateSubject: pick(o.signerCertificateSubject, d.signerCertificateSubject),
+    signerCertificateIssuer: pick(o.signerCertificateIssuer, d.signerCertificateIssuer),
     uncoveredParts: pick(o.uncoveredParts, d.uncoveredParts),
     eventKinds: {
       sent: pick(e.sent, d.eventKinds.sent),
@@ -675,9 +683,9 @@ function importedFileBlocks(
   const fileId = evidence.documentId !== null && evidence.documentId !== recordDocumentId ? evidence.documentId : null;
   const [first] = evidence.wordSignatures;
   if (fileId === null && first === undefined) return [];
-  const statusOf = ({ status }: SealedWordSignature): string => {
-    if (status.kind === "intact") return labels.signatureIntact;
-    return `${status.kind === "broken" ? labels.signatureBroken : labels.signatureUnchecked} — ${status.reason}`;
+  const statusOf = ({ status, coversDocument }: SealedWordSignature): string => {
+    const more = status.kind !== "intact" ? status.reason : coversDocument ? null : labels.wordSignatureNotOnDocument;
+    return `${labels.wordSignatureStatuses[status.kind]}${more === null ? "" : ` — ${more}`}`;
   };
   return [
     { title: labels.wordSignatures, level: 2 },
@@ -687,13 +695,13 @@ function importedFileBlocks(
     ...(first === undefined ? [] : [{ label: labels.importedFileHash, value: first.fileHash }]),
     ...evidence.wordSignatures.flatMap((signature): DocumentBlock[] => [
       { title: signature.part, level: 3 },
-      ...(signature.fieldId === null ? [] : [{ label: labels.signatureField, value: fieldNames.get(signature.fieldId) ?? signature.fieldId }]),
-      { label: labels.signatureStatus, value: statusOf(signature) },
+      ...(signature.fieldId === null ? [] : [{ label: labels.wordSignatureField, value: fieldNames.get(signature.fieldId) ?? signature.fieldId }]),
+      { label: labels.wordSignatureStatus, value: statusOf(signature) },
       ...(signature.certificate === null
         ? []
         : [
-            { label: labels.certificateSubject, value: signature.certificate.subject },
-            { label: labels.certificateIssuer, value: signature.certificate.issuer },
+            { label: labels.signerCertificateSubject, value: signature.certificate.subject },
+            { label: labels.signerCertificateIssuer, value: signature.certificate.issuer },
           ]),
       ...(signature.uncoveredParts.length === 0 ? [] : [{ label: labels.uncoveredParts, value: signature.uncoveredParts.join(", ") }]),
     ]),

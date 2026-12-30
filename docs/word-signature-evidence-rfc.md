@@ -170,8 +170,9 @@ against a file signed in desktop Word before code relies on it.
    signedAt }`. `exportExecutedPdf` and the certificate then print it, and
    the party's Date signed follows from `signedAt`. Two limits are stated,
    not hidden:
-   - **Word's own picture is not printed.** Word draws the signature line as
-     EMF, which a PDF cannot embed and Scrivr has no decoder for. A picture
+   - **Word's own picture is not printed.** Word is expected to draw the
+     signature line as EMF (to be confirmed with a file signed in Word),
+     which a PDF cannot embed and Scrivr has no decoder for. A picture
      that does not print is reported as `word-signature-image-not-printable`,
      and a host that wants it renders it and passes the value itself.
    - **Word's time is UTC.** The Date signed is the UTC day, not necessarily
@@ -180,7 +181,8 @@ against a file signed in desktop Word before code relies on it.
 9. **The evidence is sealed with the revision.** `createSnapshot` takes
    `evidence` and keeps it on the snapshot beside `fields`. It stays out of
    `contentHash`, which stays "what was agreed". The evidence's own
-   `fileHash` ties it to the bytes the host keeps.
+   `fileHash` ties it to the bytes the host keeps, and its `contentHash` to
+   the content it came with: any other content is refused.
 10. **The certificate prints the file's id beside the host's.** When the file's
     id differs from the host's `documentId`, or the host gives none, it is
     printed on a line of its own, "Document ID in file". When they are the
@@ -501,25 +503,28 @@ Each phase records here what it shipped and where.
 
 - `checkWordSignature` (`packages/docx/src/import/signatures/verify.ts`)
   gives each signature its `status` and `uncoveredParts`;
-  `wordSignatureEvidence` (`signatures/evidence.ts`) reads, checks and
+  `importWordSignatures` (`signatures/evidence.ts`) reads, checks and
   reports them for `importDocx`.
 - **Intact, as built.** Every `SignedInfo` reference digests to its value.
   Every manifest reference names a part the file holds, under the content
   type `[Content_Types].xml` gives it now, and digests to its value. The
   signature value verifies against the first certificate the signature
   carries, which Office writes as the signer's and the evidence reports.
-- **What the evidence reports is what was signed.** The evidence reads the
-  first `SetupID`, `SignatureText`, `SignatureTime` and `X509Certificate`
-  in the part, by local name. Each must be the only one of its name and
-  inside a signed element, and the certificate must be XML-DSig's, or the
-  signature is unchecked: an element added after signing could otherwise
-  tie an intact signature to another field or signer. A signer certificate
-  whose fields can't be read is unchecked too.
+- **What the evidence reports is what was signed.** The part is parsed once,
+  by the strict parser, and the evidence is read from the very elements that
+  are checked. An earlier version read it with the import's parser; the two
+  disagree about markup such as `<?x " ?>`, and a file could show details no
+  one signed under an intact signature. `SetupID`, `SignatureText` and
+  `SignatureTime` must each be the only one of its name and inside a signed
+  element. The first `X509Certificate` must be XML-DSig's own and is the one
+  the signature verifies with; a chain may follow it. Otherwise, or when that
+  certificate can't be read, the signature is unchecked.
 - **Broken** names everything that no longer matches, at once, and warns
   `word-signature-broken`.
-- **Unchecked** for anything Scrivr does not run: a canonicalization other
-  than C14N 1.0, a transform other than C14N 1.0 and Office's
-  `RelationshipTransform`, a digest other than SHA-1 or SHA-2, a signature
+- **Unchecked**, warned as `word-signature-unchecked`, for anything Scrivr does not run: a canonicalization other
+  than C14N 1.0, a transform of a part other than Office's
+  `RelationshipTransform` (what a canonical form leaves out, the import could
+  still read), a digest other than SHA-1 or SHA-2, a signature
   other than RSA PKCS #1 v1.5, and a reference outside the signature. ECDSA
   is not run, since no test signs with it. A signature that signs no
   manifest, or whose manifest names no part, covers no part, and is
@@ -529,10 +534,14 @@ Each phase records here what it shipped and where.
   content it never signed.
 - **`RelationshipTransform`** (ECMA-376 Part 2 §13.2.4.24): only the
   relationships selected by id or type, sorted by id, each with its
-  `TargetMode`. A relationship it does not select is not covered: the
-  relationships part is listed as uncovered when any relationship but the
-  signatures' own is left out, and the part it points to unless the
-  manifest names it.
+  `TargetMode`. The transform ignores everything else in the part, so the
+  part is listed as uncovered when the import reads any relationship from it
+  that is not one of those, the signatures' own aside. Comparing with what
+  the import reads, not with what the transform skipped, is what catches a
+  relationship in another namespace or one only the import's parser sees.
+- **`coversDocument`** is whether every part the import read the document
+  from is covered, and the package names `word/document.xml`, the part the
+  import reads, as its main document.
 - **`uncoveredParts`** is every part the manifest does not name, sorted,
   leaving out the signature's own parts and `[Content_Types].xml`. Only an
   empty origin and the parts read as signatures are the signature's own, so
@@ -546,9 +555,9 @@ Each phase records here what it shipped and where.
   what canonical form keeps. It refuses an internal DTD subset, an entity XML
   does not predefine, an undeclared prefix, and nesting past 64 levels, so a
   part built to exhaust the stack is unchecked rather than failing the import.
-- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (22, through
-  the barrel) and `import/signatures/c14n.test.ts` (15: the specification's
-  §3.1, 3.2, 3.3 and 3.4 without their DTDs, and 3.6). The POI-signed file
+- Tests: `packages/docx/src/wordSignatureVerification.test.ts` (through the
+  barrel) and `import/signatures/c14n.test.ts` (the specification's §3.1,
+  3.2, 3.3 and 3.4 without their DTDs, and 3.6). The POI-signed file
   verifies as intact, which no Scrivr code signed. The other cases are
   signed by `__tests__/signatures/signPackage.ts`, with the test
   certificate's key, writing each signed element in canonical form by hand
@@ -558,19 +567,25 @@ Each phase records here what it shipped and where.
 
 **Phase 5: the field, the seal and the certificate** (`word-signature-evidence-263-phase-5`).
 
-- **The field.** `wordSignatureEvidence` returns each intact signature's
-  value for its field, and `importDocx` lays it over the controls' values:
+- **The field.** `importWordSignatures` returns the value of each intact
+  signature that covers the document for its field, and `importDocx` lays it over the controls' values:
   `{ kind: "image", src, signedAt }` when `SignatureImage` opens as PNG or
   JPEG through `safeDrawingUrl`, else `{ kind: "text", text: signerText,
-  signedAt }`, else no value and `word-signature-image-not-printable`.
+  signedAt }`, else no value. A picture that can't print is warned as
+  `word-signature-image-not-printable`, whether or not text stands in for it,
+  and no picture and no text as `word-signature-nothing-to-show`. A signature
+  that is no pass empties its field, even of text typed into it in Word. So
+  do two intact signatures on one line (`word-signature-line-signed-twice`),
+  since anyone can add the second.
   `SignatureImage` joins the details that must be signed and unique, so an
   intact signature never shows a picture it did not sign. The POI fixture
   fills its field with its PNG.
 - **The seal.** `createSnapshot`'s `evidence` (`ImportedFileEvidence`)
   is kept as `snapshot.evidence` (`SealedEvidence`, in
   `packages/core/src/sealing/wordSignature.ts`): a copy, each DER as base64.
-  A snapshot without it has no `evidence` key, as before. Evidence naming a
-  field the document lacks is refused (`unknown-evidence-fields`); evidence
+  A snapshot without it has no `evidence` key, as before. Signatures that
+  came with other content are refused (`evidence-of-other-content`), told by
+  the `contentHash` each one carries from the import; evidence
   read back from JSON, whose DER is no longer bytes, rejects before any host
   check runs.
 - **The certificate.** `exportCompletionCertificate` reads
@@ -581,20 +596,18 @@ Each phase records here what it shipped and where.
   one), status with its reason, certificate subject and issuer, and
   uncovered parts follow, under labels a host can translate.
 - **Known limits.**
-  - Two intact signatures naming one line (a crafted file; Word signs a line
-    once) fill the field with the later one; both are listed on the
-    certificate.
-  - A signature with no `SignatureTime` fills its field undated, and the
-    certificate then refuses it as `undated-signature`.
+  - A signature with no `SignatureTime` fills its field undated, warned as
+    `word-signature-undated`, and the certificate refuses it as
+    `undated-signature` unless the host dates it.
   - A host that replaces a Word-filled value with its own still gets the
     Word section, which describes the file, not the value printed.
 - **Not tested end to end:** a Word file imported, sealed and printed in one
   test. `@scrivr/export-pdf` does not depend on `@scrivr/docx`, so the
   field value is tested at import and the printing of image and text values
   with `signedAt` by the executed PDF's own tests.
-- Tests: `packages/docx/src/wordSignatureFields.test.ts` (11),
-  `packages/core/src/sealing/snapshot.test.ts` (7 new) and
-  `packages/export-pdf/src/__tests__/certificate.test.ts` (9 new). Guards,
+- Tests: `packages/docx/src/wordSignatureFields.test.ts`,
+  `packages/core/src/sealing/snapshot.test.ts` and
+  `packages/export-pdf/src/__tests__/certificate.test.ts`. Guards,
   which held before this phase and keep it true: the "leaves its field
   empty" cases other than the uncovered one, "carries no evidence when given
   none", "is not changed by changing what it was given", and "prints nothing

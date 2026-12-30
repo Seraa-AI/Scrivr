@@ -66,6 +66,14 @@ describe("readCertificate", () => {
     expect(read?.subject).toBe("2.5.4.3=#0c01ff");
   });
 
+  it("writes line breaks, control characters and text-direction overrides as hex, so a name can't add lines to a record or read backwards", () => {
+    const subject = name(rdn(attribute(CN, tlv(0x0c, text("Ann\nStatus: Intact\u0000\u202eeeL")))));
+
+    const read = readCertificate(certificate({ subject, notBefore: tlv(0x17, text("260101000000Z")) }));
+
+    expect(read?.subject).toBe("CN=Ann\\0AStatus: Intact\\00\\E2\\80\\AEeeL");
+  });
+
   it("escapes a value that is one space once", () => {
     const subject = name(rdn(attribute(CN, tlv(0x0c, text(" ")))));
 
