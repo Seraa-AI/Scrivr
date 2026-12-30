@@ -1,6 +1,6 @@
 /**
- * One reader for every relationships part, so the document's images, headers
- * and links and the package's signatures are found the same way.
+ * One reader for every relationships part, so the images, headers and links of
+ * the document and its parts, and the package's signatures, are found the same way.
  */
 import { describe, expect, it } from "vitest";
 import { readRelationshipMap } from "./relationships";
