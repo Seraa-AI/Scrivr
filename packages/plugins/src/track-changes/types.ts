@@ -1,5 +1,6 @@
 import type { GestureComposition } from "./engine/composeGesture";
-import type { ReplayedSelection } from "./engine/carrySelectionThroughReplay";
+import type { ReplayedTransaction, RoundReplay } from "./engine/replayBridge";
+import type { RoundText } from "./engine/roundText";
 import type { PastedMove } from "./lib/cutAndPaste";
 import { Fragment, Mark, Node, NodeType, Slice } from "@scrivr/core/pm";
 import { PluginKey } from "@scrivr/core/pm";
@@ -357,7 +358,6 @@ export type TrTrackingContext = {
   textMoves: Map<ReplaceStep, string>;
   /** The move a paste completes: what it inserts is that move's destination. */
   pastedMove?: PastedMove;
-  replayedSelection: ReplayedSelection;
   composition: GestureComposition;
   /**
    * Maps the source document the replay has reached into the replayed one. The
@@ -366,6 +366,14 @@ export type TrTrackingContext = {
    * replayed document maps its source positions through it first.
    */
   replayBridge: Mapping;
+  /** What the round's earlier recorded transactions wrote and took out, in the transaction's starting document. */
+  roundText: RoundText;
+  /** The round's replay so far, and this transaction's place in it. */
+  round: RoundReplay;
+  /** This transaction's entry in `round`: tracking writes its maps and undos as it records it. */
+  replayed: ReplayedTransaction;
+  /** Set when a step is put back once the round is replayed: it is not queued again. */
+  deferred?: boolean;
 };
 
 // ── ChangeStep variants ───────────────────────────────────────────────────────

@@ -133,6 +133,8 @@ export function trackTransaction(
     if (!trContext.composition.folded.has(step)) {
       trackOneStep(i, step, baseAttrs, tr, oldState, newTr, trContext, phraseGroups);
     }
+    // A replace step's replay begins with its undo; a later put-back pairs with it.
+    if (step instanceof ReplaceStep && newTr.mapping.maps.length > replayStart) trContext.replayed.undos[i] = replayStart;
     trContext.replayBridge = advanceBridge(
       step,
       previousMapping,
@@ -171,7 +173,7 @@ function trackOneStep(
     const groupId = partOfMove ? undefined : phraseGroups.get(step) ?? replacementGroup(step, tr.docs[i]!, baseAttrs);
     const stepAttrs = groupId === undefined ? baseAttrs : { ...baseAttrs, groupId };
 
-    const [initialTrackedContent, newSelectionPos] = trackReplaceStep(
+    const tracked = trackReplaceStep(
       i,
       step,
       oldState,
@@ -180,6 +182,17 @@ function trackOneStep(
       tr,
       trContext,
     );
+    if (tracked === "unplaced") {
+      // Its text goes back inside what a later transaction of the round took
+      // out, which only stands again once the whole round is replayed.
+      trContext.round.unplaced.push({
+        transaction: trContext.replayed,
+        step: i,
+        putBack: bridge => trackOneStep(i, step, baseAttrs, tr, oldState, newTr, { ...trContext, replayBridge: bridge, deferred: true }, phraseGroups),
+      });
+      return;
+    }
+    const [initialTrackedContent, newSelectionPos] = tracked;
 
     let trackedContent = initialTrackedContent;
     const only = trackedContent.length === 1 ? trackedContent[0] : undefined;
@@ -193,31 +206,35 @@ function trackOneStep(
       newTr,
       { ...stepAttrs, ...(moveNodeId ? { moveNodeId } : {}), ...(moveId ? { moveId } : {}) },
       oldState.schema,
-      trContext.replayedSelection.restamps,
+      trContext.round.selection.restamps,
     );
 
     const placeCaret = (pos: number) => {
-      trContext.replayedSelection.caretAfterStep = { pos, replayedMaps: newTr.mapping.maps.length };
+      trContext.round.selection.caretAfterStep = { pos, replayedMaps: newTr.mapping.maps.length };
     };
     const fromEnd = caretBeforeStepEnd(tr, i, step);
     if (fromEnd !== null) {
       // The step's own caret predates what recording wrote, such as joining a break back.
       const stepCaret = newSelectionPos === undefined ? undefined : newTr.mapping.slice(recordedFrom).map(newSelectionPos);
-      const end = updatedSelectionPos ?? stepCaret ?? tr.selection.head;
-      // An end already inside text is where the caret was; one between blocks
-      // is past the content the caret was left in, or, when the step only
-      // removed a boundary there, before the text the caret went on into.
-      const $end = newTr.doc.resolve(end);
-      placeCaret($end.parent.inlineContent ? end : fromEnd === 0 ? Selection.near($end).head : end - fromEnd);
+      // Nothing to place otherwise: the transaction's own selection is in its own
+      // document, not the replay's, and is carried through the replay later.
+      const end = updatedSelectionPos ?? stepCaret;
+      if (end !== undefined) {
+        // An end already inside text is where the caret was; one between blocks
+        // is past the content the caret was left in, or, when the step only
+        // removed a boundary there, before the text the caret went on into.
+        const $end = newTr.doc.resolve(end);
+        placeCaret($end.parent.inlineContent ? end : fromEnd === 0 ? Selection.near($end).head : end - fromEnd);
+      }
     }
   } else if (step instanceof ReplaceAroundStep) {
     if (isSetNodeMarkupStep(step)) {
       const steps = trackSetNodeMarkupStep(step, newTr, baseAttrs, tr.docs[i]!, replayBridge);
-      if (steps.length > 0) processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.replayedSelection.restamps);
+      if (steps.length > 0) processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.round.selection.restamps);
     } else {
       let steps = trackReplaceAroundStep(step, oldState, tr, newTr, baseAttrs, tr.docs[i]!, trContext);
       steps = diffChangeSteps(steps);
-      processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.replayedSelection.restamps);
+      processChangeSteps(steps, newTr, baseAttrs, oldState.schema, trContext.round.selection.restamps);
     }
   } else if (step instanceof AttrStep) {
     const changeSteps = trackAttrsChangeStep(
@@ -234,7 +251,7 @@ function trackOneStep(
       newTr,
       baseAttrs,
       oldState.schema,
-      trContext.replayedSelection.restamps,
+      trContext.round.selection.restamps,
     );
   } else if (step instanceof AddMarkStep) {
     // Mark steps shift nothing, so the source step's positions are already
