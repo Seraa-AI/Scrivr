@@ -98,7 +98,7 @@ describe("a wrapped paragraph whose tall line goes on to the next page", () => {
 });
 
 describe("a streamed document whose floats reach back over one another", () => {
-  it.fails("places them as the whole document does", () => {
+  it("places them as the whole document does", () => {
     const node = doc(
       p([text(`P0 ${words(25)}`), float("square", "left", 240, 120, -150)]),
       p([text(`P1 ${words(45)}`), float("square", "right", 140, 40, -170)]),
@@ -109,13 +109,13 @@ describe("a streamed document whose floats reach back over one another", () => {
   });
 });
 
-describe("a paragraph whose floats each move it to the page the other leaves", () => {
+describe("a paragraph whose second float has no room below its first", () => {
   /**
-   * Stacked below the first float, the second has no room and sends the
-   * paragraph on; the first float follows it, which makes the room, and the
-   * paragraph comes back. Each settle stops wherever that loop is.
+   * Sending the paragraph on would take the first float too, which makes the
+   * room, and the paragraph would come back without it. As in Word, the
+   * second float stays on the page.
    */
-  it.fails("keeps every float on the page of its text", () => {
+  it("keeps every float on the page of its text", () => {
     const layout = whole(
       doc(
         ...Array.from({ length: 16 }, (_, i) => p(`F${i}`)),
