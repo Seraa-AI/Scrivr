@@ -24,7 +24,6 @@ import type { Node as PmNode } from "@scrivr/core/pm";
 import {
   applyPageFont,
   assignBlockIds,
-  hashArtifact,
   importedFieldValues,
   importedSignatureLines,
   prepareDocumentFonts,
@@ -41,9 +40,9 @@ import type {
   DocxReport,
   DocxReporter,
 } from "@scrivr/core";
-import { readDocxPackage, relationshipsPartOf, resolveOpcTarget } from "./opc";
+import { readDocxPackage, resolveOpcTarget } from "./opc";
 import { readDocumentIdFrom } from "./documentId";
-import { readWordSignatures } from "./signatures/read";
+import { wordSignatureEvidence } from "./signatures/evidence";
 import { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_UNREADABLE } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
@@ -58,7 +57,7 @@ import { readNumberingMap } from "./numbering";
 import { readStyleSheet } from "./styles";
 import { reconstructLists } from "./lists";
 import { paragraphDefaultsOf, resolveSpacing } from "./spacing";
-import { readRelationshipMap } from "./relationships";
+import { ContentReads } from "./contentReads";
 import { buildImageResolver } from "./media";
 import {
   createBlockWalker,
@@ -153,8 +152,10 @@ export async function importDocx(
   };
 
   try {
-    const pkg = readDocxPackage(bytes);
-    const rels = readRelationshipMap(pkg.readText(relationshipsPartOf("word/document.xml")));
+    const unrecorded = readDocxPackage(bytes);
+    const reads = new ContentReads(unrecorded);
+    const { pkg } = reads;
+    const rels = reads.relationshipsOf("word/document.xml");
     ctx.media.resolveImage = buildImageResolver(
       rels,
       pkg,
@@ -219,9 +220,10 @@ export async function importDocx(
         const xml = pkg.readText(path);
         if (xml !== undefined) partTree(path, xml);
       }
-      // Opened only to list what is in them, so one cut short is a warning.
+      // Opened only to list what is in them, so one cut short is a warning. Read
+      // past the recorder: the document is not built from them.
       for (const path of UNOPENED_CONTENT_PARTS) {
-        const xml = pkg.readText(path);
+        const xml = unrecorded.readText(path);
         if (xml !== undefined && parsePartOrNull(xml, path, tracker) === null) {
           ctx.diagnostics.warn({ code: "docx-part-unreadable", message: `${path} is not readable XML — what it holds is not listed as unread` });
         }
@@ -278,7 +280,7 @@ export async function importDocx(
       // against word/_rels/header1.xml.rels, never the document's. Always
       // install a part-scoped map for the walk — an empty one when the part
       // has no .rels — so a missing file can't leak document-level rels.
-      const partRels = readRelationshipMap(pkg.readText(relationshipsPartOf(path)));
+      const partRels = reads.relationshipsOf(path);
       const savedResolveImage = ctx.media.resolveImage;
       const savedResolveHyperlink = ctx.rels.resolveHyperlink;
       ctx.media.resolveImage = buildImageResolver(
@@ -358,14 +360,14 @@ export async function importDocx(
       }
     }
 
-    const readings = readWordSignatures({
+    const wordSignatures = await wordSignatureEvidence({
+      bytes,
       pkg,
       fieldIdsBySignatureLine: importedSignatureLines(ctx),
+      // Taken before the signatures and the document id are read: those parts are not the document's content.
+      content: reads.taken(),
       warn: (d) => ctx.diagnostics.warn(d),
     });
-    // Only a signed file is hashed: the hash ties evidence to its bytes, and an unsigned file has none.
-    const fileHash = readings.length > 0 ? await hashArtifact(bytes) : "";
-    const wordSignatures = readings.map((reading) => ({ ...reading, fileHash }));
 
     const customProperties = readDocumentIdFrom((path) => pkg.readText(path));
     // An id that can't be read is one a person has to look at: the file may be

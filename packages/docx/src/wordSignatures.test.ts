@@ -145,7 +145,11 @@ describe("Word signatures as evidence", () => {
       ["_xmlsignatures/sig1.xml", NAMED_FIELD, "Ann Lee", "2026-12-09T03:10:00.000Z"],
       ["_xmlsignatures/sig2.xml", UUID_FIELD, "Bo Chen", "2026-12-09T04:20:00.000Z"],
     ]);
-    expect(diagnostics.filter((d) => d.code.startsWith("word-signature"))).toEqual([]);
+    // Built here with no manifest to check, and otherwise nothing to report.
+    expect(diagnostics.map((d) => d.code).filter((code) => code.startsWith("word-signature"))).toEqual([
+      "word-signature-unchecked",
+      "word-signature-unchecked",
+    ]);
   });
 
   it("matches a signature line's GUID whatever its case", async () => {
@@ -172,15 +176,6 @@ describe("Word signatures as evidence", () => {
       notAfter: "2126-11-15T02:56:27.000Z",
     });
     expect(certificate?.der).toEqual(Uint8Array.from(atob(TEST_SIGNER_CERTIFICATE), (c) => c.charCodeAt(0)));
-  });
-
-  it("marks every signature unchecked, since this release does not verify them", async () => {
-    const exported = await exportedContract();
-    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]);
-
-    const { wordSignatures } = await importFresh(bytes);
-
-    expect(wordSignatures[0]?.status.kind).toBe("unchecked");
   });
 
   it("names the exact file the evidence came from", async () => {
@@ -215,9 +210,10 @@ describe("Word signatures as evidence", () => {
     const exported = await exportedContract();
     const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]!, certificate: "not base64 DER" }]);
 
-    const { wordSignatures } = await importFresh(bytes);
+    const { wordSignatures, diagnostics } = await importFresh(bytes);
 
     expect(wordSignatures[0]).toMatchObject({ fieldId: NAMED_FIELD, signedAt: null, certificate: null });
+    expect(diagnostics.map((d) => d.code)).toContain("word-signature-undated");
   });
 
   it("reports a signature part that is not readable XML, and returns the rest", async () => {
@@ -433,7 +429,7 @@ describe("a .docx signed by a real signer", () => {
       fieldId: NAMED_FIELD,
       signedAt: "2026-12-09T07:19:25.000Z",
       signerText: null,
-      status: { kind: "unchecked" },
+      status: { kind: "intact" },
       fileHash: await hashArtifact(bytes),
     });
     expect(signature?.certificate).toMatchObject({
