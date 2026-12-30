@@ -455,13 +455,6 @@ describe("a round where a host types where the reader deleted, then deletes in f
     expect(decided(next, "rejected")).toBe("start");
     expect(decided(next, "accepted")).toBe("sZrt");
   });
-    const state = suggesting(host);
-
-    const next = state.apply(state.tr.delete(3, 4));
-
-    expect(decided(next, "rejected")).toBe("start");
-    expect(decided(next, "accepted")).toBe("sZrt");
-  });
 });
 
 describe("a round where a host edits across paragraphs the reader's edit touched", () => {
@@ -489,6 +482,26 @@ describe("a round where a host edits across paragraphs the reader's edit touched
 
     expect(rejectedBlocks(next)).toEqual(["ab", "cd"]);
   });
+});
+
+it("puts the reader's deleted text after what a host writes over its place, when a second host writes over that", () => {
+  const hosts = [hostAnswering((tr) => tr.insertText("Q", 1, 3)), hostAnswering((tr) => tr.insertText("Z", 1, 3))];
+  const state = EditorState.create({ doc: doc(p("start")), plugins: [...hosts, trackChangesPlugin({ userID: "alice" })] });
+
+  const next = state.apply(state.tr.delete(2, 4));
+
+  expect(decided(next, "rejected")).toBe("start");
+  expect(decided(next, "accepted")).toBe("Z");
+});
+
+it("keeps a host's replacement away from the reader's edit one replacement", () => {
+  const state = suggesting(hostAnswering((tr) => tr.insertText("Q", 6, 8)));
+
+  const next = state.apply(state.tr.insertText("XY", 2));
+
+  const replaced = pending(next).filter((c) => c.dataTracked.groupId !== undefined);
+  expect(replaced.map((c) => c.dataTracked.operation).sort()).toEqual(["delete", "insert"]);
+  expect(new Set(replaced.map((c) => c.dataTracked.groupId)).size).toBe(1);
 });
 
 it("cuts every step of a host's transaction at the round's text, not only the first it can", () => {

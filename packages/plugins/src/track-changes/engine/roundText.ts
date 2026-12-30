@@ -1,4 +1,4 @@
-import { Mapping, type Transaction } from "@scrivr/core/pm";
+import { Mapping, type StepMap, type Transaction } from "@scrivr/core/pm";
 
 /** A range of the document. */
 type Span = { readonly from: number; readonly to: number };
@@ -39,7 +39,7 @@ export function roundTextBefore(trs: readonly Transaction[], i: number, recorded
         if (to > from) removed.push({ at: end, size: to - from });
       });
       written = written.flatMap(({ from, to }) => without({ from: map.map(from, 1), to: map.map(to, -1) }, inserted));
-      takenOut = takenOut.map(({ at, size }) => ({ at: map.map(at, 1), size }));
+      takenOut = takenOut.map(({ at, size }) => ({ at: pointThrough([map], at), size }));
       if (own) {
         written.push(...inserted);
         takenOut.push(...removed);
@@ -61,16 +61,21 @@ function without(span: Span, holes: readonly Span[]): Span[] {
 }
 
 /**
- * The round's text as positions in the document before step `k` of `tx`:
- * carried through its earlier steps. Where text was taken out stays in front of
- * what those steps inserted there, so a deletion ending at it still meets it.
+ * Where a point the round took text out at is after `maps`. It stays in front
+ * of what is inserted at it, as the struck text does, so a deletion ending
+ * there still meets it. A replacement around it strikes that text too, and
+ * struck text goes after what replaces it.
  */
+const pointThrough = (maps: readonly StepMap[], at: number): number =>
+  maps.reduce((pos, map) => map.map(pos, map.mapResult(pos).deletedAcross ? 1 : -1), at);
+
+/** The round's text as positions in the document before step `k` of `tx`: carried through its earlier steps. */
 export function roundTextAtStep(text: RoundText, tx: Transaction, k: number): RoundText {
   if (text === NO_ROUND_TEXT || k === 0) return text;
   const own = new Mapping(tx.mapping.maps.slice(0, k));
   return {
     written: text.written.map(({ from, to }) => ({ from: own.map(from, 1), to: own.map(to, -1) })).filter(({ from, to }) => to > from),
-    takenOut: text.takenOut.map(({ at, size }) => ({ at: own.map(at, -1), size })),
+    takenOut: text.takenOut.map(({ at, size }) => ({ at: pointThrough(own.maps, at), size })),
   };
 }
 
