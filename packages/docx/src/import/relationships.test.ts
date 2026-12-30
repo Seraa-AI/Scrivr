@@ -1,6 +1,6 @@
 /**
- * One reader for the document's and its parts' relationships, so images,
- * headers and links are found the same way.
+ * One reader for every relationships part, so the images, headers and links of
+ * the document and its parts, and the package's signatures, are found the same way.
  */
 import { describe, expect, it } from "vitest";
 import { readRelationshipMap } from "./relationships";
@@ -14,6 +14,6 @@ describe("readRelationshipMap", () => {
       `<pr:Relationships xmlns:pr="${NS}"><pr:Relationship Id="rId5" Type="${IMAGE}" Target="media/image1.png"/></pr:Relationships>`,
     );
 
-    expect(map.get("rId5")).toEqual({ id: "rId5", type: "image", target: "media/image1.png" });
+    expect(map.get("rId5")).toEqual({ id: "rId5", type: "image", typeUri: IMAGE, target: "media/image1.png" });
   });
 });

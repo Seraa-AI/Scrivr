@@ -37,6 +37,11 @@ export type {
   SealedSnapshot,
   SnapshotResult,
 } from "./sealing/snapshot";
+export type {
+  WordSignatureCertificate,
+  WordSignatureEvidence,
+  WordSignatureStatus,
+} from "./sealing/wordSignature";
 export * from "./menus";
 export * from "./surfaces";
 export * from "./exports/docx";
