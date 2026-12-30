@@ -188,6 +188,23 @@ describe("a signature that covers the document", () => {
   });
 });
 
+describe("a relationship a signature left out", () => {
+  it.each(["rIdLink", "rIdHdr"])("%s can't be swapped for one that passes as a signature's, to hide what it named", async (id) => {
+    const ids = RELATIONSHIPS.filter((other) => other !== id);
+    const without = await signed([], { relationships: { [RELS]: { ids } } });
+    const swapped = edited(without, (files) => {
+      const text = strFromU8(files[RELS]!);
+      const [original] = new RegExp(`<Relationship Id="${id}"[^>]*>`).exec(text) ?? [];
+      replace(files, RELS, original!, `<Relationship Id="${id}" Target="x" Type="${SIGNATURE}"/>`);
+    });
+
+    const { holds, warnings } = await opened(swapped);
+
+    expect(holds).toBe(false);
+    expect(warnings[0]).toContain(RELS);
+  });
+});
+
 describe("the part a signature signs as the package's document", () => {
   const decoy = () =>
     edited(contract(), (files) => {
@@ -295,6 +312,28 @@ describe("a signature built to hold up the import", () => {
 
     expect(performance.now() - start).toBeLessThan(FAST);
     expect(signature?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("more than 16 elements") });
+  });
+
+  it("by naming a large relationships part over and over is unchecked at once", async () => {
+    const extra = Array.from({ length: 4_000 }, (_, i) => relationship(`x${i}`, "other", "y")).join("");
+    const holding = edited(contract(), (files) => replace(files, RELS, "</Relationships>", `${extra}</Relationships>`));
+    const again = `<Reference URI="/${RELS}"><Transforms><Transform Algorithm="http://schemas.openxmlformats.org/package/2006/RelationshipTransform"><mdssi:RelationshipsGroupReference xmlns:mdssi="http://schemas.openxmlformats.org/package/2006/digital-signature" SourceType="${OFFICE}/other"></mdssi:RelationshipsGroupReference></Transform></Transforms><DigestMethod Algorithm="${DSIG}sha1"></DigestMethod><DigestValue>AAAA</DigestValue></Reference>`;
+    const bytes = await signPackage(holding, { setupId: CLIENT_LINE, parts: PARTS, manifestReferences: again.repeat(4_000) });
+
+    const start = performance.now();
+    const { signature } = await opened(bytes);
+
+    expect(performance.now() - start).toBeLessThan(FAST);
+    expect(signature?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining("twice") });
+  });
+
+  it.each([
+    ["carrying", (xml: string) => xml.replace("</X509Data>", `${"<X509Certificate>AAAA</X509Certificate>".repeat(17)}</X509Data>`), {}, "carries more than 16 certificates"],
+    ["naming", undefined, { signingCertificates: 17 }, "names more than 16 certificates"],
+  ])("by %s many certificates is unchecked", async (_, afterSigning, options, reason) => {
+    const { signature } = await opened(await signed([], { ...options, ...(afterSigning ? { afterSigning } : {}) }));
+
+    expect(signature?.status).toMatchObject({ kind: "unchecked", reason: expect.stringContaining(reason) });
   });
 
   it("by its number leaves the rest unchecked, and returns every one", async () => {

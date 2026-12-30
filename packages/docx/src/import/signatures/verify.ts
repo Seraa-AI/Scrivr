@@ -28,15 +28,13 @@ import {
   type XmlElement,
 } from "./c14n";
 import { readCertificate, subjectPublicKeyInfo } from "./certificate";
-import { DSIG, ORIGIN_RELATIONSHIP, REPORTED_DETAILS, SIGNATURE_RELATIONSHIP } from "./read";
+import { DSIG, ORIGIN_RELATIONSHIP, REPORTED_DETAILS } from "./read";
 
 const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 const RELATIONSHIP_TRANSFORM = "http://schemas.openxmlformats.org/package/2006/RelationshipTransform";
 const PACKAGE_SIGNATURE = "http://schemas.openxmlformats.org/package/2006/digital-signature";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships";
 const PACKAGE_RELATIONSHIPS = "_rels/.rels";
-/** The relationships to the signatures themselves, which no signature is expected to select. */
-const SIGNATURE_RELATIONSHIPS: ReadonlySet<string> = new Set([ORIGIN_RELATIONSHIP, SIGNATURE_RELATIONSHIP]);
 
 /** What the package calls its main document, in the transitional form Word writes and the strict one. */
 const MAIN_DOCUMENT_RELATIONSHIPS: ReadonlySet<string | undefined> = new Set([
@@ -49,6 +47,8 @@ const MAIN_DOCUMENT_RELATIONSHIPS: ReadonlySet<string | undefined> = new Set([
  * form of what it names, so a small file could hold up its import with many.
  */
 const MAX_REFERENCES = 16;
+/** Each certificate costs a digest and a check of the signature: a signer's and its chain are a handful. */
+const MAX_CERTIFICATES = 16;
 /** Each signature costs a digest of every part it names; more than this in one file is no contract. */
 const MAX_SIGNATURES = 50;
 
@@ -174,10 +174,11 @@ export async function checkWordSignature(signature: XmlElement, file: SignedFile
       if (references.length > MAX_REFERENCES) throw new Unchecked(`it signs more than ${MAX_REFERENCES} elements of its own`);
       const signed = references.map((el) => signedElement(signature, readReference(el)));
       const elements = signed.map(({ element }) => element);
-      const signedParts = manifestReferences(elements).map((ref) => signedPart(ref, file));
+      const named = manifestReferences(elements);
+      namesEachPartOnce(named, file);
+      const signedParts = named.map((ref) => signedPart(ref, file));
       covered = new Set(signedParts.filter(({ partial }) => !partial).map(({ part }) => part));
       documentPart = signedDocument(signedParts, file);
-      namesEachPartOnce(signedParts);
       reportedDetailsAreSigned(signature, elements);
 
       const changed = [...(await changedElements(signed)), ...(await changedParts(signedParts, file))];
@@ -231,7 +232,8 @@ function manifestReferences(signedElements: readonly XmlElement[]): Reference[] 
  * transform selects. A canonical form of any other part is not run: what
  * canonicalizing leaves out, such as a comment, the import could still read.
  */
-function signedPart(ref: Reference, { pkg, relationshipsIn }: SignedFile): SignedPart {
+function signedPart(ref: Reference, file: SignedFile): SignedPart {
+  const { pkg, relationshipsIn } = file;
   const [path = "", query] = ref.uri.split("?", 2);
   if (!path.startsWith("/")) throw new Unchecked(`its manifest names ${ref.uri}, which is not a part of the package`);
   const selection = ref.transforms.find((t) => algorithm(t) === RELATIONSHIP_TRANSFORM);
@@ -239,13 +241,12 @@ function signedPart(ref: Reference, { pkg, relationshipsIn }: SignedFile): Signe
   if (notRun !== undefined) throw new Unchecked(`it transforms ${path} with ${notRun}, which Scrivr does not run`);
   // Read by hand: URLSearchParams would read the "+" of "…+xml" as a space.
   const type = query?.split("&").find((f) => f.startsWith("ContentType="))?.slice("ContentType=".length);
-  const name = path.slice(1);
-  const part = pkg.entryOf(name) ?? name;
+  const part = partNamed(ref, file);
   const named = { ref, part, contentType: type === undefined ? null : decoded(type), relationships: [], partial: false };
   const bytes = pkg.readBytes(part);
   if (!bytes) return { ...named, digested: null };
   if (!selection) return { ...named, digested: bytes };
-  const { canonical, relationships, partial } = selectedRelationships(relationshipsIn(part), selection);
+  const { canonical, relationships, partial } = selectedRelationships(relationshipsIn(part), selection, part);
   return { ...named, digested: utf8(canonicalize(canonical)), relationships, partial };
 }
 
@@ -260,10 +261,17 @@ function signedDocument(signedParts: readonly SignedPart[], { pkg, relationships
   return target === undefined ? null : (pkg.entryOf(resolveOpcTarget("", target)) ?? null);
 }
 
-/** No signer names a part twice; each naming would be digested again, so a small file could hold up its import. */
-function namesEachPartOnce(signedParts: readonly SignedPart[]): void {
+/** The entry holding the part a manifest reference names, else the name as it is written. */
+function partNamed(ref: Reference, { pkg }: SignedFile): string {
+  const name = (ref.uri.split("?", 1)[0] ?? "").slice(1);
+  return pkg.entryOf(name) ?? name;
+}
+
+/** No signer names a part twice; each naming would be read and digested again, so a small file could hold up its import. */
+function namesEachPartOnce(references: readonly Reference[], file: SignedFile): void {
   const seen = new Set<string>();
-  for (const { part } of signedParts) {
+  for (const ref of references) {
+    const part = partNamed(ref, file);
     if (seen.has(part)) throw new Unchecked(`its manifest names ${part} twice`);
     seen.add(part);
   }
@@ -328,6 +336,7 @@ async function signatureValueCheck(
   const value = fromBase64(textOf(onlyChild(signature, "SignatureValue")));
   if (value === null) return broken("its signature value is not base64");
   const carried = certificatesIn(signature);
+  if (carried.length > MAX_CERTIFICATES) throw new Unchecked(`it carries more than ${MAX_CERTIFICATES} certificates`);
   if (carried.length === 0) throw new Unchecked("it carries no certificate Scrivr can check it against");
   const named = await certificatesNamed(carried, signedElements);
   if (named.length === 0) return broken("no certificate it carries is the one it signed as its signer's");
@@ -347,10 +356,9 @@ async function signatureValueCheck(
 
 /** Of `carried`, each certificate once whose digest the signature signs (XAdES `SigningCertificate`). */
 async function certificatesNamed(carried: readonly Uint8Array[], signedElements: readonly XmlElement[]): Promise<Uint8Array[]> {
-  const digests = signedElements
-    .flatMap((el) => ["SigningCertificate", "SigningCertificateV2"].flatMap((name) => descendantsNamed(el, name)))
-    .flatMap((el) => descendantsNamed(el, "CertDigest"));
+  const digests = [...new Set(signedElements.flatMap((el) => descendantsNamed(el, "CertDigest")))];
   if (digests.length === 0) throw new Unchecked("it does not sign which certificate is its signer's, so the name in one could have been changed");
+  if (digests.length > MAX_CERTIFICATES) throw new Unchecked(`it names more than ${MAX_CERTIFICATES} certificates as its signer's`);
   const signedDigests = new Map<Hash, Set<string>>();
   for (const el of digests) {
     const { hash, digest } = readDigest(el, "its signer's certificate");
@@ -391,11 +399,13 @@ function isWithin(el: XmlElement, ancestor: XmlElement): boolean {
  * the transform selects by id or type, sorted by id, each with its
  * `TargetMode` stated. The transform ignores anything else in the part, so it
  * is `partial` unless the import reads those relationships and no other, the
- * signatures' own aside: one it can't see is as unsigned as one it adds.
+ * package's link to its signatures aside: one it can't see is as unsigned as
+ * one it adds.
  */
 function selectedRelationships(
   { elements, imported }: Relationships,
   transform: XmlElement,
+  part: string,
 ): { canonical: XmlElement; relationships: XmlElement[]; partial: boolean } {
   const ids = new Set<string | undefined>();
   const types = new Set<string | undefined>();
@@ -423,7 +433,7 @@ function selectedRelationships(
   }
   const read = new Set(imported.map(({ key }) => key));
   const partial =
-    imported.some(({ typeUri, key }) => !SIGNATURE_RELATIONSHIPS.has(typeUri) && !signed.has(key)) || [...signed].some((key) => !read.has(key));
+    imported.some(({ typeUri, key }) => !signed.has(key) && !(part === PACKAGE_RELATIONSHIPS && typeUri === ORIGIN_RELATIONSHIP)) || [...signed].some((key) => !read.has(key));
   return { canonical, relationships, partial };
 }
 
@@ -456,7 +466,7 @@ function onlyChild(el: XmlElement, local: string): XmlElement {
 const algorithm = (el: XmlElement): string => attribute(el, "Algorithm") ?? "no algorithm";
 
 /** The first few of `items`, and how many more there are: a file can name thousands. */
-function inProse(items: readonly string[]): string {
+export function inProse(items: readonly string[]): string {
   const shown = items.length > 6 ? [...items.slice(0, 5), `${items.length - 5} more`] : items;
   return shown.length <= 1 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }
