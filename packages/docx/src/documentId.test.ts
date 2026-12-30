@@ -246,10 +246,34 @@ describe("a document id travels with the file", () => {
   it("warns when custom properties nothing points to won't parse, as they may hold the id", async () => {
     const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
     files["_rels/.rels"] = files["_rels/.rels"]!.replace(/<Relationship [^>]*custom-properties"[^>]*\/>/, "");
-    files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace("</Properties>", "");
+    files["docProps/custom.xml"] = "not xml";
 
     expect(readDocumentId(zip(files))).toBeNull();
     expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(UNREADABLE);
+  });
+
+  it("names the other custom properties an export drops, even when the pointer to them is damaged", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    files["_rels/.rels"] = files["_rels/.rels"]!.replace(/<Relationship [^>]*custom-properties"[^>]*\/>/, "");
+    files["docProps/custom.xml"] = files["docProps/custom.xml"]!.replace(
+      "</Properties>",
+      '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="Department"><vt:lpwstr>Legal</vt:lpwstr></property></Properties>',
+    );
+
+    const { diagnostics } = await importDocx(editor(), zip(files));
+    expect(diagnostics).toContainEqual(UNREADABLE);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ code: CUSTOM_PROPERTIES_NOT_KEPT, message: expect.stringContaining("Department") }),
+    );
+  });
+
+  it("says the custom properties part is missing when the package points to one it doesn't hold", async () => {
+    const files = parts((await exportDocx(editor(), { documentId: "AGR-1" })).bytes);
+    delete files["docProps/custom.xml"];
+
+    expect((await importDocx(editor(), zip(files))).diagnostics).toContainEqual(
+      expect.objectContaining({ code: DOCUMENT_ID_UNREADABLE, message: expect.stringContaining("is not in the package") }),
+    );
   });
 
   it("reads the id through the Strict OOXML relationship type, as Word's Strict Open XML format writes it", async () => {
