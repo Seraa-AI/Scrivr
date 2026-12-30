@@ -313,6 +313,68 @@ describe("Word signatures as evidence", () => {
     expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
   });
 
+  it.each([
+    ["origin", "_rels/.rels", 'Target="_xmlsignatures/origin.sigs"'],
+    ["signature", "_xmlsignatures/_rels/origin.sigs.rels", 'Target="sig1.xml"'],
+  ])("reports the %s relationship to a part named like an object's own member as missing, and imports the document", async (_, rels, target) => {
+    const exported = await exportedContract();
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+      files[rels] = strToU8(strFromU8(files[rels]!).replace(target, `Target="/${name}"`));
+
+      const { doc, wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+      expect(doc.textContent).toContain("Signed by the client");
+      expect(wordSignatures).toEqual([]);
+      expect(diagnostics.map((d) => d.code)).toContain("word-signature-unreadable");
+    }
+  });
+
+  it.each<[string, (files: Record<string, Uint8Array>) => void]>([
+    ["the package's relationship to the origin is gone", (files) => {
+      files["_rels/.rels"] = strToU8(strFromU8(files["_rels/.rels"]!).replace(/<Relationship Id="rIdSignatureOrigin"[^>]*>/, ""));
+    }],
+    ["the package's relationships are gone", (files) => { delete files["_rels/.rels"]; }],
+    ["the origin's relationships are gone", (files) => { delete files["_xmlsignatures/_rels/origin.sigs.rels"]; }],
+    ["the signature's relationship is marked external", (files) => {
+      const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+      files[rels] = strToU8(strFromU8(files[rels]!).replace("/>", ' TargetMode="External"/>'));
+    }],
+    ["the signature's relationship has no Type", (files) => {
+      const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+      files[rels] = strToU8(strFromU8(files[rels]!).replace(/ Type="[^"]*"/, ""));
+    }],
+  ])("reports a signature nothing points to, when %s", async (_, damage) => {
+    const exported = await exportedContract();
+    const files = unzipSync(signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]! }]));
+    damage(files);
+
+    const { wordSignatures, diagnostics } = await importFresh(zipSync(files));
+
+    expect(wordSignatures).toEqual([]);
+    const warning = diagnostics.find((d) => d.code === "word-signature-unreadable" && d.message.includes("_xmlsignatures/sig1.xml"));
+    expect(warning?.message).toContain("nothing in the package points to it");
+  });
+
+  it("returns both signatures whose relationships share one Id", async () => {
+    const exported = await exportedContract();
+    const lines = signatureLineIds(exported);
+    const files = unzipSync(signed(exported, [{ setupId: lines[NAMED_FIELD]! }, { setupId: lines[UUID_FIELD]! }]));
+    const rels = "_xmlsignatures/_rels/origin.sigs.rels";
+    files[rels] = strToU8(strFromU8(files[rels]!).replace(/Id="[^"]*"/g, 'Id="rIdSame"'));
+
+    const { wordSignatures } = await importFresh(zipSync(files));
+
+    expect(wordSignatures.map((s) => s.fieldId)).toEqual([NAMED_FIELD, UUID_FIELD]);
+  });
+
+  it("gives null for a signing time in a zone that does not exist", async () => {
+    const exported = await exportedContract();
+    const bytes = signed(exported, [{ setupId: signatureLineIds(exported)[NAMED_FIELD]!, signatureTime: "2026-12-09T09:00:00+99:99" }]);
+
+    expect((await importFresh(bytes)).wordSignatures[0]?.signedAt).toBeNull();
+  });
+
   it("reads a signing time stated in another zone as UTC, and gives null for a day that does not exist", async () => {
     const exported = await exportedContract();
     const lines = signatureLineIds(exported);

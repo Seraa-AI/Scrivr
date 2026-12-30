@@ -22,7 +22,7 @@ export interface WordSignatureEvidenceSources {
 export async function wordSignatureEvidence(sources: WordSignatureEvidenceSources): Promise<WordSignatureEvidence[]> {
   const { pkg, warn } = sources;
   const { signatures, signatureParts } = readWordSignatures({
-    readText: (path) => pkg.readText(path),
+    pkg,
     fieldIdsBySignatureLine: sources.fieldIdsBySignatureLine,
     warn,
   });
