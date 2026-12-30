@@ -39,6 +39,8 @@ import type {
   DocxReporter,
 } from "@scrivr/core";
 import { readDocxPackage, resolveOpcTarget } from "./opc";
+import { readDocumentIdFrom } from "./documentId";
+import { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_UNREADABLE } from "../customProperties";
 import { parsePart, findChild, attr, ReadTracker, type OoxmlElement } from "./xml";
 import {
   parseDocumentBody,
@@ -89,6 +91,12 @@ export interface DocxImportResult {
    * or `FieldCompletion`, or record it as the signer's.
    */
   fieldValues: Record<string, FieldValue>;
+  /**
+   * The id `exportDocx` wrote into the file, or `null` for a file without
+   * one, and for one whose id can't be read, when the import also warns
+   * `document-id-unreadable`. `readDocumentId` reads it without importing.
+   */
+  documentId: string | null;
 }
 
 export interface DocxImportCallOptions extends DocxImportOptions {
@@ -340,6 +348,22 @@ export async function importDocx(
       }
     }
 
+    const customProperties = readDocumentIdFrom((path) => pkg.readText(path));
+    // An id that can't be read is one a person has to look at: the file may be
+    // Scrivr's. A file with no id has nothing damaged to report.
+    if (customProperties.unusable !== undefined) {
+      ctx.diagnostics.warn({
+        code: DOCUMENT_ID_UNREADABLE,
+        message: `The file's document id can't be read: ${customProperties.unusable}. It can't be matched to a record by its id`,
+      });
+    }
+    if (customProperties.otherProperties.length > 0) {
+      ctx.diagnostics.warn({
+        code: CUSTOM_PROPERTIES_NOT_KEPT,
+        message: `${customProperties.part} holds custom properties an export won't write again: ${customProperties.otherProperties.join(", ")}`,
+      });
+    }
+
     const finalDiagnostics = ctx.diagnostics.list();
     if (ctx.options.unsupported === "throw") {
       // Mirrors export-side semantics: any content the importer couldn't
@@ -356,6 +380,7 @@ export async function importDocx(
       diagnostics: finalDiagnostics,
       report: tracker ? { ...report, unread: tracker.unread() } : report,
       fieldValues: importedFieldValues(ctx),
+      documentId: customProperties.id,
     };
   } catch (err) {
     if (err instanceof DocxImportError) throw err;

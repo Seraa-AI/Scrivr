@@ -1,13 +1,14 @@
 /**
- * Read `word/_rels/document.xml.rels` and resolve image relationships to
- * media filenames. The `<a:blip r:embed="rId5"/>` inside a drawing
+ * Read a relationships part — `word/_rels/document.xml.rels` or a header's —
+ * and resolve image relationships to media filenames. The
+ * `<a:blip r:embed="rId5"/>` inside a drawing
  * references a `<Relationship Id="rId5" Target="media/image1.png"/>`.
  *
- * Hyperlink rels (`Type="...hyperlink"`) are kept too — the future link
- * import milestone will read them via the same map.
+ * Hyperlink rels (`Type="...hyperlink"`) are kept too, with their
+ * `targetMode`, for the links that point outside the package.
  */
 
-import { parseOoxml, findChildren, attr, type OoxmlElement } from "./xml";
+import { parseOoxml, childrenNamed, stripNamespace, attr } from "./xml";
 
 const REL_TYPE_IMAGE_SUFFIX = "/relationships/image";
 const REL_TYPE_HYPERLINK_SUFFIX = "/relationships/hyperlink";
@@ -33,10 +34,11 @@ export interface RelationshipMap {
 export function readRelationshipMap(xml: string | undefined): RelationshipMap {
   if (!xml) return emptyMap();
   const root = parseOoxml(xml);
-  if (!root || root.name !== "Relationships") return emptyMap();
+  // A writer may give the package namespace a prefix; the names are what count.
+  if (!root || stripNamespace(root.name) !== "Relationships") return emptyMap();
 
   const entries = new Map<string, RelationshipEntry>();
-  for (const rel of findChildren(root, "Relationship")) {
+  for (const rel of childrenNamed(root, "Relationship")) {
     const id = attr(rel, "Id");
     const type = attr(rel, "Type");
     const target = attr(rel, "Target");

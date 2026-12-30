@@ -17,28 +17,47 @@
  * the diagnostics list so the caller can decide what to do with them.
  *
  * Diagnostics from the export run are logged via `console.warn` for visibility
- * during dogfooding. If your app wants to surface them in the UI, call
- * `exportDocx(editor, opts)` directly and read `result.diagnostics`.
+ * during dogfooding. An app that wants the result — its diagnostics, the id
+ * the file carries — passes `onExported`.
  */
 
 import { Extension } from "@scrivr/core";
 import { exportDocx as runExportDocx } from "./export";
-import type { DocxExportOptions } from "./export";
+import type { DocxExportOptions, DocxExportResult } from "./export";
 
-interface DocxExportExtensionOptions {
+/** Options for `DocxExport.configure({...})`: the toolbar button's, and defaults for a call that leaves them out. */
+export interface DocxExportExtensionOptions {
   /** Downloaded file name (without `.docx`). Default: `"document"`. */
   filename?: string;
   /** Default unsupported-node policy. Overridden per-call. Default: `"drop"`. */
   unsupported?: DocxExportOptions["unsupported"];
   /** Default fidelity. Overridden per-call. Default: `"compatible"`. */
   fidelity?: DocxExportOptions["fidelity"];
+  /**
+   * The id for an export that passes none, such as the toolbar button's.
+   * Asked at each export the call gives no id for, so a document the host
+   * already knows (one it imported with `onImported`, say) keeps its id.
+   * Return `undefined` for none yet: a UUID is made and handed to
+   * `onExported`.
+   */
+  documentId?: () => string | undefined;
+  /**
+   * Told of each export once its download has started, for the toolbar button:
+   * `result.documentId` is the id the file carries, for the host to store.
+   * A call's own `onExported` takes its place.
+   */
+  onExported?: (result: DocxExportResult) => void;
 }
 
 /** Per-call options for `editor.commands.exportDocx({...})`. */
-interface ExportDocxCallOptions {
+export interface ExportDocxCallOptions {
   filename?: string;
   unsupported?: DocxExportOptions["unsupported"];
   fidelity?: DocxExportOptions["fidelity"];
+  /** The id the exported file carries. Without one, the extension's `documentId` is asked; with neither, a UUID is made and handed to `onExported`. */
+  documentId?: DocxExportOptions["documentId"];
+  /** Told of this export once its download has started, with the id it carries. */
+  onExported?: (result: DocxExportResult) => void;
 }
 
 const DOCX_MIME =
@@ -71,16 +90,22 @@ export const DocxExport = Extension.create<DocxExportExtensionOptions>({
             const editor = this.editor();
             const filename =
               callOptions?.filename ?? this.options.filename ?? "document";
-            const opts = resolveOptions(callOptions, this.options);
-
-            runExportDocx(editor, opts)
-              .then(({ bytes, diagnostics }) => {
+            const onExported = callOptions?.onExported ?? this.options.onExported;
+            startExport(() => runExportDocx(editor, resolveOptions(callOptions, this.options)))
+              .then((result) => {
+                const { bytes, diagnostics } = result;
                 for (const d of diagnostics) {
                   const prefix = `[DocxExport] ${d.level}: ${d.code}`;
                   const suffix = d.nodeType ? ` (${d.nodeType})` : "";
                   console.warn(`${prefix}${suffix} — ${d.message}`);
                 }
                 triggerDownload(bytes, `${filename}.docx`);
+                // The download has started by now: a host's handler failing is not a failed export.
+                try {
+                  onExported?.(result);
+                } catch (err) {
+                  console.error("[DocxExport] onExported threw:", err);
+                }
               })
               .catch((err: unknown) => {
                 console.error("[DocxExport] export failed:", err);
@@ -113,6 +138,9 @@ function resolveOptions(
   if (unsupported !== undefined) out.unsupported = unsupported;
   const fidelity = call?.fidelity ?? ext.fidelity;
   if (fidelity !== undefined) out.fidelity = fidelity;
+  // `!== undefined`, not `??`: a call's `null` is refused by the export, not swapped for the extension's id.
+  const documentId = call?.documentId !== undefined ? call.documentId : ext.documentId?.();
+  if (documentId !== undefined) out.documentId = documentId;
   return out;
 }
 
@@ -131,11 +159,25 @@ declare module "@scrivr/core" {
     docxExport: {
       /**
        * Export the current document as a `.docx` and trigger a browser download.
-       * Diagnostics from the run are logged via `console.warn`. For programmatic
-       * access to diagnostics or server-side export, call `exportDocx(editor)`
-       * directly.
+       * Diagnostics from the run are logged via `console.warn`, and the whole
+       * result, its `documentId` included, goes to `onExported`. For
+       * server-side export, call `exportDocx(editor)` directly.
        */
       exportDocx: (options?: ExportDocxCallOptions) => ReturnType;
     };
+  }
+}
+
+/**
+ * Runs `run` at once, since the export starts on the click, and turns a
+ * synchronous throw (a host's `documentId` function failing) into a
+ * rejection, so the one `.catch` logs every failed export and the click
+ * never throws.
+ */
+function startExport<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return run();
+  } catch (err) {
+    return Promise.reject(err);
   }
 }

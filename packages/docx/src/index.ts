@@ -7,6 +7,7 @@ export { exportDocx, exportDocxBytes } from "./export/export";
 export type { DocxExportOptions, DocxExportResult } from "./export/export";
 
 export { DocxExport } from "./export/DocxExport";
+export type { DocxExportExtensionOptions, ExportDocxCallOptions } from "./export/DocxExport";
 
 export { DocxExportError } from "./export/error";
 
@@ -73,9 +74,16 @@ export { buildDocxPackage } from "./export/defaults";
 // ── Import side ─────────────────────────────────────────────────────────────
 
 export { importDocx } from "./import/import";
+export { readDocumentId } from "./import/documentId";
+// For a host's own `onFinalize` packager, to write `ctx.documentId` where `readDocumentId` finds it.
+export { CUSTOM_PROPERTIES_PART, customPropertiesPart, DOCUMENT_ID_PROPERTY } from "./customProperties";
+// The id's diagnostic codes, for an app to match on rather than copy.
+export { CUSTOM_PROPERTIES_NOT_KEPT, DOCUMENT_ID_NOT_WRITTEN, DOCUMENT_ID_UNREADABLE } from "./customProperties";
+export type { CustomPropertiesPart } from "./customProperties";
 export type { DocxImportResult, DocxImportOptions } from "./import/import";
 
 export { DocxImport } from "./import/DocxImport";
+export type { DocxImportExtensionOptions, ImportDocxCallOptions } from "./import/DocxImport";
 // Lives in core, shared with the HTML importer; re-exported for `@scrivr/docx` consumers.
 export { applyImportedDocument } from "@scrivr/core";
 

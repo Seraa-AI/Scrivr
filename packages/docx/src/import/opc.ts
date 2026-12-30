@@ -42,6 +42,16 @@ export function resolveOpcTarget(sourcePartPath: string, target: string): string
   return segments.join("/");
 }
 
+/**
+ * One part's text, inflating nothing else: for a reader that needs a small
+ * part of a large file, such as its custom properties. `undefined` when the
+ * part is missing; throws, as `readDocxPackage` does, when `bytes` is no ZIP.
+ */
+export function readPackagePart(bytes: Uint8Array, path: string): string | undefined {
+  const data = unzipSync(bytes, { filter: (file) => file.name === path })[path];
+  return data ? strFromU8(data) : undefined;
+}
+
 export function readDocxPackage(bytes: Uint8Array): DocxPackageReader {
   const entries = unzipSync(bytes);
   return {
