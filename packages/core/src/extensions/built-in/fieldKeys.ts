@@ -180,11 +180,14 @@ export const passStruckField =
     const type = fieldRangeType(state);
     const { selection, doc } = state;
     if (!type || !selection.empty) return false;
-    const pos = selection.from;
+    const pos = pastFloats(doc, selection.from, side);
     const beside = fieldsAround(doc, pos, type).find((run) => (side < 0 ? run.to : run.from) === pos);
     if (!beside?.struck) return false;
     const deleted = state.applyTransaction(state.tr.delete(Math.min(pos, pos + side), Math.max(pos, pos + side))).state;
-    if (deleted.doc.content.size < doc.content.size) return false;
+    const putBack = fieldsAround(deleted.doc, beside.from, type).some(
+      (run) => run.struck && run.from === beside.from && run.to === beside.to,
+    );
+    if (!putBack) return false;
     dispatch?.(standAt(state, side < 0 ? beside.from : beside.to, null, type).scrollIntoView());
     return true;
   };

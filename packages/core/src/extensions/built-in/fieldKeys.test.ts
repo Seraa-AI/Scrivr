@@ -635,8 +635,10 @@ describe("Backspace and Delete by a struck field", () => {
   it("delete it where nothing is being suggested", () => {
     const { editor, press, click } = openWith([Struck], paragraph(words("x"), struckField, words("y")));
     click(5);
+    press("Backspace", "Backspace", "Backspace");
+    expect(editor.getState().doc.textContent).toBe("xNamey");
     press("Backspace");
-    expect(editor.getState().doc.textContent).toBe("xAny");
+    expect(editor.getState().doc.textContent).toBe("xy");
   });
 });
 
@@ -649,6 +651,19 @@ describe("a field without an id beside another", () => {
     type("b");
     const ids = editor.getState().doc.firstChild!.children.map((child) => fieldIn(child.marks)?.attrs["nodeId"]);
     expect(ids).toEqual(["a", expect.stringMatching(/.{10}/)]);
+  });
+
+  it("is pasted whole over part of a prompt", () => {
+    const { editor, click } = open(paragraph(blank("b"), words(" tail "), range("a", "Ann")));
+    const ann = editor.getState().doc.nodeAt(11)!;
+    click(5);
+    const pasted = ann.mark(ann.marks.map((mark) => mark.type.create({ ...mark.attrs, nodeId: null })));
+    editor.applyTransaction(editor.getState().tr.replaceWith(2, 5, pasted));
+    const fields: string[] = [];
+    editor.getState().doc.descendants((node) => {
+      if (fieldIn(node.marks)) fields.push(node.text ?? "");
+    });
+    expect(fields).toEqual(["Name", "Ann", "Ann"]);
   });
 });
 

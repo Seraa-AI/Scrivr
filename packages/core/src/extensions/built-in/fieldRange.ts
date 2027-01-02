@@ -156,6 +156,7 @@ function normalizeFields(
   const before = fieldSpans(oldDoc, type);
   const after = fieldSpans(newDoc, type);
   const tr = newTr();
+  const edited: Array<{ origin: FieldSpan; run: FieldSpan }> = [];
 
   for (const [id, runs] of after) {
     // The run holding the original's first character keeps the id.
@@ -170,9 +171,11 @@ function normalizeFields(
       tr.addMark(run.from, run.to, type.create({ ...run.mark.attrs, nodeId, placeholder }));
     }
     if (origin?.mark.attrs["placeholder"] === true && runs.length === 1) {
-      replacePlaceholder(tr, origin, keeper, mapping, type);
+      edited.push({ origin, run: keeper });
     }
   }
+  // Marks first: they move nothing, so every run is still where it was found.
+  for (const { origin, run } of edited) replacePlaceholder(tr, origin, run, mapping, type);
   const authored = transactions.some((t) => t.docChanged && !t.getMeta(NORMALIZATION_META));
   const first = transactions[0]!;
   const root: Transaction = first.getMeta("appendedTransaction") ?? first;
