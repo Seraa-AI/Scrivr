@@ -92,7 +92,7 @@ afterEach(() => cleanups.splice(0).forEach((clean) => clean()));
 function open(...content: Piece[]) {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const editor = createTestEditor({ extensions: [StarterKit.configure({ trailingNode: false }), Field], content: { type: "doc", content } });
+  const editor = createTestEditor({ extensions: [StarterKit.configure({ trailingNode: false, table: true }), Field], content: { type: "doc", content } });
   editor.mount(container);
   cleanups.push(() => {
     editor.destroy();
@@ -181,7 +181,7 @@ describe("Enter in a field", () => {
     const list = open({ type: "bulletList", content: [{ type: "listItem", content: [paragraph(range("a", "Ann"))] }] });
     list.click(6);
     list.press("Enter");
-    list.type("x");
+    expect(list.type("x")).toBe("/[Ann]/x|");
     expect(list.editor.getState().doc.firstChild?.childCount).toBe(2);
 
     const heading = open({ type: "heading", attrs: { level: 1 }, content: [range("a", "Ann")] });
@@ -189,6 +189,13 @@ describe("Enter in a field", () => {
     heading.press("Enter");
     expect(heading.type("x")).toBe("[Ann]/x|");
     expect(heading.editor.getState().doc.child(1).type.name).toBe("paragraph");
+  });
+
+  it("leaves it too when the selection it replaces runs on past the field", () => {
+    const { press, type, click } = filledInText();
+    click(6, 10);
+    press("Enter");
+    expect(type("x")).toBe("To: [A]/x|k");
   });
 
   it("goes on after a selected box", () => {
@@ -265,6 +272,33 @@ describe("the arrows at a field's edges", () => {
   });
 });
 
+describe("the arrows by a field, where something else is beside it", () => {
+  const float: Piece = { type: "image", attrs: { src: "data:image/png;base64,iVBORw0KGgo=", width: 20, height: 20, wrappingMode: "square-left" } };
+
+  it("meet the field's edge past a float, which is no stop of its own", () => {
+    const { editor, press, type, click } = open(paragraph(range("a", "Bob"), float, words("cd")));
+    click(5);
+    press("ArrowLeft");
+    type("x");
+    expect(editor.getState().doc.firstChild?.firstChild?.text).toBe("Bobx");
+  });
+
+  it("go past a prompt by the word, as by the letter", () => {
+    const { press } = open(paragraph(words("ab "), blank("a"), words(" cd")));
+    press("End", "Alt-ArrowLeft", "Alt-ArrowLeft");
+    expect(press("Alt-ArrowLeft")).toBe("ab |[?Name] cd");
+    expect(press("Alt-ArrowLeft")).toBe("|ab [?Name] cd");
+  });
+
+  it("leave a float and an empty field beside it standing at the first Backspace", () => {
+    const { editor, press, click } = open(paragraph(words("By "), blank("a"), float, words("z")));
+    click(9);
+    press("Backspace");
+    expect(editor.getState().doc.textContent).toBe("By Namez");
+    expect(editor.getState().selection.empty).toBe(false);
+  });
+});
+
 describe("Home and End", () => {
   it("go outside a field that starts or ends the line", () => {
     const { press, type, click } = open(paragraph(range("a", "Ann")));
@@ -321,6 +355,27 @@ describe("Tab in a field", () => {
     expect(press("Shift-Tab")).toBe("[Ann], {<checkbox>}<signature>/[?Name]");
     expect(press("Shift-Tab")).toBe("[{Ann}], <checkbox><signature>/[?Name]");
     expect(press("Shift-Tab")).toBe("[{Ann}], <checkbox><signature>/[?Name]");
+  });
+
+  it("goes cell by cell in a table, once the cell has no more fields", () => {
+    const cell = (...content: Piece[]) => ({ type: "tableCell", content: [paragraph(...content)] });
+    const { editor, press, click } = open({
+      type: "table",
+      content: [{ type: "tableRow", content: [cell(words("one")), cell(range("a", "Ann")), cell(words("two"))] }],
+    });
+    const cellText = () => editor.getState().selection.$from.parent.textContent;
+    let at = -1;
+    editor.getState().doc.descendants((node, pos) => {
+      if (node.text === "Ann") at = pos;
+    });
+
+    click(at + 1);
+    press("Tab");
+    expect(cellText()).toBe("two");
+
+    click(at + 1);
+    press("Shift-Tab");
+    expect(cellText()).toBe("one");
   });
 
   it("keeps its own meaning outside a field", () => {
@@ -389,6 +444,28 @@ describe("Backspace and Delete by a field", () => {
     expect(press("Alt-Backspace")).toBe("By {<signature>}");
     expect(press("Alt-Backspace")).toBe("By |");
   });
+
+  it("by the word stop at a box or an empty field, whatever stands between", () => {
+    const after = (between: string, field: Piece) => {
+      const { press } = open(paragraph(words("By "), field, words(between)));
+      return press("End", "Alt-Backspace");
+    };
+    expect(after(" ", signature)).toBe("By <signature>|");
+    expect(after("!", signature)).toBe("By <signature>|");
+    expect(after(". ", signature)).toBe("By <signature>|");
+    expect(after("x", blank("a"))).toBe("By [?Name]|");
+
+    const before = open(paragraph(words("x "), signature));
+    before.click(2);
+    expect(before.press("Alt-Delete")).toBe("x|<signature>");
+  });
+
+  it("leave the caret out of the field next to one they remove", () => {
+    const { press, type } = open(paragraph(range("a", "A"), blank("b")));
+    press("End");
+    press("Backspace", "Backspace");
+    expect(type("q")).toBe("[A]q|");
+  });
 });
 
 describe("a field just inserted", () => {
@@ -444,5 +521,32 @@ describe("the frame around the field the caret is in", () => {
     expect(frames()).toBe(1);
     press("ArrowRight");
     expect(frames()).toBe(0);
+  });
+});
+
+describe("a field pasted or loaded without an id", () => {
+  const anonymous = { type: "text", text: "Ann", marks: [{ type: "fieldRange", attrs: { kind: "text", prompt: "Name" } }] };
+
+  it("works as any other, and gets an id with the first edit", () => {
+    const { editor, press, type, click } = open(paragraph(words("To: "), anonymous));
+    click(8);
+    press("Enter");
+    expect(type("x")).toMatch(/\/x\|$/);
+
+    click(6);
+    type("n");
+    expect(fieldIn(editor.getState().doc.nodeAt(5)?.marks ?? [])?.attrs["nodeId"]).toEqual(expect.stringMatching(/.+/));
+  });
+});
+
+describe("a key pressed while composing", () => {
+  it("is the input method's, and moves no caret", () => {
+    const { editor, click } = filledInText();
+    click(8);
+    const before = editor.getState();
+    for (const key of ["Escape", "Tab", "ArrowRight", "Enter"]) {
+      document.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing: true, bubbles: true }));
+    }
+    expect(editor.getState()).toBe(before);
   });
 });

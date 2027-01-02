@@ -72,8 +72,8 @@ Extension.create({
 ```
 
 Give context-specific handlers a higher priority than general fallbacks. The built-in ladder is
-`table` (400) → `codeBlock` (300) → `list` (200) → `default` (100); slot your own in relative to
-those (e.g. `KeymapPriority.list + 10`).
+`inlineObject` (500, in or beside a field) → `table` (400) → `codeBlock` (300) → `list` (200) →
+`default` (100); slot your own in relative to those (e.g. `KeymapPriority.list + 10`).
 
 This is deliberately independent of where an extension sits in the `extensions` array: that
 order already decides the schema's default block type, and one ordering cannot serve both.

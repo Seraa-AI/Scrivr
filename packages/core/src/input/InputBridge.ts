@@ -67,9 +67,9 @@ export interface InputBridgeOptions {
   getAnchoredObjectPosition?: (
     docPos: number,
   ) => { page: number; y: number; height: number } | null;
-  /** Keymap built from all extensions — consulted on every keydown. */
+  /** Keymap built from all extensions. Read-only, only Mod-a and Mod-c reach it. */
   keymap: Record<string, Command>;
-  /** Input handlers from all extensions — consulted after the keymap.
+  /** Input handlers from all extensions — consulted after the keymap, or before it when read-only.
    *  Each handler receives an EditorNavigator (movement API) + the raw event. */
   inputHandlers: Record<string, InputHandler>;
   /** Navigator passed to InputHandler calls — normally the Editor itself. */
@@ -382,6 +382,8 @@ export class InputBridge {
   };
 
   private handleKeydown = (e: KeyboardEvent): void => {
+    // A key pressed while composing belongs to the input method.
+    if (e.isComposing) return;
     this.pasteWithoutFormattingPending =
       e.key.toLowerCase() === "v" &&
       (e.metaKey || e.ctrlKey) &&
@@ -415,6 +417,11 @@ export class InputBridge {
     const facing = DELETION_DIRECTION[keyEventToString(e)];
     const cameFrom = facing ? standPastFloats(this.opts.getState(), facing, this.opts.dispatch) : null;
     const stood = this.opts.getState();
+    // Standing there selected something, a prompt say: that is what the key did.
+    if (cameFrom && !stood.selection.empty) {
+      e.preventDefault();
+      return;
+    }
     this.runKey(e);
     if (cameFrom && this.opts.getState() === stood) {
       this.opts.dispatch(caretAt(stood, cameFrom.pos, cameFrom.storedMarks));

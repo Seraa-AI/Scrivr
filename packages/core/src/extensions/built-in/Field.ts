@@ -2,7 +2,7 @@ import { NodeSelection, Plugin, PluginKey, type Command, type EditorState } from
 import { isHistoryTransaction } from "prosemirror-history";
 import { ReplaceStep } from "prosemirror-transform";
 import { chainCommands, lift, wrapIn } from "prosemirror-commands";
-import type { Node as PmNode } from "prosemirror-model";
+import type { Node as PmNode, Schema } from "prosemirror-model";
 import { Extension } from "../Extension";
 import { KeymapPriority, type IBaseEditor, type IEditor } from "../types";
 import type { InlineLine, InlineStrategy } from "../../layout/BlockRegistry";
@@ -64,9 +64,11 @@ import {
 import {
   breakAfterField,
   currentField,
+  deleteWordUpToField,
   exitFieldRange,
   fieldCaretPlugin,
   goToField,
+  leavePrompt,
   removeEmptyField,
   selectFieldBeside,
   stepAcrossFieldEdge,
@@ -249,8 +251,7 @@ const toggleFieldChecked =
     const { selection } = state;
     if (!(selection instanceof NodeSelection)) return false;
     const { node, from } = selection;
-    if (node.type.name !== "field") return false;
-    if (controlOf(kinds, node) !== "checkbox" || node.attrs["fill"] !== "author") return false;
+    if (!isAuthorCheckbox(kinds, node)) return false;
     if (dispatch) {
       dispatch(state.tr.setNodeMarkup(from, undefined, { ...node.attrs, checked: node.attrs["checked"] !== true }));
     }
@@ -273,6 +274,10 @@ const unwrapFieldBlock: Command = (state, dispatch) => {
   }
   return false;
 };
+
+/** A checkbox the author ticks: the one box an author fills. */
+const isAuthorCheckbox = (kinds: FieldKinds, node: PmNode): boolean =>
+  node.type.name === "field" && controlOf(kinds, node) === "checkbox" && node.attrs["fill"] === "author";
 
 const isSigner = (node: PmNode) => node.attrs["fill"] === "signer";
 
@@ -297,6 +302,16 @@ const fieldBoxPlugin = new Plugin({
     return !tr.steps.some(typedOver);
   },
 });
+
+/**
+ * What keeps fields whole while they are edited, for any document that can
+ * hold them: a surface beside the body, a header say, needs them for itself.
+ * None where the schema has no fields.
+ */
+export function fieldEditingPlugins(schema: Schema): Plugin[] {
+  const type = schema.marks["fieldRange"];
+  return type ? [fieldBoxPlugin, fieldRangePlugin(type), fieldCaretPlugin(type)] : [];
+}
 
 /**
  * The built-in kinds and the host's own. A host's kind under a built-in name
@@ -938,9 +953,7 @@ export const Field = Extension.create<FieldOptions>({
   },
 
   addProseMirrorPlugins() {
-    const type = this.schema?.marks["fieldRange"];
-    const plugins = [fieldBoxPlugin, fieldValuesPlugin(this.options.values)];
-    return type ? [...plugins, fieldRangePlugin(type), fieldCaretPlugin(type)] : plugins;
+    return [fieldValuesPlugin(this.options.values), ...(this.schema ? fieldEditingPlugins(this.schema) : [])];
   },
 
   onEditorReady(editor: IBaseEditor) {
@@ -958,21 +971,23 @@ export const Field = Extension.create<FieldOptions>({
 
   addKeymap() {
     const kinds = resolveKinds(this.options);
-    const authorFills = (box: PmNode) => !isSigner(box) && controlOf(kinds, box) === "checkbox";
+    const authorFills = (box: PmNode) => isAuthorCheckbox(kinds, box);
     const backspace = chainCommands(removeEmptyField, selectFieldBeside(-1));
     const del = chainCommands(removeEmptyField, selectFieldBeside(1));
     return {
       Enter: breakAfterField,
       Escape: exitFieldRange,
-      ArrowLeft: stepAcrossFieldEdge(-1),
-      ArrowRight: stepAcrossFieldEdge(1),
+      ArrowLeft: chainCommands(leavePrompt(-1), stepAcrossFieldEdge(-1)),
+      ArrowRight: chainCommands(leavePrompt(1), stepAcrossFieldEdge(1)),
+      "Alt-ArrowLeft": leavePrompt(-1),
+      "Alt-ArrowRight": leavePrompt(1),
       Tab: goToField(1, authorFills),
       "Shift-Tab": goToField(-1, authorFills),
       Space: toggleFieldChecked(kinds),
       Backspace: backspace,
-      "Alt-Backspace": backspace,
+      "Alt-Backspace": chainCommands(backspace, deleteWordUpToField(-1)),
       Delete: del,
-      "Alt-Delete": del,
+      "Alt-Delete": chainCommands(del, deleteWordUpToField(1)),
     };
   },
 
@@ -1000,9 +1015,12 @@ export const Field = Extension.create<FieldOptions>({
     // A selected signer box says who fills it, so the author does not try to.
     // A text field the caret is in is framed, as Word frames a content control:
     // at its edge, the frame says whether what is typed next goes in it.
-    const offPaint = editor.addOverlayRenderHandler((ctx, pageNumber, _pageConfig, charMap, theme) => {
-      if (editor.readOnly || editor.surfaces?.activeSurface) return;
-      const state = editor.getState();
+    const offPaint = editor.addOverlayRenderHandler((ctx, pageNumber, _pageConfig, bodyCharMap, theme) => {
+      if (editor.readOnly) return;
+      // A header or footer being edited has a selection, and boxes, of its own.
+      const surface = editor.surfaces?.activeSurface;
+      const state = surface?.state ?? editor.getState();
+      const charMap = surface?.charMap ?? bodyCharMap;
       const { selection } = state;
       if (selection instanceof NodeSelection) {
         const box = isSigner(selection.node) ? charMap.getObjectRect(selection.from) : undefined;

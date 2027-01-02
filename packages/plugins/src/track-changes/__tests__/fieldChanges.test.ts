@@ -229,6 +229,28 @@ describe("an author's field emptied or taken away in suggesting mode", () => {
     expect(pending(editor)).toEqual([]);
   });
 
+  it("has its value back, and only that, when the loss of it is rejected", () => {
+    const editor = afterDeleting("Acme", false);
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay Acme");
+    expect(pending(editor)).toEqual([]);
+  });
+
+  it("stays a suggestion when it was one, filled and emptied again", () => {
+    const editor = createEditor([{ type: "text", text: "Pay " }]);
+    const { doc, tr } = editor.getState();
+    editor.applyTransaction(tr.setSelection(TextSelection.create(doc, 5)));
+    editor.commands.insertFieldRange({ kind: "text", prompt: "Client name" });
+    const { from, to } = editor.getState().selection;
+    editor.applyTransaction(editor.getState().tr.insertText("A", from, to));
+    const start = editor.getState().doc.textContent.indexOf("A") + 1;
+    editor.applyTransaction(editor.getState().tr.delete(start, start + 1));
+    expect(fieldRangeText(editor)).toBe("Client name");
+    expect(pending(editor)).not.toEqual([]);
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay ");
+  });
+
   it("is gone once the removal of an empty one is accepted, and back when rejected", () => {
     const accepted = afterDeleting("Client name", true);
     decide(accepted, "accepted");

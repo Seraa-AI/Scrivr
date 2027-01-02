@@ -3,7 +3,7 @@ import type { PdfNodeHandler } from "../../exports/pdf";
 import { chainCommands, liftEmptyBlock } from "prosemirror-commands";
 import { splitBlockInheritAttrs } from "./Paragraph";
 import { wrappingInputRule } from "prosemirror-inputrules";
-import { Fragment, type Node as PmNode, type NodeType } from "prosemirror-model";
+import { Fragment, type Node as PmNode, type NodeType, type Schema } from "prosemirror-model";
 import { Selection, type Command, type EditorState, type Transaction } from "prosemirror-state";
 import { Extension } from "../Extension";
 import { nodeLayout } from "../../layout/BlockRegistry";
@@ -526,6 +526,12 @@ function paragraphList(ancestors: readonly BlockAncestor[]): string | null {
 
 const listPdf: PdfNodeHandler = (block, ctx) => ctx.draw.lines(block, ctx);
 
+/** Break the line at the caret: a new item in a list, a new paragraph elsewhere. */
+export function splitItemOrBlock(schema: Schema): Command {
+  const listItem = schema.nodes["listItem"];
+  return listItem ? chainCommands(splitListItem(listItem), splitBlockInheritAttrs) : splitBlockInheritAttrs;
+}
+
 /**
  * List — bullet and ordered list support.
  *
@@ -643,9 +649,8 @@ export const List = Extension.create({
     const { bulletList, orderedList, listItem } = this.schema.nodes;
     return {
       // Chain: liftEmptyBlock exits a list when the item is empty;
-      // splitListItem handles Enter inside a non-empty list item;
-      // splitBlockKeepMarks is the fallback for Enter outside lists.
-      Enter: chainCommands(liftEmptyBlock, splitListItem(listItem!), splitBlockInheritAttrs),
+      // splitItemOrBlock handles Enter everywhere else.
+      Enter: chainCommands(liftEmptyBlock, splitItemOrBlock(this.schema)),
       Tab: deeperListItem,
       "Shift-Tab": shallowerListItem(listItem!),
       Backspace: chainCommands(

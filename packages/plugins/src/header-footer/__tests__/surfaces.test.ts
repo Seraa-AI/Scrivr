@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ServerEditor, StarterKit } from "@scrivr/core";
+import { Field, ServerEditor, StarterKit } from "@scrivr/core";
 import { setBlockType } from "@scrivr/core/pm";
 import { TextSelection } from "@scrivr/core/pm";
 import { HeaderFooter } from "../HeaderFooter";
@@ -142,5 +142,26 @@ describe("HeaderFooterSurfaceCache", () => {
     expect(HEADER_FOOTER_BLOCKED_NODES.has("pageBreak")).toBe(true);
     expect(HEADER_FOOTER_BLOCKED_NODES.has("paragraph")).toBe(false);
     expect(HEADER_FOOTER_BLOCKED_NODES.has("heading")).toBe(false);
+  });
+});
+
+describe("fields in a header", () => {
+  it("are filled, emptied and left as in the body", () => {
+    const editor = new ServerEditor({ extensions: [StarterKit, Field, HeaderFooter] });
+    const prompt = { type: "text", text: "Name", marks: [{ type: "fieldRange", attrs: { nodeId: "a", kind: "text", prompt: "Name", placeholder: true } }] };
+    const surface = new HeaderFooterSurfaceCache(editor.schema).getOrCreate("defaultHeader", {
+      content: { type: "doc", content: [{ type: "paragraph", content: [prompt] }] },
+    });
+    const placeholder = () => surface.state.doc.nodeAt(1)?.marks[0]?.attrs["placeholder"];
+
+    surface.dispatch(surface.state.tr.setSelection(TextSelection.create(surface.state.doc, 2)));
+    expect([surface.state.selection.from, surface.state.selection.to]).toEqual([1, 5]);
+
+    surface.dispatch(surface.state.tr.insertText("Acme"));
+    expect(placeholder()).toBe(false);
+
+    surface.dispatch(surface.state.tr.delete(1, 5));
+    expect(surface.state.doc.textContent).toBe("Name");
+    expect(placeholder()).toBe(true);
   });
 });

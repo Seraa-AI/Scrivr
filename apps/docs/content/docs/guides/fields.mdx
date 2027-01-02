@@ -56,15 +56,15 @@ It behaves like a content control in Word: clicking the placeholder selects it w
 
 ### Keys
 
-| Key | In or beside a field |
+| Key | What it does |
 |---|---|
 | **Enter** | Leaves the field: the line breaks after it, and the new paragraph is an ordinary one. Before the first letter, it pushes the field down |
 | **Shift+Enter** | A line break inside the field, as in an address |
 | **←** **→** | At an edge, step in or out without passing a letter, so you can go on typing on the same line |
 | **Escape** | Steps out to right after the field, from anywhere in it |
 | **Home** **End** | The start or end of the line, outside a field that starts or ends it |
-| **Tab** **Shift+Tab** | The next or previous field the author fills, selected whole. Tab steps out after the last one |
-| **Backspace** **Delete** | Beside a box or an empty field, the first press selects it and the second removes it |
+| **Tab** **Shift+Tab** | From a field, the next or previous one the author fills, selected whole. Tab steps out after the last one. In a table, they go on to the next or previous cell |
+| **Backspace** **Delete** | Beside a box or an empty field, the first press selects it and the second removes it. By the word (with Option or Alt), they stop at one |
 | **Space** | Ticks the selected author's checkbox |
 
 `editor.commands.exitFieldRange()` does what Escape does, for a button of your own.

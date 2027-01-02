@@ -21,24 +21,32 @@ export interface FieldSpan {
   from: number;
   to: number;
   mark: Mark;
+  /** All of it is a deletion a reviewer has yet to decide. */
+  struck: boolean;
 }
 
-const idOf = (mark: Mark): string | null => {
+/** A field's id, or `""` for one just pasted or loaded without: the next edit to touch it gives it one. */
+const idOf = (mark: Mark): string => {
   const id = mark.attrs["nodeId"];
-  return typeof id === "string" && id.length > 0 ? id : null;
+  return typeof id === "string" ? id : "";
 };
+
+const isStruck = (node: PmNode): boolean => node.marks.some((mark) => mark.type.name === "trackedDelete");
 
 /** The fields' contiguous runs of inline content in one textblock whose content starts at `start`, in order. */
 export function fieldRuns(block: PmNode, start: number, type: MarkType): FieldSpan[] {
   const runs: FieldSpan[] = [];
   block.forEach((child, offset) => {
     const mark = type.isInSet(child.marks);
-    const id = mark ? idOf(mark) : null;
-    if (!mark || id === null) return;
+    if (!mark) return;
+    const id = idOf(mark);
     const from = start + offset;
     const last = runs.at(-1);
-    if (last?.id === id && last.to === from) last.to = from + child.nodeSize;
-    else runs.push({ id, from, to: from + child.nodeSize, mark });
+    // Without an id, the same mark is what makes two pieces one field.
+    if (last?.id === id && last.to === from && (id !== "" || last.mark.eq(mark))) {
+      last.to = from + child.nodeSize;
+      last.struck &&= isStruck(child);
+    } else runs.push({ id, from, to: from + child.nodeSize, mark, struck: isStruck(child) });
   });
   return runs;
 }
@@ -47,7 +55,7 @@ export function fieldRuns(block: PmNode, start: number, type: MarkType): FieldSp
  * Each field's contiguous runs of inline content — text and the line breaks
  * inside it — by id. Two runs under one id are a copy.
  */
-function fieldSpans(doc: PmNode, type: MarkType): Map<string, FieldSpan[]> {
+export function fieldSpans(doc: PmNode, type: MarkType): Map<string, FieldSpan[]> {
   const spans = new Map<string, FieldSpan[]>();
   doc.descendants((node, pos) => {
     if (!node.inlineContent) return true;
@@ -57,12 +65,15 @@ function fieldSpans(doc: PmNode, type: MarkType): Map<string, FieldSpan[]> {
   return spans;
 }
 
-/** The run of one field's text the character at `pos` is in, or null when it is in none. */
-export function fieldRangeAt(doc: PmNode, pos: number, type: MarkType): { from: number; to: number } | null {
+/** The fields in the textblock at `pos`. */
+export function fieldsAround(doc: PmNode, pos: number, type: MarkType): FieldSpan[] {
   const $pos = doc.resolve(pos);
-  const run = fieldRuns($pos.parent, $pos.start(), type).find((r) => pos >= r.from && pos < r.to);
-  return run ? { from: run.from, to: run.to } : null;
+  return $pos.parent.inlineContent ? fieldRuns($pos.parent, $pos.start(), type) : [];
 }
+
+/** The run of one field's text the character at `pos` is in, or null when it is in none. */
+export const fieldRangeAt = (doc: PmNode, pos: number, type: MarkType): FieldSpan | null =>
+  fieldsAround(doc, pos, type).find((run) => pos >= run.from && pos < run.to) ?? null;
 
 /** Whether any step touched text carrying a field, before or after. */
 function touchesField(transactions: readonly Transaction[], type: MarkType): boolean {
@@ -94,8 +105,8 @@ function restorePlaceholders(
   type: MarkType,
 ): void {
   for (const [id, runs] of before) {
-    if (after.has(id)) continue;
-    const { from, to, mark } = runs[0]!;
+    if (id === "" || after.has(id)) continue;
+    const { from, to, mark, struck } = runs[0]!;
     if (mark.attrs["placeholder"] === true) continue;
     const start = mapping.mapResult(from, -1);
     const end = mapping.mapResult(to, 1);
@@ -104,8 +115,8 @@ function restorePlaceholders(
     const at = tr.mapping.map(start.pos);
     tr.insertText(prompt, at, at);
     tr.addMark(at, at + prompt.length, type.create({ ...mark.attrs, placeholder: true }));
-    // The prompt is nobody's writing, so suggesting mode does not propose it.
-    tr.setMeta(NORMALIZATION_META, true);
+    // The loss of the value was decided already, so its prompt is not proposed anew.
+    if (struck) tr.setMeta(NORMALIZATION_META, true);
   }
 }
 
@@ -130,13 +141,13 @@ function normalizeFields(
 
   for (const [id, runs] of after) {
     // The run holding the original's first character keeps the id.
-    const origin = before.get(id)?.[0];
+    const origin = id === "" ? undefined : before.get(id)?.[0];
     const home = origin ? mapping.map(origin.from, -1) : runs[0]!.from;
     const keeper = runs.find((r) => r.from <= home && home < r.to) ?? runs[0]!;
     for (const run of runs) {
       const placeholder =
         run.mark.attrs["placeholder"] === true && newDoc.textBetween(run.from, run.to) === run.mark.attrs["prompt"];
-      const nodeId = run === keeper ? id : crypto.randomUUID();
+      const nodeId = run === keeper && id !== "" ? id : crypto.randomUUID();
       if (nodeId === id && placeholder === run.mark.attrs["placeholder"]) continue;
       tr.addMark(run.from, run.to, type.create({ ...run.mark.attrs, nodeId, placeholder }));
     }
@@ -150,7 +161,7 @@ function normalizeFields(
 
 /**
  * An edit to a placeholder replaces all of it, as in Word: what was typed
- * becomes the value, and a deletion that typed nothing leaves the prompt.
+ * becomes the value, and deleting only part of it leaves the prompt.
  */
 function replacePlaceholder(tr: Transaction, origin: FieldSpan, run: FieldSpan, mapping: Mapping, type: MarkType): void {
   // Where each character of the prompt the edit left standing now is.
