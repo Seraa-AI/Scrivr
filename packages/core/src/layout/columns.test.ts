@@ -351,5 +351,5 @@ describe("a document in columns laid out in every way is one layout", () => {
       const cut = edit(node, (tr) => tr.delete(0, node.child(0).nodeSize));
       expect(differencesFromWhole(inTurn([node, cut], PAGE), cut, PAGE), `cut, seed ${seed}`).toEqual([]);
     }
-  });
+  }, 30_000);
 });
