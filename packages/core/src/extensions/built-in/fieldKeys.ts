@@ -170,6 +170,26 @@ export const selectFieldBeside =
   };
 
 /**
+ * Backspace (`-1`) or Delete (`1`) beside a field struck already goes past it.
+ * Where suggesting puts struck text back, the key would stay there for good;
+ * anywhere else it deletes the text, as it does any other.
+ */
+export const passStruckField =
+  (side: -1 | 1): Command =>
+  (state, dispatch) => {
+    const type = fieldRangeType(state);
+    const { selection, doc } = state;
+    if (!type || !selection.empty) return false;
+    const pos = selection.from;
+    const beside = fieldsAround(doc, pos, type).find((run) => (side < 0 ? run.to : run.from) === pos);
+    if (!beside?.struck) return false;
+    const deleted = state.applyTransaction(state.tr.delete(Math.min(pos, pos + side), Math.max(pos, pos + side))).state;
+    if (deleted.doc.content.size < doc.content.size) return false;
+    dispatch?.(standAt(state, side < 0 ? beside.from : beside.to, null, type).scrollIntoView());
+    return true;
+  };
+
+/**
  * Option+Backspace (`-1`) or Option+Delete (`1`) stops at a box or an empty
  * field the word would reach past, leaving it for the next press to select.
  */

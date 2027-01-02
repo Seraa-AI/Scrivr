@@ -94,6 +94,8 @@ override. Every command bound to a key gets its turn, highest priority first, un
 `true`; at the same priority, the extension listed first goes first.
 
 ```ts
+import { Extension, KeymapPriority } from '@scrivr/core';
+
 const MyExtension = Extension.create({
   name: 'myExtension',
   keymapPriority: KeymapPriority.default + 10, // ahead of Bold

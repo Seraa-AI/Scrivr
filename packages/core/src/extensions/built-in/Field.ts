@@ -69,6 +69,7 @@ import {
   fieldCaretPlugin,
   goToField,
   collapseToFieldEdge,
+  passStruckField,
   removeEmptyField,
   selectFieldBeside,
   stepAcrossFieldEdge,
@@ -972,8 +973,8 @@ export const Field = Extension.create<FieldOptions>({
   addKeymap() {
     const kinds = resolveKinds(this.options);
     const authorFills = (box: PmNode) => isAuthorCheckbox(kinds, box);
-    const backspace = chainCommands(removeEmptyField, selectFieldBeside(-1));
-    const del = chainCommands(removeEmptyField, selectFieldBeside(1));
+    const backspace = chainCommands(removeEmptyField, selectFieldBeside(-1), passStruckField(-1));
+    const del = chainCommands(removeEmptyField, selectFieldBeside(1), passStruckField(1));
     return {
       Enter: breakAfterField,
       Escape: exitFieldRange,

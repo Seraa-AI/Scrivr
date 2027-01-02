@@ -112,21 +112,20 @@ function touchesField(transactions: readonly Transaction[], type: MarkType): boo
 
 /**
  * A field whose value was edited away entirely — and nothing around it — gets
- * its placeholder back. Deleting the placeholder itself removes the field, and
- * so does `decided`, a reviewer's decision, when the field was only suggested.
+ * its placeholder back. Deleting the placeholder itself removes the field.
  */
 function restorePlaceholders(
   tr: Transaction,
   before: Map<string, FieldSpan[]>,
   after: Map<string, FieldSpan[]>,
   mapping: Mapping,
-  decided: boolean,
+  reviewed: boolean,
   type: MarkType,
 ): void {
   for (const [id, runs] of before) {
     if (id === "" || after.has(id)) continue;
-    const { from, to, mark, added } = runs[0]!;
-    if (mark.attrs["placeholder"] === true || (decided && added)) continue;
+    const { from, to, mark, struck } = runs[0]!;
+    if (mark.attrs["placeholder"] === true) continue;
     const start = mapping.mapResult(from, -1);
     const end = mapping.mapResult(to, 1);
     if (start.deletedBefore || end.deletedAfter) continue;
@@ -134,8 +133,8 @@ function restorePlaceholders(
     const at = tr.mapping.map(start.pos);
     tr.insertText(prompt, at, at);
     tr.addMark(at, at + prompt.length, type.create({ ...mark.attrs, placeholder: true }));
-    // The loss of the value was decided already, so its prompt is not proposed anew.
-    if (decided) tr.setMeta(NORMALIZATION_META, true);
+    // A reviewer accepted the loss of the value, so its prompt is not proposed anew.
+    if (reviewed && struck) tr.setMeta(NORMALIZATION_META, true);
   }
 }
 
@@ -157,7 +156,6 @@ function normalizeFields(
   const before = fieldSpans(oldDoc, type);
   const after = fieldSpans(newDoc, type);
   const tr = newTr();
-  const decided = transactions.every((t) => !t.docChanged || t.getMeta(NORMALIZATION_META));
 
   for (const [id, runs] of after) {
     // The run holding the original's first character keeps the id.
@@ -175,7 +173,13 @@ function normalizeFields(
       replacePlaceholder(tr, origin, keeper, mapping, type);
     }
   }
-  restorePlaceholders(tr, before, after, mapping, decided, type);
+  const authored = transactions.some((t) => t.docChanged && !t.getMeta(NORMALIZATION_META));
+  const first = transactions[0]!;
+  const root: Transaction = first.getMeta("appendedTransaction") ?? first;
+  // A review changes the document only through what it appends. Upkeep after an
+  // author's edit empties no field: the edit itself was answered already.
+  const reviewed = !authored && !root.docChanged;
+  if (authored || reviewed) restorePlaceholders(tr, before, after, mapping, reviewed, type);
   return tr.docChanged ? tr : null;
 }
 
@@ -187,8 +191,8 @@ function idOfReplacement(run: FieldSpan, spans: Map<string, FieldSpan[]>): strin
   if (run.id !== "" || !run.struck) return undefined;
   const { kind, prompt } = run.mark.attrs;
   return [...spans.values()].flat().find(
-    ({ id, from, to, mark }) =>
-      id !== "" && (to === run.from || from === run.to) && mark.attrs["kind"] === kind && mark.attrs["prompt"] === prompt,
+    ({ id, from, to, mark, added }) =>
+      added && id !== "" && (to === run.from || from === run.to) && mark.attrs["kind"] === kind && mark.attrs["prompt"] === prompt,
   )?.id;
 }
 

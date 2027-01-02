@@ -7,10 +7,11 @@
  * caret, inside the brackets or outside them, and `{…}` a selection.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NodeSelection, TextSelection } from "prosemirror-state";
+import { NodeSelection, Plugin, TextSelection } from "prosemirror-state";
 import type { Mark, Node as PmNode } from "prosemirror-model";
 import type { Editor } from "../../Editor";
 import { createTestEditor } from "../../test-utils";
+import { Extension } from "../Extension";
 import { StarterKit } from "../StarterKit";
 import { Field } from "./Field";
 import { COLLAB_SYNC_META } from "./UniqueId";
@@ -31,6 +32,11 @@ const box = (kind: string, fill: "author" | "signer"): Piece => ({
 const signature = box("signature", "signer");
 const tickbox = box("checkbox", "author");
 const float: Piece = { type: "image", attrs: { src: "data:image/png;base64,iVBORw0KGgo=", width: 20, height: 20, wrappingMode: "square-left" } };
+/** A box whose deletion awaits a reviewer. */
+const suggestedGone = (field: Piece): Piece => ({
+  ...field,
+  attrs: { ...Object(field["attrs"]), dataTracked: [{ id: "d", operation: "delete", status: "pending" }] },
+});
 const paragraph = (...content: Piece[]): Piece => ({ type: "paragraph", content });
 
 const fieldIn = (marks: readonly Mark[]) => marks.find((m) => m.type.name === "fieldRange");
@@ -90,10 +96,12 @@ function read(editor: Editor): string {
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).forEach((clean) => clean()));
 
-function open(...content: Piece[]) {
+const open = (...content: Piece[]) => openWith([], ...content);
+
+function openWith(extra: Extension[], ...content: Piece[]) {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const editor = createTestEditor({ extensions: [StarterKit.configure({ trailingNode: false, table: true }), Field], content: { type: "doc", content } });
+  const editor = createTestEditor({ extensions: [StarterKit.configure({ trailingNode: false, table: true }), Field, ...extra], content: { type: "doc", content } });
   editor.mount(container);
   cleanups.push(() => {
     editor.destroy();
@@ -368,6 +376,12 @@ describe("Tab in a field", () => {
     expect(press("Shift-Tab")).toBe("[{Ann}], <checkbox><signature>/[?Name]");
   });
 
+  it("passes over a checkbox whose deletion is suggested", () => {
+    const { press, click } = open(paragraph(range("a", "Ann"), suggestedGone(tickbox), range("b", "Bob")));
+    click(2);
+    expect(press("Tab")).toBe("[Ann]<checkbox>[{Bob}]");
+  });
+
   it("leaves the list a field is in as it was", () => {
     const item = (...content: Piece[]) => ({ type: "listItem", content: [paragraph(...content)] });
     const { editor, press, click } = open({ type: "bulletList", content: [item(words("x")), item(range("a", "Ann"))] });
@@ -505,11 +519,13 @@ describe("Backspace and Delete by a field", () => {
   });
 
   it("do not stop at a box whose deletion is suggested already", () => {
-    const struck = { type: "field", attrs: { ...Object(signature["attrs"]), dataTracked: [{ id: "d", operation: "delete", status: "pending" }] } };
+    const struck = suggestedGone(signature);
     for (const key of ["Backspace", "Alt-Backspace"]) {
       const { editor, press } = open(paragraph(words("By "), struck));
+      const before = editor.getState().doc;
       press("End", key);
       expect(editor.getState().selection).not.toBeInstanceOf(NodeSelection);
+      expect(editor.getState().doc.eq(before)).toBe(false);
     }
   });
 
@@ -589,6 +605,50 @@ describe("a field pasted or loaded without an id", () => {
     click(6);
     type("n");
     expect(fieldIn(editor.getState().doc.nodeAt(5)?.marks ?? [])?.attrs["nodeId"]).toEqual(expect.stringMatching(/.+/));
+  });
+});
+
+describe("Backspace and Delete by a struck field", () => {
+  /** Puts back what an edit deletes, as suggesting does with text struck already. */
+  const PutBack = Extension.create({
+    name: "putBack",
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        appendTransaction: (trs, before, after) =>
+          trs.some((tr) => tr.docChanged) && !before.doc.eq(after.doc)
+            ? after.tr.replaceWith(0, after.doc.content.size, before.doc.content)
+            : null,
+      }),
+    ],
+  });
+  const Struck = Extension.create({ name: "struck", addMarks: () => ({ trackedDelete: {} }) });
+  const struckField = { ...range("a", "Ann"), marks: [...[range("a", "Ann")["marks"]].flat(), { type: "trackedDelete" }] };
+
+  it("go past it where the text stays", () => {
+    const { press, click } = openWith([Struck, PutBack], paragraph(words("x"), struckField, words("y")));
+    click(5);
+    expect(press("Backspace")).toBe("x|[Ann]y");
+    expect(press("Delete")).toBe("x[Ann]|y");
+    expect(press("Alt-Backspace")).toBe("x|[Ann]y");
+  });
+
+  it("delete it where nothing is being suggested", () => {
+    const { editor, press, click } = openWith([Struck], paragraph(words("x"), struckField, words("y")));
+    click(5);
+    press("Backspace");
+    expect(editor.getState().doc.textContent).toBe("xAny");
+  });
+});
+
+describe("a field without an id beside another", () => {
+  it("gets an id of its own, not its neighbour's", () => {
+    const { editor, click, type } = open(
+      paragraph(range("a", "Ann"), { type: "text", text: "Bo", marks: [{ type: "fieldRange", attrs: { kind: "text", prompt: "Name" } }] }),
+    );
+    click(5);
+    type("b");
+    const ids = editor.getState().doc.firstChild!.children.map((child) => fieldIn(child.marks)?.attrs["nodeId"]);
+    expect(ids).toEqual(["a", expect.stringMatching(/.{10}/)]);
   });
 });
 

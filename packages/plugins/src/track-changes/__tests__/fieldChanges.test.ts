@@ -273,6 +273,36 @@ describe("an author's field emptied or taken away in suggesting mode", () => {
     }
   });
 
+  it("stays when the loss of its value is accepted and the new value rejected", () => {
+    const editor = afterDeleting("Acme", false);
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 9)));
+    editor.applyTransaction(editor.getState().tr.insertText("Bob"));
+    for (const [operation, decision] of [["delete", "accepted"], ["insert", "rejected"]] as const) {
+      const ids = pending(editor).filter((change) => change.dataTracked.operation === operation).map((change) => change.id);
+      editor.commands.setChangeStatuses(decision, ids);
+    }
+    expect(fieldRangeText(editor)).toBe("Client name");
+  });
+
+  it("gets no second prompt from a paste that repeats it", () => {
+    const editor = createEditor([{ type: "text", text: "Pay " }, field("Acme", false), { type: "text", text: " now" }]);
+    const { doc } = editor.getState();
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(doc, 1, 9)));
+    editor.applyTransaction(editor.getState().tr.replaceSelection(doc.slice(5, 9)));
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay Acme now");
+    expect(pending(editor)).toEqual([]);
+  });
+
+  it("is not joined to an empty one beside it when struck without an id", () => {
+    const anonymous = field("Zo", false);
+    const editor = createEditor([{ ...anonymous, marks: [{ type: "fieldRange", attrs: { ...anonymous.marks[0]!.attrs, nodeId: null } }] }, field("Client name", true)]);
+    editor.applyTransaction(editor.getState().tr.delete(1, 3));
+    decide(editor, "rejected");
+    const ids = editor.getState().doc.firstChild!.children.map((child) => child.marks[0]?.attrs["nodeId"]);
+    expect(new Set(ids).size).toBe(2);
+  });
+
   it("is one field through a replacement, without an id of its own too", () => {
     for (const [text, placeholder] of [["Acme", false], ["Client name", true]] as const) {
       for (const decision of ["accepted", "rejected"] as const) {
@@ -290,12 +320,15 @@ describe("an author's field emptied or taken away in suggesting mode", () => {
 });
 
 describe("a text field suggested and filled", () => {
-  it("is gone when rejected, and leaves no prompt to review", () => {
+  it("leaves at most its prompt when rejected, still a suggestion to reject", () => {
     const editor = createEditor([{ type: "text", text: "Pay " }]);
     editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 5)));
     editor.commands.insertFieldRange({ kind: "text", prompt: "Client name" });
     const { from, to } = editor.getState().selection;
     editor.applyTransaction(editor.getState().tr.insertText("Bob", from, to));
+    decide(editor, "rejected");
+    expect(fieldRangeText(editor)).toBe("Client name");
+    expect(pending(editor)).toHaveLength(1);
     decide(editor, "rejected");
     expect(editor.getState().doc.textContent).toBe("Pay ");
     expect(pending(editor)).toEqual([]);
