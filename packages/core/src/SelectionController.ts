@@ -23,6 +23,12 @@ export interface SelectionControllerDeps {
   focus: () => void;
 }
 
+/** How a key moved the caret: a step or a word either way, or to the edge of a line or the document. */
+export type CaretMove = "backward" | "forward" | "edge";
+
+/** Carries the `CaretMove` on a keyed caret movement's transaction. */
+export const CARET_MOVE_META = "caretMove";
+
 /**
  * SelectionController — owns all cursor movement, selection, and word/line
  * navigation logic.
@@ -59,7 +65,7 @@ export class SelectionController implements EditorNavigator {
    * outside, so a selection crossing a table includes the whole table (Word/Docs)
    * instead of sticking at its edge.
    */
-  private dispatchTextSelection(anchor: number, head: number): void {
+  private dispatchTextSelection(anchor: number, head: number, move?: CaretMove): void {
     const state = this.deps.getState();
     const doc = state.doc;
     const size = doc.content.size;
@@ -67,7 +73,8 @@ export class SelectionController implements EditorNavigator {
     const $h0 = doc.resolve(Math.max(0, Math.min(head, size)));
     const $h = snapOutOfIsolating($h0, $a0);
     const $a = snapOutOfIsolating($a0, $h);
-    this.deps.dispatch(state.tr.setSelection(TextSelection.between($a, $h)));
+    const tr = state.tr.setSelection(TextSelection.between($a, $h));
+    this.deps.dispatch(move ? tr.setMeta(CARET_MOVE_META, move) : tr);
   }
 
   // ── Direction-based movement ────────────────────────────────────────────────
@@ -91,7 +98,7 @@ export class SelectionController implements EditorNavigator {
     if (!extend && state.selection instanceof NodeSelection) {
       const edge = doc.resolve(dir < 0 ? state.selection.from : state.selection.to);
       const caret = Selection.findFrom(edge, dir, true);
-      if (caret) this.applyMovement(caret.head, false);
+      if (caret) this.applyMovement(caret.head, false, toward(dir));
       return;
     }
     let head = state.selection.head;
@@ -105,7 +112,7 @@ export class SelectionController implements EditorNavigator {
       if (!sel || sel.head === stand) return;
 
       if (this.deps.getCharMap().coordsAtPos(sel.head)) {
-        this.applyMovement(sel.head, extend);
+        this.applyMovement(sel.head, extend, toward(dir));
         return;
       }
 
@@ -137,14 +144,14 @@ export class SelectionController implements EditorNavigator {
   moveWordLeft(extend = false): void {
     const head = this.deps.getState().selection.head;
     const pos = this.findWordBoundary(head, -1);
-    if (pos !== head) this.applyMovement(pos, extend);
+    if (pos !== head) this.applyMovement(pos, extend, "backward");
   }
 
   /** Move cursor to the next word boundary. */
   moveWordRight(extend = false): void {
     const head = this.deps.getState().selection.head;
     const pos = this.findWordBoundary(head, 1);
-    if (pos !== head) this.applyMovement(pos, extend);
+    if (pos !== head) this.applyMovement(pos, extend, "forward");
   }
 
   /** Move to start of the current visual line. */
@@ -152,7 +159,7 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const head = this.deps.getState().selection.head;
     const pos = this.deps.getCharMap().lineStartPos(head);
-    if (pos !== null) this.applyMovement(pos, extend);
+    if (pos !== null) this.applyMovement(pos, extend, "edge");
   }
 
   /** Move to end of the current visual line. */
@@ -160,14 +167,14 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const head = this.deps.getState().selection.head;
     const pos = this.deps.getCharMap().lineEndPos(head);
-    if (pos !== null) this.applyMovement(pos, extend);
+    if (pos !== null) this.applyMovement(pos, extend, "edge");
   }
 
   /** Move to start of document. */
   moveToDocStart(extend = false): void {
     const $pos = this.deps.getState().doc.resolve(0);
     const sel = TextSelection.findFrom($pos, 1);
-    if (sel) this.applyMovement(sel.head, extend);
+    if (sel) this.applyMovement(sel.head, extend, "edge");
   }
 
   /** Move to end of document. */
@@ -175,7 +182,7 @@ export class SelectionController implements EditorNavigator {
     const size = this.deps.getState().doc.content.size;
     const $pos = this.deps.getState().doc.resolve(size);
     const sel = TextSelection.findFrom($pos, -1);
-    if (sel) this.applyMovement(sel.head, extend);
+    if (sel) this.applyMovement(sel.head, extend, "edge");
   }
 
   // ── Selection by unit ───────────────────────────────────────────────────────
@@ -241,14 +248,14 @@ export class SelectionController implements EditorNavigator {
    * extend=false → collapsed cursor at newHead
    * extend=true  → selection from current anchor to newHead (Shift+arrow)
    */
-  private applyMovement(newHead: number, extend: boolean): void {
+  private applyMovement(newHead: number, extend: boolean, move?: CaretMove): void {
     const state = this.deps.getState();
     const size = state.doc.content.size;
     const h = Math.max(0, Math.min(newHead, size));
     const a = extend ? state.selection.anchor : h;
     // Same normalization as pointer selection, so Shift+arrow across a table
     // boundary matches a drag across it.
-    this.dispatchTextSelection(a, h);
+    this.dispatchTextSelection(a, h, move);
   }
 
   /**
@@ -357,3 +364,5 @@ function isWordChar(ch: string): boolean {
 function isWhitespace(ch: string): boolean {
   return /\s/.test(ch);
 }
+
+const toward = (dir: -1 | 1): CaretMove => (dir < 0 ? "backward" : "forward");

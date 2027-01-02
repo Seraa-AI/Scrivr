@@ -1,7 +1,7 @@
 import { Plugin, PluginKey, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import type { Mark, MarkType, Node as PmNode } from "prosemirror-model";
 import { Mapping } from "prosemirror-transform";
-import { COLLAB_SYNC_META } from "./UniqueId";
+import { COLLAB_SYNC_META, NORMALIZATION_META } from "./UniqueId";
 import { fieldRoleColor } from "./fieldKinds";
 import type { MarkDecorator } from "../types";
 import type { PdfMarkHandler } from "../../exports/pdf";
@@ -16,7 +16,7 @@ export interface InsertFieldRangeOptions {
 }
 
 /** One field's text, as it lies in the document. */
-interface FieldSpan {
+export interface FieldSpan {
   id: string;
   from: number;
   to: number;
@@ -29,7 +29,7 @@ const idOf = (mark: Mark): string | null => {
 };
 
 /** The fields' contiguous runs of inline content in one textblock whose content starts at `start`, in order. */
-function fieldRuns(block: PmNode, start: number, type: MarkType): FieldSpan[] {
+export function fieldRuns(block: PmNode, start: number, type: MarkType): FieldSpan[] {
   const runs: FieldSpan[] = [];
   block.forEach((child, offset) => {
     const mark = type.isInSet(child.marks);
@@ -82,7 +82,10 @@ function touchesField(transactions: readonly Transaction[], type: MarkType): boo
   );
 }
 
-/** A field whose text was edited away entirely — and nothing around it — gets its placeholder back. */
+/**
+ * A field whose value was edited away entirely — and nothing around it — gets
+ * its placeholder back. Deleting the placeholder itself removes the field.
+ */
 function restorePlaceholders(
   tr: Transaction,
   before: Map<string, FieldSpan[]>,
@@ -93,6 +96,7 @@ function restorePlaceholders(
   for (const [id, runs] of before) {
     if (after.has(id)) continue;
     const { from, to, mark } = runs[0]!;
+    if (mark.attrs["placeholder"] === true) continue;
     const start = mapping.mapResult(from, -1);
     const end = mapping.mapResult(to, 1);
     if (start.deletedBefore || end.deletedAfter) continue;
@@ -100,6 +104,8 @@ function restorePlaceholders(
     const at = tr.mapping.map(start.pos);
     tr.insertText(prompt, at, at);
     tr.addMark(at, at + prompt.length, type.create({ ...mark.attrs, placeholder: true }));
+    // The prompt is nobody's writing, so suggesting mode does not propose it.
+    tr.setMeta(NORMALIZATION_META, true);
   }
 }
 
@@ -165,16 +171,6 @@ function replacePlaceholder(tr: Transaction, origin: FieldSpan, run: FieldSpan, 
   for (const pos of kept.reverse()) tr.delete(tr.mapping.map(pos), tr.mapping.map(pos + 1));
 }
 
-/** The placeholder a collapsed caret sits strictly inside, if any. */
-function placeholderAround(doc: PmNode, pos: number, type: MarkType): { from: number; to: number } | null {
-  const $pos = doc.resolve(pos);
-  const mark = $pos.nodeAfter && $pos.nodeBefore ? type.isInSet($pos.nodeAfter.marks) : undefined;
-  if (!mark || mark.attrs["placeholder"] !== true || !type.isInSet($pos.nodeBefore!.marks)) return null;
-  const id = idOf(mark);
-  const run = id === null ? undefined : fieldSpans(doc, type).get(id)?.find((r) => r.from < pos && pos < r.to);
-  return run ? { from: run.from, to: run.to } : null;
-}
-
 export const fieldRangePluginKey = new PluginKey("fieldRange");
 
 export function fieldRangePlugin(type: MarkType): Plugin {
@@ -183,14 +179,8 @@ export function fieldRangePlugin(type: MarkType): Plugin {
     appendTransaction(transactions, oldState, newState) {
       // A collaborator's edit was normalized by its author already.
       if (transactions.some((t) => t.getMeta(COLLAB_SYNC_META))) return null;
-      if (transactions.some((t) => t.docChanged)) {
-        return normalizeFields(transactions, oldState.doc, newState.doc, type, () => newState.tr);
-      }
-      // A placeholder is taken whole, as Word selects it on click.
-      const { selection } = newState;
-      if (!selection.empty) return null;
-      const around = placeholderAround(newState.doc, selection.from, type);
-      return around ? newState.tr.setSelection(TextSelection.create(newState.doc, around.from, around.to)) : null;
+      if (!transactions.some((t) => t.docChanged)) return null;
+      return normalizeFields(transactions, oldState.doc, newState.doc, type, () => newState.tr);
     },
   });
 }
@@ -208,6 +198,7 @@ export function insertFieldRange({ kind, prompt }: InsertFieldRangeOptions): Com
     const tr = state.tr;
     if (empty) {
       tr.insertText(prompt, from, to).addMark(from, from + prompt.length, mark(true));
+      tr.setSelection(TextSelection.create(tr.doc, from, from + prompt.length));
     } else {
       tr.addMark(from, to, mark(false));
     }
@@ -215,22 +206,6 @@ export function insertFieldRange({ kind, prompt }: InsertFieldRangeOptions): Com
     return true;
   };
 }
-
-/**
- * Step out of a field at its end, so what is typed next is plain text — the
- * caret leaving a content control in Word. Bound to ArrowRight.
- */
-export const exitFieldRange: Command = (state, dispatch) => {
-  const type = state.schema.marks["fieldRange"];
-  const { selection } = state;
-  if (!type || !selection.empty) return false;
-  const $pos = selection.$from;
-  const marks = state.storedMarks ?? $pos.marks();
-  if (!type.isInSet(marks)) return false;
-  if ($pos.nodeAfter && type.isInSet($pos.nodeAfter.marks)) return false;
-  if (dispatch) dispatch(state.tr.setStoredMarks(type.removeFromSet(marks)));
-  return true;
-};
 
 /**
  * A prompt still showing is a blank, drawn in quiet ink like every field: its

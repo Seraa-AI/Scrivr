@@ -208,3 +208,35 @@ describe("an author's blank filled in suggesting mode", () => {
     expect(fieldRangeText(editor)).toBe("Client name");
   });
 });
+
+describe("an author's field emptied or taken away in suggesting mode", () => {
+  const field = (text: string, placeholder: boolean) => ({
+    type: "text",
+    text,
+    marks: [{ type: "fieldRange", attrs: { nodeId: "f1", kind: "text", prompt: "Client name", placeholder } }],
+  });
+  const afterDeleting = (text: string, placeholder: boolean) => {
+    const editor = createEditor([{ type: "text", text: "Pay " }, field(text, placeholder)]);
+    editor.applyTransaction(editor.getState().tr.delete(5, 5 + text.length));
+    expect(pending(editor)).toHaveLength(1);
+    return editor;
+  };
+
+  it("shows its prompt once the loss of its value is accepted, with nothing left to review", () => {
+    const editor = afterDeleting("Acme", false);
+    decide(editor, "accepted");
+    expect(fieldRangeText(editor)).toBe("Client name");
+    expect(pending(editor)).toEqual([]);
+  });
+
+  it("is gone once the removal of an empty one is accepted, and back when rejected", () => {
+    const accepted = afterDeleting("Client name", true);
+    decide(accepted, "accepted");
+    expect(accepted.getState().doc.textContent).toBe("Pay ");
+
+    const rejected = afterDeleting("Client name", true);
+    decide(rejected, "rejected");
+    expect(fieldRangeText(rejected)).toBe("Client name");
+    expect(pending(rejected)).toEqual([]);
+  });
+});

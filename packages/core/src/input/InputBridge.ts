@@ -69,7 +69,7 @@ export interface InputBridgeOptions {
   ) => { page: number; y: number; height: number } | null;
   /** Keymap built from all extensions — consulted on every keydown. */
   keymap: Record<string, Command>;
-  /** Input handlers from all extensions — consulted before the keymap.
+  /** Input handlers from all extensions — consulted after the keymap.
    *  Each handler receives an EditorNavigator (movement API) + the raw event. */
   inputHandlers: Record<string, InputHandler>;
   /** Navigator passed to InputHandler calls — normally the Editor itself. */
@@ -421,21 +421,18 @@ export class InputBridge {
     }
   };
 
-  /** What a key does: an input handler's action, or else its keymap command. */
+  /** What a key does: its keymap command where one applies, or else its input handler. */
   private runKey(e: KeyboardEvent): void {
-    // Input handlers first — editor-level actions (navigation, etc.)
-    // declared by extensions via addInputHandlers().
-    if (this.tryInputHandler(e)) {
-      e.preventDefault();
-      return;
-    }
     // Tab must always be captured so the browser never shifts focus away.
     if (e.key === "Tab") e.preventDefault();
-    // Then document-level commands declared by extensions via addKeymap().
+    // Keymap commands first: each claims a key only where it applies, while an
+    // input handler is the key's plain meaning — an arrow always moves.
     if (this.tryKeymapCommand(e)) {
       e.preventDefault();
       this.clearTextarea();
+      return;
     }
+    if (this.tryInputHandler(e)) e.preventDefault();
   }
 
   private handleInput = (e: Event): void => {

@@ -1,7 +1,7 @@
 import { NodeSelection, Plugin, PluginKey, type Command, type EditorState } from "prosemirror-state";
 import { isHistoryTransaction } from "prosemirror-history";
 import { ReplaceStep } from "prosemirror-transform";
-import { lift, wrapIn } from "prosemirror-commands";
+import { chainCommands, lift, wrapIn } from "prosemirror-commands";
 import type { Node as PmNode } from "prosemirror-model";
 import { Extension } from "../Extension";
 import { KeymapPriority, type IBaseEditor, type IEditor } from "../types";
@@ -43,6 +43,7 @@ import {
   type FieldValue,
 } from "./fieldKinds";
 import { COLLAB_SYNC_META } from "./UniqueId";
+import { screenPixels } from "../../renderer/zoom";
 import { getCachedImage, onImageLoad } from "./Image";
 import {
   fieldBlockDocx,
@@ -53,7 +54,6 @@ import {
   fieldRangeWrapper,
 } from "./fieldDocx";
 import {
-  exitFieldRange,
   fieldRangeAt,
   fieldRangeDecorator,
   fieldRangePdf,
@@ -61,6 +61,16 @@ import {
   insertFieldRange,
   type InsertFieldRangeOptions,
 } from "./fieldRange";
+import {
+  breakAfterField,
+  currentField,
+  exitFieldRange,
+  fieldCaretPlugin,
+  goToField,
+  removeEmptyField,
+  selectFieldBeside,
+  stepAcrossFieldEdge,
+} from "./fieldKeys";
 
 const distinctChoices = (choices: readonly FieldChoice[]): boolean =>
   choices.length > 0 && new Set(choices.map((c) => c.id)).size === choices.length;
@@ -265,23 +275,6 @@ const unwrapFieldBlock: Command = (state, dispatch) => {
 };
 
 const isSigner = (node: PmNode) => node.attrs["fill"] === "signer";
-
-/**
- * Backspace (`-1`) or Delete (`1`) beside a field selects it first, as Word
- * does a content control; the next press removes it. A signer's box is never
- * lost to one keystroke meant for the letter beside it.
- */
-const selectFieldBeside =
-  (side: -1 | 1): Command =>
-  (state, dispatch) => {
-    const { selection } = state;
-    if (!selection.empty) return false;
-    const $pos = selection.$from;
-    const node = side < 0 ? $pos.nodeBefore : $pos.nodeAfter;
-    if (node?.type.name !== "field") return false;
-    if (dispatch) dispatch(state.tr.setSelection(NodeSelection.create(state.doc, side < 0 ? $pos.pos - node.nodeSize : $pos.pos)));
-    return true;
-  };
 
 /**
  * A selected field is not typed or pasted over, as a Word content control
@@ -674,6 +667,17 @@ export function paintFieldInk(
 export const roleName = (role: string | null | undefined): string =>
   role ? role.charAt(0).toUpperCase() + role.slice(1).replace(/[-_]/g, " ") : "A signer";
 
+/** A frame around a text field's words on one line, while the author is in it. */
+function paintFieldFrame(ctx: CanvasRenderingContext2D, rect: FieldBox): void {
+  ctx.save();
+  ctx.strokeStyle = fieldRoleColor(null);
+  ctx.lineWidth = screenPixels(1);
+  ctx.beginPath();
+  ctx.roundRect(rect.x - 2, rect.y, rect.width + 4, rect.height, 3);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** A small label above a field's box — who fills it, on screen only. */
 export function paintFieldTag(ctx: CanvasRenderingContext2D, box: { x: number; y: number }, text: string, theme: ResolvedTheme): void {
   ctx.save();
@@ -902,7 +906,7 @@ export const Field = Extension.create<FieldOptions>({
           prompt: { default: "" },
           placeholder: { default: false },
         },
-        // Typing at the end stays inside, as in Word; ArrowRight steps out.
+        // Typing at the end stays inside, as in Word; the keys in `fieldKeys` step out.
         inclusive: true,
         parseDOM: [
           {
@@ -936,7 +940,7 @@ export const Field = Extension.create<FieldOptions>({
   addProseMirrorPlugins() {
     const type = this.schema?.marks["fieldRange"];
     const plugins = [fieldBoxPlugin, fieldValuesPlugin(this.options.values)];
-    return type ? [...plugins, fieldRangePlugin(type)] : plugins;
+    return type ? [...plugins, fieldRangePlugin(type), fieldCaretPlugin(type)] : plugins;
   },
 
   onEditorReady(editor: IBaseEditor) {
@@ -949,11 +953,27 @@ export const Field = Extension.create<FieldOptions>({
     };
   },
 
-  // Backspace beside a field selects it before any other binding acts.
+  // In or beside a field these act before a table's, a list's or a paragraph's.
   keymapPriority: KeymapPriority.inlineObject,
 
   addKeymap() {
-    return { ArrowRight: exitFieldRange, Backspace: selectFieldBeside(-1), Delete: selectFieldBeside(1) };
+    const kinds = resolveKinds(this.options);
+    const authorFills = (box: PmNode) => !isSigner(box) && controlOf(kinds, box) === "checkbox";
+    const backspace = chainCommands(removeEmptyField, selectFieldBeside(-1));
+    const del = chainCommands(removeEmptyField, selectFieldBeside(1));
+    return {
+      Enter: breakAfterField,
+      Escape: exitFieldRange,
+      ArrowLeft: stepAcrossFieldEdge(-1),
+      ArrowRight: stepAcrossFieldEdge(1),
+      Tab: goToField(1, authorFills),
+      "Shift-Tab": goToField(-1, authorFills),
+      Space: toggleFieldChecked(kinds),
+      Backspace: backspace,
+      "Alt-Backspace": backspace,
+      Delete: del,
+      "Alt-Delete": del,
+    };
   },
 
   onViewReady(editor: IEditor) {
@@ -978,18 +998,30 @@ export const Field = Extension.create<FieldOptions>({
       return editor.getState().doc.nodeAt(objectPos)?.type.name === "field" ? "default" : null;
     });
     // A selected signer box says who fills it, so the author does not try to.
-    const offTag = editor.addOverlayRenderHandler((ctx, pageNumber, _pageConfig, charMap, theme) => {
-      const { selection } = editor.getState();
-      if (editor.readOnly || !(selection instanceof NodeSelection) || !isSigner(selection.node)) return;
-      const box = charMap.getObjectRect(selection.from);
-      if (!box || box.page !== pageNumber) return;
-      paintFieldTag(ctx, box, `${roleName(String(selection.node.attrs["role"] ?? ""))} fills this after sealing`, theme);
+    // A text field the caret is in is framed, as Word frames a content control:
+    // at its edge, the frame says whether what is typed next goes in it.
+    const offPaint = editor.addOverlayRenderHandler((ctx, pageNumber, _pageConfig, charMap, theme) => {
+      if (editor.readOnly || editor.surfaces?.activeSurface) return;
+      const state = editor.getState();
+      const { selection } = state;
+      if (selection instanceof NodeSelection) {
+        const box = isSigner(selection.node) ? charMap.getObjectRect(selection.from) : undefined;
+        if (box?.page !== pageNumber) return;
+        paintFieldTag(ctx, box, `${roleName(String(selection.node.attrs["role"] ?? ""))} fills this after sealing`, theme);
+        return;
+      }
+      const type = state.schema.marks["fieldRange"];
+      const field = type && currentField(state, type);
+      if (!field) return;
+      for (const rect of charMap.rangeRects(field.from, field.to)) {
+        if (rect.page === pageNumber) paintFieldFrame(ctx, rect);
+      }
     });
     return () => {
       offValues();
       offImages();
       offCursor();
-      offTag();
+      offPaint();
     };
   },
 
@@ -1088,7 +1120,7 @@ declare module "@scrivr/core" {
       toggleFieldChecked: () => ReturnType;
       /** Insert a text field's placeholder at the caret, or make the selection a filled field. */
       insertFieldRange: (options: InsertFieldRangeOptions) => ReturnType;
-      /** Step out of a text field at its end, so what follows is plain text. */
+      /** Step out of the field the caret is in, or the selected box, to right after it. */
       exitFieldRange: () => ReturnType;
       /** Wrap the selected blocks in a block field. */
       insertFieldBlock: (options: InsertFieldRangeOptions) => ReturnType;

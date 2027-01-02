@@ -1341,7 +1341,8 @@ export interface ExtensionConfig<Options = object> {
    * instance rather than just the ProseMirror state.
    *
    * Use this for navigation (arrow keys, Home/End) where visual line positions
-   * from CharacterMap are needed. For document mutations, use addKeymap() instead.
+   * from CharacterMap are needed. For document mutations, use addKeymap() instead;
+   * a keymap command that applies takes the key before its input handler.
    *
    * Return true to indicate the key was handled (prevents default + stops propagation).
    */
