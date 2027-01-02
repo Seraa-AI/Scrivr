@@ -85,22 +85,22 @@ function metricLookups(blocks: number): { calls: number; perBlock: number } {
       calls++;
       return inner.bottomOf(p);
     },
-    pageAt: (y) => {
+    regionOn: (page, boxes) => {
       calls++;
-      return inner.pageAt(y);
+      return inner.regionOn(page, boxes);
     },
-    regionAt: (y) => {
+    regionAfter: (region, pageStart, boxes) => {
       calls++;
-      return inner.regionAt(y);
+      return inner.regionAfter(region, pageStart, boxes);
     },
-    regionAfter: (region, pageStart) => {
+    regionBelow: (region, y, boxes) => {
       calls++;
-      return inner.regionAfter(region, pageStart);
+      return inner.regionBelow(region, y, boxes);
     },
   };
 
   const seedY = inner.metricsFor(1).contentTop;
-  const region = inner.regionAt(seedY);
+  const region = inner.regionOn(1, [{ x: 0, width: defaultPageConfig.pageWidth - defaultPageConfig.margins.left - defaultPageConfig.margins.right }]);
   calls = 0;
   assignGlobalY(flows, { y: seedY, region, above: OVERFLOW_TOP }, defaultPageConfig, geometry);
   return { calls, perBlock: calls / blocks };

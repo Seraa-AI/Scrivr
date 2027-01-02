@@ -6,7 +6,7 @@
  * proposal never does — so the drawing existed and was never reached. Testing
  * the instruction builder alone cannot see that; the handler has to run.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CharacterMap, defaultEditorTheme, defaultPageConfig } from "@scrivr/core";
 import { computeAiSuggestion } from "../computeAiSuggestion";
 import { createSuggestionOverlayHandler } from "../AiSuggestion";
@@ -17,7 +17,7 @@ function recordingContext() {
   const strokes: number[] = [];
   const ctx = {
     save() {}, restore() {}, beginPath() {}, stroke() { strokes.push(1); },
-    moveTo() {}, lineTo() {}, setLineDash() {}, fillRect() {},
+    moveTo(_x: number, _y: number) {}, lineTo(_x: number, _y: number) {}, setLineDash() {}, fillRect() {},
     strokeStyle: "", lineWidth: 0, lineCap: "", globalAlpha: 1, fillStyle: "",
   };
   if (!isContext(ctx)) throw new Error("recording context lacks drawing calls");
@@ -106,5 +106,29 @@ describe("the overlay handler on a block with a pending move", () => {
     handler(ctx, 0, defaultPageConfig, charMap, defaultEditorTheme);
 
     expect(strokes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the overlay handler on a block across two columns", () => {
+  it("draws a stripe beside each, as high as the block is there", () => {
+    const text = "one two";
+    const editor = new AiTestEditor(doc(p(text, "b1")));
+    const suggestion = computeAiSuggestion(editor.getState(), { blocks: [{ nodeId: "b1", proposedText: "one three" }], authorID: "AI Assistant" });
+    if (!suggestion) throw new Error("no suggestion");
+    editor.showSuggestion(suggestion);
+    const charMap = new CharacterMap();
+    charMap.registerRegions(1, [{ x: 50, y: 40, width: 200, height: 100 }, { x: 300, y: 40, width: 200, height: 100 }], [0, 1]);
+    charMap.registerLine({ page: 1, lineIndex: 0, y: 120, height: 20, x: 70, contentWidth: 180, startDocPos: 1, endDocPos: 5 });
+    charMap.registerLine({ page: 1, lineIndex: 1, y: 40, height: 20, x: 320, contentWidth: 180, startDocPos: 5, endDocPos: 1 + text.length });
+    const { ctx } = recordingContext();
+    const from: number[][] = [];
+    const to: number[][] = [];
+    vi.spyOn(ctx, "moveTo").mockImplementation((x: number, y: number) => { from.push([x, y]); });
+    vi.spyOn(ctx, "lineTo").mockImplementation((x: number, y: number) => { to.push([x, y]); });
+
+    createSuggestionOverlayHandler(editor, "all")(ctx, 1, defaultPageConfig, charMap, defaultEditorTheme);
+
+    expect(from.slice(0, 2)).toEqual([[45, 123], [295, 43]]);
+    expect(to.slice(0, 2)).toEqual([[45, 137], [295, 57]]);
   });
 });

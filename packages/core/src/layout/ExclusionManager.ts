@@ -45,6 +45,13 @@ export interface LineSpace {
   skipToY?: number;
 }
 
+interface Span {
+  readonly x: number;
+  readonly width: number;
+}
+
+const reaches = (rect: ExclusionRect, span: Span): boolean => rect.right > span.x && rect.x < span.x + span.width;
+
 export class ExclusionManager {
   private rects: ExclusionRect[] = [];
   private changes = 0;
@@ -105,6 +112,9 @@ export class ExclusionManager {
    * Returns all horizontal text opportunities at absoluteY after subtracting
    * active exclusion rectangles from the content area.
    *
+   * A full-width rect takes the whole line in any `region` it reaches, not
+   * only the part of the line it covers.
+   *
    * This is the clean anchored-object model: placed objects contribute
    * rectangles; line layout asks which inline segments remain at its current Y.
    */
@@ -114,6 +124,7 @@ export class ExclusionManager {
     lineHeight: number,
     contentX: number,
     contentWidth: number,
+    region: Span = { x: contentX, width: contentWidth },
   ): LineSpace {
     const lineBottom = absoluteY + lineHeight;
     let segments: AvailableSegment[] = [{ x: contentX, width: contentWidth }];
@@ -123,8 +134,10 @@ export class ExclusionManager {
       if (r.page !== page) continue;
       if (lineBottom <= r.y || absoluteY >= r.bottom) continue;
 
-      if (r.side === "full") {
+      if (r.side === "full" && reaches(r, region)) {
         skipToY = Math.max(skipToY ?? r.bottom, r.bottom);
+        segments = [];
+        continue;
       }
 
       segments = subtractRectFromSegments(segments, r.x, r.right);
@@ -147,15 +160,16 @@ export class ExclusionManager {
     height: number,
     contentX: number,
     contentWidth: number,
+    region: Span = { x: contentX, width: contentWidth },
   ): number {
-    const contentRight = contentX + contentWidth;
+    const content = { x: contentX, width: contentWidth };
     let y = absoluteY;
     let changed = true;
     while (changed) {
       changed = false;
       for (const r of this.rects) {
         if (r.page !== page) continue;
-        if (r.right <= contentX || r.x >= contentRight) continue;
+        if (!reaches(r, r.side === "full" ? region : content)) continue;
         if (y + height > r.y && y < r.bottom) {
           y = r.bottom;
           changed = true;

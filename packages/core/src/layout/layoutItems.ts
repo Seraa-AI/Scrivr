@@ -14,7 +14,7 @@ import type { LayoutLine, LineSpaceProvider } from "./LineBreaker";
 import type { TextMeasurerLike } from "./TextMeasurer";
 import { markerFaceOf, type BlockMarker, type LaidMarker, type MarkerFace } from "./markers";
 
-/** The page the next block starts on past a boundary that moves the flow. */
+/** The page the next block starts on past a boundary that starts a page. */
 export type PageStart = Exclude<SectionBreakType, "continuous">;
 
 /**
@@ -25,7 +25,7 @@ export type LayoutBoundary =
   | { kind: "break"; breaks: "page" }
   | { kind: "section"; transition: SectionBreakType };
 
-/** The page the next block starts on past `boundary`, or null when it does not move the flow. */
+/** The page the next block starts on past `boundary`, or null when it starts no page. */
 export function pageStartPast(boundary: LayoutBoundary): PageStart | null {
   if (boundary.kind === "break") return "nextPage";
   return boundary.transition === "continuous" ? null : boundary.transition;
@@ -97,9 +97,8 @@ export function collectChildItems(parent: Node, base: number, documentScope: Wra
     }
 
     // Every section boundary between the document's own blocks, a continuous
-    // one included: it is where the next section's settings take over, though
-    // only the other transitions move the flow today. One nested in a wrapper
-    // ends no section (`deriveSections` reads the document's children), so it
+    // one included: the next section's settings, its columns among them, take
+    // over there. One nested in a wrapper ends no section (`deriveSections` reads the document's children), so it
     // takes no place in the flow.
     if (isSectionBreak(node)) {
       if (container.type !== container.type.schema.topNodeType) return;
@@ -166,8 +165,8 @@ export function collectLayoutItems(doc: Node): LayoutItem[] {
   return collectChildItems(doc, 0, documentScopeOf(doc));
 }
 
-/** However deep a block is indented, an inch of the line is left for its text. */
-const MIN_TEXT_WIDTH = 96;
+/** What an indent leaves of the line for text. Word keeps the indent whole and sets the text past the edge instead. */
+const MIN_TEXT_WIDTH = 24;
 
 /** A marker to measure a block against: the marker, how far in the block's text is, and how far the marker hangs before it. */
 export interface MarkerPlacement {
@@ -202,7 +201,7 @@ function markerStartOf(placement: MarkerPlacement, lineStart: number): number {
 
 /** An item placed in a content box: where its text goes, its marker, and the style it is spaced by. */
 export interface ResolvedItem {
-  /** The item's left indent, bounded so an inch of the box is left for its text, as is its right indent. */
+  /** The item's left indent, bounded so some of the box is left for its text, as is its right indent. */
   indentLeft: number;
   /** Absolute x of the item's text. */
   x: number;
@@ -214,7 +213,7 @@ export interface ResolvedItem {
 /**
  * Resolves an item against the content box it is laid out in — the page body
  * or a composite's region — so both lay a wrapped block out by the same rules.
- * The indents leave an inch of the box for text. The marker hangs as far as it
+ * The indents leave some of the box for text. The marker hangs as far as it
  * asks, into the margin as in Word, unless the box squeezed the indent. The
  * block takes the style its wrapper names (`styleKey`) rather than its own.
  */

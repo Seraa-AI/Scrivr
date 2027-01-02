@@ -55,7 +55,7 @@ export interface AnchoredPlacement {
   wrapMode: WrapMode;
   positionMode: PositionMode;
   xAlign: XAlign;
-  /** Set only when `xAlign === "custom"`. Content-area-relative px. */
+  /** Set only when `xAlign === "custom"`. Px from the left edge of the column its paragraph starts in. */
   x: number | null;
   /**
    * Vertical placement delta from the anchor flow's globalY, in px.
@@ -116,11 +116,11 @@ function isXAlign(value: unknown): value is XAlign {
  * Resolves the painted X (in page coordinates) from the normalized
  * placement attributes. Single expression for every non-inline mode.
  *
- * Named alignments (`left`/`center`/`right`) snap to content bounds —
- * the typography convention and Word's default "Margin" horizontal anchor.
+ * Named alignments (`left`/`center`/`right`) snap to the edges of the column
+ * its paragraph starts in.
  * `xAlign: "custom"` is the user's free-positioning result (drag commit),
- * measured from the content area's left edge as Word's `relativeFrom="column"`
- * is. It clamps to *page* bounds so the image can hang into the left or right
+ * measured from that column's left edge as Word's `relativeFrom="column"` is.
+ * It clamps to *page* bounds so the image can hang into the left or right
  * margin without escaping the page. Top/bottom margins are not relaxed
  * because headers and footers live there.
  */

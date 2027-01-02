@@ -31,7 +31,7 @@ export const TextBlockStrategy: BlockStrategy = {
       const isLastLine = li === lines.length - 1;
       // For justify alignment, the "last line" exception (no stretching) applies only
       // to the very last line of the whole block — not the last rendered line of a
-      // split part that continues on the next page.
+      // split part that continues in the next region.
       const isLastLineOfBlock = isLastLine && !block.continuesOnNextPage;
 
       const lineOffsetX = line.positioned

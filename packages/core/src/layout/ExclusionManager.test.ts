@@ -109,22 +109,18 @@ describe("ExclusionManager — addFullWidthRect", () => {
     expect(mgr.getNextFreeY(1, 120, 18, 72, 650)).toBe(220);
   });
 
-  it("addFullWidthRect produces skipToY where a hand-set side:'full' rect with mismatched bounds would silently fail", () => {
-    // Demonstrate the failure mode the helper exists to prevent: a manual
-    // addRect with side:'full' but x/right narrower than the content area
-    // leaves side segments → segments.length !== 0 → skipToY is dropped.
-    const broken = new ExclusionManager();
-    broken.addRect({
-      page: 1, x: 100, right: 500, // narrower than [72, 722]
-      y: 100, bottom: 220,
-      side: "full", docPos: 5,
-    });
-    const brokenResult = broken.getAvailableSegments(1, 120, 18, 72, 650);
-    expect(brokenResult.skipToY).toBeUndefined();
-    expect(brokenResult.segments.length).toBeGreaterThan(0);
+  it("a full rect narrower than the region takes the whole line, only in a region it reaches", () => {
+    const narrow = new ExclusionManager();
+    narrow.addRect({ page: 1, x: 100, right: 500, y: 100, bottom: 220, side: "full", docPos: 5 });
 
-    // The helper makes this impossible — caller passes content bounds, helper
-    // sets x/right to span them.
+    expect(narrow.getAvailableSegments(1, 120, 18, 72, 650)).toEqual({ segments: [], skipToY: 220 });
+    expect(narrow.getAvailableSegments(1, 120, 18, 520, 200)).toEqual({ segments: [{ x: 520, width: 200 }] });
+    // Its region is reached though the line itself, indented past it, is not.
+    expect(narrow.getAvailableSegments(1, 120, 18, 520, 200, { x: 72, width: 650 }).skipToY).toBe(220);
+    expect(narrow.getNextFreeY(1, 120, 18, 520, 200, { x: 72, width: 650 })).toBe(220);
+  });
+
+  it("addFullWidthRect takes the whole content width", () => {
     const correct = new ExclusionManager();
     correct.addFullWidthRect({
       page: 1, y: 100, bottom: 220,
