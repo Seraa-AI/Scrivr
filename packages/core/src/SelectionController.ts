@@ -24,7 +24,7 @@ export interface SelectionControllerDeps {
 }
 
 /** How a key moved the caret: a step or a word either way, or to the end or start of a line or the document. */
-export type CaretMove = "backward" | "forward" | "lineOrDocEnd";
+export type CaretMove = "backward" | "forward" | "lineOrDocEdge";
 
 /**
  * Set on every keyed move but Up and Down. A field's edge is one position with
@@ -162,7 +162,7 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const head = this.deps.getState().selection.head;
     const pos = this.deps.getCharMap().lineStartPos(head);
-    if (pos !== null) this.applyMovement(pos, extend, "lineOrDocEnd");
+    if (pos !== null) this.applyMovement(pos, extend, "lineOrDocEdge");
   }
 
   /** Move to end of the current visual line. */
@@ -170,14 +170,14 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const head = this.deps.getState().selection.head;
     const pos = this.deps.getCharMap().lineEndPos(head);
-    if (pos !== null) this.applyMovement(pos, extend, "lineOrDocEnd");
+    if (pos !== null) this.applyMovement(pos, extend, "lineOrDocEdge");
   }
 
   /** Move to start of document. */
   moveToDocStart(extend = false): void {
     const $pos = this.deps.getState().doc.resolve(0);
     const sel = TextSelection.findFrom($pos, 1);
-    if (sel) this.applyMovement(sel.head, extend, "lineOrDocEnd");
+    if (sel) this.applyMovement(sel.head, extend, "lineOrDocEdge");
   }
 
   /** Move to end of document. */
@@ -185,7 +185,7 @@ export class SelectionController implements EditorNavigator {
     const size = this.deps.getState().doc.content.size;
     const $pos = this.deps.getState().doc.resolve(size);
     const sel = TextSelection.findFrom($pos, -1);
-    if (sel) this.applyMovement(sel.head, extend, "lineOrDocEnd");
+    if (sel) this.applyMovement(sel.head, extend, "lineOrDocEdge");
   }
 
   // ── Selection by unit ───────────────────────────────────────────────────────
@@ -224,7 +224,7 @@ export class SelectionController implements EditorNavigator {
       this.deps.dispatch(state.tr.deleteSelection());
       return;
     }
-    const wordStart = findWordBoundary(this.deps.getState().doc, head, -1);
+    const wordStart = findWordBoundary(state.doc, head, -1);
     if (wordStart < head) {
       this.deps.dispatch(deleteWord(state.tr, wordStart, head));
     }
@@ -238,7 +238,7 @@ export class SelectionController implements EditorNavigator {
       this.deps.dispatch(state.tr.deleteSelection());
       return;
     }
-    const wordEnd = findWordBoundary(this.deps.getState().doc, head, 1);
+    const wordEnd = findWordBoundary(state.doc, head, 1);
     if (wordEnd > head) {
       this.deps.dispatch(deleteWord(state.tr, head, wordEnd));
     }
@@ -326,7 +326,7 @@ export function findWordBoundary(doc: PmNode, pos: number, dir: -1 | 1): number 
  * Deletes a word's range as Word does: a float inside the word goes with it,
  * but one at either end, beside the caret, stays.
  */
-function deleteWord(tr: Transaction, from: number, to: number): Transaction {
+export function deleteWord(tr: Transaction, from: number, to: number): Transaction {
   const start = pastFloats(tr.doc, from, 1);
   const end = pastFloats(tr.doc, to, -1);
   return start < end ? tr.delete(start, end) : tr;

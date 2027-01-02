@@ -261,4 +261,43 @@ describe("an author's field emptied or taken away in suggesting mode", () => {
     expect(fieldRangeText(rejected)).toBe("Client name");
     expect(pending(rejected)).toEqual([]);
   });
+
+  it("is unchanged by deleting its struck value again", () => {
+    for (const decision of ["accepted", "rejected"] as const) {
+      const editor = afterDeleting("Acme", false);
+      editor.applyTransaction(editor.getState().tr.delete(5, 9));
+      expect(editor.getState().doc.textContent).toBe("Pay Acme");
+      decide(editor, decision);
+      expect(editor.getState().doc.textContent).toBe(decision === "accepted" ? "Pay Client name" : "Pay Acme");
+      expect(pending(editor)).toEqual([]);
+    }
+  });
+
+  it("is one field through a replacement, without an id of its own too", () => {
+    for (const [text, placeholder] of [["Acme", false], ["Client name", true]] as const) {
+      for (const decision of ["accepted", "rejected"] as const) {
+        const { type, marks: [mark] } = field(text, placeholder);
+        const anonymous = { type, text, marks: [{ ...mark, attrs: { ...mark!.attrs, nodeId: null } }] };
+        const editor = createEditor([{ type: "text", text: "Pay " }, anonymous]);
+        editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 5, 5 + text.length)));
+        editor.applyTransaction(editor.getState().tr.insertText("Bob"));
+        decide(editor, decision);
+        expect(fieldRangeText(editor)).toBe(decision === "accepted" ? "Bob" : text);
+        expect(pending(editor)).toEqual([]);
+      }
+    }
+  });
+});
+
+describe("a text field suggested and filled", () => {
+  it("is gone when rejected, and leaves no prompt to review", () => {
+    const editor = createEditor([{ type: "text", text: "Pay " }]);
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 5)));
+    editor.commands.insertFieldRange({ kind: "text", prompt: "Client name" });
+    const { from, to } = editor.getState().selection;
+    editor.applyTransaction(editor.getState().tr.insertText("Bob", from, to));
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay ");
+    expect(pending(editor)).toEqual([]);
+  });
 });

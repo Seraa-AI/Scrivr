@@ -1,6 +1,7 @@
-import { Plugin, PluginKey, TextSelection, type Command, type Transaction } from "prosemirror-state";
+import { Plugin, PluginKey, type Command, type Transaction } from "prosemirror-state";
 import type { Mark, MarkType, Node as PmNode } from "prosemirror-model";
 import { Mapping } from "prosemirror-transform";
+import { isHistoryTransaction } from "prosemirror-history";
 import { COLLAB_SYNC_META, NORMALIZATION_META } from "./UniqueId";
 import { fieldRoleColor } from "./fieldKinds";
 import type { MarkDecorator } from "../types";
@@ -23,15 +24,27 @@ export interface FieldSpan {
   mark: Mark;
   /** All of it is a deletion a reviewer has yet to decide. */
   struck: boolean;
+  /** All of it is an addition a reviewer has yet to decide. */
+  added: boolean;
 }
 
 /** A field's id, or `""` for one just pasted or loaded without: the next edit to touch it gives it one. */
-const idOf = (mark: Mark): string => {
+export const idOf = (mark: Mark): string => {
   const id = mark.attrs["nodeId"];
   return typeof id === "string" ? id : "";
 };
 
-const isStruck = (node: PmNode): boolean => node.marks.some((mark) => mark.type.name === "trackedDelete");
+const carries = (node: PmNode, markName: string): boolean => node.marks.some((mark) => mark.type.name === markName);
+
+/** Whether a reviewer has yet to decide the deletion of this text or box. */
+export const isStruck = (node: PmNode): boolean =>
+  carries(node, "trackedDelete") ||
+  [node.attrs["dataTracked"]].flat().some(
+    (record: unknown) =>
+      typeof record === "object" && record !== null &&
+      "operation" in record && record.operation === "delete" &&
+      "status" in record && record.status === "pending",
+  );
 
 /** The fields' contiguous runs of inline content in one textblock whose content starts at `start`, in order. */
 export function fieldRuns(block: PmNode, start: number, type: MarkType): FieldSpan[] {
@@ -41,19 +54,23 @@ export function fieldRuns(block: PmNode, start: number, type: MarkType): FieldSp
     if (!mark) return;
     const id = idOf(mark);
     const from = start + offset;
+    const struck = isStruck(child);
+    const added = carries(child, "trackedInsert");
     const last = runs.at(-1);
     // Without an id, the same mark is what makes two pieces one field.
     if (last?.id === id && last.to === from && (id !== "" || last.mark.eq(mark))) {
       last.to = from + child.nodeSize;
-      last.struck &&= isStruck(child);
-    } else runs.push({ id, from, to: from + child.nodeSize, mark, struck: isStruck(child) });
+      last.struck &&= struck;
+      last.added &&= added;
+    } else runs.push({ id, from, to: from + child.nodeSize, mark, struck, added });
   });
   return runs;
 }
 
 /**
  * Each field's contiguous runs of inline content — text and the line breaks
- * inside it — by id. Two runs under one id are a copy.
+ * inside it — by id. Two runs under one id are a copy; under `""` they are
+ * fields still without one.
  */
 export function fieldSpans(doc: PmNode, type: MarkType): Map<string, FieldSpan[]> {
   const spans = new Map<string, FieldSpan[]>();
@@ -95,19 +112,21 @@ function touchesField(transactions: readonly Transaction[], type: MarkType): boo
 
 /**
  * A field whose value was edited away entirely — and nothing around it — gets
- * its placeholder back. Deleting the placeholder itself removes the field.
+ * its placeholder back. Deleting the placeholder itself removes the field, and
+ * so does `decided`, a reviewer's decision, when the field was only suggested.
  */
 function restorePlaceholders(
   tr: Transaction,
   before: Map<string, FieldSpan[]>,
   after: Map<string, FieldSpan[]>,
   mapping: Mapping,
+  decided: boolean,
   type: MarkType,
 ): void {
   for (const [id, runs] of before) {
     if (id === "" || after.has(id)) continue;
-    const { from, to, mark, struck } = runs[0]!;
-    if (mark.attrs["placeholder"] === true) continue;
+    const { from, to, mark, added } = runs[0]!;
+    if (mark.attrs["placeholder"] === true || (decided && added)) continue;
     const start = mapping.mapResult(from, -1);
     const end = mapping.mapResult(to, 1);
     if (start.deletedBefore || end.deletedAfter) continue;
@@ -116,7 +135,7 @@ function restorePlaceholders(
     tr.insertText(prompt, at, at);
     tr.addMark(at, at + prompt.length, type.create({ ...mark.attrs, placeholder: true }));
     // The loss of the value was decided already, so its prompt is not proposed anew.
-    if (struck) tr.setMeta(NORMALIZATION_META, true);
+    if (decided) tr.setMeta(NORMALIZATION_META, true);
   }
 }
 
@@ -138,6 +157,7 @@ function normalizeFields(
   const before = fieldSpans(oldDoc, type);
   const after = fieldSpans(newDoc, type);
   const tr = newTr();
+  const decided = transactions.every((t) => !t.docChanged || t.getMeta(NORMALIZATION_META));
 
   for (const [id, runs] of after) {
     // The run holding the original's first character keeps the id.
@@ -147,7 +167,7 @@ function normalizeFields(
     for (const run of runs) {
       const placeholder =
         run.mark.attrs["placeholder"] === true && newDoc.textBetween(run.from, run.to) === run.mark.attrs["prompt"];
-      const nodeId = run === keeper && id !== "" ? id : crypto.randomUUID();
+      const nodeId = run === keeper && id !== "" ? id : (idOfReplacement(run, after) ?? crypto.randomUUID());
       if (nodeId === id && placeholder === run.mark.attrs["placeholder"]) continue;
       tr.addMark(run.from, run.to, type.create({ ...run.mark.attrs, nodeId, placeholder }));
     }
@@ -155,8 +175,21 @@ function normalizeFields(
       replacePlaceholder(tr, origin, keeper, mapping, type);
     }
   }
-  restorePlaceholders(tr, before, after, mapping, type);
+  restorePlaceholders(tr, before, after, mapping, decided, type);
   return tr.docChanged ? tr : null;
+}
+
+/**
+ * The id a struck value without one shares: that of the value suggested in its
+ * place, right beside it. The two are one field until a reviewer decides.
+ */
+function idOfReplacement(run: FieldSpan, spans: Map<string, FieldSpan[]>): string | undefined {
+  if (run.id !== "" || !run.struck) return undefined;
+  const { kind, prompt } = run.mark.attrs;
+  return [...spans.values()].flat().find(
+    ({ id, from, to, mark }) =>
+      id !== "" && (to === run.from || from === run.to) && mark.attrs["kind"] === kind && mark.attrs["prompt"] === prompt,
+  )?.id;
 }
 
 /**
@@ -191,6 +224,8 @@ export function fieldRangePlugin(type: MarkType): Plugin {
       // A collaborator's edit was normalized by its author already.
       if (transactions.some((t) => t.getMeta(COLLAB_SYNC_META))) return null;
       if (!transactions.some((t) => t.docChanged)) return null;
+      // Undo and redo bring back a document that was coherent already.
+      if (transactions.some(isHistoryTransaction)) return null;
       return normalizeFields(transactions, oldState.doc, newState.doc, type, () => newState.tr);
     },
   });
@@ -209,7 +244,6 @@ export function insertFieldRange({ kind, prompt }: InsertFieldRangeOptions): Com
     const tr = state.tr;
     if (empty) {
       tr.insertText(prompt, from, to).addMark(from, from + prompt.length, mark(true));
-      tr.setSelection(TextSelection.create(tr.doc, from, from + prompt.length));
     } else {
       tr.addMark(from, to, mark(false));
     }

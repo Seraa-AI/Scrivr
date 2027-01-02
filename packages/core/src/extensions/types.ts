@@ -24,7 +24,8 @@ import type { FontProvider } from "../fonts/types";
  *
  * The ladder is "most specific context first": a binding only applies in
  * or beside a field or an inline object, then inside a table, then inside a
- * code block, then inside a list, then anywhere. Each declines by returning `false`, delegating down the chain.
+ * code block, then inside a list, then anywhere. Each declines by returning
+ * `false`, delegating down the chain.
  *
  * Extensions may use any number; these names exist so built-ins read as intent
  * rather than magic constants, and so third parties can slot in relative to

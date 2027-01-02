@@ -1,9 +1,9 @@
 import { NodeSelection, Plugin, PluginKey, TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state";
 import type { Mark, MarkType, Node as PmNode } from "prosemirror-model";
 import { pastFloats } from "../../layout/AnchoredObjects";
-import { CARET_MOVE_META, findWordBoundary, type CaretMove } from "../../SelectionController";
+import { CARET_MOVE_META, deleteWord, findWordBoundary, type CaretMove } from "../../SelectionController";
 import { COLLAB_SYNC_META } from "./UniqueId";
-import { fieldRangeAt, fieldRuns, fieldSpans, fieldsAround, type FieldSpan } from "./fieldRange";
+import { fieldRangeAt, fieldRuns, fieldSpans, fieldsAround, idOf, isStruck, type FieldSpan } from "./fieldRange";
 import { splitItemOrBlock } from "./List";
 
 /**
@@ -34,14 +34,18 @@ export function currentField(state: EditorState, type: MarkType): FieldSpan | nu
   const around = fieldsAround(doc, from, type).filter((run) => run.from <= from && to <= run.to);
   if (!empty) return around[0] ?? null;
   const mark = type.isInSet(marksAtCaret(state));
-  return (mark && around.find((run) => run.id === (mark.attrs["nodeId"] ?? ""))) ?? null;
+  return (mark && around.find((run) => run.id === idOf(mark))) ?? null;
 }
 
 /** Whether a field shows its prompt, to be taken whole; one struck out reads as the text it was. */
 const isPrompt = (run: FieldSpan): boolean => run.mark.attrs["placeholder"] === true && !run.struck;
 
-const isWhole = ({ selection }: EditorState, run: FieldSpan): boolean =>
-  !selection.empty && selection.from === run.from && selection.to === run.to;
+/** The text field selected whole, as a click on a prompt or Tab leaves it. */
+function selectedField(state: EditorState, type: MarkType): FieldSpan | null {
+  const { from, to, empty } = state.selection;
+  const field = empty ? null : currentField(state, type);
+  return field?.from === from && field.to === to ? field : null;
+}
 
 /** Put the caret at `pos` on `stop`'s side of the edge; a prompt is taken whole, as Word takes it. */
 function standAt(state: EditorState, pos: number, stop: Stop, type: MarkType): Transaction {
@@ -56,14 +60,15 @@ function standAt(state: EditorState, pos: number, stop: Stop, type: MarkType): T
   return tr.setStoredMarks(stop ? stop.mark.addToSet(marks) : type.removeFromSet(marks));
 }
 
-/** Left (`-1`) or Right (`1`) from a prompt taken whole: the caret stands beside the field. */
-export const leavePrompt =
+/** Left (`-1`) or Right (`1`) from a field selected whole goes to that end: of its value, or beside an empty field. */
+export const collapseToFieldEdge =
   (dir: -1 | 1): Command =>
   (state, dispatch) => {
     const type = fieldRangeType(state);
-    const field = type ? currentField(state, type) : null;
-    if (!type || !field || !isPrompt(field) || !isWhole(state, field)) return false;
-    dispatch?.(standAt(state, dir < 0 ? field.from : field.to, null, type).scrollIntoView());
+    const field = type ? selectedField(state, type) : null;
+    if (!type || !field) return false;
+    const stop = isPrompt(field) ? null : field;
+    dispatch?.(standAt(state, dir < 0 ? field.from : field.to, stop, type).scrollIntoView());
     return true;
   };
 
@@ -131,11 +136,25 @@ export const breakAfterField: Command = (state, dispatch) => {
 /** Backspace or Delete on an empty field, its prompt selected, removes the field. */
 export const removeEmptyField: Command = (state, dispatch) => {
   const type = fieldRangeType(state);
-  const field = type ? currentField(state, type) : null;
-  if (!field || !isPrompt(field) || !isWhole(state, field)) return false;
+  const field = type ? selectedField(state, type) : null;
+  if (!field || !isPrompt(field)) return false;
   dispatch?.(state.tr.delete(field.from, field.to).scrollIntoView());
   return true;
 };
+
+/** Whether a box is one to stop at; a struck one is a deletion made already. */
+const isStandingBox = (node: PmNode): boolean => node.type.name === "field" && !isStruck(node);
+
+/** Select the box or the empty field that a deletion towards `side` meets at `pos`. */
+function selectFieldAt(state: EditorState, pos: number, side: -1 | 1): Transaction | null {
+  const { doc, tr } = state;
+  const $pos = doc.resolve(pos);
+  const node = side < 0 ? $pos.nodeBefore : $pos.nodeAfter;
+  if (node && isStandingBox(node)) return tr.setSelection(NodeSelection.create(doc, side < 0 ? pos - node.nodeSize : pos));
+  const type = fieldRangeType(state);
+  const beside = type && fieldsAround(doc, pos, type).find((run) => (side < 0 ? run.to : run.from) === pos);
+  return beside && isPrompt(beside) ? standAt(state, pos, beside, type) : null;
+}
 
 /**
  * Backspace (`-1`) or Delete (`1`) beside a box or an empty field selects it
@@ -145,19 +164,9 @@ export const removeEmptyField: Command = (state, dispatch) => {
 export const selectFieldBeside =
   (side: -1 | 1): Command =>
   (state, dispatch) => {
-    const { selection, doc, tr } = state;
-    if (!selection.empty) return false;
-    const $pos = selection.$from;
-    const node = side < 0 ? $pos.nodeBefore : $pos.nodeAfter;
-    if (node?.type.name === "field") {
-      dispatch?.(tr.setSelection(NodeSelection.create(doc, side < 0 ? $pos.pos - node.nodeSize : $pos.pos)));
-      return true;
-    }
-    const type = fieldRangeType(state);
-    const beside = type && fieldsAround(doc, $pos.pos, type).find((run) => (side < 0 ? run.to : run.from) === $pos.pos);
-    if (!type || !beside || !isPrompt(beside)) return false;
-    dispatch?.(standAt(state, $pos.pos, beside, type));
-    return true;
+    const selecting = state.selection.empty ? selectFieldAt(state, state.selection.from, side) : null;
+    if (selecting) dispatch?.(selecting);
+    return selecting !== null;
   };
 
 /**
@@ -176,13 +185,13 @@ export const deleteWordUpToField =
       .filter(isPrompt)
       .map((run) => (side < 0 ? run.to : run.from));
     doc.nodesBetween(Math.min(pos, reach), Math.max(pos, reach), (node, at) => {
-      if (node.type.name === "field") edges.push(side < 0 ? at + node.nodeSize : at);
+      if (isStandingBox(node)) edges.push(side < 0 ? at + node.nodeSize : at);
     });
     const met = edges.filter((edge) => (side < 0 ? edge > reach && edge <= pos : edge < reach && edge >= pos));
     if (met.length === 0) return false;
     const edge = side < 0 ? Math.max(...met) : Math.min(...met);
-    if (edge === pos) return selectFieldBeside(side)(state.apply(state.tr.setSelection(TextSelection.create(doc, pos))), dispatch);
-    dispatch?.(state.tr.delete(Math.min(edge, pos), Math.max(edge, pos)).scrollIntoView());
+    const tr = edge === pos ? selectFieldAt(state, pos, side) : deleteWord(state.tr, Math.min(edge, pos), Math.max(edge, pos));
+    if (tr) dispatch?.(tr.scrollIntoView());
     return true;
   };
 
@@ -193,7 +202,7 @@ function fillableFields(doc: PmNode, type: MarkType, isFillable: (box: PmNode) =
     if (node.inlineContent) {
       for (const { from, to, struck } of fieldRuns(node, pos + 1, type)) if (!struck) found.push({ from, to, box: false });
     }
-    if (node.type.name === "field" && isFillable(node)) found.push({ from: pos, to: pos + node.nodeSize, box: true });
+    if (isStandingBox(node) && isFillable(node)) found.push({ from: pos, to: pos + node.nodeSize, box: true });
     return true;
   });
   return found.sort((a, b) => a.from - b.from);
@@ -210,8 +219,9 @@ function cellAround(doc: PmNode, pos: number): { from: number; to: number } | nu
 
 /**
  * Tab (`1`) or Shift-Tab (`-1`) in a field goes to the next or previous one
- * the author fills, selected whole. Tab steps out after the last. In a table
- * cell only the cell's own fields count, and past them the table has the key.
+ * the author fills, selected whole. Tab steps out after the last, and Shift-Tab
+ * stays on the first. In a table cell only the cell's own fields count, and
+ * past them the table has the key.
  */
 export const goToField =
   (dir: -1 | 1, isFillable: (box: PmNode) => boolean): Command =>
@@ -223,7 +233,7 @@ export const goToField =
     const cell = cellAround(doc, field.from);
     const fields = fillableFields(doc, type, isFillable).filter((f) => !cell || (f.from >= cell.from && f.to <= cell.to));
     const target = dir > 0 ? fields.find((f) => f.from >= field.to) : fields.findLast((f) => f.to <= field.from);
-    if (!target) return dir > 0 && !cell && exitFieldRange(state, dispatch);
+    if (!target) return !cell && (dir < 0 || exitFieldRange(state, dispatch));
     const selection = target.box ? NodeSelection.create(doc, target.from) : TextSelection.create(doc, target.from, target.to);
     dispatch?.(tr.setSelection(selection).scrollIntoView());
     return true;
@@ -236,15 +246,15 @@ const arrivalStop = (stops: Stop[], move: CaretMove): Stop => {
       return stops[0] ?? null;
     case "backward":
       return stops.at(-1) ?? null;
-    case "lineOrDocEnd":
+    case "lineOrDocEdge":
       return null;
   }
 };
 
-const CARET_MOVES: Record<CaretMove, true> = { forward: true, backward: true, lineOrDocEnd: true };
+const CARET_MOVES: Record<CaretMove, true> = { forward: true, backward: true, lineOrDocEdge: true };
 const isCaretMove = (value: unknown): value is CaretMove => typeof value === "string" && Object.hasOwn(CARET_MOVES, value);
 
-/** The stop the caret belongs at after `transactions` left it at a field's edge, `inside` a field or not. */
+/** The stop the caret belongs at after `transactions` left it at a field's edge. */
 function stopAfter(transactions: readonly Transaction[], oldState: EditorState, newState: EditorState, stops: Stop[], type: MarkType): Stop {
   const inside = currentField(newState, type);
   const move = transactions.map((tr): unknown => tr.getMeta(CARET_MOVE_META)).find(isCaretMove);

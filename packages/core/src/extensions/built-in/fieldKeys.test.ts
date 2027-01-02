@@ -30,6 +30,7 @@ const box = (kind: string, fill: "author" | "signer"): Piece => ({
 });
 const signature = box("signature", "signer");
 const tickbox = box("checkbox", "author");
+const float: Piece = { type: "image", attrs: { src: "data:image/png;base64,iVBORw0KGgo=", width: 20, height: 20, wrappingMode: "square-left" } };
 const paragraph = (...content: Piece[]): Piece => ({ type: "paragraph", content });
 
 const fieldIn = (marks: readonly Mark[]) => marks.find((m) => m.type.name === "fieldRange");
@@ -272,9 +273,7 @@ describe("the arrows at a field's edges", () => {
   });
 });
 
-describe("the arrows by a field, where something else is beside it", () => {
-  const float: Piece = { type: "image", attrs: { src: "data:image/png;base64,iVBORw0KGgo=", width: 20, height: 20, wrappingMode: "square-left" } };
-
+describe("the arrows by a field", () => {
   it("meet the field's edge past a float, which is no stop of its own", () => {
     const { editor, press, type, click } = open(paragraph(range("a", "Bob"), float, words("cd")));
     click(5);
@@ -283,8 +282,20 @@ describe("the arrows by a field, where something else is beside it", () => {
     expect(editor.getState().doc.firstChild?.firstChild?.text).toBe("Bobx");
   });
 
+  it("go to the end of a field selected whole, and out of it next", () => {
+    const { press, click } = open(paragraph(words("x"), range("a", "Ann"), words("yy")));
+    click(2, 5);
+    expect(press("ArrowRight")).toBe("x[Ann|]yy");
+    expect(press("ArrowRight")).toBe("x[Ann]|yy");
+    click(2, 5);
+    expect(press("ArrowLeft")).toBe("x[|Ann]yy");
+    expect(press("ArrowLeft")).toBe("x|[Ann]yy");
+  });
+
   it("go past a prompt by the word, as by the letter", () => {
     const { press } = open(paragraph(words("ab "), blank("a"), words(" cd")));
+    press("Home", "Alt-ArrowRight", "Alt-ArrowRight");
+    expect(press("Alt-ArrowRight")).toBe("ab [?Name]| cd");
     press("End", "Alt-ArrowLeft", "Alt-ArrowLeft");
     expect(press("Alt-ArrowLeft")).toBe("ab |[?Name] cd");
     expect(press("Alt-ArrowLeft")).toBe("|ab [?Name] cd");
@@ -355,6 +366,15 @@ describe("Tab in a field", () => {
     expect(press("Shift-Tab")).toBe("[Ann], {<checkbox>}<signature>/[?Name]");
     expect(press("Shift-Tab")).toBe("[{Ann}], <checkbox><signature>/[?Name]");
     expect(press("Shift-Tab")).toBe("[{Ann}], <checkbox><signature>/[?Name]");
+  });
+
+  it("leaves the list a field is in as it was", () => {
+    const item = (...content: Piece[]) => ({ type: "listItem", content: [paragraph(...content)] });
+    const { editor, press, click } = open({ type: "bulletList", content: [item(words("x")), item(range("a", "Ann"))] });
+    const before = editor.getState().doc;
+    click(9);
+    press("Shift-Tab", "Shift-Tab", "Tab");
+    expect(editor.getState().doc.eq(before)).toBe(true);
   });
 
   it("goes cell by cell in a table, once the cell has no more fields", () => {
@@ -460,6 +480,39 @@ describe("Backspace and Delete by a field", () => {
     expect(before.press("Alt-Delete")).toBe("x|<signature>");
   });
 
+  it("by the word leave an image by a field where it is", () => {
+    const floats = (editor: Editor) => JSON.stringify(editor.getState().doc.toJSON()).split("wrappingMode").length - 1;
+    for (const field of [signature, blank("a")]) {
+      const after = open(paragraph(field, float, words("z")));
+      after.press("End", "Alt-Backspace");
+      expect(after.editor.getState().doc.textContent).not.toContain("z");
+      expect(floats(after.editor)).toBe(1);
+
+      const before = open(paragraph(words("z "), float, field));
+      before.click(2);
+      before.press("Alt-Delete");
+      expect(floats(before.editor)).toBe(1);
+      expect(before.editor.getState().doc.textContent.startsWith("z")).toBe(true);
+    }
+  });
+
+  it("by the word select an empty field first, past an image beside it too", () => {
+    const { editor, press } = open(paragraph(words("z "), blank("a"), float));
+    press("End", "Alt-Backspace");
+    expect(editor.getState().doc.textContent).toBe("z Name");
+    press("Alt-Backspace");
+    expect(editor.getState().doc.textContent).toBe("z ");
+  });
+
+  it("do not stop at a box whose deletion is suggested already", () => {
+    const struck = { type: "field", attrs: { ...Object(signature["attrs"]), dataTracked: [{ id: "d", operation: "delete", status: "pending" }] } };
+    for (const key of ["Backspace", "Alt-Backspace"]) {
+      const { editor, press } = open(paragraph(words("By "), struck));
+      press("End", key);
+      expect(editor.getState().selection).not.toBeInstanceOf(NodeSelection);
+    }
+  });
+
   it("leave the caret out of the field next to one they remove", () => {
     const { press, type } = open(paragraph(range("a", "A"), blank("b")));
     press("End");
@@ -536,6 +589,38 @@ describe("a field pasted or loaded without an id", () => {
     click(6);
     type("n");
     expect(fieldIn(editor.getState().doc.nodeAt(5)?.marks ?? [])?.attrs["nodeId"]).toEqual(expect.stringMatching(/.+/));
+  });
+});
+
+describe("undo by a field", () => {
+  const anonymous = { type: "text", text: "Ann", marks: [{ type: "fieldRange", attrs: { kind: "text", prompt: "Name" } }] };
+
+  it("takes back the first edit to a field without an id, and adds nothing", () => {
+    const { editor, type, click } = open(paragraph(words("To: "), anonymous, words(" ok")));
+    const before = editor.getState().doc;
+    click(6);
+    type("x");
+    editor.commands.undo();
+    expect(editor.getState().doc.eq(before)).toBe(true);
+  });
+
+  it("takes back a pasted field whole", () => {
+    const { editor, click } = open(paragraph(range("a", "Ann")), paragraph(words("zz")));
+    const { doc } = editor.getState();
+    click(7);
+    editor.applyTransaction(editor.getState().tr.replaceSelection(doc.slice(1, 4)));
+    expect(editor.getState().doc.textContent).toBe("AnnzAnnz");
+    editor.commands.undo();
+    expect(editor.getState().doc.textContent).toBe("Annzz");
+  });
+
+  it("takes back an inserted field whole, typed in or not", () => {
+    const { editor, click, type } = open(paragraph(words("ok")));
+    click(1);
+    editor.commands.insertFieldRange({ kind: "text", prompt: "Name" });
+    type("Ann");
+    for (let i = 0; i < 3; i++) editor.commands.undo();
+    expect(editor.getState().doc.textContent).toBe("ok");
   });
 });
 

@@ -106,6 +106,7 @@ const MyExtension = Extension.create({
 To disable a shortcut entirely, take the key and do nothing — return `true`:
 
 ```ts
+keymapPriority: KeymapPriority.default + 10,
 addKeymap() {
   return {
     'Mod-b': () => true, // disable bold shortcut
