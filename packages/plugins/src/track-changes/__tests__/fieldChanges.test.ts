@@ -288,7 +288,9 @@ describe("an author's field emptied or taken away in suggesting mode", () => {
     const editor = createEditor([{ type: "text", text: "Pay " }, field("Acme", false), { type: "text", text: " now" }]);
     const { doc } = editor.getState();
     editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(doc, 1, 9)));
-    editor.applyTransaction(editor.getState().tr.replaceSelection(doc.slice(5, 9)));
+    const copied = doc.nodeAt(5)!;
+    const pasted = copied.mark(copied.marks.map((mark) => mark.type.create({ ...mark.attrs, nodeId: null })));
+    editor.applyTransaction(editor.getState().tr.replaceSelectionWith(pasted, false).setMeta("uiEvent", "paste"));
     decide(editor, "rejected");
     expect(editor.getState().doc.textContent).toBe("Pay Acme now");
     expect(pending(editor)).toEqual([]);
