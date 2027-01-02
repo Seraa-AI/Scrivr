@@ -22,17 +22,17 @@ import type { FontProvider } from "../fonts/types";
 /**
  * Named keybinding precedences. Higher wins first refusal for a key.
  *
- * The ladder is "most specific context first": a binding only applies right
- * beside an inline object, then inside a table, then inside a code block,
- * then inside a list, then anywhere. Each
- * declines by returning `false`, delegating down the chain.
+ * The ladder is "most specific context first": a binding only applies in
+ * or beside a field or an inline object, then inside a table, then inside a
+ * code block, then inside a list, then anywhere. Each declines by returning
+ * `false`, delegating down the chain.
  *
  * Extensions may use any number; these names exist so built-ins read as intent
  * rather than magic constants, and so third parties can slot in relative to
  * them (e.g. `KeymapPriority.list + 10`).
  */
 export const KeymapPriority = {
-  /** Bindings that only apply right beside an inline object, wherever it sits. */
+  /** Bindings that only apply in or beside a field or an inline object, wherever it sits. */
   inlineObject: 500,
   /** Bindings that only apply inside a table cell. */
   table: 400,
@@ -1341,7 +1341,9 @@ export interface ExtensionConfig<Options = object> {
    * instance rather than just the ProseMirror state.
    *
    * Use this for navigation (arrow keys, Home/End) where visual line positions
-   * from CharacterMap are needed. For document mutations, use addKeymap() instead.
+   * from CharacterMap are needed. For document mutations, use addKeymap() instead;
+   * where both bind a key, the input handler runs only if the keymap command
+   * declines. A read-only editor runs input handlers, and no editing command.
    *
    * Return true to indicate the key was handled (prevents default + stops propagation).
    */

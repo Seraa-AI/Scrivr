@@ -16,7 +16,7 @@ new InputBridge(opts: InputBridgeOptions)
 ### `InputBridgeOptions`
 - **`getState / dispatch / getSchema / getCharMap / getViewportRect / getFloatPosition`**: Read-only lazy state pullers wrapping the complex Editor engine natively.
 - **`keymap`**: The resolved keybindings dictating hotkey actions.
-- **`inputHandlers`**: Interceptor functions specific to DOM keystrokes.
+- **`inputHandlers`**: Caret movement and other keystrokes that need the editor, run when no keymap command takes the key (and first in a read-only editor).
 - **`navigator`**: The proxy Editor reference interface.
 - **`pasteTransformer`**: The `PasteTransformer` instance handling `clipboardData` operations.
 - **`onFocus / onBlur`**: Bubble tracking for UX boundaries.

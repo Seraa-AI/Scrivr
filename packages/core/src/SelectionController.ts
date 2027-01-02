@@ -1,6 +1,6 @@
 import { NodeSelection, Selection, TextSelection } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
-import type { ResolvedPos } from "prosemirror-model";
+import type { Node as PmNode, ResolvedPos } from "prosemirror-model";
 import type { CharacterMap } from "./layout/CharacterMap";
 import { floats, pastFloats } from "./layout/AnchoredObjects";
 import { breakOf } from "./layout/BlockRegistry";
@@ -22,6 +22,15 @@ export interface SelectionControllerDeps {
   /** Focus the hidden textarea (re-captures keyboard input). */
   focus: () => void;
 }
+
+/** How a key moved the caret: a step or a word either way, or to the end or start of a line or the document. */
+export type CaretMove = "backward" | "forward" | "lineOrDocEdge";
+
+/**
+ * Set on every keyed move but Up and Down. A field's edge is one position with
+ * two sides, and only the way the caret came says which it lands on.
+ */
+export const CARET_MOVE_META = "caretMove";
 
 /**
  * SelectionController — owns all cursor movement, selection, and word/line
@@ -59,7 +68,7 @@ export class SelectionController implements EditorNavigator {
    * outside, so a selection crossing a table includes the whole table (Word/Docs)
    * instead of sticking at its edge.
    */
-  private dispatchTextSelection(anchor: number, head: number): void {
+  private dispatchTextSelection(anchor: number, head: number, move?: CaretMove): void {
     const state = this.deps.getState();
     const doc = state.doc;
     const size = doc.content.size;
@@ -67,7 +76,8 @@ export class SelectionController implements EditorNavigator {
     const $h0 = doc.resolve(Math.max(0, Math.min(head, size)));
     const $h = snapOutOfIsolating($h0, $a0);
     const $a = snapOutOfIsolating($a0, $h);
-    this.deps.dispatch(state.tr.setSelection(TextSelection.between($a, $h)));
+    const tr = state.tr.setSelection(TextSelection.between($a, $h));
+    this.deps.dispatch(move ? tr.setMeta(CARET_MOVE_META, move) : tr);
   }
 
   // ── Direction-based movement ────────────────────────────────────────────────
@@ -91,7 +101,7 @@ export class SelectionController implements EditorNavigator {
     if (!extend && state.selection instanceof NodeSelection) {
       const edge = doc.resolve(dir < 0 ? state.selection.from : state.selection.to);
       const caret = Selection.findFrom(edge, dir, true);
-      if (caret) this.applyMovement(caret.head, false);
+      if (caret) this.applyMovement(caret.head, false, toward(dir));
       return;
     }
     let head = state.selection.head;
@@ -105,7 +115,7 @@ export class SelectionController implements EditorNavigator {
       if (!sel || sel.head === stand) return;
 
       if (this.deps.getCharMap().coordsAtPos(sel.head)) {
-        this.applyMovement(sel.head, extend);
+        this.applyMovement(sel.head, extend, toward(dir));
         return;
       }
 
@@ -136,15 +146,15 @@ export class SelectionController implements EditorNavigator {
   /** Move cursor to the previous word boundary. */
   moveWordLeft(extend = false): void {
     const head = this.deps.getState().selection.head;
-    const pos = this.findWordBoundary(head, -1);
-    if (pos !== head) this.applyMovement(pos, extend);
+    const pos = findWordBoundary(this.deps.getState().doc, head, -1);
+    if (pos !== head) this.applyMovement(pos, extend, "backward");
   }
 
   /** Move cursor to the next word boundary. */
   moveWordRight(extend = false): void {
     const head = this.deps.getState().selection.head;
-    const pos = this.findWordBoundary(head, 1);
-    if (pos !== head) this.applyMovement(pos, extend);
+    const pos = findWordBoundary(this.deps.getState().doc, head, 1);
+    if (pos !== head) this.applyMovement(pos, extend, "forward");
   }
 
   /** Move to start of the current visual line. */
@@ -152,7 +162,7 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const head = this.deps.getState().selection.head;
     const pos = this.deps.getCharMap().lineStartPos(head);
-    if (pos !== null) this.applyMovement(pos, extend);
+    if (pos !== null) this.applyMovement(pos, extend, "lineOrDocEdge");
   }
 
   /** Move to end of the current visual line. */
@@ -160,14 +170,14 @@ export class SelectionController implements EditorNavigator {
     this.deps.ensureLayout();
     const head = this.deps.getState().selection.head;
     const pos = this.deps.getCharMap().lineEndPos(head);
-    if (pos !== null) this.applyMovement(pos, extend);
+    if (pos !== null) this.applyMovement(pos, extend, "lineOrDocEdge");
   }
 
   /** Move to start of document. */
   moveToDocStart(extend = false): void {
     const $pos = this.deps.getState().doc.resolve(0);
     const sel = TextSelection.findFrom($pos, 1);
-    if (sel) this.applyMovement(sel.head, extend);
+    if (sel) this.applyMovement(sel.head, extend, "lineOrDocEdge");
   }
 
   /** Move to end of document. */
@@ -175,7 +185,7 @@ export class SelectionController implements EditorNavigator {
     const size = this.deps.getState().doc.content.size;
     const $pos = this.deps.getState().doc.resolve(size);
     const sel = TextSelection.findFrom($pos, -1);
-    if (sel) this.applyMovement(sel.head, extend);
+    if (sel) this.applyMovement(sel.head, extend, "lineOrDocEdge");
   }
 
   // ── Selection by unit ───────────────────────────────────────────────────────
@@ -185,8 +195,8 @@ export class SelectionController implements EditorNavigator {
    * Returns { from, to } of the word boundaries.
    */
   selectWordAt(pos: number): { from: number; to: number } {
-    const from = this.findWordBoundary(pos, -1);
-    const to = this.findWordBoundary(pos, 1);
+    const from = findWordBoundary(this.deps.getState().doc, pos, -1);
+    const to = findWordBoundary(this.deps.getState().doc, pos, 1);
     this.setSelection(from, to);
     return { from, to };
   }
@@ -201,7 +211,7 @@ export class SelectionController implements EditorNavigator {
 
   /** Public access to word boundary scanning, for word-granularity drag after a double-click. */
   wordBoundary(pos: number, dir: -1 | 1): number {
-    return this.findWordBoundary(pos, dir);
+    return findWordBoundary(this.deps.getState().doc, pos, dir);
   }
 
   // ── Deletion by unit ────────────────────────────────────────────────────────
@@ -214,7 +224,7 @@ export class SelectionController implements EditorNavigator {
       this.deps.dispatch(state.tr.deleteSelection());
       return;
     }
-    const wordStart = this.findWordBoundary(head, -1);
+    const wordStart = findWordBoundary(state.doc, head, -1);
     if (wordStart < head) {
       this.deps.dispatch(deleteWord(state.tr, wordStart, head));
     }
@@ -228,7 +238,7 @@ export class SelectionController implements EditorNavigator {
       this.deps.dispatch(state.tr.deleteSelection());
       return;
     }
-    const wordEnd = this.findWordBoundary(head, 1);
+    const wordEnd = findWordBoundary(state.doc, head, 1);
     if (wordEnd > head) {
       this.deps.dispatch(deleteWord(state.tr, head, wordEnd));
     }
@@ -241,82 +251,82 @@ export class SelectionController implements EditorNavigator {
    * extend=false → collapsed cursor at newHead
    * extend=true  → selection from current anchor to newHead (Shift+arrow)
    */
-  private applyMovement(newHead: number, extend: boolean): void {
+  private applyMovement(newHead: number, extend: boolean, move?: CaretMove): void {
     const state = this.deps.getState();
     const size = state.doc.content.size;
     const h = Math.max(0, Math.min(newHead, size));
     const a = extend ? state.selection.anchor : h;
     // Same normalization as pointer selection, so Shift+arrow across a table
     // boundary matches a drag across it.
-    this.dispatchTextSelection(a, h);
-  }
-
-  /**
-   * Find the next word boundary from `pos` in `dir` (-1 = left, 1 = right).
-   * Matches native text editor behaviour: skip whitespace, then a run of word
-   * characters or of punctuation. A position outside text has no word.
-   */
-  private findWordBoundary(pos: number, dir: -1 | 1): number {
-    const $pos = this.deps.getState().doc.resolve(pos);
-    if (!$pos.parent.inlineContent) return pos;
-    const blockStart = $pos.start();
-    // The block's characters and where each sits. A float is left out: it
-    // neither splits a word nor counts as one. A line break reads as a space;
-    // any other inline leaf (an image, a field) reads as one punctuation mark.
-    const chars: string[] = [];
-    const positions: number[] = [];
-    $pos.parent.forEach((child, offset) => {
-      const start = blockStart + offset;
-      if (child.isText) {
-        const text = child.text ?? "";
-        for (let i = 0; i < text.length; i++) {
-          chars.push(text.charAt(i));
-          positions.push(start + i);
-        }
-      } else if (!floats(child)) {
-        chars.push(breakOf(child.type) === "line" ? "\n" : "\uFFFC");
-        positions.push(start);
-      }
-    });
-
-    // Indices into `chars`: where the caret is, and where the scan stops.
-    const caret = positions.filter((charPos) => charPos < pos).length;
-    let index = caret;
-    const ch = (i: number): string => chars[i] ?? "";
-
-    if (dir === -1) {
-      while (index > 0 && isWhitespace(ch(index - 1))) index--;
-      if (index > 0 && isWordChar(ch(index - 1))) {
-        while (index > 0 && isWordChar(ch(index - 1))) index--;
-      } else {
-        while (index > 0 && !isWordChar(ch(index - 1)) && !isWhitespace(ch(index - 1))) index--;
-      }
-    } else {
-      const len = chars.length;
-      while (index < len && isWhitespace(ch(index))) index++;
-      if (index < len && isWordChar(ch(index))) {
-        while (index < len && isWordChar(ch(index))) index++;
-      } else {
-        while (index < len && !isWordChar(ch(index)) && !isWhitespace(ch(index))) index++;
-      }
-    }
-
-    if (index === caret) return pos;
-    // A word starts at its first character and ends just past its last, so
-    // the floats beside it stay outside.
-    const edge = dir < 0 ? positions[index] : positions[index - 1];
-    if (edge === undefined) return pos;
-    return dir < 0 ? edge : edge + 1;
+    this.dispatchTextSelection(a, h, move);
   }
 }
 
 // ── Module-level helpers ────────────────────────────────────────────────────
 
 /**
+ * Find the next word boundary from `pos` in `dir` (-1 = left, 1 = right).
+ * Matches native text editor behaviour: skip whitespace, then a run of word
+ * characters or of punctuation. A position outside text has no word.
+ */
+export function findWordBoundary(doc: PmNode, pos: number, dir: -1 | 1): number {
+  const $pos = doc.resolve(pos);
+  if (!$pos.parent.inlineContent) return pos;
+  const blockStart = $pos.start();
+  // The block's characters and where each sits. A float is left out: it
+  // neither splits a word nor counts as one. A line break reads as a space;
+  // any other inline leaf (an image, a field) reads as one punctuation mark.
+  const chars: string[] = [];
+  const positions: number[] = [];
+  $pos.parent.forEach((child, offset) => {
+    const start = blockStart + offset;
+    if (child.isText) {
+      const text = child.text ?? "";
+      for (let i = 0; i < text.length; i++) {
+        chars.push(text.charAt(i));
+        positions.push(start + i);
+      }
+    } else if (!floats(child)) {
+      chars.push(breakOf(child.type) === "line" ? "\n" : "\uFFFC");
+      positions.push(start);
+    }
+  });
+
+  // Indices into `chars`: where the caret is, and where the scan stops.
+  const caret = positions.filter((charPos) => charPos < pos).length;
+  let index = caret;
+  const ch = (i: number): string => chars[i] ?? "";
+
+  if (dir === -1) {
+    while (index > 0 && isWhitespace(ch(index - 1))) index--;
+    if (index > 0 && isWordChar(ch(index - 1))) {
+      while (index > 0 && isWordChar(ch(index - 1))) index--;
+    } else {
+      while (index > 0 && !isWordChar(ch(index - 1)) && !isWhitespace(ch(index - 1))) index--;
+    }
+  } else {
+    const len = chars.length;
+    while (index < len && isWhitespace(ch(index))) index++;
+    if (index < len && isWordChar(ch(index))) {
+      while (index < len && isWordChar(ch(index))) index++;
+    } else {
+      while (index < len && !isWordChar(ch(index)) && !isWhitespace(ch(index))) index++;
+    }
+  }
+
+  if (index === caret) return pos;
+  // A word starts at its first character and ends just past its last, so
+  // the floats beside it stay outside.
+  const edge = dir < 0 ? positions[index] : positions[index - 1];
+  if (edge === undefined) return pos;
+  return dir < 0 ? edge : edge + 1;
+}
+
+/**
  * Deletes a word's range as Word does: a float inside the word goes with it,
  * but one at either end, beside the caret, stays.
  */
-function deleteWord(tr: Transaction, from: number, to: number): Transaction {
+export function deleteWord(tr: Transaction, from: number, to: number): Transaction {
   const start = pastFloats(tr.doc, from, 1);
   const end = pastFloats(tr.doc, to, -1);
   return start < end ? tr.delete(start, end) : tr;
@@ -357,3 +367,5 @@ function isWordChar(ch: string): boolean {
 function isWhitespace(ch: string): boolean {
   return /\s/.test(ch);
 }
+
+const toward = (dir: -1 | 1): CaretMove => (dir < 0 ? "backward" : "forward");

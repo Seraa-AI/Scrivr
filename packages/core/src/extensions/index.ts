@@ -14,6 +14,7 @@ export {
   observeFieldPrint,
   isFieldAnswered,
   listSignerFields,
+  fieldEditingPlugins,
   paintCheckbox,
   paintFieldInk,
   paintFieldTag,
@@ -126,6 +127,8 @@ export { DefaultContent, type DefaultContentOptions } from "./built-in/DefaultCo
 export type {
   DocAttributeSpec,
   ExtensionConfig,
+  EditorNavigator,
+  InputHandler,
   ExtendConfig,
   ExtendHookContext,
   ExtensionHookName,

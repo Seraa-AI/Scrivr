@@ -208,3 +208,132 @@ describe("an author's blank filled in suggesting mode", () => {
     expect(fieldRangeText(editor)).toBe("Client name");
   });
 });
+
+describe("an author's field emptied or taken away in suggesting mode", () => {
+  const field = (text: string, placeholder: boolean) => ({
+    type: "text",
+    text,
+    marks: [{ type: "fieldRange", attrs: { nodeId: "f1", kind: "text", prompt: "Client name", placeholder } }],
+  });
+  const afterDeleting = (text: string, placeholder: boolean) => {
+    const editor = createEditor([{ type: "text", text: "Pay " }, field(text, placeholder)]);
+    editor.applyTransaction(editor.getState().tr.delete(5, 5 + text.length));
+    expect(pending(editor)).toHaveLength(1);
+    return editor;
+  };
+
+  it("shows its prompt once the loss of its value is accepted, with nothing left to review", () => {
+    const editor = afterDeleting("Acme", false);
+    decide(editor, "accepted");
+    expect(fieldRangeText(editor)).toBe("Client name");
+    expect(pending(editor)).toEqual([]);
+  });
+
+  it("has its value back, and only that, when the loss of it is rejected", () => {
+    const editor = afterDeleting("Acme", false);
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay Acme");
+    expect(pending(editor)).toEqual([]);
+  });
+
+  it("stays a suggestion when it was one, filled and emptied again", () => {
+    const editor = createEditor([{ type: "text", text: "Pay " }]);
+    const { doc, tr } = editor.getState();
+    editor.applyTransaction(tr.setSelection(TextSelection.create(doc, 5)));
+    editor.commands.insertFieldRange({ kind: "text", prompt: "Client name" });
+    const { from, to } = editor.getState().selection;
+    editor.applyTransaction(editor.getState().tr.insertText("A", from, to));
+    const start = editor.getState().doc.textContent.indexOf("A") + 1;
+    editor.applyTransaction(editor.getState().tr.delete(start, start + 1));
+    expect(fieldRangeText(editor)).toBe("Client name");
+    expect(pending(editor)).not.toEqual([]);
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay ");
+  });
+
+  it("is gone once the removal of an empty one is accepted, and back when rejected", () => {
+    const accepted = afterDeleting("Client name", true);
+    decide(accepted, "accepted");
+    expect(accepted.getState().doc.textContent).toBe("Pay ");
+
+    const rejected = afterDeleting("Client name", true);
+    decide(rejected, "rejected");
+    expect(fieldRangeText(rejected)).toBe("Client name");
+    expect(pending(rejected)).toEqual([]);
+  });
+
+  it("is unchanged by deleting its struck value again", () => {
+    for (const decision of ["accepted", "rejected"] as const) {
+      const editor = afterDeleting("Acme", false);
+      editor.applyTransaction(editor.getState().tr.delete(5, 9));
+      expect(editor.getState().doc.textContent).toBe("Pay Acme");
+      decide(editor, decision);
+      expect(editor.getState().doc.textContent).toBe(decision === "accepted" ? "Pay Client name" : "Pay Acme");
+      expect(pending(editor)).toEqual([]);
+    }
+  });
+
+  it("stays when the loss of its value is accepted and the new value rejected", () => {
+    const editor = afterDeleting("Acme", false);
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 9)));
+    editor.applyTransaction(editor.getState().tr.insertText("Bob"));
+    for (const [operation, decision] of [["delete", "accepted"], ["insert", "rejected"]] as const) {
+      const ids = pending(editor).filter((change) => change.dataTracked.operation === operation).map((change) => change.id);
+      editor.commands.setChangeStatuses(decision, ids);
+    }
+    expect(fieldRangeText(editor)).toBe("Client name");
+  });
+
+  it("gets no second prompt from a paste that repeats it", () => {
+    const editor = createEditor([{ type: "text", text: "Pay " }, field("Acme", false), { type: "text", text: " now" }]);
+    const { doc } = editor.getState();
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(doc, 1, 9)));
+    const copied = doc.nodeAt(5)!;
+    const pasted = copied.mark(copied.marks.map((mark) => mark.type.create({ ...mark.attrs, nodeId: null })));
+    editor.applyTransaction(editor.getState().tr.replaceSelectionWith(pasted, false).setMeta("uiEvent", "paste"));
+    expect(fieldRangeText(editor)).toBe("Acme");
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay Acme now");
+    expect(pending(editor)).toEqual([]);
+  });
+
+  it("is not joined to an empty one beside it when struck without an id", () => {
+    const anonymous = field("Zo", false);
+    const editor = createEditor([{ ...anonymous, marks: [{ type: "fieldRange", attrs: { ...anonymous.marks[0]!.attrs, nodeId: null } }] }, field("Client name", true)]);
+    editor.applyTransaction(editor.getState().tr.delete(1, 3));
+    decide(editor, "rejected");
+    const ids = editor.getState().doc.firstChild!.children.map((child) => child.marks[0]?.attrs["nodeId"]);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("is one field through a replacement, without an id of its own too", () => {
+    for (const [text, placeholder] of [["Acme", false], ["Client name", true]] as const) {
+      for (const decision of ["accepted", "rejected"] as const) {
+        const { type, marks: [mark] } = field(text, placeholder);
+        const anonymous = { type, text, marks: [{ ...mark, attrs: { ...mark!.attrs, nodeId: null } }] };
+        const editor = createEditor([{ type: "text", text: "Pay " }, anonymous]);
+        editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 5, 5 + text.length)));
+        editor.applyTransaction(editor.getState().tr.insertText("Bob"));
+        decide(editor, decision);
+        expect(fieldRangeText(editor)).toBe(decision === "accepted" ? "Bob" : text);
+        expect(pending(editor)).toEqual([]);
+      }
+    }
+  });
+});
+
+describe("a text field suggested and filled", () => {
+  it("leaves at most its prompt when rejected, still a suggestion to reject", () => {
+    const editor = createEditor([{ type: "text", text: "Pay " }]);
+    editor.applyTransaction(editor.getState().tr.setSelection(TextSelection.create(editor.getState().doc, 5)));
+    editor.commands.insertFieldRange({ kind: "text", prompt: "Client name" });
+    const { from, to } = editor.getState().selection;
+    editor.applyTransaction(editor.getState().tr.insertText("Bob", from, to));
+    decide(editor, "rejected");
+    expect(fieldRangeText(editor)).toBe("Client name");
+    expect(pending(editor)).toHaveLength(1);
+    decide(editor, "rejected");
+    expect(editor.getState().doc.textContent).toBe("Pay ");
+    expect(pending(editor)).toEqual([]);
+  });
+});

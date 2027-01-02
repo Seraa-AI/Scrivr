@@ -12,7 +12,7 @@ The `ExtensionManager` acts as the compiler for your editor, merging all extensi
 ```ts
 new ExtensionManager(extensions: Extension[])
 ```
-Accepts the array of extensions provided to the Editor. Resolves them sequentially, meaning later extensions override earlier conflicts.
+Accepts the array of extensions provided to the Editor. Resolves them sequentially, meaning later extensions override earlier conflicts. Key bindings chain instead, by `keymapPriority`.
 
 ---
 

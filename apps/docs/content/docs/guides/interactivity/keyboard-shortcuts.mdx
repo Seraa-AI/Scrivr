@@ -89,22 +89,29 @@ const MyShortcuts = Extension.create({
 
 ## Overriding a built-in shortcut
 
-Register the same key in your extension's `addKeymap()`. Extensions are resolved in the order
-they appear in the `extensions` array — later extensions override earlier ones for the same key.
+Register the same key in your extension's `addKeymap()`, with a `keymapPriority` above the one you
+override. Every command bound to a key gets its turn, highest priority first, until one returns
+`true`; at the same priority, the extension listed first goes first.
 
 ```ts
-// Place MyExtension after StarterKit to override Mod-b
-const editor = new Editor({
-  extensions: [StarterKit, MyExtension],
+import { Extension, KeymapPriority } from '@scrivr/core';
+
+const MyExtension = Extension.create({
+  name: 'myExtension',
+  keymapPriority: KeymapPriority.default + 10, // ahead of Bold
+  addKeymap() {
+    return { 'Mod-b': myCommand };
+  },
 });
 ```
 
-To disable a shortcut entirely, return `false` from the command:
+To disable a shortcut entirely, take the key and do nothing — return `true`:
 
 ```ts
+keymapPriority: KeymapPriority.default + 10,
 addKeymap() {
   return {
-    'Mod-b': () => false, // disable bold shortcut
+    'Mod-b': () => true, // disable bold shortcut
   };
 },
 ```

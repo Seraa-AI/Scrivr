@@ -20,7 +20,7 @@ import { keymap } from "@scrivr/core/pm";
 import { baseKeymap } from "@scrivr/core/pm";
 import { history, undo, redo } from "@scrivr/core/pm";
 import { Plugin } from "@scrivr/core/pm";
-import { breakOf, EditorSurface, isSectionBreak } from "@scrivr/core";
+import { breakOf, EditorSurface, fieldEditingPlugins, isSectionBreak } from "@scrivr/core";
 import type { HeaderFooterDefinition } from "./types";
 
 export type SlotKey =
@@ -95,6 +95,7 @@ export class HeaderFooterSurfaceCache {
         keymap({ "Mod-z": undo, "Mod-Shift-z": redo, "Mod-y": redo }),
         keymap(baseKeymap),
         createBlockedNodeFilter(HEADER_FOOTER_BLOCKED_NODES),
+        ...fieldEditingPlugins(this.schema),
       ],
     });
 

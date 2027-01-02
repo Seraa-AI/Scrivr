@@ -39,9 +39,14 @@ Every `keydown` event on the textarea is converted to a ProseMirror key string b
 | `Tab` | `"Tab"` | Indent (if extension handles it) |
 
 The key string is looked up in the merged **keymap** built from all active extensions. If a matching
-ProseMirror `Command` is found, it is executed and the event is `preventDefault`-ed. If no extension
-handles the key, the event is discarded silently for special keys, or falls through to the `input`
-handler for printable characters.
+ProseMirror `Command` is found and applies, it is executed and the event is `preventDefault`-ed. A
+command that returns `false` passes the key on: to the next command bound to it, and then to its
+**input handler**, if an extension registered one with `addInputHandlers()`. Input handlers move the
+caret, as the arrow keys and Home and End do, because they can ask where lines are on the page. In a
+read-only editor only input handlers run, with select-all and copy.
+
+A key no one handles is ignored if it is a special key, or falls through to the `input` event if it
+is a printable character.
 
 ---
 
@@ -53,10 +58,6 @@ Printable characters are consumed via the `input` event (not `keydown`). This co
 - **Autocorrect / spellcheck substitution** — the browser fires a single `input` event with the
   corrected word; Scrivr replaces the affected range accordingly
 
-Extensions can register **input handlers** to intercept specific text patterns before the default
-insert runs. The slash menu (`/`) is implemented this way — typing `/` triggers an input handler that
-opens the command palette.
-
 ---
 
 ## IME Composition
@@ -67,8 +68,8 @@ For CJK input methods (Chinese, Japanese, Korean), the browser fires a sequence 
 compositionstart  →  compositionupdate (...)  →  compositionend  →  input
 ```
 
-Scrivr guards the `keydown` and `input` handlers with a `composing` flag so that intermediate
-composition states do not corrupt the document. Only the final `compositionend + input` sequence
+Scrivr ignores `keydown` and `input` events fired while composing, so that intermediate composition
+states do not corrupt the document. Only the final `compositionend + input` sequence
 commits the composed text as a single ProseMirror transaction.
 
 ---
@@ -98,8 +99,8 @@ Paste events are intercepted on the textarea. `PasteTransformer` converts the cl
 ## Event Flow Summary
 
 ```
-keydown  ──►  keyEventToString()  ──►  keymap lookup  ──►  Command / ignored
-input    ──►  composing check     ──►  insertText() / InputHandler
+keydown  ──►  keyEventToString()  ──►  keymap Command ──►  else InputHandler / ignored
+input    ──►  composing check     ──►  insertText()
 paste    ──►  PasteTransformer    ──►  transaction
 focus    ──►  CursorManager.start() + onFocusChange(true)
 blur     ──►  CursorManager.stop()  + onFocusChange(false)
